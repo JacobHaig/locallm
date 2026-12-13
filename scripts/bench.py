@@ -23,7 +23,9 @@ import os
 import random
 import re
 import statistics
+import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -173,26 +175,71 @@ def fmt(v, spec=".1f"):
     return "-" if v is None else format(v, spec)
 
 
+class GpuSampler:
+    """Samples nvidia-smi every 250 ms while a workload runs: is the GPU actually busy, and how hard?"""
+
+    FIELDS = ("util", "mem_mib", "power_w", "sm_mhz", "temp_c")
+
+    def __init__(self, gpu=0):
+        self.gpu = gpu
+        self.rows = []
+        self.proc = None
+
+    def __enter__(self):
+        try:
+            self.proc = subprocess.Popen(
+                ["nvidia-smi", "-i", str(self.gpu), "--query-gpu=utilization.gpu,memory.used,power.draw,clocks.sm,temperature.gpu",
+                 "--format=csv,noheader,nounits", "-lms", "250"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            threading.Thread(target=self._read, daemon=True).start()
+        except OSError:
+            self.proc = None
+        return self
+
+    def _read(self):
+        for line in self.proc.stdout:
+            try:
+                self.rows.append([float(x) for x in line.split(",")])
+            except ValueError:
+                pass
+
+    def __exit__(self, *exc):
+        if self.proc:
+            self.proc.terminate()
+
+    def summary(self):
+        if not self.rows:
+            return None
+        cols = list(zip(*self.rows))
+        avg = lambda i: round(statistics.mean(cols[i]), 1)
+        return {"samples": len(self.rows), "util_avg": avg(0), "util_p90": sorted(cols[0])[int(0.9 * (len(cols[0]) - 1))],
+                "mem_max_mib": max(cols[1]), "power_avg_w": avg(2), "power_max_w": max(cols[2]),
+                "sm_mhz_avg": avg(3), "temp_max_c": max(cols[4])}
+
+
 def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking, prefill, timeout, save_dir=None, tag="", log=print):
     """Run the workloads (and prefill sizes) and return {name: {"runs": [...], "median": {...}}}."""
     out = {}
-    log(f"{'workload':<10} {'client tok/s':>12} {'server tok/s':>12} {'accept':>7} {'TTFT s':>7} {'tokens':>7} {'think':>6}  notes")
+    log(f"{'workload':<10} {'client tok/s':>12} {'server tok/s':>12} {'accept':>7} {'TTFT s':>7} {'tokens':>7} {'think':>6}  "
+        f"{'GPU%':>4} {'W':>4} {'VRAM':>6}  notes")
     for name in workloads:
         mt = game_max_tokens if name == "game" else max_tokens
         rs = []
-        for i in range(runs):
-            r, text = stream_chat(url, model, WORKLOADS[name], mt, thinking, timeout)
-            if name == "game":
-                code, info = check_game(text)
-                r.update(info)
-                if save_dir:
-                    os.makedirs(save_dir, exist_ok=True)
-                    path = os.path.join(save_dir, f"snake3d{tag}-run{i + 1}.py")
-                    with open(path, "w", encoding="utf-8") as f:
-                        f.write(code)
-                    r["saved"] = path
-            rs.append(r)
+        with GpuSampler() as gpu:
+            for i in range(runs):
+                r, text = stream_chat(url, model, WORKLOADS[name], mt, thinking, timeout)
+                if name == "game":
+                    code, info = check_game(text)
+                    r.update(info)
+                    if save_dir:
+                        os.makedirs(save_dir, exist_ok=True)
+                        path = os.path.join(save_dir, f"snake3d{tag}-run{i + 1}.py")
+                        with open(path, "w", encoding="utf-8") as f:
+                            f.write(code)
+                        r["saved"] = path
+                rs.append(r)
         m = {k: med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "tokens", "reasoning_tokens", "total_s", "e2e_tps")}
+        m["gpu"] = g = gpu.summary() or {}
         note = ""
         if name == "game":
             m["parses"] = sum(r["parses"] for r in rs)
@@ -203,7 +250,8 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
             note += f" {stopped}/{len(rs)} hit max_tokens"
         out[name] = {"runs": rs, "median": m}
         log(f"{name:<10} {fmt(m['decode_tps']):>12} {fmt(m['server_tps']):>12} {fmt(m['draft_accept'], '.0%'):>7} "
-            f"{fmt(m['ttft_s'], '.2f'):>7} {int(m['tokens']):>7} {fmt(m['reasoning_tokens'], '.0f'):>6}  {note}")
+            f"{fmt(m['ttft_s'], '.2f'):>7} {int(m['tokens']):>7} {fmt(m['reasoning_tokens'], '.0f'):>6}  "
+            f"{fmt(g.get('util_avg'), '.0f'):>4} {fmt(g.get('power_avg_w'), '.0f'):>4} {fmt(g.get('mem_max_mib'), '.0f'):>6}  {note}")
 
     if prefill:
         # The first long prompt after start-up pays one-off costs (measured: 4K took 17.5 s cold, 0.9 s warm).
@@ -211,11 +259,13 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
     for size in prefill:
         name = f"prefill_{size // 1024}k"
         rs = []
+        gpu = GpuSampler()
         try:
-            for _ in range(runs):
-                r, _ = stream_chat(url, model, prefill_prompt(size), 2, False, timeout)
-                r["prefill_tps"] = r["prompt_tokens"] / r["ttft_s"] if r["prompt_tokens"] else None
-                rs.append(r)
+            with gpu:
+                for _ in range(runs):
+                    r, _ = stream_chat(url, model, prefill_prompt(size), 2, False, timeout)
+                    r["prefill_tps"] = r["prompt_tokens"] / r["ttft_s"] if r["prompt_tokens"] else None
+                    rs.append(r)
         except (RuntimeError, urllib.error.URLError, ConnectionError) as e:
             # e.g. Basalt's low-RAM guard stops a 250K prompt; keep the sizes that worked.
             out[name] = {"runs": rs, "error": f"{type(e).__name__}: {e}"}
@@ -223,9 +273,11 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
             if not rs:
                 continue
         m = {k: med(rs, k) for k in ("prefill_tps", "server_prompt_tps", "ttft_s", "prompt_tokens")}
+        m["gpu"] = g = gpu.summary() or {}
         out[name] = {**out.get(name, {}), "runs": rs, "median": m}
         log(f"{name:<10} {fmt(m['prefill_tps'], ',.0f'):>12} {fmt(m['server_prompt_tps'], ',.0f'):>12} {'':>7} "
-            f"{fmt(m['ttft_s'], '.2f'):>7} {int(m['prompt_tokens'] or 0):>7}  prompt tokens/s (client = prompt tokens / TTFT)")
+            f"{fmt(m['ttft_s'], '.2f'):>7} {int(m['prompt_tokens'] or 0):>7} {'':>6}  "
+            f"{fmt(g.get('util_avg'), '.0f'):>4} {fmt(g.get('power_avg_w'), '.0f'):>4} {fmt(g.get('mem_max_mib'), '.0f'):>6}  prompt tok/s")
     return out
 
 

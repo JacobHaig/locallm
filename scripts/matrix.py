@@ -14,6 +14,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -47,6 +48,28 @@ def gpu_used_mib():
         return int(out.split()[0])
     except Exception:
         return -1
+
+
+def ram_free_mib():
+    import ctypes
+
+    class MEMSTAT(ctypes.Structure):
+        _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in (
+            "total", "avail", "pf_total", "pf_avail", "virt_total", "virt_avail", "ext")]
+    m = MEMSTAT()
+    m.len = ctypes.sizeof(m)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return {"ram_free_mib": m.avail // 2**20, "commit_free_mib": m.pf_avail // 2**20}
+
+
+PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit", re.I)
+
+
+def placement_lines(log_path, limit=12):
+    """What the engine says about where the weights went (GPU vs RAM): the key fact on a 16 GB card."""
+    with open(log_path, encoding="utf-8", errors="replace") as fh:
+        hits = [ln.strip() for ln in fh if PLACEMENT.search(ln) and len(ln) < 400]
+    return hits[:limit]
 
 
 def kill_servers(proc=None):
@@ -83,17 +106,26 @@ def main():
         logf = open(os.path.join(a.out, f"server-{key.replace(':', '-')}.log"), "w", encoding="utf-8", errors="replace")
         used0 = gpu_used_mib()
         log(f"\n=== {key}  (VRAM used before load: {used0} MiB) ===")
-        proc = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                 os.path.join(HERE, "serve.ps1"), "-Stack", cfg["stack"], "-Model", cfg["model"], "-Mode", cfg["mode"]],
-                                stdout=logf, stderr=subprocess.STDOUT)
-        entry = data["results"].setdefault(key, {"vram_used_before_mib": used0})
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+               os.path.join(HERE, "serve.ps1"), "-Stack", cfg["stack"], "-Model", cfg["model"], "-Mode", cfg["mode"]]
+        if cfg.get("engine_args"):
+            cmd += ["-EngineArgs", cfg["engine_args"]]
+        proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
+        entry = data["results"][key] = {"vram_used_before_mib": used0, **ram_free_mib(), "config": cfg}
         try:
             t = time.time()
             bench.wait_ready(URL, "default", 600)
             model = bench.pick_model(URL, 30)
             entry["model"] = model
             entry["load_s"] = round(time.time() - t, 1)
-            log(f"ready in {entry['load_s']}s: {model}")
+            entry["vram_used_after_load_mib"] = gpu_used_mib()
+            entry["after_load"] = ram_free_mib()
+            logf.flush()
+            entry["placement"] = placement_lines(logf.name)
+            log(f"ready in {entry['load_s']}s: {model}  VRAM used {entry['vram_used_after_load_mib']} MiB, "
+                f"RAM free {entry['after_load']['ram_free_mib']} MiB")
+            for ln in entry["placement"]:
+                log("  | " + ln)
             for rmode in a.reasoning.split(","):
                 think = rmode == "on"
                 log(f"--- reasoning {rmode}")
@@ -121,8 +153,8 @@ def main():
 
 def write_md(data, path):
     f = bench.fmt
-    lines = ["| Config | Reasoning | " + " | ".join(bench.SHORT) + " | game tok/s | game tokens (think) | game time | parses |",
-             "|---|---|" + "---:|" * (len(bench.SHORT) + 4)]
+    lines = ["| Config | Reasoning | " + " | ".join(bench.SHORT) + " | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |",
+             "|---|---|" + "---:|" * (len(bench.SHORT) + 5)]
     for key, e in data["results"].items():
         for rmode in ("off", "on"):
             r = e.get(f"reasoning_{rmode}")
@@ -131,7 +163,8 @@ def write_md(data, path):
             g = r["game"]["median"]
             cells = [f(r[w]["median"]["decode_tps"], ".0f") for w in bench.SHORT]
             lines.append(f"| {key} | {rmode} | " + " | ".join(cells) +
-                         f" | {f(g['decode_tps'], '.0f')} | {int(g['tokens'])} ({f(g['reasoning_tokens'], '.0f')}) | {g['total_s']:.0f}s | {g['parses']}/{len(r['game']['runs'])} |")
+                         f" | {f(g['decode_tps'], '.0f')} | {int(g['tokens'])} ({f(g['reasoning_tokens'], '.0f')}) | {g['total_s']:.0f}s | {g['parses']}/{len(r['game']['runs'])} |"
+                         f" {f((g.get('gpu') or {}).get('util_avg'), '.0f')} / {f((g.get('gpu') or {}).get('power_avg_w'), '.0f')} |")
     lines += ["", "| Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |", "|---|---:|---:|---:|---:|"]
     for key, e in data["results"].items():
         for name, v in (e.get("prefill") or {}).items():
