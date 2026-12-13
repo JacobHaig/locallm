@@ -18,6 +18,23 @@ else {
         Write-Warn2 ("{0} MiB VRAM already in use by other processes. Every GiB here is a GiB of experts that falls back to RAM." -f $used)
         Write-Warn2 "Biggest fix: plug the monitor into the motherboard (iGPU) so the 5080 is compute-only. See docs/TUNING.md."
     } else { Write-Ok "$freeV MiB VRAM free" }
+    # nvidia-smi shows N/A per process under WDDM; Windows' own GPU counters have the numbers.
+    $samples = (Get-Counter '\GPU Process Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples |
+        Where-Object { $_.CookedValue -gt 50MB }
+    $byApp = $samples | ForEach-Object {
+        $procId = [int]($_.InstanceName -replace '^pid_(\d+)_.*', '$1')
+        [pscustomobject]@{ Name = (Get-Process -Id $procId -ErrorAction SilentlyContinue).ProcessName; MB = $_.CookedValue / 1MB }
+    } | Where-Object { $_.Name -and $_.Name -notmatch '^(basalt|llama-server|qwen4_fast.*)$' } |
+        Group-Object Name | ForEach-Object { [pscustomobject]@{ Name = $_.Name; MB = [int]($_.Group | Measure-Object MB -Sum).Sum } } |
+        Sort-Object MB -Descending
+    if ($byApp) {
+        Write-Host "  VRAM held by other apps (close them, or turn off their hardware acceleration)."
+        Write-Host "  Windows counters: they can add up to more than nvidia-smi shows, as WDDM evicts idle apps' memory:"
+        foreach ($a in $byApp) {
+            $hint = if ($a.Name -eq 'dwm') { '  (Windows desktop; only the iGPU frees this)' } else { '' }
+            Write-Host ("    {0,6} MiB  {1}{2}" -f $a.MB, $a.Name, $hint)
+        }
+    }
 }
 $adapters = @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'NVIDIA' -and $_.Name -notmatch 'Basic Display' -and $_.Name -notmatch 'Virtual' })
 if ($adapters.Count -eq 0) { Write-Warn2 "No integrated GPU visible to Windows (disabled in BIOS?). Enabling it lets the desktop leave the 5080's VRAM alone." }
