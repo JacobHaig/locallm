@@ -75,7 +75,7 @@ The card is rated 360 W. NVFP4 at ~210 W is computing; qwen4_fast at 99% busy an
 fetched from RAM over PCIe.
 
 Conditions. VRAM used before load: NVFP4 0.9–1.2 GB, STQ 2.4–3.1 GB (more apps open), qwen4_fast 1.1 GB. Free RAM
-before load 17.6–21.7 GB. NVFP4 placed 12.2–12.9 GiB on the GPU and 7.0–7.4 GiB of experts in RAM in every mode.
+before load 17.2–21.2 GiB. NVFP4 placed 12.2–12.9 GiB on the GPU and 7.0–7.4 GiB of experts in RAM in every mode.
 llama.cpp was dropped from this run: with 2.8 GB of RAM free it paged to disk at 7–14 tok/s. Its row in the report is
 the 2026-12-12 run below.
 

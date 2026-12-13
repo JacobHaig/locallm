@@ -1,6 +1,8 @@
 # Tuning an RTX 5080 desktop for the 16 GB recipes
 
 `scripts\doctor.ps1` checks all of this and changes none of it. Each step below is a manual, deliberate change.
+Measured on this PC (2026-12-13), in order of impact: **free RAM**, then **VRAM held by other apps**. The card itself
+is not the limit: PCIe Gen 5 ×16, Resizable BAR on, ~210 W of its 360 W while generating, ≤59 °C, no throttling.
 
 ## 1. Free the card's VRAM (biggest win)
 
@@ -12,11 +14,28 @@ from RAM over PCIe instead of from VRAM. Published 16 GB numbers assume ~15.5 Gi
   "iGPU Multi-Monitor" / "Primary Display: IGFX"), plug the monitor into the motherboard, and the 5080 becomes
   compute-only. Windows can still render games on the 5080 (Settings → Display → Graphics).
 - Otherwise, close browsers, Electron apps, and anything with GPU acceleration before `serve.ps1`, and turn off
-  hardware acceleration in apps that stay open.
+  hardware acceleration in apps that stay open. `doctor.ps1` lists who holds VRAM; measured on 2026-12-13: desktop
+  compositor (dwm) ~1.2 GB, Discord ~0.9 GB, Brave ~0.5 GB, Orca ~0.2 GB, T3 Code ~0.1 GB. Discord and Brave both have
+  a "hardware acceleration" switch in their settings.
 - Check with `nvidia-smi --query-gpu=memory.used,memory.free --format=csv`.
 
-If VRAM stays tight: `-Model basalt-stq-2.75` (100% experts resident with ~1.5 GB headroom) or `-Mode mtp`
-(the MTP drafter is ~0.5 GiB smaller than DFlash2).
+If VRAM stays tight: `-Mode mtp` (the MTP drafter is ~0.5 GiB smaller than DFlash2, and was the best free-prose
+mode measured).
+
+## 1b. Keep RAM free (the biggest factor measured so far)
+
+The NVFP4 pack puts ~12.5 GiB on the GPU and ~7 GiB of experts in RAM. Basalt sizes that RAM tier from free RAM at
+start, leaves the OS file cache a floor, and puts whatever doesn't fit **on the SSD**:
+
+| Free RAM at load | What Basalt did | Measured |
+|---|---|---|
+| 17–21 GiB | 7.0–7.4 GiB of experts in RAM | 447 tok/s code, 819 edit, 13–18K prefill |
+| 8.7 GiB (a build running beside it) | 1.0 GiB in RAM, **7.3 GiB on the SSD** | agent task: 124 tok/s write, 2.8K prefill |
+
+The start log says it: `N experts on SSD (X GiB) · free X GiB RAM`. While serving, the RAM guard
+(`--ram-reserve-mib`, default 2048) holds requests when free RAM falls under 2 GiB and stops a running one when it
+stays critical; that ended the 555K-token test. Compilers, browsers and games started *after* the server is up eat
+into the same room. `scripts\matrix.py --min-free-ram-gib 17` waits for the room before each benchmark config.
 
 ## 2. TDR (driver timeout)
 
@@ -52,10 +71,12 @@ compete for space; free some first.
 
 ## 6. Context and KV cache
 
-| Mode | Context | KV | Notes |
+| Mode | Context | KV | Measured (NVFP4 pack, reasoning off) |
 |---|---|---|---|
-| `fast` | 64K | int8 (2 bytes → 1) | Best decode speed |
-| `long` | 256K | NVFP4 (~1.6 GiB at 256K) | +0.006 KLD vs int8; Basalt borrows expert slots for KV above ~64K |
+| `long` (default) | 256K | NVFP4 (~1.8 GiB ceiling, elastic) | 212 / 447 / 531 / 819; +0.006 KLD vs int8; Basalt borrows expert slots for KV above ~64K |
+| `fast` | 64K | int8 | 204 / 437 / 544 / 801 |
+| `mtp` | 64K | int8, MTP drafter | 273 / 426 / 513 / 687 (best prose) |
+| `max` | 1M | NVFP4 | 218 / 420 / 544 / 782; prompts past ~500K need more free RAM than this desktop has |
 
 Bigger context takes VRAM from the expert cache. Use the smallest context your work needs.
 

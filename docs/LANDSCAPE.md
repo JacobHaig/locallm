@@ -5,21 +5,32 @@ Add to it whenever something new appears (see [AGENTS.md](../AGENTS.md)). Status
 runs), **tested** (installed and measured here), **installed** (scripted, not fully measured), **rejected** (checked,
 doesn't fit this machine, with the reason), **watch** (not testable yet, or worth re-checking).
 
-Measured numbers are output tok/s, reasoning off, prose / code / JSON / edit, unless noted. Details per stack:
+Measured numbers are output tok/s, reasoning off, prose / code / JSON / edit, unless noted. Numbers for anything
+not marked tested or default are the project's own or a community report, linked, and not reproduced here. Details per stack:
 [STACKS.md](STACKS.md). Results by date: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Engines
 
 | Name | Link | Status | Checked | Evidence / verdict |
 |---|---|---|---|---|
-| Basalt v0.7.3 | [jesdga95/basalt](https://github.com/jesdga95/basalt) | **default** | 2026-12-13 | Prebuilt Windows x64, Blackwell-only, OpenAI + Anthropic API. NVFP4 pack: 212 / 447 / 531 / 819, prefill 13–18K. |
-| llama.cpp b12977 (CUDA 13.5) | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | tested (fallback) | 2026-12-12 | 65 / 111 / 125 / 133, prefill ~870. Any `-ot` disables `--fit`; leave placement to `--fit`. Has `--ple`, `--lazy-mode`, `--n-cpu-moe`, `draft-dflash2`, `--moe-cache-mib`. |
+| Basalt v0.7.3 | [jesdga95/basalt](https://github.com/jesdga95/basalt) | **default** | 2026-12-13 | Prebuilt Windows x64, Blackwell-only, OpenAI + Anthropic API. NVFP4 pack: 212 / 447 / 531 / 819, prefill 13–18K. Still the newest tag on 2026-12-13. Open Windows issue [#2477](https://github.com/jesdga95/basalt/issues/2477): first prompt hangs with int8 KV on a 5070 Ti / 32 GB (not seen here). A community 5070 Ti run reports 568.6 tok/s decode, 14.0K / 17.9K prefill at 16K / 64K ([#2314](https://github.com/jesdga95/basalt/pull/2314), flags unstated). |
+| llama.cpp b12977 (CUDA 13.5) | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | tested (fallback) | 2026-12-12 | 65 / 111 / 125 / 133, prefill ~870. Newer: b13171 (2026-12-11) and a DFlash fix (#34486, 2026-12-12); Qwen4 DFlash2 conversion PR #33695 still open. Any `-ot` disables `--fit`; leave placement to `--fit`. Has `--ple`, `--lazy-mode`, `--n-cpu-moe`, `draft-dflash2`, `--moe-cache-mib`. |
 | qwen4_fast v0.4.1 | [chenwainuo/qwen4_fast](https://github.com/chenwainuo/qwen4_fast) | tested | 2026-12-13 | 72 / 147 / 160 / 230, prefill ~2,100. Windows build greedy-only; maps n-gram table into RAM. `install.ps1 -Stack qwen4fast`. |
 | aktor-lab Basalt fork | [aktor-lab/Qwen4-Basalt-NVFP4](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4) | watch | 2026-12-12 | Pins `aktor-lab/basalt@2d37ba02` (16 GB tuning branch), source build only. Upstream v0.7.3 used instead. |
 | TensorFold FITQ | [aktor-lab/Qwen4-TensorFold-FITQ](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ) | installed (WSL wrapper) | 2026-12-12 | The source report's first pick. Linux + CUDA 13 + Zig; needs ≥24 GiB in WSL (capped at 8 GB here). Published 16 GB numbers 135–220 tok/s trail Basalt. [wsl/tensorfold.sh](../wsl/tensorfold.sh). |
 | LookAtMyQuant | [ShinMegamiBoson/lookatmyquant](https://github.com/ShinMegamiBoson/lookatmyquant), [site](https://lookatmyquant.com) | rejected | 2026-12-12 | Triton/PyTorch, no Windows; the 14.7 GB split doesn't fit beside the desktop. |
 | Betelgeuse | [Betelgeuse-AI/Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse) | rejected | 2026-12-12 | llama.cpp fork tuned for 12 GB / RTX 3060; Windows sm_120 build compile-only. Its main features are now in mainline llama.cpp. |
-| vLLM / SGLang | – | rejected | 2026-12-12 | A 35B MoE at usable precision doesn't fit 16 GB; neither offloads experts as well. |
+| vLLM v0.35.0 / SGLang v1.0.0 | [vLLM](https://github.com/vllm-project/vllm/releases), [SGLang](https://github.com/sgl-project/sglang/releases/tag/v1.0.0) | rejected | 2026-12-13 | A 35B MoE at usable precision doesn't fit 16 GB. vLLM 0.35 adds Blackwell FP8 for Qwen4-Exp; SGLang 1.0 can page experts from disk. Neither mentions Windows. |
+| QEngine 2.3.0 | [bpx03/QEngine](https://github.com/bpx03/QEngine) | **watch: test next** | 2026-12-13 | Windows-native installer, sm_120, dynamic DFlash2 (0–7 draft tokens), 4-bit KV. Its one 16 GB figure: 240 / 257 tok/s narrative / code (MTP default on 16 GB). |
+| Strata v0.2.30 | [Niko1221/Strata](https://github.com/Niko1221/Strata) | watch | 2026-12-13 | App + Qwen4 engine, Windows installer, CUDA 12.9/13. Published RTX 5080 figure: 312 → 393 tok/s (GSQ-RCO IQ2_S, DFlash2), below our 447. |
+| ExLlamaV3 1.7.4 | [turboderp-org/exllamav3](https://github.com/turboderp-org/exllamav3/releases), [EXL3 quants](https://huggingface.co/turboderp/Qwen4-35B-A3B-exl3) | watch | 2026-12-13 | Qwen4 since 1.7.0, Windows wheels; no expert offload documented, so a 35B MoE won't fit 16 GB at useful bpw. |
+| ik_llama.cpp | [#3083](https://github.com/ikawrakow/ik_llama.cpp/pull/3083), [#3103](https://github.com/ikawrakow/ik_llama.cpp/pull/3103) | watch | 2026-12-13 | Qwen4, DFlash2, MTP; source build. 4070 with CPU experts: 43 → 78 tok/s code. |
+| sergqwer/strata-nvfp4 | [repo](https://github.com/sergqwer/strata-nvfp4) | watch | 2026-12-13 | Strata fork, GPTQ q4i pack, 512K; its 16 GB figures are emulated on a 5090. |
+| Gizlang NV4 | [gizai/Qwen4-35B-A3B-Gizlang-NV4](https://huggingface.co/gizai/Qwen4-35B-A3B-Gizlang-NV4) | rejected | 2026-12-13 | Closed-source plugin, preview. |
+| satellitedown/qwengine | [repo](https://github.com/satellitedown/qwengine) | rejected | 2026-12-13 | Needs ≥24 GB with every expert in VRAM. |
+| TensorRT-LLM 1.4.0rc6 / TensorRT-Edge-LLM | [releases](https://github.com/NVIDIA/TensorRT-LLM/releases) | rejected | 2026-12-13 | Qwen4-Exp on RTX PRO 6000 only; Edge's MoE support is Qwen3-30B-A3B. |
+| KTransformers, PowerInfer, MLC-LLM | – | rejected | 2026-12-13 | No Qwen4 support found. |
+| Ollama v0.40.21, LM Studio 1.2.6 | – | rejected | 2026-12-13 | llama.cpp underneath; no gain over running llama.cpp directly. |
 
 ## Weights and quant packs
 
@@ -27,12 +38,18 @@ Measured numbers are output tok/s, reasoning off, prose / code / JSON / edit, un
 |---|---|---|---|---|---|
 | Basalt stock NVFP4 | [jesdga/Qwen4-35B-A3B-Basalt](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) | 34.4 GB | 93.71% top-1, KLD 0.072 | **default** | Fastest measured here despite ~36% of experts in RAM. |
 | STQ-Trellis 3.0 / 2.75 / 2.5 bpw (Basalt) | [florian862-art/Qwen4-35B-A3B-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt) | 28.5 / 27.5 / 26.5 GB | 91.22% / 90.00% / 88.78% | tested (3.0), deleted | 3.0 bpw: 200 / 249 / 405 / 559 (2026-12-13), 194 / 295 / 471 / 656 (2026-12-12). |
-| Unsloth UD-IQ4_XS GGUF | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) | 20.5 + 11.5 GB | not published on the same suite | tested; shard 1 deleted | Shard 2 (n-gram table, IQ4_NL) kept; it is byte-identical to qwen4_fast's. |
+| Unsloth UD-IQ4_XS GGUF | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) | 20.5 + 11.5 GB | KLD 0.0532 / 91.83% top-1 (Unsloth's suite) | tested; shard 1 deleted | Shard 2 (n-gram table, IQ4_NL) kept; it is byte-identical to qwen4_fast's. Unsloth now points to Qwen's official MTP weights of 2026-12-07 ("15–20% faster"); re-fetch the MTP head before the next llama.cpp test. |
 | Unsloth UD-Q3_K_XL GGUF | same | 19.4 + 11.5 GB | – | pinned, untested | The step down if RAM is short. |
 | GSQ-RCO IQ3_XXS GGUF | [ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) | 14.47 GiB + n-gram | "99.6% of base" (post; not checked) | watch | The 1M-context RTX 3060 recipe uses it. |
 | qwen4_fast IQ3_XXS track | [chenwainuo/Qwen4-35B-A3B-qwen4_fast](https://huggingface.co/chenwainuo/Qwen4-35B-A3B-qwen4_fast) | 27.0 GB | GSQ-RCO repack | tested, deleted | See qwen4_fast above. |
 | DjsantiX GSQ-RCO Basalt pack | Hugging Face (DjsantiX) | – | – | rejected | Its own numbers are 100–153 tok/s. |
-| TensorFold FITQ 3.00 / 4.00 bpw presets | aktor-lab (above) | – | "4.00 bpw improved in v1.0.3" | watch | Needs the WSL stack. |
+| TensorFold FITQ 3.00 / 3.50 / 4.00 bpw presets | aktor-lab (above) | – | KL 0.0921 / 0.0519 / 0.0219 (aktor's own corpus) | watch | Needs the WSL stack. |
+| Basalt MXFP8 8-bit pack | Basalt v0.7.2 | not checked (8-bit experts: larger than NVFP4) | KLD 0.0390 / 95.37% top-1 | watch | More accurate, much larger; doesn't fit beside the desktop at speed. |
+| Basalt EXL3 6.08 bpw pack | [precision doc](https://github.com/jesdga95/basalt/blob/main/docs/precision/qwen4-35b-a3b.md) | 39.0 GiB | KLD 0.0360 | watch | RTX 5080: 180 tok/s plain, 242 with DFlash 2 (reported). The accuracy option, if disk and RAM allow. |
+
+Accuracy numbers from different suites aren't comparable: the same Unsloth UD-Q8_K_XL file scores KLD 0.0330 on
+Basalt's suite and 0.0171 on Unsloth's. Within Basalt's suite (417 conversations vs BF16): MXFP8 0.0390 < NVFP4
+0.0721 < STQ 3.0 0.1330 < STQ 2.75 0.1707 < STQ 2.5 0.2118; NVFP4 KV adds ~0.006–0.007 over int8 KV.
 
 ## Drafters (speculative decoding)
 
@@ -41,6 +58,12 @@ Measured numbers are output tok/s, reasoning off, prose / code / JSON / edit, un
 | DFlash2 block drafter | `RadixArk/Qwen4-35B-A3B-Dflash2`, built into Basalt packs; `draft-dflash2` in llama.cpp | **default** (Basalt `fast` / `long` / `max`) | No licence tag on its own model card; the STQ and TensorFold repos label it Apache-2.0. |
 | MTP head | built into the model | tested (Basalt `-Mode mtp`, llama.cpp) | ~0.5 GiB less VRAM than DFlash2; best free-prose speed here (273 tok/s). |
 | SamLookup (suffix automaton) | qwen4_fast "hybrid" mode | tested | Combined with DFlash2 in qwen4_fast. |
+| DMTP (`--drafter dmtp`) | Basalt v0.7.2+, needs a pack with a `dmtp` section | watch | MTP for the first token, a DFlash2-style block behind it; draft round 6.5 → 5.0 ms. Check whether the NVFP4 pack carries it. |
+| incoai DFlash2 (long-context fine-tune) | [incoai/Qwen4-35B-A3B-DFlash2](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) | watch | No acceptance numbers; SGLang quick start. |
+| diffbot tuned MTP head | [diffbot/Qwen4-35B-A3B](https://huggingface.co/diffbot/Qwen4-35B-A3B) | watch | vLLM only: 464 vs 223 tok/s on an RTX PRO 6000. |
+| EAGLE-3 | – | – | None published for Qwen4. |
+
+RadixArk's DFlash2 accepts 4.35 tokens per round pooled at T=1 but 2.79 on MT-Bench, which is why prose gains least.
 
 ## GPU, driver and OS tuning ("unlocking" the card)
 
@@ -60,7 +83,7 @@ here with sources.
 
 | Claim | Source | What it really is | Our best comparable |
 |---|---|---|---|
-| 732 tok/s sustained, 825 peak, RTX 5070 Ti Laptop 12 GB, "stock NVFP4 + DFlash 2", 512K ctx | [X post](https://x.com/fawnunwrap/status/2131388148773204276/video/1) | Unreleased, unverifiable. Best public 5070 Ti Laptop figure found: 283.6 tok/s (Basalt v0.7.0, NVFP4). | 801–819 tok/s on code edits (structured output); 447 writing code. |
+| 732 tok/s sustained, 825 peak, RTX 5070 Ti Laptop 12 GB, "stock NVFP4 + DFlash 2", 512K ctx | [X post](https://x.com/fawnunwrap/status/2131388148773204276/video/1) | Unreleased, unverifiable; still nothing public on GitHub, Hugging Face or [llamaperf](https://llamaperf.com/gpu/rtx-5070-ti-laptop-12gb) on 2026-12-13. Best public 5070 Ti Laptop figure: 283.6 tok/s (Basalt v0.7.0, NVFP4). | 801–819 tok/s on code edits (structured output); 447 writing code. |
 | qwen4_fast: RTX 5080 653 tok/s (5090 1,480 … 3060 178) | [chenwainuo/qwen4_fast](https://github.com/chenwainuo/qwen4_fast), [picker](https://qwen4-fast.vercel.app) | HumanEval-164 average, headless Linux, 100% experts in VRAM; its general-prompt runs crashed. | qwen4_fast here: 147 code. Basalt NVFP4: 447 code. |
 | Full 1M context on an RTX 3060 12 GB, ~33 tok/s decode | [X post](https://x.com/DogukanUrker/status/2129542368403845427) | A context-length recipe (all experts in RAM, q4_0 KV), not a speed one. | NVFP4 `max` loads 1M context; 555K-token prompt stopped by the RAM guard. |
 | RTX 5090 ~2,316 tok/s (FITQ 4.00 bpw + DFlash2) | the source report | A highly repetitive code edit, the drafter's best case. | 819 on our edit workload. |

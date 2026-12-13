@@ -57,16 +57,28 @@ def gpu_used_mib():
         return -1
 
 
-def ram_free_mib():
-    import ctypes
+ram_free_mib = bench.ram_free_mib
 
-    class MEMSTAT(ctypes.Structure):
-        _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in (
-            "total", "avail", "pf_total", "pf_avail", "virt_total", "virt_avail", "ext")]
-    m = MEMSTAT()
-    m.len = ctypes.sizeof(m)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    return {"ram_free_mib": m.avail // 2**20, "commit_free_mib": m.pf_avail // 2**20}
+
+def wait_for_ram(min_gib, max_wait_min, log):
+    """Hold the next config until enough RAM is free: below ~9 GiB Basalt puts experts on the SSD (3-4x slower)."""
+    if not min_gib:
+        return True
+    deadline = time.time() + max_wait_min * 60
+    said = False
+    while True:
+        free = ram_free_mib()["ram_free_mib"] / 1024
+        if free >= min_gib:
+            if said:
+                log(f"RAM free {free:.1f} GiB: starting")
+            return True
+        if time.time() > deadline:
+            log(f"RAM free {free:.1f} GiB after {max_wait_min} min, below {min_gib} GiB: running anyway (recorded)")
+            return False
+        if not said:
+            log(f"waiting for {min_gib} GiB free RAM (now {free:.1f} GiB; other programs hold it)...")
+            said = True
+        time.sleep(30)
 
 
 PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit", re.I)
@@ -100,6 +112,8 @@ def main():
     p.add_argument("--engine-args", default="", help="extra engine flags for every config in this run")
     p.add_argument("--tag", default="", help="suffix for the stored config name, e.g. @r512")
     p.add_argument("--agent-context", type=int, default=24000)
+    p.add_argument("--min-free-ram-gib", type=float, default=0, help="wait before each config until this much RAM is free")
+    p.add_argument("--max-wait-min", type=float, default=180)
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--prefill-runs", type=int, default=2)
     p.add_argument("--reasoning", default="off,on", help="off, on, or off,on")
@@ -116,6 +130,7 @@ def main():
     workloads = [w for w in a.workloads.split(",") if w]
     for base in a.configs.split(","):
         cfg = dict(CONFIGS[base])
+        ram_ok = wait_for_ram(a.min_free_ram_gib, a.max_wait_min, log)
         if a.engine_args:
             cfg["engine_args"] = (cfg.get("engine_args", "") + " " + a.engine_args).strip()
         key = base + a.tag
@@ -128,7 +143,8 @@ def main():
         if cfg.get("engine_args"):
             cmd += ["-EngineArgs", cfg["engine_args"]]
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
-        session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": workloads, "vram_used_before_mib": used0, **ram_free_mib()}
+        session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": workloads, "vram_used_before_mib": used0, **ram_free_mib(),
+                   "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", "")}
         old = data["results"].get(key) if a.merge else None
         entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
         entry["config"] = cfg

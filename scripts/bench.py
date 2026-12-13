@@ -275,6 +275,22 @@ def fmt(v, spec=".1f"):
     return "-" if v is None else format(v, spec)
 
 
+def ram_free_mib():
+    """Free RAM and free commit (Windows GlobalMemoryStatusEx); None elsewhere."""
+    try:
+        import ctypes
+
+        class MEMSTAT(ctypes.Structure):
+            _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in (
+                "total", "avail", "pf_total", "pf_avail", "virt_total", "virt_avail", "ext")]
+        m = MEMSTAT()
+        m.len = ctypes.sizeof(m)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return {"ram_free_mib": m.avail // 2**20, "commit_free_mib": m.pf_avail // 2**20}
+    except (AttributeError, OSError):
+        return {"ram_free_mib": None, "commit_free_mib": None}
+
+
 class GpuSampler:
     """Samples nvidia-smi every 250 ms while a workload runs: is the GPU actually busy, and how hard?"""
 
@@ -334,6 +350,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
     for name in workloads:
         mt = game_max_tokens if name == "game" else MAX_TOKENS[name][thinking] if name in MAX_TOKENS else max_tokens
         rs = []
+        ram0 = ram_free_mib()["ram_free_mib"]
         with GpuSampler() as gpu:
             for i in range(runs):
                 prompt = agent_prompt(agent_context) if name == "agent" else WORKLOADS[name]
@@ -355,6 +372,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
         m = {k: med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "tokens", "reasoning_tokens",
                                      "total_s", "e2e_tps", "answer_tps", "read_tps", "prompt_tokens", "server_prompt_tps")}
         m["gpu"] = g = gpu.summary() or {}
+        m["ram_free_mib"] = [ram0, ram_free_mib()["ram_free_mib"]]  # at start and end: other programs move it
         note = ""
         if name == "game":
             m["parses"] = sum(r["parses"] for r in rs)
