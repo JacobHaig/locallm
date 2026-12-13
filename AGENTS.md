@@ -1,0 +1,87 @@
+# Agent guide for locallm
+
+Goal: run **Qwen4-35B-A3B** as fast as possible, at the best accuracy, on this one PC (RTX 5080 16 GB driving the
+desktop, Core Ultra 9 285K, 32 GB RAM, Windows 11 Home), behind an OpenAI-compatible API at `http://127.0.0.1:8090/v1`.
+The repo writes no engine; it pins, installs, serves, benchmarks and documents the community stacks.
+
+## Start of a session
+
+1. Read the latest entry in [`docs/journal/`](docs/journal/): it ends with a **Next** list, which is the queue.
+2. Skim [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (best numbers so far, with conditions) and
+   [`docs/LANDSCAPE.md`](docs/LANDSCAPE.md) (everything considered, and its status).
+3. `git status`, `git log --oneline -10`. Work happens on branch `benchmark-suite`, PR #1 on the private repo
+   `JacobHaig/locallm`.
+4. `.\scripts\doctor.ps1` for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
+
+## Keep the record (the user asked for this explicitly)
+
+- **Journal, every day.** Append to `docs/journal/YYYY-MM-DD.md` as work happens (template in
+  [`docs/journal/README.md`](docs/journal/README.md)): what was asked, what changed, every test with its conditions and
+  result, what was learned, what was decided and why, problems, next steps. Add the day to the journal index.
+- **Landscape, every find.** Any engine, fork, quant, drafter, tool, tuning trick or social-media claim that comes up
+  goes into `docs/LANDSCAPE.md` with link, date, status (`default` / `tested` / `installed` / `rejected` / `watch`) and
+  the evidence. Nothing gets lost.
+- **Benchmarks, as they happen.** Raw output into `docs/benchmarks/<date>-<name>/` (matrix.json, matrix.md, server
+  logs, generated code, report.html); a dated section plus the progress table in `docs/BENCHMARKS.md`; render with
+  `scripts/report.py`. Always record free VRAM before load, free RAM, and what else was running.
+- **Reports on the PR.** When a result set lands, commit it, then post a short report comment on PR #1 built from the
+  committed files. A local `pr-claim-check` hook blocks `gh` posts until numbers are checked; re-run with
+  `CLAIMS_VERIFIED=1` only after checking every figure against the committed data.
+- Commit and push to `benchmark-suite` as work lands (approved by the user). **No CI.**
+
+## Rules
+
+- **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.ps1`, or the
+  process list) and wait or ask. Only stop the servers this repo starts, by image name: `basalt.exe`,
+  `llama-server.exe`, `qwen4_fast_iq.exe`, `qwen4_fast.exe` (see `kill_servers()` in `scripts/matrix.py`). Never
+  kill by a command-line substring: it matched this agent's own shell twice.
+- **No hardware or system changes without an explicit yes**: clocks, power limits, BIOS, registry (TdrDelay), driver
+  settings, page file. Document the option in `docs/TUNING.md`, propose it, measure before and after once approved.
+- **Ask before deleting models** (they are 25–35 GB downloads). Disk on C: is tight; the page file can grow to 40 GB.
+- Models and runtimes live in `%LOCALAPPDATA%\locallm` (override `LOCALLM_HOME`), never in the repo: it is in OneDrive.
+- Every download is pinned with SHA-256 in `config/pins.json`.
+- Don't put the user's name or email in requests to outside services.
+- This repo has no Plane project; no Plane identifiers in PR titles.
+
+## Machine facts and gotchas
+
+- Port 8080 belongs to Orca: the server uses **8090**.
+- Windows PowerShell **5.1** runs the scripts: no `&&`, embedded `"` in native args must be escaped (`serve.ps1`
+  does it). Python 3.14 with `uv`; `hf` CLI; `gh` logged in.
+- Running `basalt.exe` from Git Bash fails (CUDA 13 DLLs not on PATH): go through PowerShell and `Add-Cuda13ToPath`
+  from `scripts/common.ps1`.
+- WDDM: `nvidia-smi` shows per-process VRAM as N/A; `doctor.ps1` reads the GPU Process Memory counters instead
+  (they overlap; the sum can exceed the total).
+- The card: PCIe Gen 5 ×16, Resizable BAR on, power limit fixed at 360 W (max = default), ~210 W used while
+  generating. Generation is limited by RAM-held experts and app-held VRAM, not power or heat.
+- Basalt sizes its GPU and RAM expert tiers from free memory at start. With <~9 GiB RAM free it leaves experts on the
+  SSD and speed drops 3–4×. Its RAM guard (`--ram-reserve-mib`, default 2048) stops long prompts when free RAM falls
+  under 2 GB. Check `[server] loaded ... cuda0=...GiB ram=...GiB` and any `experts on SSD` warning in the server log.
+- `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
+  tokens per module.
+- qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).
+- The user often has Discord, Brave, Steam, VS Code and Orca open; they hold 2–5 GB of VRAM and 5–10 GB of RAM.
+
+## Commands
+
+```powershell
+.\scripts\doctor.ps1
+.\scripts\install.ps1 [-Stack basalt|llamacpp|qwen4fast] [-Model <pin>]
+.\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-DryRun]
+python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
+python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
+python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchmarks\2026-12-12-llamacpp-iq4xs-fast.json]
+```
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `scripts/` | doctor, install, serve, bench, matrix, report, common |
+| `config/pins.json` | every runtime and model download, pinned |
+| `docs/STACKS.md` | per-stack facts and the posted claims, checked |
+| `docs/TUNING.md` | Windows / VRAM / RAM / GPU tuning, and the RTX "unlock" options |
+| `docs/BENCHMARKS.md` | dated results and the progress table |
+| `docs/LANDSCAPE.md` | every framework, library, quant, drafter and claim considered |
+| `docs/journal/` | one file per day |
+| `docs/benchmarks/` | raw data, logs, generated games, HTML reports |

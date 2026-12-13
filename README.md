@@ -4,14 +4,19 @@ Run **Qwen4-35B-A3B** (35B-parameter MoE, ~3B active per token) as fast as an **
 OpenAI-compatible API at `http://127.0.0.1:8090/v1`, on native Windows 11.
 
 This repo writes no inference engine of its own. It distills the community stacks that already produce the headline
-numbers into pinned, hash-checked install and serve scripts, plus a benchmark, so the whole setup is three commands.
+numbers into pinned, hash-checked install and serve scripts, plus a benchmark suite, so the whole setup is three
+commands.
+
+**On this PC:** 819 tok/s on code edits, ~450 tok/s writing code, a complete 3D Snake game in 5 seconds, prompts read
+at 13–17K tok/s, 256K context. Full matrix: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), and the
+[HTML report](docs/benchmarks/2026-12-13-matrix/report.html) (download and open it in a browser).
 
 ## Quick start
 
 ```powershell
-.\scripts\doctor.ps1                 # read-only check of GPU, RAM, disk, Windows settings
-.\scripts\install.ps1                # Basalt v0.7.3 + STQ 3.0 bpw pack (28.5 GB download)
-.\scripts\serve.ps1                  # http://127.0.0.1:8090/v1, model "qwen4"
+.\scripts\doctor.ps1                 # read-only check of GPU, RAM, disk, Windows settings, apps holding VRAM
+.\scripts\install.ps1                # Basalt v0.7.3 + stock NVFP4 pack (34.4 GB download)
+.\scripts\serve.ps1                  # http://127.0.0.1:8090/v1, model "qwen4", 256K context
 python .\scripts\bench.py            # in a second terminal
 ```
 
@@ -25,54 +30,69 @@ curl.exe http://127.0.0.1:8090/v1/chat/completions -H "Content-Type: application
   -d '{\"model\":\"qwen4\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}'
 ```
 
-Basalt also serves `/v1/messages` (Anthropic), `/v1/responses`, `/health` and `/metrics`.
+Basalt also serves `/v1/messages` (Anthropic), `/v1/responses`, `/health` and `/metrics`. To skip reasoning, send
+`"reasoning_effort": "off"` and `"chat_template_kwargs": {"enable_thinking": false}` (what `bench.py` does).
 
 ## What runs, and why this stack
 
-| | Default: **Basalt + STQ 3.0 bpw** | Fallback: **llama.cpp + Unsloth UD-IQ4_XS** |
-|---|---|---|
-| Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.7.3, prebuilt Windows x64, Blackwell-only | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b12977, CUDA 13.5 build with native sm_120 |
-| Weights | [florian862-art/Qwen4-35B-A3B-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt), 28.5 GB | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), 32.0 GB |
-| Accuracy vs BF16 | 91.2% top-1, KLD 0.133 (stock NVFP4: 93.7%) | not published on the same suite |
-| Speculative decoding | DFlash2 block drafter (built into the pack) | MTP head (built into every Unsloth quant) |
-| Published 16 GB decode | 334 conv / 741 struct / 263 prose tok/s (5070 Ti, Linux) | none for 16 GB; MTP gives ~1.5× over plain decode (Unsloth) |
-| Your exact setup | upstream has Windows RTX 5080 + 31 GB RAM community runs: 270 / 720 / 236 tok/s, prefill 12.7K tok/s | — |
-| **Measured on this PC** (prose / code / JSON / edit) | **194 / 295 / 471 / 656 tok/s**, prefill ~7,000 tok/s | 65 / 111 / 125 / 133 tok/s, prefill ~870 tok/s |
-| RAM used | ~12–14 GB (`--ple-io direct`) | CPU experts + n-gram table, placed by `--fit` |
+| | Default: **Basalt + NVFP4** | Alt: **Basalt + STQ 3.0 bpw** | Fallback: **llama.cpp + UD-IQ4_XS** |
+|---|---|---|---|
+| Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.7.3, prebuilt Windows x64, Blackwell-only | same | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b12977, CUDA 13.5, native sm_120 |
+| Weights | [jesdga/Qwen4-35B-A3B-Basalt](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) NVFP4, 34.4 GB | [florian862-art/…-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt), 28.5 GB | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), 32.0 GB |
+| Accuracy vs BF16 | **93.7% top-1** | 91.2% top-1, KLD 0.133 | not published on the same suite |
+| Speculative decoding | DFlash2 block drafter (or `-Mode mtp`) | same | MTP head |
+| Placement here | 12.5 GiB on the GPU, ~7 GiB of experts in RAM | ~98% of experts in VRAM | CPU experts + n-gram table, via `--fit` |
+| **Measured** prose / code / JSON / edit | **212 / 447 / 531 / 819 tok/s** | 200 / 249 / 405 / 559 (Dec 12: 194 / 295 / 471 / 656) | 65 / 111 / 125 / 133 |
+| **Measured** 3D Snake game, one shot | **462 tok/s, 5 s** | 260 tok/s, 8 s | — |
+| **Measured** prompt reading | **13–15K tok/s** at 4K and 135K tokens | 5–12K | ~870 |
 
-Basalt leads on every published number for this card, and it is the only stack in the original report with a prebuilt Windows
-binary *and* measured runs on a Windows RTX 5080. The **STQ pack** beats the stock 46 GB NVFP4 pack on 16 GB: it
-keeps ~98% of experts in VRAM instead of spilling 35% to RAM, so decode is as fast or faster for 2.5 points of top-1.
-It also fits on disk, which the NVFP4 pack does not on this machine today.
+Reasoning off, greedy, median of 3 runs. With reasoning on, NVFP4 `long` gives 217 / 347 / 478 / 594, and the game
+takes 13 s at 333 tok/s including ~2,900 reasoning tokens. Every configuration's Snake game parsed as valid Python.
+
+The NVFP4 pack spills about a third of its experts to RAM on this card and *still* beats the STQ pack, which keeps
+nearly all of them in VRAM, at 2.5 points higher accuracy. Against STQ's best result on either test day it is 1.5×
+faster writing code, 1.7× on the game, 1.25× on prose and edits and 1.15× on JSON. (The STQ runs had 2.4–3.1 GB of
+VRAM held by other apps against ~1 GB for NVFP4; an equal rerun wasn't possible because STQ was deleted to make disk
+room.) NVFP4 is the 5080's native tensor-core format, while STQ's 3-bit codes have to be decoded in the kernel, which
+is the likely reason. The earlier pick of STQ was made on published numbers and on disk space.
+
+`long` (256K context, NVFP4 KV) is the default because it measured the same speed as `fast` (64K, int8 KV) and loads
+the same split; its KV cache costs +0.006 KLD. Basalt borrows expert slots for KV only above ~64K of actual context.
 
 Why not the others (detail in [docs/STACKS.md](docs/STACKS.md)):
 
-- **TensorFold FITQ** (the report's first pick): Linux + CUDA 13 + Zig only. Published 16 GB numbers (135–220 tok/s
-  on a 5060 Ti) trail Basalt. Needs ≥24 GiB inside WSL, which is capped at 8 GB here. Kept as an optional WSL
-  wrapper: [wsl/tensorfold.sh](wsl/tensorfold.sh).
+- **qwen4_fast** (chenwainuo, "653 tok/s on an RTX 5080"): installed and measured here at 72–230 tok/s. Its number
+  is a HumanEval average with every expert resident on a headless Linux card. Here 7–12% of its experts sit in RAM,
+  the GPU shows 99% busy at 108 W while it waits on PCIe, and the Windows build is greedy-only. `.\scripts\install.ps1 -Stack qwen4fast` if you want
+  to try it.
+- **TensorFold FITQ**: Linux + CUDA 13 + Zig only, slower published 16 GB numbers, needs ≥24 GiB inside WSL. Kept as
+  an optional WSL wrapper: [wsl/tensorfold.sh](wsl/tensorfold.sh).
 - **LookAtMyQuant 14.7 GB**: Triton/PyTorch, no Windows support, and 14.7 GB doesn't fit beside the desktop.
-- **Betelgeuse**: tuned for 12 GB / RTX 3060; its Windows sm_120 build is compile-only, not runtime-validated.
-  Mainline llama.cpp now has its main features (`--moe-cache-mib`, `--ple`, `draft-dflash2`).
+- **Betelgeuse**: tuned for 12 GB / RTX 3060; its Windows sm_120 build is compile-only.
 - **gpu-unlock**: doesn't support RTX 50-series.
-- **vLLM / SGLang**: a 35B MoE at usable precision doesn't fit in 16 GB, and neither offloads experts as well as
-  these engines.
+- **vLLM / SGLang**: a 35B MoE at usable precision doesn't fit in 16 GB, and neither offloads experts as well.
 
 ## Options
 
 ```powershell
-.\scripts\install.ps1 -Model basalt-stq-2.75    # 100% experts in VRAM with ~1.5 GB less free VRAM; 90.0% top-1
+.\scripts\install.ps1 -Model basalt-stq-3.0     # 28.5 GB pack: less disk, slower, 91.2% top-1
 .\scripts\install.ps1 -Stack llamacpp           # fallback stack
+.\scripts\install.ps1 -Stack qwen4fast          # chenwainuo/qwen4_fast v0.4.1 + IQ3_XXS track
 .\scripts\install.ps1 -SkipModel                # runtime only (~1 GB)
 
-.\scripts\serve.ps1 -Mode fast                  # 64K ctx, int8 KV (default)
-.\scripts\serve.ps1 -Mode long                  # 256K ctx, NVFP4 KV
-.\scripts\serve.ps1 -Mode mtp                   # MTP drafter: ~0.5 GiB less VRAM than DFlash2
-.\scripts\serve.ps1 -Model basalt-stq-2.75
+.\scripts\serve.ps1                             # long: 256K ctx, NVFP4 KV (Basalt default)
+.\scripts\serve.ps1 -Mode fast                  # 64K ctx, int8 KV
+.\scripts\serve.ps1 -Mode mtp                   # MTP drafter: ~0.5 GiB less VRAM, best free-prose speed (273 tok/s)
+.\scripts\serve.ps1 -Mode max                   # the full 1M context; needs free RAM, see docs/TUNING.md
 .\scripts\serve.ps1 -EngineArgs '--expert-cache 3500 --vram-reserve-mib 1024'
 .\scripts\serve.ps1 -DryRun                     # print the command only
 
-python .\scripts\bench.py --runs 5 --json bench-stq30.json
+python .\scripts\bench.py --runs 5 --json bench-mine.json
 python .\scripts\bench.py --thinking            # reasoning on (agent-realistic)
+python .\scripts\bench.py --workloads game      # one-shot 3D Snake game; saves the code to bench-out/
+python .\scripts\bench.py --prefill 4096,32768,131072
+python .\scripts\matrix.py --configs nvfp4:fast,nvfp4:long   # start each config, bench it, stop it
+python .\scripts\report.py docs\benchmarks\2026-12-13-matrix\matrix.json --out report.html
 ```
 
 ## Where things go
@@ -82,24 +102,24 @@ python .\scripts\bench.py --thinking            # reasoning on (agent-realistic)
 | Engines, CUDA 13 DLLs, models, download cache | `%LOCALAPPDATA%\locallm` (override: `$env:LOCALLM_HOME = 'D:\locallm'`) |
 | Pinned versions, URLs, SHA-256 | [config/pins.json](config/pins.json) |
 
-Models stay **out of this repo** because it lives in OneDrive: syncing a 28 GB file, or OneDrive evicting it to
+Models stay **out of this repo** because it lives in OneDrive: syncing a 34 GB file, or OneDrive evicting it to
 the cloud, breaks the memory-mapped reads both engines rely on. Models should sit on a local NVMe drive.
 
-Your system CUDA 12.9 toolkit isn't touched; both engines use the CUDA 13.5 runtime and cuBLAS DLLs installed next
+Your system CUDA 12.9 toolkit isn't touched; the engines use the CUDA 13.5 runtime and cuBLAS DLLs installed next
 to them (driver 610.60 runs them).
 
-Full measured results and conditions: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+## Getting more out of the card
 
-## Getting the published numbers
+The published 16 GB numbers assume ~15.5 GiB of free VRAM. On this desktop the 5080 also drives the display, and
+2–5 GB is taken before the model loads; `doctor.ps1` lists which apps hold it (desktop compositor ~1.2 GB, Discord
+~0.9 GB, Brave ~0.5 GB when measured). In order of impact (details in [docs/TUNING.md](docs/TUNING.md)):
 
-The published 16 GB numbers assume ~15.5 GiB of free VRAM. On this desktop the 5080 also drives the display, so
-anywhere from 2 to 5 GB is taken before the model loads. In order of impact (details in [docs/TUNING.md](docs/TUNING.md)):
-
-1. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now). This frees the whole
-   card.
-2. Close GPU-heavy apps (browsers, Electron apps, games) before starting the server.
-3. Raise `TdrDelay`, grant "Lock pages in memory", and keep a page file of at least 32 GB.
-4. If VRAM stays tight, use `-Model basalt-stq-2.75` or `-Mode mtp`.
+1. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now). This frees the
+   whole card: a community RTX 5080 run on Linux with 47 GB RAM got 387 prose / 907 JSON tok/s from this pack.
+2. Close GPU-heavy apps, or turn off their hardware acceleration, before starting the server.
+3. Keep RAM free for long prompts: Basalt stops a request when free RAM drops under 2 GB, which is what ended the
+   512K-token test here.
+4. Raise `TdrDelay`, and keep a page file of at least 32 GB.
 
 Expect real coding/agent traffic at roughly 60–80% of the bench's structured-output peak: drafters accept fewer
 tokens on novel prose than on JSON or repetitive edits.
@@ -110,11 +130,14 @@ tokens on novel prose than on JSON or repetitive edits.
 scripts/doctor.ps1    read-only machine check
 scripts/install.ps1   pinned, hash-verified install of a stack + model
 scripts/serve.ps1     start the OpenAI-compatible server
-scripts/bench.py      stdlib benchmark: decode tok/s, TTFT, per workload
+scripts/bench.py      stdlib benchmark: output tok/s, TTFT, prompt reading, GPU load, one-shot game
+scripts/matrix.py     run bench.py across stacks x modes x reasoning, one server at a time
+scripts/report.py     render a matrix as a self-contained HTML report
 scripts/common.ps1    shared helpers
 config/pins.json      every download, pinned
 wsl/tensorfold.sh     optional TensorFold FITQ stack under WSL2
-docs/STACKS.md        the research, distilled and corrected
+docs/STACKS.md        the research, the posted claims, and what they measured here
 docs/TUNING.md        Windows / VRAM / RAM tuning
 docs/BENCHMARKS.md    measured results on this machine
+docs/benchmarks/      raw JSON, server logs, generated games, HTML reports
 ```

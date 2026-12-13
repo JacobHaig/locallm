@@ -49,12 +49,23 @@ WORKLOADS = {
     "struct": 'Return only JSON: an array of 40 objects for fictional employees, each with keys "id" (int), "name", "email", "department", "title", "start_date" (ISO), "salary" (int), "skills" (array of 3 strings).',
     "edit": "Rewrite the following code so every handler logs the request id with the logging module before loading the user. Output the full rewritten code only.\n\n" + FILLER,
     "game": GAME,
+    "agent": None,  # built per run by agent_prompt(): a ~24K-token codebase, then a feature to write
 }
 SHORT = ["prose", "code", "struct", "edit"]
+ALL = SHORT + ["game", "agent"]
 
 # Qwen's recommended sampling with reasoning on. Reasoning off stays greedy so runs are comparable.
 THINK_SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20}
 TOKENS_PER_RECORD = 24.4  # measured on Qwen4's tokenizer for the prefill record line below
+TOKENS_PER_MODULE = 668  # measured on Qwen4's tokenizer: 46 modules + task = 30,904 tokens
+MAX_TOKENS = {"game": (16384, 28000), "agent": (6144, 24000)}  # (reasoning off, on); other workloads use --max-tokens
+
+ENTITIES = ["Customer", "Order", "Invoice", "Product", "Supplier", "Shipment", "Warehouse", "Payment", "Refund",
+            "Coupon", "Review", "Category", "Employee", "Ticket", "Subscription", "Address", "Cart", "Return",
+            "Batch", "Carrier", "Region", "PriceList", "Discount", "Contract", "Vendor", "Budget", "Account", "Lead"]
+FIELDS = [("name", "str", '""'), ("status", "str", '"active"'), ("amount_cents", "int", "0"), ("region", "str", '"eu"'),
+          ("created_at", "float", "0.0"), ("priority", "int", "3"), ("owner_id", "int", "0"), ("notes", "str", '""'),
+          ("currency", "str", '"EUR"'), ("quantity", "int", "1"), ("archived", "bool", "False"), ("score", "float", "0.0")]
 
 
 def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
@@ -118,12 +129,101 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
         "prompt_tokens": usage.get("prompt_tokens"),
         "decode_tps": (n - 1) / decode_s if n > 1 else 0.0,
         "e2e_tps": n / (t_last - t0),
+        "read_tps": (usage.get("prompt_tokens") or 0) / (t_first - t0) if usage.get("prompt_tokens") else None,
+        "answer_tps": (n - ((usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)) / (t_last - t0),
         "server_tps": timings.get("predicted_per_second"),
         "server_prompt_tps": timings.get("prompt_per_second"),
         "draft_accept": (timings.get("draft_n_accepted") / drafted) if drafted else None,
         "finish": finish,
     }
     return r, "".join(content)
+
+
+def _module(i):
+    """One module of a fake but realistic service codebase: a dataclass, a repository, a service."""
+    e = ENTITIES[i % len(ENTITIES)] + ("" if i < len(ENTITIES) else str(i // len(ENTITIES)))
+    low = e.lower()
+    fs = [FIELDS[(i * 5 + k * 7) % len(FIELDS)] for k in range(4)]
+    fs = list(dict.fromkeys(fs))
+    fields = "\n".join(f"    {n}: {t} = {d}" for n, t, d in fs)
+    checks = "\n".join(f'        if not isinstance(item.{n}, {t}):\n            raise ValidationError("{low}.{n} must be {t}")' for n, t, _ in fs)
+    return f'''
+# ---- file: app/{low}s.py ----
+from dataclasses import dataclass, field, asdict
+from app.core import Repository, ValidationError, NotFound, EventBus, clock
+
+
+@dataclass
+class {e}:
+    id: int
+{fields}
+    tags: list[str] = field(default_factory=list)
+
+
+class {e}Repository(Repository):
+    table = "{low}s"
+
+    def get(self, item_id: int) -> {e}:
+        row = self.db.fetch_one(f"SELECT * FROM {{self.table}} WHERE id = ?", (item_id,))
+        if row is None:
+            raise NotFound(f"{low} {{item_id}}")
+        return {e}(**row)
+
+    def list(self, limit: int = 100, offset: int = 0) -> list[{e}]:
+        rows = self.db.fetch_all(f"SELECT * FROM {{self.table}} ORDER BY id LIMIT ? OFFSET ?", (limit, offset))
+        return [{e}(**r) for r in rows]
+
+    def save(self, item: {e}) -> {e}:
+        self.db.upsert(self.table, asdict(item))
+        return item
+
+    def delete(self, item_id: int) -> None:
+        self.db.execute(f"DELETE FROM {{self.table}} WHERE id = ?", (item_id,))
+
+
+class {e}Service:
+    def __init__(self, repo: {e}Repository, bus: EventBus):
+        self.repo = repo
+        self.bus = bus
+
+    def validate(self, item: {e}) -> None:
+{checks}
+
+    def create(self, item: {e}) -> {e}:
+        self.validate(item)
+        saved = self.repo.save(item)
+        self.bus.publish("{low}.created", {{"id": saved.id, "at": clock()}})
+        return saved
+
+    def update(self, item_id: int, **changes) -> {e}:
+        item = self.repo.get(item_id)
+        for key, value in changes.items():
+            if not hasattr(item, key):
+                raise ValidationError(f"unknown field {{key}}")
+            setattr(item, key, value)
+        self.validate(item)
+        self.bus.publish("{low}.updated", {{"id": item_id, "fields": sorted(changes), "at": clock()}})
+        return self.repo.save(item)
+
+    def remove(self, item_id: int) -> None:
+        self.repo.get(item_id)
+        self.repo.delete(item_id)
+        self.bus.publish("{low}.deleted", {{"id": item_id, "at": clock()}})
+'''
+
+
+def agent_prompt(target_tokens=24000):
+    """A coding-agent request: read a codebase, then write a new feature against it. Measures read and write in one go."""
+    n = max(2, int(target_tokens / TOKENS_PER_MODULE))
+    code = "".join(_module(i) for i in range(n))
+    a, b, c = (ENTITIES[i % len(ENTITIES)] for i in (1, 2, 4))
+    return (f"Session {random.randrange(1 << 48):x}. You are working in this repository:\n{code}\n\n"
+            f"Task: add a new module app/audit.py. It defines an AuditEntry dataclass (id, entity, entity_id, action, "
+            f"fields, at), an AuditRepository in the same style as the repositories above, and an AuditService that "
+            f"subscribes to the EventBus events of {a}Service, {b}Service and {c}Service and records an AuditEntry for "
+            f"every created/updated/deleted event, with a query method history(entity, entity_id). Then write pytest "
+            f"tests for it using in-memory fakes for the database and the bus. Output only the code: app/audit.py "
+            f"first, then tests/test_audit.py, each in its own ```python block.")
 
 
 def check_game(text):
@@ -217,17 +317,31 @@ class GpuSampler:
                 "sm_mhz_avg": avg(3), "temp_max_c": max(cols[4])}
 
 
-def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking, prefill, timeout, save_dir=None, tag="", log=print):
+def _parses(code):
+    try:
+        ast.parse(code)
+        return True
+    except SyntaxError:
+        return False
+
+
+def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking, prefill, timeout, save_dir=None, tag="",
+              log=print, agent_context=24000):
     """Run the workloads (and prefill sizes) and return {name: {"runs": [...], "median": {...}}}."""
     out = {}
     log(f"{'workload':<10} {'client tok/s':>12} {'server tok/s':>12} {'accept':>7} {'TTFT s':>7} {'tokens':>7} {'think':>6}  "
         f"{'GPU%':>4} {'W':>4} {'VRAM':>6}  notes")
     for name in workloads:
-        mt = game_max_tokens if name == "game" else max_tokens
+        mt = game_max_tokens if name == "game" else MAX_TOKENS[name][thinking] if name in MAX_TOKENS else max_tokens
         rs = []
         with GpuSampler() as gpu:
             for i in range(runs):
-                r, text = stream_chat(url, model, WORKLOADS[name], mt, thinking, timeout)
+                prompt = agent_prompt(agent_context) if name == "agent" else WORKLOADS[name]
+                r, text = stream_chat(url, model, prompt, mt, thinking, timeout)
+                if name == "agent":
+                    blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
+                    r["code_blocks"] = len(blocks)
+                    r["parses"] = bool(blocks) and all(_parses(b) for b in blocks)
                 if name == "game":
                     code, info = check_game(text)
                     r.update(info)
@@ -238,13 +352,18 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
                             f.write(code)
                         r["saved"] = path
                 rs.append(r)
-        m = {k: med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "tokens", "reasoning_tokens", "total_s", "e2e_tps")}
+        m = {k: med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "tokens", "reasoning_tokens",
+                                     "total_s", "e2e_tps", "answer_tps", "read_tps", "prompt_tokens", "server_prompt_tps")}
         m["gpu"] = g = gpu.summary() or {}
         note = ""
         if name == "game":
             m["parses"] = sum(r["parses"] for r in rs)
             m["code_lines"] = med(rs, "code_lines")
             note = f"{m['parses']}/{len(rs)} parse, ~{int(m['code_lines'])} lines, {m['total_s']:.0f}s total"
+        if name == "agent":
+            m["parses"] = sum(r["parses"] for r in rs)
+            note = (f"read {int(m['prompt_tokens'] or 0):,} tok at {fmt(m['read_tps'], ',.0f')} tok/s, "
+                    f"{m['parses']}/{len(rs)} parse, {m['total_s']:.0f}s total")
         stopped = sum(r["finish"] == "length" for r in rs)
         if stopped:
             note += f" {stopped}/{len(rs)} hit max_tokens"
@@ -288,7 +407,8 @@ def main():
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--max-tokens", type=int, default=768)
     p.add_argument("--game-max-tokens", type=int, default=None, help="default 16384, or 28000 with --thinking")
-    p.add_argument("--workloads", default=",".join(SHORT), help="comma list of: " + ",".join(WORKLOADS))
+    p.add_argument("--workloads", default=",".join(SHORT), help="comma list of: " + ",".join(WORKLOADS) + " (or 'all')")
+    p.add_argument("--agent-context", type=int, default=24000, help="prompt size of the agent workload, in tokens")
     p.add_argument("--prefill", default="", help="comma list of prompt sizes in tokens, e.g. 4096,16384,32000")
     p.add_argument("--thinking", action="store_true", help="leave reasoning on")
     p.add_argument("--save-dir", default="bench-out", help="where the game's code is written")
@@ -298,7 +418,7 @@ def main():
 
     model = a.model or pick_model(a.url, 30)
     gmt = a.game_max_tokens or (28000 if a.thinking else 16384)
-    workloads = [w for w in a.workloads.split(",") if w]
+    workloads = ALL if a.workloads == "all" else [w for w in a.workloads.split(",") if w]
     prefill = [int(s) for s in a.prefill.split(",") if s]
     print(f"server {a.url}  model {model}  runs {a.runs}  max_tokens {a.max_tokens} (game {gmt})  thinking {a.thinking}")
     print("warming up...", flush=True)
@@ -307,7 +427,7 @@ def main():
     except (urllib.error.URLError, ConnectionError) as e:
         sys.exit(f"cannot reach {a.url}: {e}. Is scripts/serve.ps1 running?")
     results = run_suite(a.url, model, workloads, a.runs, a.max_tokens, gmt, a.thinking, prefill, a.timeout,
-                        a.save_dir, "-think" if a.thinking else "", lambda s: print(s, flush=True))
+                        a.save_dir, "-think" if a.thinking else "", lambda s: print(s, flush=True), a.agent_context)
     if a.json:
         with open(a.json, "w") as f:
             json.dump({"url": a.url, "model": model, "args": vars(a), "results": results}, f, indent=2)

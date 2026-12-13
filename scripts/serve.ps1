@@ -3,18 +3,19 @@
   Start an OpenAI-compatible server for Qwen4-35B-A3B at http://127.0.0.1:8090/v1
 
 .PARAMETER Mode
-  fast    64K context, int8 KV. Highest decode speed. (default)
-  long    256K context, NVFP4 KV (Basalt) / q8_0 KV at 128K (llama.cpp).
+  long    256K context, NVFP4 KV (Basalt default). Measured as fast as `fast` with the NVFP4 pack; KV costs +0.006 KLD.
+          llama.cpp: q8_0 KV at 128K.
+  fast    64K context, int8 KV. Default for llama.cpp and qwen4fast.
   mtp     Basalt only: MTP drafter instead of DFlash2. ~0.5 GiB less VRAM; try when VRAM is tight.
   max     The model's full 1M context: NVFP4 KV (Basalt) / int4 KV (qwen4fast). Experts move to RAM to make room,
           so decode is slower; close other apps first (Basalt stops a request when free RAM drops under 2 GB).
   (qwen4fast: fast = 64K int8 KV, long = 256K int4 KV; DFlash2 + suffix-automaton "hybrid" drafting in both.)
 
 .EXAMPLE
-  .\scripts\serve.ps1
-  .\scripts\serve.ps1 -Mode long
+  .\scripts\serve.ps1                       # Basalt + NVFP4 pack, 256K context
+  .\scripts\serve.ps1 -Mode fast
   .\scripts\serve.ps1 -Stack llamacpp
-  .\scripts\serve.ps1 -Model basalt-nvfp4
+  .\scripts\serve.ps1 -Model basalt-stq-3.0  # smaller STQ pack (28.5 GB)
   .\scripts\serve.ps1 -Stack qwen4fast
   .\scripts\serve.ps1 -DryRun
   .\scripts\serve.ps1 -EngineArgs '--expert-cache 3500'   # extra engine flags, appended verbatim
@@ -22,7 +23,7 @@
 param(
     [ValidateSet('basalt', 'llamacpp', 'qwen4fast')] [string]$Stack = 'basalt',
     [string]$Model,
-    [ValidateSet('fast', 'long', 'mtp', 'max')] [string]$Mode = 'fast',
+    [ValidateSet('fast', 'long', 'mtp', 'max')] [string]$Mode,
     [int]$Port = 8090,
     [string]$Listen = '127.0.0.1',
     [switch]$DryRun,
@@ -30,7 +31,8 @@ param(
 )
 . "$PSScriptRoot\common.ps1"
 
-if (-not $Model) { $Model = @{ basalt = 'basalt-stq-3.0'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs' }[$Stack] }
+if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs' }[$Stack] }
+if (-not $Mode) { $Mode = if ($Stack -eq 'basalt') { 'long' } else { 'fast' } }
 $m = $Pins.models.$Model
 if (-not $m) { throw "unknown model '$Model'" }
 $modelFile = Join-Path (Join-Path $ModelDir $Model) (@($m.files.PSObject.Properties.Name)[0])
@@ -42,7 +44,7 @@ $free = Get-GpuFreeMiB
 if ($free -ge 0 -and $free -lt 14000) {
     Write-Warn2 ("Only {0} MiB VRAM free. Published 16 GB numbers assume ~15.5 GiB. Fewer experts will stay on the GPU." -f $free)
     Write-Warn2 "Close GPU-heavy apps (browsers, games, Electron apps), or drive the display from the iGPU. See docs/TUNING.md."
-    if ($Model -eq 'basalt-stq-3.0' -and $free -lt 12000) { Write-Warn2 "Also consider -Model basalt-stq-2.75 (install it first)." }
+    if ($Stack -eq 'basalt' -and $free -lt 12000) { Write-Warn2 "Also consider -Mode mtp (the MTP drafter is ~0.5 GiB smaller than DFlash2)." }
 }
 
 if ($Stack -eq 'basalt') {

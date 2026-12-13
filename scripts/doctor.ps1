@@ -55,8 +55,8 @@ if ($commitFreeGB -lt 20) { Write-Warn2 "Low free commit. If Basalt reports it c
 Write-Step "Disk ($LocalLmHome)"
 $freeDisk = Get-FreeBytes $LocalLmHome
 $freeGB = [math]::Round($freeDisk / 1GB, 1)
-$needGB = [math]::Round($Pins.models.'basalt-stq-3.0'.bytes / 1GB + 3, 1)
-$haveModel = Test-Path (Join-Path $ModelDir 'basalt-stq-3.0')
+$needGB = [math]::Round($Pins.models.'basalt-nvfp4'.bytes / 1GB + 3, 1)
+$haveModel = Test-Path (Join-Path $ModelDir 'basalt-nvfp4')
 if ($freeGB -lt $needGB -and -not $haveModel) { Write-Bad "$freeGB GB free; the default model needs ~$needGB GB. Free space or set `$env:LOCALLM_HOME to another NVMe drive."; $problems++ }
 else { Write-Ok "$freeGB GB free" }
 if ($LocalLmHome -match 'OneDrive') { Write-Bad "LOCALLM_HOME is inside OneDrive; models must not sync. Point it elsewhere."; $problems++ }

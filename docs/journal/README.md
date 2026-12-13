@@ -1,0 +1,29 @@
+# Journal
+
+One file per working day, `YYYY-MM-DD.md`, so the project can always be traced back: what was asked, what was
+changed, what was tested, what it measured, what was decided, and what comes next. Times are local (UTC-5).
+
+| Day | Headline |
+|---|---|
+| [2026-12-12](2026-12-12.md) | Repo built from the research report. Basalt + STQ 3.0 picked and measured at 194–656 tok/s; llama.cpp fallback at 65–133. |
+| [2026-12-13](2026-12-13.md) | Full matrix with a one-shot 3D Snake game and reasoning on/off. Three posted claims checked. NVFP4 measured fastest (447 code / 819 edit tok/s) and made the default. Agent read/write/total benchmark added. |
+
+## How to write an entry
+
+Append to today's file as work happens; start a new file on a new day. Keep the sections:
+
+```markdown
+# YYYY-MM-DD
+
+## Asked          what the user asked for, in a line or two each, with time
+## Changed        commits / files, and why
+## Tested         each test: config, conditions (free VRAM, free RAM), result, link to raw data
+## Learned        facts about the machine, the engines, the claims
+## Decided        defaults or directions changed, and the evidence
+## Problems       what went wrong and how it was handled
+## Next           open questions and the next tests, in priority order
+```
+
+Numbers go in with their conditions (free VRAM and RAM before load, what else was running), because on this
+desktop the same config can differ by 2× between runs. Raw data lives in [`../benchmarks/`](../benchmarks/); the
+running summary is [`../BENCHMARKS.md`](../BENCHMARKS.md); everything considered is in [`../LANDSCAPE.md`](../LANDSCAPE.md).

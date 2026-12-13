@@ -1,10 +1,15 @@
 """Benchmark every stack x mode x reasoning setting in one go.
 
-For each config: start scripts/serve.ps1, run the short workloads plus the one-shot 3D Snake game with
-reasoning off and then on, measure prompt-read speed at several sizes, stop the server, move on.
+For each config: start scripts/serve.ps1, run the short workloads, the one-shot 3D Snake game and the agent task
+(read a ~24K-token codebase, write a feature) with reasoning off and then on, measure prompt-read speed at several
+sizes, stop the server, move on.
 
-    python scripts/matrix.py                         # everything installed (takes 2-3 hours)
-    python scripts/matrix.py --configs basalt:fast,llamacpp:fast --runs 2
+    python scripts/matrix.py --configs nvfp4:fast,nvfp4:long     # about 20 minutes per config
+    python scripts/matrix.py --configs nvfp4:long --workloads agent --no-prefill --merge   # add one workload
+    python scripts/matrix.py --configs nvfp4:long --engine-args "--vram-reserve-mib 512" --tag @r512
+
+--merge adds to the configs already in matrix.json instead of replacing them, and records each session's
+conditions (free VRAM/RAM, time) under "sessions". --tag stores the run under "<config><tag>".
 
 Writes <out>/matrix.json, <out>/matrix.md, the game code each run wrote (<out>/games/) and server logs.
 Close GPU-heavy apps and stop training jobs first: the numbers depend on free VRAM.
@@ -88,8 +93,13 @@ def kill_servers(proc=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--configs", default="basalt:fast,basalt:mtp,basalt:long,llamacpp:fast,llamacpp:long",
-                   help="comma list of: " + ",".join(CONFIGS))
+    p.add_argument("--configs", default="nvfp4:fast,nvfp4:mtp,nvfp4:long,nvfp4:max", help="comma list of: " + ",".join(CONFIGS))
+    p.add_argument("--workloads", default=",".join(bench.ALL), help="comma list of: " + ",".join(bench.ALL))
+    p.add_argument("--no-prefill", action="store_true")
+    p.add_argument("--merge", action="store_true", help="add to existing results for these configs")
+    p.add_argument("--engine-args", default="", help="extra engine flags for every config in this run")
+    p.add_argument("--tag", default="", help="suffix for the stored config name, e.g. @r512")
+    p.add_argument("--agent-context", type=int, default=24000)
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--prefill-runs", type=int, default=2)
     p.add_argument("--reasoning", default="off,on", help="off, on, or off,on")
@@ -103,9 +113,14 @@ def main():
         print(s, flush=True)
 
     kill_servers()
-    for key in a.configs.split(","):
-        cfg = CONFIGS[key]
-        logf = open(os.path.join(a.out, f"server-{key.replace(':', '-')}.log"), "w", encoding="utf-8", errors="replace")
+    workloads = [w for w in a.workloads.split(",") if w]
+    for base in a.configs.split(","):
+        cfg = dict(CONFIGS[base])
+        if a.engine_args:
+            cfg["engine_args"] = (cfg.get("engine_args", "") + " " + a.engine_args).strip()
+        key = base + a.tag
+        slug = key.replace(":", "-").replace("@", "_")
+        logf = open(os.path.join(a.out, f"server-{slug}.log"), "a" if a.merge else "w", encoding="utf-8", errors="replace")
         used0 = gpu_used_mib()
         log(f"\n=== {key}  (VRAM used before load: {used0} MiB) ===")
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -113,7 +128,11 @@ def main():
         if cfg.get("engine_args"):
             cmd += ["-EngineArgs", cfg["engine_args"]]
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
-        entry = data["results"][key] = {"vram_used_before_mib": used0, **ram_free_mib(), "config": cfg}
+        session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": workloads, "vram_used_before_mib": used0, **ram_free_mib()}
+        old = data["results"].get(key) if a.merge else None
+        entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
+        entry["config"] = cfg
+        entry.setdefault("sessions", []).append(session)
         try:
             t = time.time()
             bench.wait_ready(URL, "default", 600)
@@ -123,7 +142,8 @@ def main():
             entry["vram_used_after_load_mib"] = gpu_used_mib()
             entry["after_load"] = ram_free_mib()
             logf.flush()
-            entry["placement"] = placement_lines(logf.name)
+            entry["placement"] = session["placement"] = placement_lines(logf.name)
+            session["vram_used_after_load_mib"] = entry["vram_used_after_load_mib"]
             log(f"ready in {entry['load_s']}s: {model}  VRAM used {entry['vram_used_after_load_mib']} MiB, "
                 f"RAM free {entry['after_load']['ram_free_mib']} MiB")
             for ln in entry["placement"]:
@@ -132,12 +152,18 @@ def main():
                 think = rmode == "on"
                 log(f"--- reasoning {rmode}")
                 bench.wait_ready(URL, model, 60, think)
-                entry[f"reasoning_{rmode}"] = bench.run_suite(
-                    URL, model, bench.SHORT + ["game"], a.runs, 768, GAME_MAX[think], think, [], 3600,
-                    os.path.join(a.out, "games"), f"-{key.replace(':', '-')}-reason-{rmode}", log)
+                res = bench.run_suite(URL, model, workloads, a.runs, 768, GAME_MAX[think], think, [], 3600,
+                                      os.path.join(a.out, "games"), f"-{slug}-reason-{rmode}", log, a.agent_context)
+                for w in res.values():
+                    w["session"] = session["at"]
+                entry.setdefault(f"reasoning_{rmode}", {}).update(res)
                 json.dump(data, open(jpath, "w"), indent=2)
-            log("--- prefill")
-            entry["prefill"] = bench.run_suite(URL, model, [], a.prefill_runs, 0, 0, False, cfg["prefill"], 3600, log=log)
+            if not a.no_prefill:
+                log("--- prefill")
+                res = bench.run_suite(URL, model, [], a.prefill_runs, 0, 0, False, cfg["prefill"], 3600, log=log)
+                for w in res.values():
+                    w["session"] = session["at"]
+                entry.setdefault("prefill", {}).update(res)
             entry.pop("error", None)
         except Exception as e:
             entry["error"] = f"{type(e).__name__}: {e}"
@@ -160,13 +186,26 @@ def write_md(data, path):
     for key, e in data["results"].items():
         for rmode in ("off", "on"):
             r = e.get(f"reasoning_{rmode}")
-            if not r:
+            if not r or "game" not in r or not all(w in r for w in bench.SHORT):
                 continue
             g = r["game"]["median"]
             cells = [f(r[w]["median"]["decode_tps"], ".0f") for w in bench.SHORT]
             lines.append(f"| {key} | {rmode} | " + " | ".join(cells) +
                          f" | {f(g['decode_tps'], '.0f')} | {int(g['tokens'])} ({f(g['reasoning_tokens'], '.0f')}) | {g['total_s']:.0f}s | {g['parses']}/{len(r['game']['runs'])} |"
                          f" {f((g.get('gpu') or {}).get('util_avg'), '.0f')} / {f((g.get('gpu') or {}).get('power_avg_w'), '.0f')} |")
+    lines += ["", "Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output "
+              "tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.", "",
+              "| Config | Reasoning | prompt tokens | read tok/s | write tok/s | total tok/s | answer tok/s | TTFT | wall time | tokens (think) | parses |",
+              "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for key, e in data["results"].items():
+        for rmode in ("off", "on"):
+            ag = (e.get(f"reasoning_{rmode}") or {}).get("agent")
+            if not ag:
+                continue
+            m = ag["median"]
+            lines.append(f"| {key} | {rmode} | {int(m['prompt_tokens'] or 0):,} | {f(m['read_tps'], ',.0f')} | {f(m['decode_tps'], '.0f')} | "
+                         f"{f(m['e2e_tps'], '.0f')} | {f(m['answer_tps'], '.0f')} | {f(m['ttft_s'], '.1f')}s | {f(m['total_s'], '.0f')}s | "
+                         f"{int(m['tokens'])} ({f(m['reasoning_tokens'], '.0f')}) | {m.get('parses', '-')}/{len(ag['runs'])} |")
     lines += ["", "| Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |", "|---|---:|---:|---:|---:|"]
     for key, e in data["results"].items():
         for name, v in (e.get("prefill") or {}).items():

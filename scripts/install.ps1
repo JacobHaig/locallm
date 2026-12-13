@@ -3,8 +3,8 @@
   Install an inference stack and its model, pinned and hash-checked.
 
 .EXAMPLE
-  .\scripts\install.ps1                         # Basalt + STQ 3.0 bpw pack (recommended)
-  .\scripts\install.ps1 -Model basalt-stq-2.75  # smaller pack, for when the desktop holds VRAM
+  .\scripts\install.ps1                         # Basalt + stock NVFP4 pack, 34.4 GB (recommended)
+  .\scripts\install.ps1 -Model basalt-stq-3.0   # STQ 3.0 bpw pack, 28.5 GB: less disk, slower and less accurate
   .\scripts\install.ps1 -Stack llamacpp         # llama.cpp + Unsloth UD-IQ4_XS GGUF (fallback)
   .\scripts\install.ps1 -Stack qwen4fast        # chenwainuo/qwen4_fast + IQ3_XXS track
   .\scripts\install.ps1 -SkipModel              # runtime only (about 1 GB)
@@ -16,7 +16,7 @@ param(
 )
 . "$PSScriptRoot\common.ps1"
 
-if (-not $Model) { $Model = @{ basalt = 'basalt-stq-3.0'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs' }[$Stack] }
+if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs' }[$Stack] }
 if ($Stack -eq 'basalt' -and $Model -notlike 'basalt-*') { throw "Stack basalt needs a basalt-* model" }
 if ($Stack -eq 'llamacpp' -and $Model -notlike 'gguf-*') { throw "Stack llamacpp needs a gguf-* model" }
 if ($Stack -eq 'qwen4fast' -and $Model -notlike 'qwen4fast-*') { throw "Stack qwen4fast needs a qwen4fast-* model" }

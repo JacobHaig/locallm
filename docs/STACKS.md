@@ -1,7 +1,9 @@
 # The stacks, distilled
 
-Verified against each project's own repository, release metadata and model card on **2026-12-12**. Where this
-differs from the report this repo started from, the difference is called out.
+Verified against each project's own repository, release metadata and model card on **2026-12-12**, and measured on
+this PC on **2026-12-13**. Where this differs from the report this repo started from, the difference is called out.
+Every project considered, including the ones not scripted here, is listed in [LANDSCAPE.md](LANDSCAPE.md); the
+day-by-day record of what was tried is in [journal/](journal/).
 
 Model: **Qwen4-35B-A3B**: 40 layers, 256 experts (8 routed + 1 shared active), 35B total / ~3B active, plus a
 20B n-gram embedding table ("PLE"/"engram") and a 2B MTP head. 1M native context. Apache-2.0.
@@ -24,10 +26,13 @@ Every fast stack exploits the same three facts:
   or newer, and Python 3.12+ in `<archive>\.venv` for the server).
 - Recipes: [aktor-lab/Qwen4-Basalt-NVFP4](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4) pins a **fork**
   (`aktor-lab/basalt@2d37ba02`, branch `qwen4-nvfp4-opt-candidates`) for 16 GB, source build only. Not used here:
-  upstream v0.7.3 is prebuilt, runs the STQ packs, and has the Windows 5080 community runs.
+  upstream v0.7.3 is prebuilt and has the Windows 5080 community runs.
 - Packs:
-  - Stock `jesdga/Qwen4-35B-A3B-Basalt` / `aktor-lab/Qwen4-35B-A3B-Basalt-NVFP4`: 46.2 GB. On 16 GB it spills ~35% of
-    experts to RAM (17.5 GiB expert arena). **Doesn't fit this machine's free disk today.**
+  - **Stock NVFP4 (default since 2026-12-13)**: `Qwen4-35B-A3B-NVFP4.basalt` from `jesdga/Qwen4-35B-A3B-Basalt`, 34.4 GB
+    pinned file. On this PC every mode placed 12.2–12.9 GiB on the GPU and 7.0–7.4 GiB of experts in RAM (~36%), and
+    it is still the fastest pack measured: 212 / 447 / 531 / 819 tok/s prose / code / JSON / edit, 13–15K tok/s
+    prompt reading (`-Mode long`). With less than ~9 GiB of RAM free at load, Basalt leaves the rest of the experts on
+    the SSD instead (measured 2026-12-13 evening: 7.3 GiB on SSD, agent task 124 tok/s write, 2.8K tok/s read).
   - Community STQ-Trellis packs, [florian862-art/Qwen4-35B-A3B-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt),
     Apache-2.0, need Basalt ≥ v0.7.3:
 
@@ -36,7 +41,10 @@ Every fast stack exploits the same three facts:
     | 3.000 bpw (default) | 28.5 GB | 91.22% | 0.133 | 334 / 741 / 263 |
     | 2.750 bpw | 27.5 GB | 90.00% | 0.171 | 328 / 773 / 268 |
     | 2.500 bpw | 26.5 GB | 88.78% | 0.212 | 389 / 789 / 272 |
-    | stock NVFP4 (ref) | 46.2 GB | 93.71% | 0.072 | 335 / 726 / 263 |
+    | stock NVFP4 (ref) | 34.4 GB file | 93.71% | 0.072 | 335 / 726 / 263 |
+
+    Measured here, the STQ 3.0 pack trailed NVFP4 on every workload (fast: 200 / 249 / 405 / 559 tok/s), with 2.4–3.1 GB
+    of VRAM held by other apps against ~1 GB for the NVFP4 runs. It was deleted on 2026-12-13 to make disk room.
 
 - **Windows RTX 5080 + 31 GB RAM community runs** (upstream `docs/community/runs/qwen4-35b-a3b/`, stock NVFP4):
   prefill 9.4–12.7K (16K ctx) / 11.5–17.8K (64K ctx) tok/s; decode 207–293 conv / 555–720 struct / 200–236 prose.

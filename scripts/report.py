@@ -15,7 +15,37 @@ import math
 import os
 import statistics
 
-WORK = [("prose", "Prose"), ("code", "Code"), ("struct", "JSON"), ("edit", "Code edit"), ("game", "3D Snake game")]
+WORK = [("prose", "Prose"), ("code", "Code"), ("struct", "JSON"), ("edit", "Code edit"), ("game", "3D Snake game"),
+        ("agent", "Agent task")]
+METRICS = [  # (key, button label, what it means)
+    ("write", "Write speed", "output tok/s while tokens stream (time to first token excluded)"),
+    ("total", "Total speed", "output tokens / wall time, including reading the prompt"),
+    ("answer", "Answer speed", "visible answer tokens / wall time: reasoning tokens count as waiting"),
+    ("read", "Read speed", "prompt tokens / time to first token (only the agent task has a long prompt)"),
+]
+
+
+def metric(w, name):
+    """Median of one metric over a workload's runs; older results lack some fields, so derive them from the runs."""
+    if not w:
+        return None
+    runs = w.get("runs") or []
+
+    def per_run(r):
+        if name == "write":
+            return r.get("decode_tps")
+        if not r.get("total_s"):
+            return None
+        if name == "total":
+            return r.get("e2e_tps") or r["tokens"] / r["total_s"]
+        if name == "answer":
+            return (r["tokens"] - (r.get("reasoning_tokens") or 0)) / r["total_s"]
+        if name == "read":
+            return r.get("read_tps") or ((r.get("prompt_tokens") or 0) / r["ttft_s"] if r.get("prompt_tokens") and r.get("ttft_s") else None)
+    vals = [v for v in (per_run(r) for r in runs) if v]
+    if vals:
+        return statistics.median(vals)
+    return (w.get("median") or {}).get("decode_tps") if name == "write" else None
 NAMES = {
     "basalt": "Basalt · STQ 3.0", "nvfp4": "Basalt · NVFP4", "qwen4fast": "qwen4_fast · IQ3_XXS",
     "llamacpp": "llama.cpp · UD-IQ4_XS",
@@ -58,30 +88,31 @@ def matrix_rows(results):
     return rows
 
 
-def heat_table(rows):
-    cols = [w for w, _ in WORK]
-    colmax = {w: max((r[w]["median"]["decode_tps"] for _, _, r in rows if w in r), default=1) for w in cols}
-    best = {w: max(((r[w]["median"]["decode_tps"], i) for i, (_, _, r) in enumerate(rows) if w in r), default=(0, -1))[1]
-            for w in cols}
-    head = "".join(f"<th>{esc(t)}</th>" for _, t in WORK) + "<th>Game time</th>"
+def heat_table(rows, mname="write"):
+    work = [(w, t) for w, t in WORK if any(w in r for _, _, r in rows)]
+    cols = [w for w, _ in work]
+    val = {(i, w): metric(r.get(w), mname) for i, (_, _, r) in enumerate(rows) for w in cols}
+    colmax = {w: max((v for (i, c), v in val.items() if c == w and v), default=1) for w in cols}
+    best = {w: max(((v, i) for (i, c), v in val.items() if c == w and v), default=(0, -1))[1] for w in cols}
+    head = "".join(f"<th>{esc(t)}</th>" for _, t in work) + "<th>Game time</th>"
     body = []
     for i, (key, rmode, r) in enumerate(rows):
         cells = []
         for w in cols:
-            v = r.get(w, {}).get("median", {}).get("decode_tps")
+            v = val[(i, w)]
             if v is None:
                 cells.append('<td class="na">–</td>')
                 continue
             pct = 6 + 64 * (v / colmax[w])
             mark = " best" if best[w] == i else ""
-            tip = f"{label(key)}, reasoning {rmode}: {WORK[cols.index(w)][1]} {v:,.0f} tok/s"
+            tip = f"{label(key)}, reasoning {rmode}: {work[cols.index(w)][1]} {v:,.0f} tok/s ({dict((m, d) for m, _, d in METRICS)[mname]})"
             cells.append(f'<td class="cell{mark}" style="background:color-mix(in oklab, var(--chart-1,#257de0) {pct:.0f}%, '
                          f'var(--card,#ffffff))" data-tip="{esc(tip)}">{v:,.0f}</td>')
         g = r.get("game", {}).get("median", {})
         gt = f"{g['total_s']:.0f} s" if g.get("total_s") else "–"
         body.append(f'<tr><th class="rowh">{esc(label(key))}<span class="tag">{"reasoning on" if rmode == "on" else "reasoning off"}'
                     f'</span></th>{"".join(cells)}<td class="plain">{gt}</td></tr>')
-    cg = '<colgroup><col style="width:24%">' + '<col>' * (len(cols) + 1) + '</colgroup>'
+    cg = '<colgroup><col style="width:22%">' + '<col>' * (len(cols) + 1) + '</colgroup>'
     return f'<table class="heat">{cg}<thead><tr><th></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
 
 
@@ -186,6 +217,94 @@ def gpu_table(rows):
             "<th>SM clock</th><th>VRAM peak</th><th>Temp peak</th></tr></thead><tbody>" + "".join(body) + "</tbody></table>")
 
 
+def heat_switch(rows):
+    """The matrix once per metric, with buttons to switch (all inline, no network)."""
+    btns, tabs = [], []
+    for j, (m, lab, desc) in enumerate(METRICS):
+        on = " on" if j == 0 else ""
+        btns.append(f'<button class="seg{on}" data-m="{m}" title="{esc(desc)}">{esc(lab)}</button>')
+        tabs.append(f'<div class="mtab{on}" data-m="{m}"><p class="note">{esc(lab)}: {esc(desc)}.</p>{heat_table(rows, m)}</div>')
+    return f'<div class="segs" role="tablist">{"".join(btns)}</div>' + "".join(tabs)
+
+
+def bar_cell(v, vmax, color, tip):
+    if v is None:
+        return '<td class="na">–</td>'
+    w = max(2, 100 * v / vmax)
+    return (f'<td class="barc" data-tip="{esc(tip)}"><div class="bar" style="width:{w:.1f}%;background:{color}"></div>'
+            f'<span>{v:,.0f}</span></td>')
+
+
+def rw_panels(rows, workload="agent"):
+    """Small multiples: read, write and total speed side by side, each on its own scale (never one shared axis)."""
+    rs = [(k, m, r[workload]) for k, m, r in rows if workload in r]
+    if not rs:
+        return ("<p class='note'>No agent-task results in this matrix yet: run "
+                "<code>python scripts/matrix.py --workloads agent --no-prefill --merge</code>.</p>")
+    cols = [("read", "Read tok/s", SERIES[0]), ("write", "Write tok/s", SERIES[1]), ("total", "Total tok/s", SERIES[2]),
+            ("answer", "Answer tok/s", SERIES[3])]
+    vals = {(i, c): metric(w, c) for i, (_, _, w) in enumerate(rs) for c, _, _ in cols}
+    vmax = {c: max((v for (i, cc), v in vals.items() if cc == c and v), default=1) for c, _, _ in cols}
+    body = []
+    for i, (k, m, w) in enumerate(rs):
+        med = w.get("median") or {}
+        cells = "".join(bar_cell(vals[(i, c)], vmax[c], col, f"{label(k)}, reasoning {m}: {t} {fmt(vals[(i, c)])}")
+                        for c, t, col in cols)
+        extra = (f"<td class='plain'>{fmt(med.get('prompt_tokens'))}</td><td class='plain'>{fmt(med.get('ttft_s'), 1)} s</td>"
+                 f"<td class='plain'>{fmt(med.get('total_s'))} s</td>")
+        body.append(f"<tr><th class='rowh'>{esc(label(k))}<span class='tag'>reasoning {m}</span></th>{cells}{extra}</tr>")
+    head = "".join(f"<th>{t}</th>" for _, t, _ in cols) + "<th>Prompt</th><th>Read time</th><th>Wall time</th>"
+    return (f"<table class='bars'><colgroup><col style='width:22%'>{'<col>' * 4}<col style='width:8%'><col style='width:8%'>"
+            f"<col style='width:8%'></colgroup><thead><tr><th></th>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>")
+
+
+def time_split(rows, workload):
+    """Where one request's wall time goes: reading the prompt, reasoning, writing the answer (seconds, one axis)."""
+    segs = []
+    for k, m, r in rows:
+        w = r.get(workload)
+        med = (w or {}).get("median") or {}
+        if not med.get("total_s"):
+            continue
+        read = med.get("ttft_s") or 0
+        rate = med.get("decode_tps") or 0
+        think = (med.get("reasoning_tokens") or 0) / rate if rate else 0
+        answer = max(med["total_s"] - read - think, 0)
+        segs.append((k, m, read, think, answer, med))
+    if not segs:
+        return ""
+    tmax = max(a + b + c for _, _, a, b, c, _ in segs)
+    W, left, right, bh, gap, top = 760, 230, 60, 16, 8, 6
+    H = top + len(segs) * (bh + gap) + 26
+    sc = (W - left - right) / tmax
+    colors = [SERIES[0], SERIES[3], SERIES[1]]
+    names = ["Reading the prompt", "Reasoning", "Writing the answer"]
+    out = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="Where the time goes, {workload}">']
+    step = next(s for s in (1, 2, 5, 10, 20, 30, 60, 120) if tmax / s <= 8)
+    for t in range(0, int(tmax) + 1, step):
+        x = left + t * sc
+        out.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{H - 22}" class="grid"/>'
+                   f'<text x="{x:.1f}" y="{H - 8}" class="axis" text-anchor="middle">{t} s</text>')
+    for i, (k, m, *parts, med) in enumerate(segs):
+        y = top + i * (bh + gap)
+        out.append(f'<text x="{left - 10}" y="{y + bh - 4}" class="lbl" text-anchor="end">{esc(label(k))} · {"on" if m == "on" else "off"}</text>')
+        x = left
+        for j, v in enumerate(parts):
+            if v <= 0:
+                continue
+            wpx = v * sc
+            tip = (f"{label(k)}, reasoning {m}: {names[j].lower()} {v:.1f} s"
+                   + (f" ({fmt(med.get('prompt_tokens'))} tokens)" if j == 0 else "")
+                   + (f" ({fmt(med.get('reasoning_tokens'))} tokens)" if j == 1 else ""))
+            out.append(f'<rect x="{x:.1f}" y="{y}" width="{max(wpx - 2, 1):.1f}" height="{bh}" rx="3" fill="{colors[j]}" '
+                       f'class="mark" data-tip="{esc(tip)}"/>')
+            x += wpx
+        out.append(f'<text x="{x + 6:.1f}" y="{y + bh - 4}" class="val">{sum(parts):.0f} s</text>')
+    out.append("</svg>")
+    legend = "<div class='legend'>" + "".join(f"<span><i style='background:{c}'></i>{n}</span>" for c, n in zip(colors, names)) + "</div>"
+    return legend + "".join(out)
+
+
 def tiles(rows, results):
     best = lambda w: max(((r[w]["median"]["decode_tps"], k, m) for k, m, r in rows if w in r), default=None)
     out = []
@@ -205,7 +324,7 @@ def tiles(rows, results):
 
 CSS = """
 .viz{font-family:var(--font-sans,system-ui,sans-serif);color:var(--foreground,#171717);background:var(--background,#fff);font-size:14px}
-.viz h2{font-size:16px;margin:22px 0 4px}.viz .note{color:var(--muted-foreground,#666);font-size:12.5px;margin:2px 0 10px}
+.viz h2{font-size:16px;margin:22px 0 4px}.viz h3{font-size:13.5px;margin:14px 0 2px}.viz .note{color:var(--muted-foreground,#666);font-size:12.5px;margin:2px 0 10px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:4px 0 8px}
 .tile{background:var(--card,#fff);border:1px solid var(--border,#e5e5e5);border-radius:var(--radius,8px);padding:12px 14px}
 .tile .t{font-size:12px;color:var(--muted-foreground,#666)}.tile .n{font-size:26px;font-weight:650;margin:2px 0}
@@ -228,12 +347,24 @@ td.na,td.plain{color:var(--muted-foreground,#666)}
 .chart .mark{cursor:default}.chart .mark:hover{opacity:.85}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;margin:6px 0 2px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.segs{display:flex;gap:6px;margin:6px 0 2px;flex-wrap:wrap}
+.seg{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--border,#e5e5e5);
+background:var(--secondary,#f4f4f5);color:var(--secondary-foreground,#171717);cursor:pointer}
+.seg.on{background:var(--primary,#171717);color:var(--primary-foreground,#fff);border-color:var(--primary,#171717)}
+.mtab{display:none}.mtab.on{display:block}
+.bars{table-layout:fixed}.bars td.barc{position:relative;text-align:left;padding:6px 4px}
+.bars .bar{height:14px;border-radius:0 4px 4px 0;display:inline-block;vertical-align:middle;max-width:calc(100% - 52px)}
+.bars td.barc span{font-weight:600;font-size:12px;margin-left:6px;vertical-align:middle}
+.viz code{font-family:var(--font-mono,ui-monospace,monospace);font-size:12px}
 #tip{position:fixed;pointer-events:none;background:var(--popover,#fff);color:var(--popover-foreground,#171717);
 border:1px solid var(--border,#e5e5e5);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.15);
 display:none;max-width:340px;z-index:9}
 """
 
 JS = """
+document.querySelectorAll('.seg').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.seg').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.mtab').forEach(t=>t.classList.toggle('on',t.dataset.m===b.dataset.m));}));
 const tip=document.getElementById('tip');
 document.querySelectorAll('[data-tip]').forEach(el=>{
   el.addEventListener('mousemove',e=>{tip.textContent=el.dataset.tip;tip.style.display='block';
@@ -253,14 +384,25 @@ def render(data, extras, prefill_keys, title, context):
     pk = prefill_keys or [k for k in results if results[k].get("prefill")]
     parts = [
         f"<div class='viz'>{tiles(rows, results)}",
-        "<h2>Output speed matrix</h2>",
-        "<p class='note'>Client-measured output tok/s, median of 3 runs. Shading is scaled per column (darker = faster "
-        "for that task); the outlined cell is the column's best. Reasoning-on rows count the reasoning tokens, "
-        "which you also wait for. " + esc(context) + "</p>",
-        heat_table(rows),
+        "<h2>Speed matrix</h2>",
+        "<p class='note'>Client-measured tok/s, median of 3 runs. Switch the metric: write (while streaming), total "
+        "(including reading the prompt), answer (visible tokens only, so reasoning counts as waiting), read. Shading is "
+        "scaled per column (darker = faster for that task); the outlined cell is the column's best. " + esc(context) + "</p>",
+        heat_switch(rows),
+        "<h2>Read, write, total: the agent task</h2>",
+        "<p class='note'>One request that reads a ~24K-token codebase and writes a new module plus tests. Each panel has its "
+        "own scale. Read = prompt tokens / time to first token; write = output tok/s while streaming; total = output "
+        "tokens / wall time; answer = visible tokens / wall time.</p>",
+        rw_panels(rows),
         "<h2>One-shot 3D Snake game (Python + Ursina)</h2>",
         "<p class='note'>Output tok/s for one complete game file. Hover a bar for tokens, time and whether the code parses.</p>",
         game_bars(rows),
+        "<h2>Where the time goes</h2>",
+        "<p class='note'>Wall time of one request, split into reading the prompt (time to first token), reasoning "
+        "(reasoning tokens at the measured write speed) and writing the answer. Agent task first, then the game.</p>",
+        "<h3>Agent task</h3>", time_split(rows, "agent") or "<p class='note'>No agent-task results yet.</p>",
+        "<h3>3D Snake game</h3>", time_split(rows, "game"),
+        "<p class='note'>qwen4_fast doesn't report its reasoning-token count, so its reasoning shows as answer time.</p>",
         "<h2>Prompt reading speed</h2>",
         "<p class='note'>Prompt tokens / time to first token, median of 2 runs after a warm-up. Missing points failed "
         "(RAM guard stopped the request). Dips between 32K and 64K line up with RAM-low "
