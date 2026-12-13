@@ -6,6 +6,8 @@
   fast    64K context, int8 KV. Highest decode speed. (default)
   long    256K context, NVFP4 KV (Basalt) / q8_0 KV at 128K (llama.cpp).
   mtp     Basalt only: MTP drafter instead of DFlash2. ~0.5 GiB less VRAM; try when VRAM is tight.
+  max     The model's full 1M context: NVFP4 KV (Basalt) / int4 KV (qwen4fast). Experts move to RAM to make room,
+          so decode is slower; close other apps first (Basalt stops a request when free RAM drops under 2 GB).
   (qwen4fast: fast = 64K int8 KV, long = 256K int4 KV; DFlash2 + suffix-automaton "hybrid" drafting in both.)
 
 .EXAMPLE
@@ -20,7 +22,7 @@
 param(
     [ValidateSet('basalt', 'llamacpp', 'qwen4fast')] [string]$Stack = 'basalt',
     [string]$Model,
-    [ValidateSet('fast', 'long', 'mtp')] [string]$Mode = 'fast',
+    [ValidateSet('fast', 'long', 'mtp', 'max')] [string]$Mode = 'fast',
     [int]$Port = 8090,
     [string]$Listen = '127.0.0.1',
     [switch]$DryRun,
@@ -52,18 +54,33 @@ if ($Stack -eq 'basalt') {
         'fast' { $cmdArgs += @('--kv', 'int8', '--max-context', '65536') }
         'long' { $cmdArgs += @('--kv', 'nvfp4', '--max-context', '262144') }
         'mtp'  { $cmdArgs += @('--kv', 'int8', '--max-context', '65536', '--drafter', 'mtp') }
+        'max'  { $cmdArgs += @('--kv', 'nvfp4', '--max-context', '1048576') }
     }
 }
 elseif ($Stack -eq 'qwen4fast') {
     if ($Mode -eq 'mtp') { throw "Mode mtp is Basalt-only." }
     $dir = Join-Path $RuntimeDir 'qwen4fast'
     $exe = Join-Path $dir '.venv\Scripts\python.exe'
-    if ($Mode -eq 'long') { $ctx = @('--max-seq', '262144', '--kv', 'int4') } else { $ctx = @('--max-seq', '65536', '--kv', 'int8') }
+    $ctx = switch ($Mode) {
+        'long' { @('--max-seq', '262144', '--kv', 'int4') }
+        'max'  { @('--max-seq', '1048576', '--kv', 'int4') }
+        default { @('--max-seq', '65536', '--kv', 'int8') }
+    }
+    # Build the engine command here so engine flags reach it (serve.py has no pass-through). --vram-reserve-mb 1280:
+    # the default 768 leaves 0 MiB free on a display-attached card, and WDDM then pages VRAM (measured +3-8% tok/s).
+    $w = Join-Path (Join-Path $ModelDir $Model) 'iq3_xxs'
+    $engine = '"{0}" --model "{1}" --ple-gguf "{2}" --dflash "{3}" {4} --vram-reserve-mb 1280 {5} --serve-stdin' -f `
+        (Join-Path $dir 'qwen4_fast_iq.exe'), (Join-Path $w 'qwen4_iq.q4iq'), (Join-Path $w 'Qwen4-35B-A3B-ngram-IQ4_NL.gguf'),
+        (Join-Path $w 'dflash2_q4.q4iq'), ($ctx -join ' '), $EngineArgs.Trim()
+    $EngineArgs = ''
+    # Windows PowerShell 5.1 passes embedded quotes to native programs unescaped; escape them for the C runtime.
+    if ($PSVersionTable.PSVersion -lt [version]'7.3') { $engine = $engine -replace '"', '\"' }
+    $env:PYTHONUTF8 = '1'
     $cmdArgs = @('tools\serve.py', '--models-dir', (Join-Path $ModelDir $Model), '--track', 'iq3_xxs', '--mode', 'hybrid',
-        '--host', $Listen, '--port', "$Port", '--model-id', 'qwen4') + $ctx
+        '--host', $Listen, '--port', "$Port", '--model-id', 'qwen4', '--engine-cmd', $engine)
 }
 else {
-    if ($Mode -eq 'mtp') { throw "Mode mtp is Basalt-only; llama.cpp always uses the built-in MTP head." }
+    if ($Mode -in 'mtp', 'max') { throw "Mode $Mode is not set up for llama.cpp (it always uses the built-in MTP head; see docs/STACKS.md for a 1M config)." }
     $dir = Join-Path $RuntimeDir 'llamacpp'
     $exe = Join-Path $dir 'llama-server.exe'
     if ($Mode -eq 'long') { $ctx = '131072' } else { $ctx = '32768' }

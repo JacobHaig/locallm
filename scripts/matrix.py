@@ -34,7 +34,9 @@ CONFIGS = {
     "nvfp4:fast": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "fast", "prefill": [4096, 16384, 32768, 60000]},
     "nvfp4:mtp": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "mtp", "prefill": [4096, 16384, 32768, 60000]},
     "nvfp4:long": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "long", "prefill": [4096, 32768, 131072]},
+    "nvfp4:max": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "max", "prefill": [4096, 131072, 524288, 1000000]},
     "qwen4fast:fast": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "fast", "prefill": [4096, 16384, 32768, 60000]},
+    "qwen4fast:long": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "long", "prefill": [4096, 32768, 131072, 250000]},
     "llamacpp:fast": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 16384, 30000]},
     "llamacpp:long": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "long", "prefill": [4096, 32768, 120000]},
 }
