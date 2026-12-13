@@ -52,8 +52,10 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   from `scripts/common.ps1`.
 - WDDM: `nvidia-smi` shows per-process VRAM as N/A; `doctor.ps1` reads the GPU Process Memory counters instead
   (they overlap; the sum can exceed the total).
-- The card: PCIe Gen 5 ×16, Resizable BAR on, power limit fixed at 360 W (max = default), ~210 W used while
-  generating. Generation is limited by RAM-held experts and app-held VRAM, not power or heat.
+- The card: PCIe Gen 5 ×16, Resizable BAR on, HAGS on, power limit fixed at 360 W (max = default), ~210 W used while
+  generating. Generation is limited by RAM-held experts and app-held VRAM, not power or heat. Basalt computes the
+  RAM-held experts **on the CPU** (AVX-2, 15-worker pool; `pcie=0.0%` in its logs). RAM: 2×16 GB DDR5-5600.
+- No RTX "unlock" applies to the 5080 (see `docs/TUNING.md` §1c); don't re-research it unless something new ships.
 - Basalt sizes its GPU and RAM expert tiers from free memory at start. With <~9 GiB RAM free it leaves experts on the
   SSD and speed drops 3–4×. Its RAM guard (`--ram-reserve-mib`, default 2048) stops long prompts when free RAM falls
   under 2 GB. Check `[server] loaded ... cuda0=...GiB ram=...GiB` and any `experts on SSD` warning in the server log.
@@ -70,6 +72,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 .\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-DryRun]
 python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
 python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
+python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @base,@pool8]   # one engine flag at a time
 python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchmarks\2026-12-12-llamacpp-iq4xs-fast.json]
 ```
 
@@ -79,6 +82,7 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 |---|---|
 | `scripts/` | doctor, install, serve, bench, matrix, report, common |
 | `config/pins.json` | every runtime and model download, pinned |
+| `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |
 | `docs/TUNING.md` | Windows / VRAM / RAM / GPU tuning, and the RTX "unlock" options |
 | `docs/BENCHMARKS.md` | dated results and the progress table |

@@ -37,6 +37,38 @@ The start log says it: `N experts on SSD (X GiB) · free X GiB RAM`. While servi
 stays critical; that ended the 555K-token test. Compilers, browsers and games started *after* the server is up eat
 into the same room. `scripts\matrix.py --min-free-ram-gib 17` waits for the room before each benchmark config.
 
+## 1c. "Unlocking" the card: what exists, and what applies to an RTX 5080
+
+Researched 2026-12-13 (sources linked). None of the known unlocks raises this card's inference speed.
+
+| Option | Applies here? | Why / expected gain |
+|---|---|---|
+| [Zagitta/gpu-unlock](https://github.com/Zagitta/gpu-unlock) (lifts GeForce's half-rate FP16/BF16/TF32-with-FP32-accumulate tensor cap) | **No** | RTX 50 "not supported and unlikely to happen"; Linux only. On older cards it helps prefill 25–55%, "LLM decode: no change". A research repo logged 87 failed attempts on the 5090: the cap is fused ([shuttie/bf16-unlock-blackwell-research](https://github.com/shuttie/bf16-unlock-blackwell-research)). [Windows-GPU-UNLOCK](https://github.com/impacifist/Windows-GPU-UNLOCK) is Ampere-only. |
+| Is NVFP4 capped on GeForce? | **No cap** | NVIDIA's whitepapers: FP4 900.4 dense TFLOPS on the 5080, twice its FP8 rate, the same ratio as the RTX PRO 6000. FP8 and BF16 with FP32 accumulate *are* halved (225 / 113 TFLOPS), which touches only Basalt's BF16/FP8 parts (some attention in prefill). |
+| P2P patch ([tinygrad](https://github.com/tinygrad/open-gpu-kernel-modules)), vGPU unlock, NVENC patch | No | Multi-GPU, VM splitting, video encoding: Linux and/or irrelevant to one-card inference. |
+| Power limit / XOC VBIOS | No | Limit 360 W = max; the card draws ~210 W while generating. Not power-limited. |
+| Resizable BAR, PCIe Gen 5 ×16 | Already on | Checked with `nvidia-smi -q`. |
+| HAGS (hardware GPU scheduling) | Already on | |
+| TCC driver mode | No | GeForce doesn't support it, and not with a display attached. |
+| **NVIDIA Control Panel → CUDA – Sysmem Fallback Policy → Prefer No Sysmem Fallback**, per program for `basalt.exe` | Yes (proposed) | Allocations fail instead of silently spilling into shared system memory (what made llama.cpp with `-ot` run at 7 tok/s). Risk: an out-of-memory error instead of a slowdown. No measured speed gain published. |
+| "Prefer maximum performance" power mode | Maybe | No measurement found; low risk. |
+| Memory overclock (MSI Afterburner, +500 MHz ≈ +3% bandwidth) | Maybe, small | No RTX 50 LLM measurement exists; at most proportional to the share of decode time spent reading VRAM. Risk: driver resets. Needs the user's OK. |
+| Locked clocks (`nvidia-smi -lgc/-lmc`, admin) | For repeatable benchmarks only | No speed gain measured. |
+| **Display on the iGPU** | Yes (proposed) | Frees the 1–3 GB the desktop holds (step 1) and removes the TDR risk. BIOS change. |
+
+**Where the RAM-held experts run.** Basalt's logs show `pcie=0.0%` and warn `this CPU has no AVX-512: the expert
+kernels run on AVX-2`: the ~7 GiB of experts in RAM are computed **on the CPU** by a worker pool (default on this
+hybrid CPU: P-cores − 1 + half the E-cores = 15), not copied to the GPU. So for Basalt the levers past VRAM are the CPU
+pool, RAM bandwidth and free RAM, not PCIe. This PC has 2×16 GB DDR5-5600 (Samsung M323R2GA3EB0-CWM, JEDEC, no XMP);
+Arrow Lake is rated for DDR5-6400 and Intel's 200S Boost allows up to 8000 under warranty, which means a new kit. No
+LLM measurement of RAM speed on this platform was found. More RAM (64 GB) would remove the SSD fallback and the
+guard stops outright.
+
+Lossless Basalt knobs to sweep (Flash-Next flags apply to Qwen4-35B-A3B): `--pool-workers`, `--pool-affinity`,
+`--spec` (verify window, default 8), `--suffix-draft` (prompt lookup, default 3), `--adapt-swaps` (default 96),
+`--prefill-cpu-share` (default 0.6), `--vram-reserve-mib`, `--expert-cache`. `--decode-timing` prints where decode
+time goes. Results go in [BENCHMARKS.md](BENCHMARKS.md).
+
 ## 2. TDR (driver timeout)
 
 A GPU that drives a display gets reset if one kernel runs longer than `TdrDelay` (2 s by default). Long prefills can

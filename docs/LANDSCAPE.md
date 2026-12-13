@@ -76,8 +76,8 @@ RadixArk's DFlash2 accepts 4.35 tokens per round pooled at T=1 but 2.79 on MT-Be
 | PCIe link / Resizable BAR | `nvidia-smi -q` | Already Gen 5 ×16, ReBAR on | checked 2026-12-13 |
 | TdrDelay, Lock pages in memory, page file | [TUNING.md](TUNING.md) | Yes | documented |
 
-More options (clocks, memory overclock, driver sysmem fallback, RAM speed) are being researched and will be listed
-here with sources.
+| Sysmem fallback policy, "prefer max performance", memory OC, locked clocks, TCC, P2P/vGPU/NVENC unlocks, RAM speed | [TUNING.md §1c](TUNING.md#1c-unlocking-the-card-what-exists-and-what-applies-to-an-rtx-5080) | Mostly no; sysmem fallback and iGPU worth trying; RAM speed needs new DIMMs | researched 2026-12-13 |
+| Is NVFP4 tensor throughput capped on GeForce? | NVIDIA Blackwell whitepapers | No: FP4 900 TFLOPS on the 5080, 2× its FP8 rate (FP8/BF16 with FP32 accumulate are halved) | researched 2026-12-13 |
 
 ## Public claims checked
 
