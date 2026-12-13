@@ -67,6 +67,38 @@ Every fast stack exploits the same three facts:
   CPU-held experts). `--draft-max/--draft-min` were removed; use `--spec-draft-n-max`.
 - **No small Qwen4 draft model exists.** The speedup comes from MTP/DFlash heads.
 
+## qwen4_fast (tested, not the default)
+
+- [chenwainuo/qwen4_fast](https://github.com/chenwainuo/qwen4_fast) v0.4.1 (Apache-2.0): its own CUDA engine with
+  DFlash2 plus suffix-automaton ("SamLookup") drafting. Windows zip ships CUDA 12 DLLs; `tools/serve.py` (from the
+  same tag) is the OpenAI server. `install.ps1 -Stack qwen4fast` installs both, pinned.
+- 16 GB track: `iq3_xxs/` from [chenwainuo/Qwen4-35B-A3B-qwen4_fast](https://huggingface.co/chenwainuo/Qwen4-35B-A3B-qwen4_fast),
+  a repack of ISTA-DASLab's GSQ-RCO IQ3_XXS (15.0 GB experts + dense). Its n-gram table is byte-identical to the
+  Unsloth GGUF's shard 2 (SHA-256 `419b9385…`), so the installer hard-links it instead of downloading 11.5 GB again.
+- **The README's "RTX 5080: 653 tok/s"** is the average over HumanEval-164 (512 tokens max, greedy, avg 7.16 tokens
+  accepted per step) on a headless Linux box with 15.47 GiB free and 100% of experts in VRAM. In the same receipts
+  (`benchmarks/multi_gpu/rtx5080/`) the three general-prompt runs crashed (`illegal memory access`), and its
+  "vs llama.cpp" factor compares speculative decoding against llama.cpp's plain `tg256`.
+- **On this PC** (display on the 5080): 88.5–92.9% of experts fit, and the engine warns
+  `Only 0.00 GiB VRAM free ... WDDM may silently page VRAM`. Measured 61–66 prose / 129–134 code / 135–143 JSON /
+  189–200 edit tok/s, GPU 94–99% busy at only ~100 W: it waits on the experts fetched from RAM over PCIe.
+  `--vram-reserve-mb 1280` (set by `serve.ps1`) gains 3–8%.
+- The Windows build reports `Sampling: greedy (legacy/Metal)`: temperature/top-p are ignored.
+- It maps the 10.7 GiB n-gram table into RAM, where Basalt streams it from the SSD. After load, free RAM fell from
+  19.9 to 5.2 GB and free commit to 474 MB, which is what made Windows grow the page file to 40 GB during testing.
+- Full matrix (`docs/benchmarks/2026-12-13-matrix/`): 72 prose / 147 code / 160 JSON / 230 edit / 149 game tok/s,
+  prefill a flat ~2,100 tok/s from 4K to 61K. Every game parsed.
+
+## GSQ-RCO GGUF + llama.cpp at 1M context
+
+- [ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF): IQ3_XXS is
+  14.47 GiB for the experts and dense layers; n-gram tables are separate (BF16 38 GiB, Q8_0 20 GiB; the Unsloth IQ4_NL
+  shard 2 also loads with `--ple`).
+- The circulating RTX 3060 recipe (`--n-cpu-moe 40 -c 1048576 --cache-type-k/v q4_0 --lazy-mode on`) keeps every
+  expert in RAM so the whole card holds the 1M KV cache. All its flags exist in b12977. Its own numbers are
+  33–47 tok/s decode and 130–1,075 tok/s prefill: a context-length recipe, not a speed one. Basalt's `-Mode long`
+  on this PC read 259K tokens at 10,308 tok/s; `-Mode max` is the 1M test.
+
 ## TensorFold FITQ (optional, WSL2)
 
 - Recipes [aktor-lab/Qwen4-TensorFold-FITQ](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ) (Apache-2.0) over
