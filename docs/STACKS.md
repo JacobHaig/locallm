@@ -82,7 +82,7 @@ Every fast stack exploits the same three facts:
 - **On this PC** (display on the 5080): 88.5–92.9% of experts fit, and the engine warns
   `Only 0.00 GiB VRAM free ... WDDM may silently page VRAM`. Measured 61–66 prose / 129–134 code / 135–143 JSON /
   189–200 edit tok/s, GPU 94–99% busy at only ~100 W: it waits on the experts fetched from RAM over PCIe.
-  `--vram-reserve-mb 1280` (set by `serve.ps1`) gains 3–8%.
+  `--vram-reserve-mb 1280` (set by `serve.ps1`) gains 2–8%.
 - The Windows build reports `Sampling: greedy (legacy/Metal)`: temperature/top-p are ignored.
 - It maps the 10.7 GiB n-gram table into RAM, where Basalt streams it from the SSD. After load, free RAM fell from
   19.9 to 5.2 GB and free commit to 474 MB, which is what made Windows grow the page file to 40 GB during testing.

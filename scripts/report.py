@@ -1,0 +1,298 @@
+"""Render a benchmark matrix as one self-contained HTML report (inline SVG, no network).
+
+    python scripts/report.py docs/benchmarks/2026-12-13-matrix/matrix.json
+    python scripts/report.py MATRIX.json --extra docs/benchmarks/2026-12-12-llamacpp-iq4xs-fast.json --out report.html
+
+Sections: headline tiles, the speed matrix (config x reasoning x workload, shaded per column), the one-shot
+3D Snake game, prompt-read speed by prompt size, and GPU load per config. Colors come from the viewer's theme
+tokens when present (Orca), with plain fallbacks so the file also reads in any browser.
+"""
+
+import argparse
+import html
+import json
+import math
+import os
+import statistics
+
+WORK = [("prose", "Prose"), ("code", "Code"), ("struct", "JSON"), ("edit", "Code edit"), ("game", "3D Snake game")]
+NAMES = {
+    "basalt": "Basalt · STQ 3.0", "nvfp4": "Basalt · NVFP4", "qwen4fast": "qwen4_fast · IQ3_XXS",
+    "llamacpp": "llama.cpp · UD-IQ4_XS",
+}
+SERIES = ["var(--chart-1,#257de0)", "var(--chart-2,#f47230)", "var(--chart-3,#00b894)", "var(--chart-4,#f2a600)",
+          "var(--chart-5,#ee7fac)"]
+
+
+def label(key):
+    stack, _, mode = key.partition(":")
+    return f"{NAMES.get(stack, stack)} · {mode}"
+
+
+def esc(s):
+    return html.escape(str(s), quote=True)
+
+
+def fmt(v, nd=0):
+    return "–" if v is None else f"{v:,.{nd}f}"
+
+
+def load_extra(path):
+    """A plain bench.py --json file (one config, reasoning off): returns (key, entry) shaped like matrix.json."""
+    d = json.load(open(path))
+    name = os.path.basename(path)
+    stack = "llamacpp" if "llama" in name else "basalt"
+    rows = {w: {"median": {"decode_tps": statistics.median(r["decode_tps"] for r in runs)}, "runs": runs}
+            for w, runs in d["results"].items()}
+    date = name[:10]
+    return f"{stack}:fast ({date})", {"reasoning_off": rows}
+
+
+def matrix_rows(results):
+    rows = []
+    for key, e in results.items():
+        for rmode in ("off", "on"):
+            r = e.get(f"reasoning_{rmode}")
+            if r:
+                rows.append((key, rmode, r))
+    return rows
+
+
+def heat_table(rows):
+    cols = [w for w, _ in WORK]
+    colmax = {w: max((r[w]["median"]["decode_tps"] for _, _, r in rows if w in r), default=1) for w in cols}
+    best = {w: max(((r[w]["median"]["decode_tps"], i) for i, (_, _, r) in enumerate(rows) if w in r), default=(0, -1))[1]
+            for w in cols}
+    head = "".join(f"<th>{esc(t)}</th>" for _, t in WORK) + "<th>Game time</th>"
+    body = []
+    for i, (key, rmode, r) in enumerate(rows):
+        cells = []
+        for w in cols:
+            v = r.get(w, {}).get("median", {}).get("decode_tps")
+            if v is None:
+                cells.append('<td class="na">–</td>')
+                continue
+            pct = 6 + 64 * (v / colmax[w])
+            mark = " best" if best[w] == i else ""
+            tip = f"{label(key)}, reasoning {rmode}: {WORK[cols.index(w)][1]} {v:,.0f} tok/s"
+            cells.append(f'<td class="cell{mark}" style="background:color-mix(in oklab, var(--chart-1,#257de0) {pct:.0f}%, '
+                         f'var(--card,#ffffff))" data-tip="{esc(tip)}">{v:,.0f}</td>')
+        g = r.get("game", {}).get("median", {})
+        gt = f"{g['total_s']:.0f} s" if g.get("total_s") else "–"
+        body.append(f'<tr><th class="rowh">{esc(label(key))}<span class="tag">{"reasoning on" if rmode == "on" else "reasoning off"}'
+                    f'</span></th>{"".join(cells)}<td class="plain">{gt}</td></tr>')
+    cg = '<colgroup><col style="width:24%">' + '<col>' * (len(cols) + 1) + '</colgroup>'
+    return f'<table class="heat">{cg}<thead><tr><th></th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
+
+
+def game_bars(rows):
+    keys = []
+    for key, _, r in rows:
+        if "game" in r and key not in keys:
+            keys.append(key)
+    data = {(k, m): r["game"]["median"] for k, m, r in rows if "game" in r}
+    vmax = max(v["decode_tps"] for v in data.values())
+    W, left, right, bh, gap, top = 760, 230, 70, 14, 2, 8
+    rowh = 2 * bh + gap + 14
+    H = top + rowh * len(keys) + 26
+    scale = (W - left - right) / vmax
+    out = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="3D Snake game output speed by config">']
+    for t in range(0, int(vmax) + 1, 100):
+        x = left + t * scale
+        out.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{H - 22}" class="grid"/>'
+                   f'<text x="{x:.1f}" y="{H - 8}" class="axis" text-anchor="middle">{t}</text>')
+    for i, k in enumerate(keys):
+        y0 = top + i * rowh
+        out.append(f'<text x="{left - 10}" y="{y0 + bh + 2}" class="lbl" text-anchor="end">{esc(label(k))}</text>')
+        for j, m in enumerate(("off", "on")):
+            v = data.get((k, m))
+            if not v:
+                continue
+            y = y0 + j * (bh + gap)
+            w = max(v["decode_tps"] * scale, 2)
+            tip = (f"{label(k)}, reasoning {m}: {v['decode_tps']:,.0f} tok/s, {int(v['tokens']):,} tokens"
+                   f" ({fmt(v.get('reasoning_tokens'))} reasoning) in {v['total_s']:.0f} s, {v.get('parses', '?')}/3 parse")
+            out.append(f'<path d="M{left},{y} h{w - 4:.1f} a4,4 0 0 1 4,4 v{bh - 8} a4,4 0 0 1 -4,4 h{-(w - 4):.1f} z" '
+                       f'fill="{SERIES[j]}" class="mark" data-tip="{esc(tip)}"/>'
+                       f'<text x="{left + w + 6:.1f}" y="{y + bh - 3}" class="val">{v["decode_tps"]:,.0f}</text>')
+    out.append("</svg>")
+    legend = ('<div class="legend"><span><i style="background:' + SERIES[0] + '"></i>Reasoning off</span>'
+              '<span><i style="background:' + SERIES[1] + '"></i>Reasoning on</span></div>')
+    return legend + "".join(out)
+
+
+def prefill_chart(results, keys):
+    series = []
+    for k in keys:
+        # A size that errored has at most one run, often slowed by the same memory pressure: leave it out.
+        pts = sorted((v["median"]["prompt_tokens"], v["median"]["prefill_tps"])
+                     for v in (results.get(k, {}).get("prefill") or {}).values()
+                     if "median" in v and "error" not in v and v["median"].get("prefill_tps"))
+        if pts:
+            series.append((k, pts))
+    if not series:
+        return "<p class='note'>No prefill data.</p>"
+    xs = [x for _, p in series for x, _ in p]
+    ymax = max(y for _, p in series for _, y in p) * 1.1
+    W, H, left, right, top, bottom = 760, 310, 60, 150, 12, 44
+    lx0, lx1 = math.log10(min(xs) * 0.8), math.log10(max(xs) * 1.25)
+    X = lambda x: left + (math.log10(x) - lx0) / (lx1 - lx0) * (W - left - right)
+    Y = lambda y: top + (1 - y / ymax) * (H - top - bottom)
+    out = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="Prompt read speed by prompt size">']
+    step = 5000 if ymax > 12000 else 2000
+    for t in range(0, int(ymax) + 1, step):
+        out.append(f'<line x1="{left}" y1="{Y(t):.1f}" x2="{W - right}" y2="{Y(t):.1f}" class="grid"/>'
+                   f'<text x="{left - 8}" y="{Y(t) + 4:.1f}" class="axis" text-anchor="end">{t // 1000}K</text>')
+    for t in (4096, 16384, 32768, 65536, 131072, 262144, 524288, 1048576):
+        if min(xs) * 0.8 <= t <= max(xs) * 1.25:
+            out.append(f'<text x="{X(t):.1f}" y="{H - 24}" class="axis" text-anchor="middle">{t // 1024}K</text>')
+    out.append(f'<text x="{(left + W - right) / 2:.0f}" y="{H - 4}" class="axis" text-anchor="middle">prompt tokens (log scale)</text>')
+    for i, (k, pts) in enumerate(series):
+        c = SERIES[i % len(SERIES)]
+        d = " ".join(f"{'M' if j == 0 else 'L'}{X(x):.1f},{Y(y):.1f}" for j, (x, y) in enumerate(pts))
+        out.append(f'<path d="{d}" fill="none" stroke="{c}" stroke-width="2"/>')
+        for x, y in pts:
+            out.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="4.5" fill="{c}" stroke="var(--card,#fff)" stroke-width="2" '
+                       f'class="mark" data-tip="{esc(f"{label(k)}: {x:,} tokens read at {y:,.0f} tok/s ({x / y:.1f} s)")}"/>')
+    # End labels, pushed apart so none overlap (>= 15 px).
+    ends = sorted(((Y(p[-1][1]), X(p[-1][0]), k) for k, p in series))
+    placed = []
+    for y, x, k in ends:
+        y = max(y, placed[-1][0] + 15) if placed else y
+        placed.append((y, x, k))
+    for y, x, k in placed:
+        out.append(f'<text x="{x + 10:.1f}" y="{y + 4:.1f}" class="lbl">{esc(label(k))}</text>')
+    out.append("</svg>")
+    legend = "<div class='legend'>" + "".join(f"<span><i style='background:{SERIES[i % len(SERIES)]}'></i>{esc(label(k))}</span>"
+                                            for i, (k, _) in enumerate(series)) + "</div>"
+    return legend + "".join(out)
+
+
+def gpu_table(rows):
+    body = []
+    for key, rmode, r in rows:
+        if rmode != "off":
+            continue
+        g = (r.get("game", {}).get("median", {}).get("gpu")) or {}
+        p = (r.get("prose", {}).get("median", {}).get("gpu")) or {}
+        if not g:
+            continue
+        body.append(f"<tr><th class='rowh'>{esc(label(key))}</th><td>{fmt(g.get('util_avg'))}%</td><td>{fmt(g.get('power_avg_w'))} W</td>"
+                    f"<td>{fmt(p.get('power_avg_w'))} W</td><td>{fmt(g.get('sm_mhz_avg'))} MHz</td><td>{fmt(g.get('mem_max_mib'))} MiB</td>"
+                    f"<td>{fmt(g.get('temp_max_c'))} °C</td></tr>")
+    if not body:
+        return ""
+    return ("<table class='plainT'><thead><tr><th></th><th>GPU busy (game)</th><th>Power (game)</th><th>Power (prose)</th>"
+            "<th>SM clock</th><th>VRAM peak</th><th>Temp peak</th></tr></thead><tbody>" + "".join(body) + "</tbody></table>")
+
+
+def tiles(rows, results):
+    best = lambda w: max(((r[w]["median"]["decode_tps"], k, m) for k, m, r in rows if w in r), default=None)
+    out = []
+    for w, title in (("game", "3D Snake game, one shot"), ("edit", "Peak output (code edit)"), ("prose", "Free prose")):
+        b = best(w)
+        if b:
+            out.append(f"<div class='tile'><div class='t'>{esc(title)}</div><div class='n'>{b[0]:,.0f}<small> tok/s</small></div>"
+                       f"<div class='s'>{esc(label(b[1]))}, reasoning {b[2]}</div></div>")
+    pf = [(v["median"]["prefill_tps"], k, v["median"]["prompt_tokens"]) for k, e in results.items()
+          for v in (e.get("prefill") or {}).values() if "median" in v and v["median"].get("prefill_tps")]
+    if pf:
+        b = max(pf)
+        out.append(f"<div class='tile'><div class='t'>Prompt reading</div><div class='n'>{b[0]:,.0f}<small> tok/s</small></div>"
+                   f"<div class='s'>{esc(label(b[1]))}, {int(b[2]):,}-token prompt</div></div>")
+    return "<div class='tiles'>" + "".join(out) + "</div>"
+
+
+CSS = """
+.viz{font-family:var(--font-sans,system-ui,sans-serif);color:var(--foreground,#171717);background:var(--background,#fff);font-size:14px}
+.viz h2{font-size:16px;margin:22px 0 4px}.viz .note{color:var(--muted-foreground,#666);font-size:12.5px;margin:2px 0 10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:4px 0 8px}
+.tile{background:var(--card,#fff);border:1px solid var(--border,#e5e5e5);border-radius:var(--radius,8px);padding:12px 14px}
+.tile .t{font-size:12px;color:var(--muted-foreground,#666)}.tile .n{font-size:26px;font-weight:650;margin:2px 0}
+.tile .n small{font-size:13px;font-weight:500;color:var(--muted-foreground,#666)}.tile .s{font-size:12px;color:var(--muted-foreground,#666)}
+table{border-collapse:separate;border-spacing:2px;width:100%;font-variant-numeric:tabular-nums}
+.heat{table-layout:fixed}
+th{font-weight:600;font-size:12.5px;text-align:right;padding:4px 8px;color:var(--muted-foreground,#666)}
+th.rowh{text-align:left;color:var(--foreground,#171717);white-space:nowrap}
+.rowh .tag{display:block;font-weight:400;font-size:11.5px;color:var(--muted-foreground,#666)}
+td{text-align:right;padding:6px 8px;border-radius:4px}
+td.cell{font-weight:600;color:var(--foreground,#171717);cursor:default}
+td.best{outline:2px solid var(--foreground,#171717);outline-offset:-2px}
+td.na,td.plain{color:var(--muted-foreground,#666)}
+.plainT td{border-bottom:1px solid var(--border,#e5e5e5);border-radius:0}
+.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--border,#e5e5e5);stroke-width:1}
+.chart .axis{fill:var(--muted-foreground,#666);font-size:11px}
+.chart .lbl{fill:var(--foreground,#171717);font-size:12px}
+.chart .val{fill:var(--foreground,#171717);font-size:11.5px;font-weight:600}
+.chart .mark{cursor:default}.chart .mark:hover{opacity:.85}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;margin:6px 0 2px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:var(--popover,#fff);color:var(--popover-foreground,#171717);
+border:1px solid var(--border,#e5e5e5);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.15);
+display:none;max-width:340px;z-index:9}
+"""
+
+JS = """
+const tip=document.getElementById('tip');
+document.querySelectorAll('[data-tip]').forEach(el=>{
+  el.addEventListener('mousemove',e=>{tip.textContent=el.dataset.tip;tip.style.display='block';
+    const x=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8);tip.style.left=x+'px';tip.style.top=(e.clientY+14)+'px';});
+  el.addEventListener('mouseleave',()=>{tip.style.display='none';});
+});
+"""
+
+
+def render(data, extras, prefill_keys, title, context):
+    results = dict(extras)
+    results.update(data["results"])
+    rows = matrix_rows(results)
+    order = lambda r: (["nvfp4", "basalt", "qwen4fast", "llamacpp"].index(r[0].split(":")[0]) if r[0].split(":")[0] in
+                       ["nvfp4", "basalt", "qwen4fast", "llamacpp"] else 9, r[0], r[1])
+    rows.sort(key=order)
+    pk = prefill_keys or [k for k in results if results[k].get("prefill")]
+    parts = [
+        f"<div class='viz'>{tiles(rows, results)}",
+        "<h2>Output speed matrix</h2>",
+        "<p class='note'>Client-measured output tok/s, median of 3 runs. Shading is scaled per column (darker = faster "
+        "for that task); the outlined cell is the column's best. Reasoning-on rows count the reasoning tokens, "
+        "which you also wait for. " + esc(context) + "</p>",
+        heat_table(rows),
+        "<h2>One-shot 3D Snake game (Python + Ursina)</h2>",
+        "<p class='note'>Output tok/s for one complete game file. Hover a bar for tokens, time and whether the code parses.</p>",
+        game_bars(rows),
+        "<h2>Prompt reading speed</h2>",
+        "<p class='note'>Prompt tokens / time to first token, median of 2 runs after a warm-up. Missing points failed "
+        "(RAM guard stopped the request). Dips between 32K and 64K line up with RAM-low "
+        "warnings in the server log (other apps holding RAM); the same engine reads 135K prompts at 12-13K tok/s.</p>",
+        prefill_chart(results, pk),
+    ]
+    gt = gpu_table(rows)
+    if gt:
+        parts += ["<h2>GPU load (reasoning off)</h2>",
+                  "<p class='note'>nvidia-smi sampled every 250 ms during each workload. High busy-% at low power means the GPU "
+                  "is waiting on memory (experts read from RAM over PCIe), not computing. The RTX 5080 is rated 360 W.</p>", gt]
+    parts.append("</div><div id='tip'></div>")
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{esc(title)}</title><style>{CSS}</style></head>"
+            f"<body class='viz'>{''.join(parts)}<script>{JS}</script></body></html>")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("matrix")
+    p.add_argument("--extra", action="append", default=[], help="bench.py --json files to add (reasoning off only)")
+    p.add_argument("--prefill", default="", help="comma list of config keys for the prefill chart (default: all)")
+    p.add_argument("--context", default="RTX 5080 16 GB driving the desktop, Core Ultra 9 285K, 32 GB RAM, Windows 11.")
+    p.add_argument("--out")
+    a = p.parse_args()
+    data = json.load(open(a.matrix))
+    extras = [load_extra(x) for x in a.extra]
+    out = a.out or os.path.join(os.path.dirname(a.matrix), "report.html")
+    page = render(data, extras, [k for k in a.prefill.split(",") if k], "Qwen4-35B-A3B on one RTX 5080", a.context)
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(page)
+    print(f"wrote {out} ({len(page) // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()

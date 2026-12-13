@@ -67,7 +67,7 @@ elseif ($Stack -eq 'qwen4fast') {
         default { @('--max-seq', '65536', '--kv', 'int8') }
     }
     # Build the engine command here so engine flags reach it (serve.py has no pass-through). --vram-reserve-mb 1280:
-    # the default 768 leaves 0 MiB free on a display-attached card, and WDDM then pages VRAM (measured +3-8% tok/s).
+    # the default 768 leaves 0 MiB free on a display-attached card, and WDDM then pages VRAM (measured +2-8% tok/s).
     $w = Join-Path (Join-Path $ModelDir $Model) 'iq3_xxs'
     $engine = '"{0}" --model "{1}" --ple-gguf "{2}" --dflash "{3}" {4} --vram-reserve-mb 1280 {5} --serve-stdin' -f `
         (Join-Path $dir 'qwen4_fast_iq.exe'), (Join-Path $w 'qwen4_iq.q4iq'), (Join-Path $w 'Qwen4-35B-A3B-ngram-IQ4_NL.gguf'),
