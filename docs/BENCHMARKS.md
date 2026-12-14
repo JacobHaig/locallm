@@ -62,8 +62,11 @@ Basalt's counters per decode window, both starts pooled (median; the wait from 4
   expert adds more: 287 against 208 µs at seven or more.
 - **23 workers start slow.** Every layer's CPU work lands ~40 µs later even with a single expert (131 against 92 µs),
   and more experts add less than with 15 (245 µs at seven or more). Most layers carry one or two CPU experts, so the
-  fixed cost dominates. Where it comes from (waking and joining more threads, the extra E-cores, sharing RAM bandwidth)
-  isn't measured.
+  fixed cost dominates. Where it comes from isn't measured. One candidate in the source (`kernels/cpu/pool.hpp`): a
+  waiting worker spins and gives its core away only every 50 µs (`kYieldEvery`). With 23 workers and the host thread
+  on the 285K's 24 cores, any other thread that runs (the GPU driver's, the desktop's) can push a worker off its core
+  mid-task, and that worker then waits up to 50 µs behind a spinning one. The extra E-cores and shared RAM bandwidth
+  are other candidates.
 - **The RAM guard stopped two requests.** In the second rotation the third agent request of both the 8- and the
   23-worker start sat 30 s with Basalt's free RAM at 1,839–2,043 MiB, under its 2,048 MiB guard, and was stopped;
   those two rows pool 5 runs. The desktop had freed RAM by then, so the ballast held 708–852 MiB instead of 144–528
@@ -98,7 +101,10 @@ And inside the verify call, from `--wait-stats` (19 blocks of 200 windows):
   the CPU's land in 76–127 µs when it has one expert to run for that layer and 158–370 µs when it has seven or more.
   19–31 of a window's 40 layers had at least one expert on the CPU.
 - **Layer 0 is a quarter of that wait:** 119–597 µs per window, 17–38% of the total; each of the other 39 layers
-  waited 2–148 µs, 90% of them under 40. Why layer 0 waits longest isn't measured.
+  waited 2–148 µs, 90% of them under 40. A likely reason, from the source (`decode/verify/cpu_warm.hpp`,
+  `execution.cpp`): after layer l's doorbell the parked CPU workers predict layer l + 1's likeliest CPU expert and
+  read it into their caches, so every layer but the first has a warm-up; layer 0 of each window starts cold. (The
+  workers spin for 20 ms before they sleep, so they are awake between windows ~1.8 ms apart.) Not measured.
 - **The host thread** spent 0.33–1.20 ms per window inside the call, and the graph launch 0.015–0.020 ms.
 - **Outside the call, 1.72–1.91 ms (17–18%)**: mostly the drafter for the next window (the shared path doesn't time it
   on its own); sending the text took ~0.01 ms.
