@@ -30,6 +30,54 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (01:21): where a decode window's time goes
+
+Raw data and report: [`benchmarks/2026-12-14-decode-timing/`](benchmarks/2026-12-14-decode-timing/) (the engine log
+holds every counter). One start of NVFP4 `long` on the `serve.ps1` defaults with Basalt's own counters on
+(`--decode-timing --wait-stats`), reasoning off, 3 runs each of code, the game and the agent task, 01:19–01:21.
+16,438 MiB available, no ballast, so `--prefill 8192`; RAM copy pinned; every expert in RAM or VRAM; 1,156 MiB of
+VRAM in use before load (the desktop had given back ~600 MiB since the knob sweep), so the expert cache got 6,095
+slots. Speeds with the counters on: code 415, game 422, agent write 508 tok/s, agent read 13,755 tok/s (client),
+level with the knob sweep's defaults (398 / 421 / 505 at 18.0 GiB). One start, no A/B for the counters' own cost.
+
+Basalt writes the reply a window at a time: it drafts up to 8 tokens, the GPU checks them in one pass over all 40
+layers (the "verify call"), and it keeps the ones that match. Per window, from Basalt's per-request lines:
+
+| Workload | rows checked / window | tokens kept / window | ms / window | of it: the verify call | outside the call | expert-cache hits | swapped into the cache |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| code (3 runs) | 5.01–5.32 | 3.94–4.28 | 9.92–11.00 | 8.15–9.09 (82–83%) | 1.77–1.91 ms | 95.6–97.4% | 2.3–3.1 GiB/s |
+| 3D Snake (3) | 5.19–5.44 | 4.20–4.38 | 9.92–10.43 | 8.20–8.68 (83%) | 1.72–1.80 ms | 96.7–97.1% | 2.3–2.6 GiB/s |
+| agent (3) | 6.62–6.74 | 5.68–5.91 | 11.22–11.75 | 9.38–9.88 (84%) | 1.84–1.87 ms | 96.4% | 2.9–3.0 GiB/s |
+
+And inside the verify call, from `--wait-stats` (19 blocks of 200 windows):
+
+- **Waiting on the CPU-held experts: ~1 ms a window, ~10%.** The GPU waited for the CPU pool 0.48–1.91 ms per
+  window, median 0.91 ms in the code and game blocks and 1.11 ms in the agent blocks. It waited at 48–77% of the
+  layers. After a layer's doorbell (the signal that its experts can run), the GPU's own experts are done in 58–89 µs;
+  the CPU's land in 76–127 µs when it has one expert to run for that layer and 158–370 µs when it has seven or more.
+  19–31 of a window's 40 layers had at least one expert on the CPU.
+- **Layer 0 is a quarter of that wait:** 119–597 µs per window, 17–38% of the total; each of the other 39 layers
+  waited 2–148 µs, 90% of them under 40. Why layer 0 waits longest isn't measured.
+- **The host thread** spent 0.33–1.20 ms per window inside the call, and the graph launch 0.015–0.020 ms.
+- **Outside the call, 1.72–1.91 ms (17–18%)**: mostly the drafter for the next window (the shared path doesn't time it
+  on its own); sending the text took ~0.01 ms.
+- **Checking 5 rows costs little more than 1.** The two 1-token windows (single windows between requests) took 6.63
+  and 6.96 ms in the verify call, against 8.15–9.88 ms for 5–7 rows: 1.2–1.5× the time for 4–6× the tokens. That is
+  why the drafts pay.
+- **The expert cache** answered 95.6–97.4% of lookups from VRAM, and Basalt's adaptive tier copied 2.3–3.1 GiB/s into
+  it while writing (and about as much out), on a PCIe 5.0 ×16 link.
+
+What it means: writing speed here is mostly the GPU's verify pass itself (~7.2–8.8 ms a window once the CPU wait is
+taken out). Moving every expert out of the CPU's hands would buy at most ~10%, which fits the +3–4% that a 550–256 MiB
+VRAM reserve bought with more cache slots (00:31 below). Drafting is the other ~17%.
+
+Kernel pools around the start (`bench.ram_free_mib()`): 5,372 / 1,734 MiB paged / nonpaged before, 5,444 / 1,762 with
+the server loaded, 5,375 / 1,739 after it stopped. A start gives back what it takes, so the overnight drift (journal
+2026-12-14) comes from somewhere else.
+
+`--profile` (per-stage GPU times) prints only from Basalt's multi-slot batch round, which a single request never
+reaches; not run.
+
 ## 2026-12-13/14 (midnight): Basalt's engine knobs, one at a time
 
 Raw data and report: [`benchmarks/2026-12-13-knobs/`](benchmarks/2026-12-13-knobs/)

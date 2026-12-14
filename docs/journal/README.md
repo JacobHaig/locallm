@@ -7,7 +7,7 @@ changed, what was tested, what it measured, what was decided, and what comes nex
 |---|---|
 | [2026-12-12](2026-12-12.md) | Repo built from the research report. Basalt + STQ 3.0 picked and measured at 194–656 tok/s; llama.cpp fallback at 65–133. |
 | [2026-12-13](2026-12-13.md) | Full matrix with a one-shot 3D Snake game and reasoning on/off. Three posted claims checked. NVFP4 measured fastest (447 code / 819 edit tok/s) and made the default. Agent read/write/total benchmark added. Evening: what decides speed here (borrowed cache slots, the pin budget); `--prefill 16384` made the default; RAM ballast for controlled sweeps. |
-| [2026-12-14](2026-12-14.md) | Basalt engine knobs swept two rotations at a fixed 18 GiB available; the prompt chunk at 18.0 and 19.5 GiB. |
+| [2026-12-14](2026-12-14.md) | Basalt engine knobs swept two rotations at a fixed 18 GiB available (keep the defaults); 8K prompt chunks below 19.6 GiB; the 700 MiB VRAM reserve protects against apps taking VRAM; where a decode window's time goes (the GPU's verify pass, ~10% waiting on the CPU). |
 
 ## How to write an entry
 
