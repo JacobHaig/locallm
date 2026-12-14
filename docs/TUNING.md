@@ -204,6 +204,12 @@ GiB available, ~2,300 at 19.3–20.3). The rest the CPU reads from the SSD while
 `--conversation-cache-min-free-mib 8192`, or Basalt's idle slot keeps the last conversation in RAM and the RAM guard
 can stop the next read (02:25).
 
+Past ~560K tokens even the largest pinned copy (~11.4 GiB, ~2,250 slot copies, the pin limit) falls short: an 839K
+prompt's KV takes ~3,500 slots. There Basalt's own `--ram-reserve-mib 2048` (a ~13 GiB pageable copy, ~3,240 slot
+copies) wrote 21% faster than `serve.ps1`'s pin rule at ~21 GiB available (318 against 263 tok/s, BENCHMARKS
+2026-12-14 03:37), at the price of less RAM headroom (the RAM guard stopped one request in four). For `max` with
+prompts well past 560K: `-EngineArgs '--ram-reserve-mib 2048'`. Below that, keep the default.
+
 ## 7. Pinning the expert cache (reproducible output)
 
 On a display-attached card the free VRAM moves between starts, so the cache size, and with it greedy output,

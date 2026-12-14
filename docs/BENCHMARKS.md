@@ -33,6 +33,34 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (03:37): past ~560K tokens, a larger unpinned RAM copy writes 21% faster
+
+Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@pin-*`, sweep
+[`longctx-pin.json`](../config/sweeps/longctx-pin.json), console in `console-8.log`), 03:37–03:49, alternating
+starts, 2 runs of `--longctx 786432` (838,812–838,940 prompt tokens) each, all with `--conversation-cache-min-free-mib
+8192 --decode-timing --wait-stats`. 20,914–21,798 MiB available (no ballast), 1,287–1,328 MiB VRAM in use before load.
+At this much RAM `serve.ps1` raises `--ram-reserve-mib` (2,816 and 3,328 here) to keep Basalt's RAM copy under the pin limit;
+the other variant passes Basalt's own 2048, which makes the copy ~1.6 GiB larger and pageable.
+
+| RAM copy | write tok/s, each run | read tok/s | decode window | CPU wait per window | one CPU expert lands after |
+|---|---|---:|---:|---:|---:|
+| pinned, 11.31–11.45 GiB, 2,205–2,283 slot copies (`serve.ps1`'s rule) | 257, 269 · 255, 289 (median 263) | 11,643 | 23.0–25.4 ms | 9.8–11.5 ms | 115–139 µs |
+| pageable, 13.02–13.04 GiB, 3,235–3,248 slot copies (`--ram-reserve-mib 2048`) | 318 · 312, 334 (median 318) | 11,905 | 17.7–20.2 ms | 3.9–4.8 ms | 69–81 µs |
+
+- **The larger copy writes 839K prompts 21% faster** (no overlap between runs) and reads them 2% faster. An 839K
+  prompt's KV takes ~3,500 expert-cache slots: the pinned copy covers ~2,250 of their experts, the larger one ~3,240,
+  so far fewer come from the SSD, and the wait for the CPU drops by more than half.
+- **It costs RAM headroom**: one of its four requests was stopped by Basalt's RAM guard (free RAM 1,764 MiB, "other
+  programs took 2,540 MiB since the engine was ready"). Basalt computes "other programs" as the drop in available RAM
+  minus the growth of its own working set, so memory the GPU driver or the kernel takes on its behalf would count
+  there too; which it was isn't measured.
+- **Up to ~560K the pinned copy is the better choice**: it already covers what a 556K prompt's KV takes (~2,280
+  slots), and a pageable copy writes short prompts 4.5–8.5% slower (2026-12-13). So `serve.ps1` keeps the pin rule;
+  for prompts well past 560K on `max` with ~21 GiB available, `-EngineArgs '--ram-reserve-mib 2048'` is the faster
+  setting (TUNING §6).
+- Recall at 839K over all 10 runs so far (these 7 and the 03:30 section's 3): median 65%; 2 runs reached 93–97%; the
+  span 90% in was right in all 10, the span 10% in was lost (≤40%) in 6.
+
 ## 2026-12-14 (03:30): recall at 839K tokens
 
 Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@lc780`, console in
