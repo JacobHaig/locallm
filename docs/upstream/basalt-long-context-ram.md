@@ -77,3 +77,7 @@ refused at once. At 19.0 GiB with the default 2048 reserve, 700 of the same ques
    `--resident-budget-gib` (v0.7.3, `long`, 8K chunks): going from 959 lend copies (9.28 GiB copy) to 185 (8.0 GiB)
    frees 1.28 GiB (~1.7 MiB a copy) and costs prompt reading, not writing: a 23K agent prompt read at 11.9K instead of
    15.7K tok/s, a 32K prompt at 14.4K instead of 18.0K. A slower read is a better failure than a refused request.
+   The margin is thin even with nothing else growing: at 16.7–17.2 GiB available (`long`, 4K / 6K / 8K chunks, nine
+   starts), free RAM fell to 1.8–2.0 GiB around 32K and 128K reads in seven starts (`RAM low: N MiB free < 2048 MiB
+   guard`, nothing refused), and in one 128K read, while it warned, the first 8K chunk took 10 s (794 tok/s; the read
+   ended at 7,776 against ~17K in the others).

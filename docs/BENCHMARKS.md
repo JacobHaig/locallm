@@ -31,7 +31,8 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 | 2026-12-14 | Basalt · NVFP4 · long, 16K prompt chunks, 19.5 GiB free (`@c195-c16k`, prompts and agent only) | – | – | – | – | – | **19,259** (135K) | 1.2 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
-The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
+The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
+155-row community table doesn't separate them either ([2026-12-14 06:55](#2026-12-14-0655-where-this-pc-sits-among-rtx-5080s-in-basalts-community-table)).
 
 Accuracy ([`scripts/evals.py`](../scripts/evals.py)), Basalt · NVFP4 pack, 2026-12-14: right answers. Reasoning off is
 greedy; reasoning on samples, so its GSM8K and HumanEval runs were done twice where two numbers are shown. Within a
@@ -138,6 +139,10 @@ The same medians split by RAM size (≤32 GB against more), which the first writ
   >32 GB +10%, 5070 Ti ≤32 GB +6%, >32 GB −1%, 5060 Ti >32 GB +13%). The two Linux Arrow Lake 5080s write 646 and 684,
   32–40% above this PC. These rows can't say how much of any gap is the OS (no desktop on the card, no DXGI budget on
   pinned memory) and how much is the rest of the PC.
+- From the rows' notes: two of the ten Linux 5080s are overclocked (390–400 W, +375 / +450 MHz core, memory offsets;
+  632 and 648), which lifts that median. One Linux 5080 owner ran the same PC at DDR5-4600 and 3600: 588.5 against
+  586.8 decode, so RAM speed barely moved writing there. Two Windows 5070 Tis ran the display on the iGPU (41 MiB left
+  on the card; 526 on 31 GB, 568 on 61 GB), the option TUNING §1 proposes for this PC.
 - Both are documented as options, not applied: a RAM upgrade is a purchase, Linux an install
   ([TUNING §9](TUNING.md#9-more-ram-or-linux-what-basalts-community-table-can-and-cant-say-proposals-only)).
 

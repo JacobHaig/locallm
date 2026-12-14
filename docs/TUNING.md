@@ -264,11 +264,11 @@ GPU:
   What this repo measured is narrower: free RAM *at start* decides placement, pinning and how many borrowed slots
   the RAM copy covers (§1b, §1d). In the pinned, all-in-RAM starts of the chunk sweeps (16.5 to 20 GiB available) the
   agent task wrote at 495–531 tok/s, while prompt reading and 500K+ writing moved with free RAM. More RAM would help
-  long prompts here, not short-answer writing. A 2×24 or 2×32 GB DDR5 kit is a purchase; check the board's QVL and
-  that it runs at 5600 or better.
+  long prompts here, not short-answer writing. A 2×24 or 2×32 GB DDR5 kit is a purchase; check the board's QVL. RAM
+  speed matters less: one Linux 5080 owner measured 588.5 decode at DDR5-4600 and 586.8 at 3600.
 - **Linux.** Overall, the Linux rows' median decode is 13–20% above the Windows rows' (5080 610 vs 510, 5070 Ti 546
   vs 483, 5060 Ti 337 vs 293), with prompt reading about level. With RAM size matched the gap is smaller and mixed:
-  5080 >32 GB +10% (10 Linux rows, 3 Windows), 5070 Ti ≤32 GB +6%, 5070 Ti >32 GB −1%, 5060 Ti >32 GB +13%. The two
-  Linux Arrow Lake 5080s write 646 and 684. There may be something there (no desktop on the card, no DXGI budget on
+  5080 >32 GB +10% (10 Linux rows, 3 Windows; two of the Linux ones overclocked), 5070 Ti ≤32 GB +6%, 5070 Ti >32 GB
+  −1%, 5060 Ti >32 GB +13%. The two Linux Arrow Lake 5080s write 646 and 684. There may be something there (no desktop on the card, no DXGI budget on
   pinned memory), but these rows don't size it. A dual-boot install is a system change. WSL2 rows exist only for
   RTX 5090s, where every expert fits in VRAM, so they say nothing about a 16 GB card.
