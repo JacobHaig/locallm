@@ -229,11 +229,12 @@ def prefill_table(series):
             f"<thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table>")
 
 
-AB_TAG = re.compile(r"@(ab|cm|pf|bd)-(.+)-(\d+)$")  # @<set>-<variant>-<n>
+AB_TAG = re.compile(r"@(ab|cm|pf|bd|kn)-(.+)-(\d+)$")  # @<set>-<variant>-<n>
 AB_SETS = {"ab": "A/B: prompt chunk and vision, replicated starts",
            "cm": "A/B: prompt chunk size, replicated starts",
            "pf": "A/B: 16K chunk with a larger RAM reserve (pinned RAM copy), replicated starts",
-           "bd": "A/B: prompt chunk on a busier desktop (RAM held at 16.5 GiB available), replicated starts"}
+           "bd": "A/B: prompt chunk on a busier desktop (RAM held at 16.5 GiB available), replicated starts",
+           "kn": "A/B: Basalt engine knobs (RAM held at 18.0 GiB available), replicated starts"}
 
 
 def ab_section(results, set_):
@@ -248,10 +249,16 @@ def ab_section(results, set_):
         return ""
     variants = list(groups)  # first-seen order = the rotation order in the sweep file
     pf = lambda e, n: ((e.get("prefill") or {}).get(n) or {}).get("median", {}).get("prefill_tps")
-    panels = [("Agent task: read tok/s", lambda e: metric((e.get("reasoning_off") or {}).get("agent"), "read")),
-              ("32K prompt: read tok/s", lambda e: pf(e, "prefill_32k")),
-              ("128K prompt: read tok/s", lambda e: pf(e, "prefill_128k")),
-              ("Agent task: write tok/s", lambda e: metric((e.get("reasoning_off") or {}).get("agent"), "write"))]
+    off = lambda e, w, m: metric((e.get("reasoning_off") or {}).get(w), m)
+    if set_ == "kn":  # engine knobs: mostly about writing, so every writing workload
+        panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
+                  (("Prose", "prose"), ("Code", "code"), ("Code edit", "edit"), ("3D Snake game", "game"),
+                   ("Agent task", "agent"))] + [("Agent task: read tok/s", lambda e: off(e, "agent", "read"))]
+    else:
+        panels = [("Agent task: read tok/s", lambda e: off(e, "agent", "read")),
+                  ("32K prompt: read tok/s", lambda e: pf(e, "prefill_32k")),
+                  ("128K prompt: read tok/s", lambda e: pf(e, "prefill_128k")),
+                  ("Agent task: write tok/s", lambda e: off(e, "agent", "write"))]
     out = []
     for title, get in panels:
         pts = {v: [(n, k, e, get(e)) for n, k, e in sorted(groups[v])] for v in variants}

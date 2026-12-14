@@ -82,7 +82,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 .\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-DryRun]
 python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
 python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
-python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @base,@pool8]   # one engine flag at a time
+python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @kn-base-1,@kn-pool8-1]   # one engine flag at a time
 python scripts\ballast.py --target-avail-gib 16.5   # hold RAM (a busier desktop); sweeps take "ballast": {...}
 python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchmarks\2026-12-12-llamacpp-iq4xs-fast.json]
 ```
