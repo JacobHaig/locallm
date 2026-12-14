@@ -19,7 +19,7 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 | 2026-12-13 | **Basalt · NVFP4 · long**, auto prompt chunk (default until the night) | 212 | **447** | 531 | **819** | 462 | 14,878 (135K) | 0.9 GB |
 | 2026-12-13 | Basalt · NVFP4 · mtp | **273** | 426 | 513 | 687 | 383 | 16,558 (4K) | 0.9 GB |
 | 2026-12-13 | Basalt · NVFP4 · fast | 204 | 437 | **544** | 801 | **464** | 18,567 (4K) | 1.2 GB |
-| 2026-12-13 | **Basalt · NVFP4 · long, new default** (16K prompt chunks, pinned RAM copy), desktop apps open, 19.7 GiB free (`@newdef`) | 204 | 416 | 499 | 721 | 433 | **19,000** (135K) | 1.7 GB |
+| 2026-12-13 | **Basalt · NVFP4 · long, new default** (16K prompt chunks, pinned RAM copy), desktop apps open, 19.7 GiB free (`@newdef`) | 204 | 416 | 499 | 721 | 433 | 19,000 (135K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · fast, new default, apps open, 18.6 GiB free (`@nd`) | 203 | 394 | 516 | 747 | 439 | 17,909 (33K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · mtp, new default, apps open, 18.1 GiB free (`@nd`) | 242 | 404 | 516 | 693 | 447 | 17,274 (33K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · max (1M context), new default, apps open, 18.2 GiB free (`@nd`) | 204 | 400 | 476 | 736 | 419 | 17,008 (135K) | 1.7 GB |
@@ -28,9 +28,33 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 13.3 GiB free (5.6 GiB experts on SSD) | 167 | 161 | 350 | 491 | 179 | 3,007 (23K) | 1.7 GB |
 | 2026-12-14 | Basalt · NVFP4 · long, today's default (8K prompt chunks below 19.6 GiB), apps open, 16.8 GiB free | 211 | 409 | 549 | 730 | 434 | 16,849 (135K) | 1.2 GB |
 | 2026-12-14 | Basalt · NVFP4 · max (1M context), same conditions | 210 | 418 | 524 | 733 | 423 | 16,393 (135K); **5,643 (1.02M)** | 1.2 GB |
+| 2026-12-14 | Basalt · NVFP4 · long, 16K prompt chunks, 19.5 GiB free (`@c195-c16k`, prompts and agent only) | – | – | – | – | – | **19,259** (135K) | 1.2 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
+
+## 2026-12-14 (02:30): the prompt chunk at 19.5 GiB available
+
+Same folder and method as the 18.0 GiB section below ([`chunk-195.json`](../config/sweeps/chunk-195.json), 2
+variants × 3 rotations, 02:30–02:39, console in `console-c195.log`). `scripts/ballast.py` held 96–680 MiB, so every
+start began at 19,905–20,008 MiB available (19.4–19.5 GiB); 1,245–1,289 MiB VRAM in use before load; kernel pools
+5.4 GB paged / 1.8 GB nonpaged; RAM copy pinned (11.2–11.6 GiB) and nothing on the SSD in all six. Medians across
+starts; write is the median of all 9 runs:
+
+| Prompt chunk | Agent read | 4K | 32K | 128K | Agent write | Agent wall | Borrowed slots without a RAM copy |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `--prefill 16384` | **18,705** | **13,615** | **19,095** | **19,259** | 515 | 7.7 s | 0 (the copy holds 2,356–2,413 of 2,004) |
+| `--prefill 8192` (`serve.ps1`'s pick below 19.6 GiB) | 18,172 | 13,566 | 18,547 | 18,268 | **519** | 8.2 s | 0 (2,205 of 1,143) |
+
+- **16K reads 3–5% faster at 19.5 GiB**: agent prompt +3%, 32K +3%, 128K +5%; 4K and writing level. The starts
+  don't overlap: the three 16K starts read the agent prompt at 18,610–19,033 and 128K at 19,169–19,457, the three 8K
+  starts at 17,696–18,211 and 18,068–18,342. 19,259 at 128K is the best prompt reading measured on this PC.
+- With both chunks covered by the RAM copy, the larger chunk wins by a few percent, as the one-start pair at ~20 GiB
+  suggested (3–4%). Below coverage it loses far more (−19% on the agent prompt at 18.0 GiB).
+- **`serve.ps1`'s line at 19.6 GiB is a little high**: these starts sat at 19.4–19.5 GiB, where it would pick 8K and
+  give up 3–5%, yet a 16K start's copy held 352–409 slot copies more than a 16K chunk borrows. On a straight line
+  between the 18.0 GiB starts (1,148–1,189 copies) and these (2,356–2,413), a 16K start's copy reaches 2,004 at
+  ~19,450 MiB (19.0 GiB). The line stays at 19.6 until a start near 19.0–19.2 GiB confirms it.
 
 ## 2026-12-14 (02:25): long context: writing speed and recall to a million tokens
 
@@ -368,7 +392,7 @@ reasoning off, 4 variants × 3 rotations, 23:11–23:34. Medians across starts; 
   now reproduced on purpose.
 - **At 16.5 GiB, 8K chunks read best**: 13% faster on the agent prompt and 1.4× at 128K than 16K, same writing. At ~20
   GiB the order flips (one start each: 16K 3–6% faster at 32K and 128K). At 18.0 GiB 8K still reads best (section
-  above); the 19.5 GiB run waits for a desktop with that much free.
+  above); at 19.5 GiB 16K reads 3–5% faster (2026-12-14 02:30).
 - `auto:16384` picks 16,384 here and matches `--prefill 16384`.
 
 ## 2026-12-13 (late night): Basalt's community preset, against other PCs
