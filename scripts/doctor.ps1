@@ -45,7 +45,14 @@ $ramGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemor
 $os = Get-CimInstance Win32_OperatingSystem
 $availGB = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
 if ($ramGB -lt 24) { Write-Bad "$ramGB GB RAM; the 16 GB recipes need >= 24 GB (32 GB recommended)"; $problems++ }
-else { Write-Ok "$ramGB GB RAM ($availGB GB available now). Basalt with --ple-io direct needs ~12-14 GB." }
+elseif ($availGB -lt 16) { Write-Warn2 "$ramGB GB RAM, $availGB GB available now. NVFP4 keeps every expert in RAM only with >= 16 GB available at server start (15 with --vision off); below that some are read from the SSD (0.4-0.5x speed). Apps holding RAM are listed below." }
+else { Write-Ok "$ramGB GB RAM ($availGB GB available now: enough to keep every NVFP4 expert in RAM, >= 16 GB at server start)." }
+if ($availGB -lt 16) {
+    Write-Host "  Apps holding the most RAM (working set, summed per app; close or wait for them, this script never does):"
+    Get-Process | Group-Object ProcessName | ForEach-Object {
+        [pscustomobject]@{ Name = $_.Name; MB = [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }
+    } | Sort-Object MB -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ("        {0,-28} {1,6} MB" -f $_.Name, $_.MB) }
+}
 $commitFreeGB = [math]::Round($os.FreeVirtualMemory / 1MB, 1)   # KB -> GB
 $pf = Get-CimInstance Win32_PageFileUsage | Select-Object -First 1
 if ($pf) { Write-Ok ("Page file {0} MB; free commit now {1} GB" -f $pf.AllocatedBaseSize, $commitFreeGB) }

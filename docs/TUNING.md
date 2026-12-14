@@ -27,15 +27,34 @@ mode measured).
 The NVFP4 pack puts ~12.5 GiB on the GPU and ~7 GiB of experts in RAM. Basalt sizes that RAM tier from free RAM at
 start, leaves the OS file cache a floor, and puts whatever doesn't fit **on the SSD**:
 
-| Free RAM at load | What Basalt did | Measured |
-|---|---|---|
-| 17–21 GiB | 7.0–7.4 GiB of experts in RAM | 447 tok/s code, 819 edit, 13–18K prefill |
-| 8.7 GiB (a build running beside it) | 1.0 GiB in RAM, **7.3 GiB on the SSD** | agent task: 124 tok/s write, 2.8K prefill |
+| Free RAM at load (Windows "available") | Basalt saw | What Basalt did | Measured (NVFP4 `long`, reasoning off) |
+|---|---:|---|---|
+| 17–21 GiB | – | 7.0–7.4 GiB of experts in RAM | 447 tok/s code, 819 edit, 13–18K prefill |
+| 16.1 GiB, desktop apps open | 11.8 GiB | 7.4 GiB in RAM, 0.3 GiB on SSD | 381 code, 701 edit, 405 game, agent 433 write |
+| 15.4 GiB, `--vision off` | 12.0 GiB | 7.6 GiB in RAM, none on SSD | 398 code, 740 edit, 429 game, agent 450 write |
+| 13.3 GiB, desktop apps open | 9.0 GiB | 2.3 GiB in RAM, **5.6 GiB on SSD** | 161 code, 491 edit, 179 game, agent 184 write |
+| 8.7 GiB (a build running beside it) | – | 1.0 GiB in RAM, **7.3 GiB on the SSD** | agent task: 124 tok/s write, 2.8K prefill |
 
-The start log says it: `N experts on SSD (X GiB) · free X GiB RAM`. While serving, the RAM guard
-(`--ram-reserve-mib`, default 2048) holds requests when free RAM falls under 2 GiB and stops a running one when it
-stays critical; that ended the 555K-token test. Compilers, browsers and games started *after* the server is up eat
-into the same room. `scripts\matrix.py --min-free-ram-gib 17` waits for the room before each benchmark config.
+**It falls off steeply.** Basalt keeps *(free RAM it sees − a floor)* of experts in RAM (its "RAM copy target").
+While everything fits, the floor is ~4.2 GiB. Once experts spill to the SSD, Basalt also sets aside an OS file-cache
+share for reading them (2.5 GiB at 9.0 GiB free, 3.4 GiB at 8.1), so the floor jumps to 6.6–7.5 GiB. Going from 11.8
+to 9.0 GiB Basalt-free therefore cost 5.2 GiB of RAM experts, and code, game and agent writing dropped to 0.4–0.5×.
+Basalt-free is about **4.3 GiB under Windows' figure with vision on and 3.4 GiB under it with `--vision off`**, so:
+
+- Start the server with **≥16 GiB available** in Task Manager (≥15 GiB with `-EngineArgs '--vision off'`) to get
+  (nearly) every expert in RAM; at 16.1 GiB only 0.3 GiB went to the SSD.
+- `--vision off` (no image input) adds 1.0 GiB to the free RAM Basalt plans with (A/B, 3 starts each), but only
+  ~0.2 GiB once loaded: use it when you don't need images and free RAM is right at the line.
+- Don't lower `--ram-reserve-mib` to 1024 with vision on: Basalt then fills RAM to ~1 GiB free and the engine fails
+  to start (`RAM ran out loading`). With vision off it starts but leaves only ~2.5 GiB free.
+
+The start log says where experts went: `ram floor X GiB (Y file cache) of Z GiB free, N GiB experts on SSD`, and
+`N experts on SSD (X GiB) · free X GiB RAM`. While serving, the RAM guard (`--ram-reserve-mib`, default 2048) holds
+requests when free RAM falls under 2 GiB and stops a running one when it stays critical; that ended the 555K-token
+test. Compilers, browsers and games started *after* the server is up eat into the same room.
+`scripts\matrix.py --min-free-ram-gib 17` waits for the room before each benchmark config, and every matrix session
+records `placed` (floor, file cache, Basalt-free, SSD, RAM and GPU GiB) parsed from the log.
+Data: [`benchmarks/2026-12-13-desktop/`](benchmarks/2026-12-13-desktop/).
 
 ## 1c. "Unlocking" the card: what exists, and what applies to an RTX 5080
 

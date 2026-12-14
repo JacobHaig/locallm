@@ -58,7 +58,7 @@ Basalt's suite and 0.0171 on Unsloth's. Within Basalt's suite (417 conversations
 | DFlash2 block drafter | `RadixArk/Qwen4-35B-A3B-Dflash2`, built into Basalt packs; `draft-dflash2` in llama.cpp | **default** (Basalt `fast` / `long` / `max`) | No licence tag on its own model card; the STQ and TensorFold repos label it Apache-2.0. |
 | MTP head | built into the model | tested (Basalt `-Mode mtp`, llama.cpp) | ~0.5 GiB less VRAM than DFlash2; best free-prose speed here (273 tok/s). |
 | SamLookup (suffix automaton) | qwen4_fast "hybrid" mode | tested | Combined with DFlash2 in qwen4_fast. |
-| DMTP (`--drafter dmtp`) | Basalt v0.7.2+, needs a pack with a `dmtp` section | watch | MTP for the first token, a DFlash2-style block behind it; draft round 6.5 → 5.0 ms. Check whether the NVFP4 pack carries it. |
+| DMTP (`--drafter dmtp`) | Basalt v0.7.2+, needs a pack with a `dmtp` section | not available | MTP for the first token, a DFlash2-style block behind it; draft round 6.5 → 5.0 ms. **Our NVFP4 pack has no `dmtp` section** (sections: `mtp`, `dflash2`; read with Basalt's `tools/model_file.py`, 2026-12-13), so it can't be tried without converting a published DMTP drafter into the pack. |
 | incoai DFlash2 (long-context fine-tune) | [incoai/Qwen4-35B-A3B-DFlash2](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) | watch | No acceptance numbers; SGLang quick start. |
 | diffbot tuned MTP head | [diffbot/Qwen4-35B-A3B](https://huggingface.co/diffbot/Qwen4-35B-A3B) | watch | vLLM only: 464 vs 223 tok/s on an RTX PRO 6000. |
 | EAGLE-3 | – | – | None published for Qwen4. |
@@ -75,9 +75,21 @@ RadixArk's DFlash2 accepts 4.35 tokens per round pooled at T=1 but 2.79 on MT-Be
 | Power limit | `nvidia-smi -q` | No headroom: limit 360 W = max; ~210 W used | checked 2026-12-13 |
 | PCIe link / Resizable BAR | `nvidia-smi -q` | Already Gen 5 ×16, ReBAR on | checked 2026-12-13 |
 | TdrDelay, Lock pages in memory, page file | [TUNING.md](TUNING.md) | Yes | documented |
-
 | Sysmem fallback policy, "prefer max performance", memory OC, locked clocks, TCC, P2P/vGPU/NVENC unlocks, RAM speed | [TUNING.md §1c](TUNING.md#1c-unlocking-the-card-what-exists-and-what-applies-to-an-rtx-5080) | Mostly no; sysmem fallback and iGPU worth trying; RAM speed needs new DIMMs | researched 2026-12-13 |
 | Is NVFP4 tensor throughput capped on GeForce? | NVIDIA Blackwell whitepapers | No: FP4 900 TFLOPS on the 5080, 2× its FP8 rate (FP8/BF16 with FP32 accumulate are halved) | researched 2026-12-13 |
+
+## Engine knobs (Basalt, NVFP4 pack)
+
+Lossless flags unless noted; each is tried one at a time against a baseline with `scripts/sweep.py`.
+
+| Knob | Default | Status | Evidence |
+|---|---|---|---|
+| `--vision off` | vision on GPU | tested 2026-12-13 | Adds 1.0 GiB to the free RAM Basalt plans with (A/B, 3 starts each), ~0.2 GiB once loaded. Helps only when free RAM is at the edge of the drop. [BENCHMARKS](BENCHMARKS.md#2026-12-13-evening-the-desktop-as-used) |
+| `--ram-reserve-mib 1024` | 2048 | rejected with vision on | Engine failed to start: `RAM ran out loading (1017 MiB free)`. Works with vision off (2.5 GiB left free). |
+| `--prefill-cpu-share` | 0.6 | queued ([`prefill-share.json`](../config/sweeps/prefill-share.json)) | "Share of streamed prompt experts the CPU computes" (Basalt docs). Prompt reading on the 23K agent prompt sits at 2.9–3.6K tok/s with the GPU 57–72% busy. |
+| `--pool-workers`, `--spec`, `--suffix-draft`, `--adapt-swaps`, `--vram-reserve-mib` | 15, 8, 3, 96, 700 | queued ([`basalt-knobs.json`](../config/sweeps/basalt-knobs.json)) | – |
+| RTX 5060 Ti 16 GB "wave-8 champion" recipe | [aktor-lab/Qwen4-Basalt-NVFP4 `configs/rtx5060ti-16gb-wave8-champion-6fea4593.toml`](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4) | watch | A fork (Maxrio9/basalt) at 180 W, 8K context: `--prefill-cpu-share 0 --pool-workers 8 --adapt-swaps 0 --suffix-draft 0 --expert-cache 6300 --mmap-experts --expert-profile qwen4exp-40x256.prof --exp a3b_down_stream_min=65,df2_max_t=8`; 127.65 tok/s mean decode. Its knobs feed the sweeps above; the fork itself isn't installed. |
+| `--expert-profile` (precomputed expert hotness) | none passed | watch | Used by the recipes to pick which experts stay on the GPU; check whether the official pack embeds one. |
 
 ## Public claims checked
 

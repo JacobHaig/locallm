@@ -130,6 +130,11 @@ function Get-GpuFreeMiB {
     if ($line) { return [int]$line.Trim() } else { return -1 }
 }
 
+function Get-RamAvailableGiB {
+    # Windows' "Available" memory (free + standby), the figure Basalt's expert placement follows at start.
+    return [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
+}
+
 function Add-Cuda13ToPath {
     if (-not (Test-Path (Join-Path $Cuda13Dir 'cublas64_13.dll'))) {
         throw "CUDA 13 runtime missing in $Cuda13Dir. Run: .\scripts\install.ps1 -Stack basalt (or llamacpp)"

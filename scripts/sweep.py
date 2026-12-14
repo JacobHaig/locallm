@@ -5,7 +5,9 @@
 
 A sweep file names the config, the workloads and the variants ({"@tag": "engine flags"}). Each variant is started
 fresh, benchmarked with reasoning off, and stored as "<config><tag>" in <out>/matrix.json. Put a baseline first and
-last ("@base", "@base2"): the spread between them is the noise floor for that session.
+last ("@base", "@base2"): the spread between them is the noise floor for that session. Optional keys: "prefill"
+(prompt sizes to read after the workloads, e.g. [4096, 32768]), "load_only", "min_free_ram_gib" with
+"max_wait_min" (wait that long for the RAM, then run anyway and record it), "out".
 """
 
 import argparse
@@ -23,17 +25,23 @@ def main():
     p.add_argument("sweep")
     p.add_argument("--only", default="", help="comma list of variant tags to run")
     p.add_argument("--runs", type=int, default=3)
-    p.add_argument("--min-free-ram-gib", type=float, default=17)
+    p.add_argument("--min-free-ram-gib", type=float, default=None, help="default: the sweep file's, else 17")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-tuning"))
     a = p.parse_args()
     sw = json.load(open(a.sweep))
     only = [t for t in a.only.split(",") if t]
+    gate = a.min_free_ram_gib if a.min_free_ram_gib is not None else sw.get("min_free_ram_gib", 17)
     for tag, flags in sw["variants"].items():
         if only and tag not in only:
             continue
         cmd = [sys.executable, "-u", os.path.join(HERE, "matrix.py"), "--configs", sw["config"], "--tag", tag,
-               "--workloads", sw["workloads"], "--reasoning", "off", "--no-prefill", "--merge", "--runs", str(a.runs),
-               "--min-free-ram-gib", str(a.min_free_ram_gib), "--out", a.out]
+               "--workloads", sw["workloads"], "--reasoning", sw.get("reasoning", "off"), "--merge",
+               "--runs", str(a.runs), "--min-free-ram-gib", str(gate), "--out", sw.get("out", a.out)]
+        cmd += ["--prefill", ",".join(map(str, sw["prefill"]))] if sw.get("prefill") else ["--no-prefill"]
+        if sw.get("max_wait_min") is not None:
+            cmd += ["--max-wait-min", str(sw["max_wait_min"])]
+        if sw.get("load_only"):
+            cmd.append("--load-only")
         if flags:
             cmd.append("--engine-args=" + flags)  # "=" form: the value itself starts with "--"
         print(f"\n##### {tag}: {flags or '(defaults)'}", flush=True)

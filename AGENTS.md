@@ -56,9 +56,12 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   generating. Generation is limited by RAM-held experts and app-held VRAM, not power or heat. Basalt computes the
   RAM-held experts **on the CPU** (AVX-2, 15-worker pool; `pcie=0.0%` in its logs). RAM: 2×16 GB DDR5-5600.
 - No RTX "unlock" applies to the 5080 (see `docs/TUNING.md` §1c); don't re-research it unless something new ships.
-- Basalt sizes its GPU and RAM expert tiers from free memory at start. With <~9 GiB RAM free it leaves experts on the
-  SSD and speed drops 3–4×. Its RAM guard (`--ram-reserve-mib`, default 2048) stops long prompts when free RAM falls
-  under 2 GB. Check `[server] loaded ... cuda0=...GiB ram=...GiB` and any `experts on SSD` warning in the server log.
+- Basalt sizes its GPU and RAM expert tiers from free memory at start, and the drop is steep: with **≥16 GiB
+  available in Windows** (≥15 with `--vision off`) every expert sits in RAM; at 13.3 GiB, 5.6 GiB went to the SSD and
+  code / game / agent writing ran at 0.4–0.5×. Basalt's own "free" is ~4.3 GiB under Windows' (3.4 with vision off).
+  Its RAM guard (`--ram-reserve-mib`, default 2048) stops long prompts when free RAM falls under 2 GB; 1024 with
+  vision on fails to start. Check `[server] ram floor ... experts on SSD`, `loaded ... cuda0=...GiB ram=...GiB`, or the
+  `placed` numbers `matrix.py` stores per session (TUNING §1b).
 - `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).

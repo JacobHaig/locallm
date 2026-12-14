@@ -49,7 +49,8 @@ Basalt also serves `/v1/messages` (Anthropic), `/v1/responses`, `/health` and `/
 Reasoning off, greedy, median of 3 runs. With reasoning on, NVFP4 `long` gives 217 / 347 / 478 / 594, and the game
 takes 13 s at 333 tok/s including ~2,900 reasoning tokens. Every configuration's Snake game parsed as valid Python.
 
-The NVFP4 pack spills about a third of its experts to RAM on this card and *still* beats the STQ pack, which keeps
+The NVFP4 pack keeps nearly half of its experts in RAM on this card (7.4–7.9 of 16.9 GiB, computed on the CPU) and
+*still* beats the STQ pack, which keeps
 nearly all of them in VRAM, at 2.5 points higher accuracy. Against STQ's best result on either test day it is 1.5×
 faster writing code, 1.7× on the game, 1.25× on prose and edits and 1.15× on JSON. (The STQ runs had 2.4–3.1 GB of
 VRAM held by other apps against ~1 GB for NVFP4; an equal rerun wasn't possible because STQ was deleted to make disk
@@ -114,11 +115,14 @@ The published 16 GB numbers assume ~15.5 GiB of free VRAM. On this desktop the 5
 2–5 GB is taken before the model loads; `doctor.ps1` lists which apps hold it (desktop compositor ~1.2 GB, Discord
 ~0.9 GB, Brave ~0.5 GB when measured). In order of impact (details in [docs/TUNING.md](docs/TUNING.md)):
 
-1. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now). This frees the
+1. **Start the server with ≥16 GiB of RAM available** (Task Manager → Performance → Memory → Available). Basalt
+   places the experts once, at start; below that line it reads part of them from the SSD while generating. Measured
+   with the usual apps open: 16.1 GiB available → 381 tok/s code, 433 tok/s agent writing; 13.3 GiB → 161 and 184.
+   `-EngineArgs '--vision off'` lowers the line by ~1 GiB if you don't need image input. Free RAM *after* the start
+   matters less, until it drops under 2 GB: then Basalt stops long requests (that ended the 512K-token test).
+2. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now). This frees the
    whole card: a community RTX 5080 run on Linux with 47 GB RAM got 387 prose / 907 JSON tok/s from this pack.
-2. Close GPU-heavy apps, or turn off their hardware acceleration, before starting the server.
-3. Keep RAM free for long prompts: Basalt stops a request when free RAM drops under 2 GB, which is what ended the
-   512K-token test here.
+3. Close GPU-heavy apps, or turn off their hardware acceleration, before starting the server.
 4. Raise `TdrDelay`, and keep a page file of at least 32 GB.
 
 Expect real coding/agent traffic at roughly 60–80% of the bench's structured-output peak: drafters accept fewer

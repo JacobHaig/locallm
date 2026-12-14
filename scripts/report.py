@@ -56,7 +56,8 @@ SERIES = ["var(--chart-1,#257de0)", "var(--chart-2,#f47230)", "var(--chart-3,#00
 
 def label(key):
     stack, _, mode = key.partition(":")
-    return f"{NAMES.get(stack, stack)} · {mode}"
+    mode, _, tag = mode.partition("@")
+    return f"{NAMES.get(stack, stack)} · {mode}" + (f" · {tag}" if tag else "")
 
 
 def esc(s):
@@ -227,12 +228,12 @@ def heat_switch(rows):
     return f'<div class="segs" role="tablist">{"".join(btns)}</div>' + "".join(tabs)
 
 
-def bar_cell(v, vmax, color, tip):
+def bar_cell(v, vmax, color, tip, nd=0):
     if v is None:
         return '<td class="na">–</td>'
     w = max(2, 100 * v / vmax)
     return (f'<td class="barc" data-tip="{esc(tip)}"><div class="bar" style="width:{w:.1f}%;background:{color}"></div>'
-            f'<span>{v:,.0f}</span></td>')
+            f'<span>{v:,.{nd}f}</span></td>')
 
 
 def rw_panels(rows, workload="agent"):
@@ -305,6 +306,70 @@ def time_split(rows, workload):
     return legend + "".join(out)
 
 
+def server_starts(results):
+    """One record per server start: free RAM before it, where Basalt put the experts, and what that start measured."""
+    from matrix import placement_numbers  # same parser the matrix uses for new sessions
+    out = []
+    for key, e in results.items():
+        sessions = e.get("sessions") or ([{"at": None, "ram_free_mib": e.get("ram_free_mib"), "placement": e.get("placement")}]
+                                          if e.get("placement") else [])
+        for s in sessions:
+            placed = s.get("placed") or placement_numbers(s.get("placement") or [])
+            if "ram_gib" not in placed:
+                continue
+            ssd = placed.get("ssd_gib") or 0
+            for ln in s.get("placement") or []:  # the later warning counts the experts that actually stayed on SSD
+                if "experts on SSD (" in ln:
+                    ssd = float(ln.split("experts on SSD (")[1].split(" GiB")[0])
+            speed = {}
+            for w, title in WORK:
+                r = (e.get("reasoning_off") or {}).get(w)
+                if r and (s["at"] is None or r.get("session") == s["at"]):
+                    speed[w] = metric(r, "write")
+            out.append({"key": key, "at": s["at"], "free": (s.get("ram_free_mib") or 0) / 1024, "placed": placed,
+                        "ssd": ssd, "speed": speed, "args": s.get("engine_args") or e.get("config", {}).get("engine_args", "")})
+    out.sort(key=lambda r: (r["at"] or "", r["key"]))
+    return out
+
+
+def starts_table(results):
+    """Free RAM at start, then a stacked GPU / RAM / SSD bar (one GiB scale), then the speeds that start measured."""
+    st = server_starts(results)
+    if not st:
+        return ""
+    gmax = max(r["placed"].get("cuda0_gib", 0) + r["placed"]["ram_gib"] + r["ssd"] for r in st)
+    fmax = max(r["free"] for r in st) or 1
+    speeds = [(w, t) for w, t in (("code", "Code"), ("game", "3D Snake"), ("agent", "Agent write")) if any(w in r["speed"] for r in st)]
+    smax = {w: max((r["speed"].get(w) or 0 for r in st), default=1) or 1 for w, _ in speeds}
+    parts = [("GPU (VRAM)", SERIES[0], lambda r: r["placed"].get("cuda0_gib", 0)),
+             ("RAM", SERIES[2], lambda r: r["placed"]["ram_gib"]),
+             ("SSD (read while generating)", SERIES[1], lambda r: r["ssd"])]
+    body = []
+    for r in st:
+        p = r["placed"]
+        name = label(r["key"]) + (f" · {r['args']}" if r["args"] and r["args"] not in r["key"] else "")
+        when = (r["at"] or "")[-5:]
+        segs = "".join(
+            f'<div class="seg2" style="width:{100 * f(r) / gmax:.1f}%;background:{c}" '
+            f'data-tip="{esc(f"{name}: {f(r):.1f} GiB {n}")}"></div>' for n, c, f in parts if f(r) > 0)
+        floor = (f"floor {p.get('floor_gib', 0):.1f} GiB" + (f" incl. {p['file_cache_gib']:.1f} file cache" if p.get("file_cache_gib") else ""))
+        free_tip = (f"{name}: Windows had {r['free']:.1f} GiB available before the start; Basalt saw "
+                    f"{fmt(p.get('engine_free_gib'), 1)} GiB, {floor}")
+        cells = "".join(bar_cell(r["speed"].get(w), smax[w], SERIES[3], f"{name}: {t} {fmt(r['speed'].get(w))} tok/s (reasoning off)")
+                        for w, t in speeds)
+        body.append(f"<tr><th class='rowh'>{esc(label(r['key']))}<span class='tag'>{esc(when)}"
+                    f"{' · ' + esc(r['args']) if r['args'] else ''}</span></th>"
+                    f"{bar_cell(r['free'], fmax, 'var(--muted-foreground,#888)', free_tip, 1)}"
+                    f"<td class='plain'>{fmt(p.get('engine_free_gib'), 1)}</td>"
+                    f"<td class='stack'><div class='stk'>{segs}</div><span>{r['ssd']:.1f}</span></td>{cells}</tr>")
+    head = ("<th>Free RAM at start (GiB)</th><th>Basalt saw</th><th>Where the weights went: GPU · RAM · SSD (GiB on SSD)</th>"
+            + "".join(f"<th>{t} tok/s</th>" for _, t in speeds))
+    legend = "<div class='legend'>" + "".join(f"<span><i style='background:{c}'></i>{n}</span>" for n, c, _ in parts) + "</div>"
+    return (legend + f"<table class='bars'><colgroup><col style='width:24%'><col style='width:11%'><col style='width:7%'>"
+            f"<col style='width:24%'>{'<col>' * len(speeds)}</colgroup><thead><tr><th></th>{head}</tr></thead>"
+            f"<tbody>{''.join(body)}</tbody></table>")
+
+
 def tiles(rows, results):
     best = lambda w: max(((r[w]["median"]["decode_tps"], k, m) for k, m, r in rows if w in r), default=None)
     out = []
@@ -333,7 +398,7 @@ table{border-collapse:separate;border-spacing:2px;width:100%;font-variant-numeri
 .heat{table-layout:fixed}
 th{font-weight:600;font-size:12.5px;text-align:right;padding:4px 8px;color:var(--muted-foreground,#666)}
 th.rowh{text-align:left;color:var(--foreground,#171717);white-space:nowrap}
-.rowh .tag{display:block;font-weight:400;font-size:11.5px;color:var(--muted-foreground,#666)}
+.rowh .tag{display:block;font-weight:400;font-size:11.5px;color:var(--muted-foreground,#666);white-space:normal}
 td{text-align:right;padding:6px 8px;border-radius:4px}
 td.cell{font-weight:600;color:var(--foreground,#171717);cursor:default}
 td.best{outline:2px solid var(--foreground,#171717);outline-offset:-2px}
@@ -355,6 +420,8 @@ background:var(--secondary,#f4f4f5);color:var(--secondary-foreground,#171717);cu
 .bars{table-layout:fixed}.bars td.barc{position:relative;text-align:left;padding:6px 4px}
 .bars .bar{height:14px;border-radius:0 4px 4px 0;display:inline-block;vertical-align:middle;max-width:calc(100% - 52px)}
 .bars td.barc span{font-weight:600;font-size:12px;margin-left:6px;vertical-align:middle}
+.bars td.stack{text-align:left;padding:6px 4px}.bars td.stack span{font-weight:600;font-size:12px;margin-left:6px;vertical-align:middle}
+.stk{display:inline-flex;gap:2px;width:calc(100% - 40px);height:14px;vertical-align:middle}.seg2{height:14px;border-radius:3px;flex-shrink:1}
 .viz code{font-family:var(--font-mono,ui-monospace,monospace);font-size:12px}
 #tip{position:fixed;pointer-events:none;background:var(--popover,#fff);color:var(--popover-foreground,#171717);
 border:1px solid var(--border,#e5e5e5);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.15);
@@ -389,6 +456,16 @@ def render(data, extras, prefill_keys, title, context):
         "(including reading the prompt), answer (visible tokens only, so reasoning counts as waiting), read. Shading is "
         "scaled per column (darker = faster for that task); the outlined cell is the column's best. " + esc(context) + "</p>",
         heat_switch(rows),
+    ]
+    stt = starts_table(results)
+    if stt:
+        parts += [
+            "<h2>Memory at load: every server start</h2>",
+            "<p class='note'>Basalt decides at start where the experts live: GPU, RAM, or read from the SSD while generating. "
+            "Free RAM before the start (Windows' available memory) decides it; Basalt sees ~4.3 GiB less than Windows with "
+            "vision on and ~3.4 GiB less with it off. Speeds are that start's reasoning-off write tok/s; load-only starts have none. "
+            "Hover for the floor Basalt kept back.</p>", stt]
+    parts += [
         "<h2>Read, write, total: the agent task</h2>",
         "<p class='note'>One request that reads a ~24K-token codebase and writes a new module plus tests. Each panel has its "
         "own scale. Read = prompt tokens / time to first token; write = output tok/s while streaming; total = output "
@@ -402,11 +479,14 @@ def render(data, extras, prefill_keys, title, context):
         "(reasoning tokens at the measured write speed) and writing the answer. Agent task first, then the game.</p>",
         "<h3>Agent task</h3>", time_split(rows, "agent") or "<p class='note'>No agent-task results yet.</p>",
         "<h3>3D Snake game</h3>", time_split(rows, "game"),
-        "<p class='note'>qwen4_fast doesn't report its reasoning-token count, so its reasoning shows as answer time.</p>",
+    ]
+    if any(k.startswith("qwen4fast") for k, _, _ in rows):
+        parts.append("<p class='note'>qwen4_fast doesn't report its reasoning-token count, so its reasoning shows as answer time.</p>")
+    parts += [
         "<h2>Prompt reading speed</h2>",
-        "<p class='note'>Prompt tokens / time to first token, median of 2 runs after a warm-up. Missing points failed "
-        "(RAM guard stopped the request). Dips between 32K and 64K line up with RAM-low "
-        "warnings in the server log (other apps holding RAM); the same engine reads 135K prompts at 12-13K tok/s.</p>",
+        "<p class='note'>Prompt tokens / time to first token, median of 2 runs after a warm-up. A missing point failed "
+        "(Basalt's RAM guard stopped the request). Reading speed depends on free RAM and VRAM at the time; each run's "
+        "conditions are in matrix.json and docs/BENCHMARKS.md.</p>",
         prefill_chart(results, pk),
     ]
     gt = gpu_table(rows)

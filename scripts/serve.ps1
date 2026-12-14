@@ -47,6 +47,20 @@ if ($free -ge 0 -and $free -lt 14000) {
     if ($Stack -eq 'basalt' -and $free -lt 12000) { Write-Warn2 "Also consider -Mode mtp (the MTP drafter is ~0.5 GiB smaller than DFlash2)." }
 }
 
+# Basalt places the NVFP4 pack's RAM-tier experts once, at start, from free RAM. Measured 2026-12-13: every expert in
+# RAM from ~16 GiB available (~15 with --vision off); at 13.3 GiB, 5.6 GiB went to the SSD and code ran at 0.4x.
+if ($Stack -eq 'basalt' -and $Model -eq 'basalt-nvfp4') {
+    $avail = Get-RamAvailableGiB
+    $visionOff = $EngineArgs -match '--vision\s+off'
+    $line = if ($visionOff) { 15 } else { 16 }
+    if ($avail -lt $line) {
+        Write-Warn2 ("{0} GiB RAM available. Basalt keeps every expert in RAM from ~{1} GiB; below that it reads some from" -f $avail, $line)
+        Write-Warn2 "the SSD while generating (measured: 0.4-0.5x code speed at 13.3 GiB). Close RAM-heavy apps before starting."
+        if (-not $visionOff) { Write-Warn2 "Without image input, -EngineArgs '--vision off' lowers the line by ~1 GiB." }
+        Write-Warn2 "See docs/TUNING.md section 1b; .\scripts\doctor.ps1 lists the apps holding RAM."
+    }
+}
+
 if ($Stack -eq 'basalt') {
     $dir = Join-Path $RuntimeDir 'basalt'
     $exe = Join-Path $dir 'bin\basalt.exe'

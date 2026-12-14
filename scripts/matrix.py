@@ -17,6 +17,7 @@ Close GPU-heavy apps and stop training jobs first: the numbers depend on free VR
 
 import argparse
 import datetime
+import glob
 import json
 import os
 import re
@@ -61,7 +62,8 @@ ram_free_mib = bench.ram_free_mib
 
 
 def wait_for_ram(min_gib, max_wait_min, log):
-    """Hold the next config until enough RAM is free: below ~9 GiB Basalt puts experts on the SSD (3-4x slower)."""
+    """Hold the next config until enough RAM is free. NVFP4 keeps every expert in RAM from ~16 GiB available at start;
+    at 13.3 GiB, 5.6 GiB went to the SSD and code ran at 0.4x (docs/TUNING.md 1b)."""
     if not min_gib:
         return True
     deadline = time.time() + max_wait_min * 60
@@ -81,14 +83,49 @@ def wait_for_ram(min_gib, max_wait_min, log):
         time.sleep(30)
 
 
-PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit", re.I)
+PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit|ram\s+floor", re.I)
 
 
-def placement_lines(log_path, limit=12):
-    """What the engine says about where the weights went (GPU vs RAM): the key fact on a 16 GB card."""
-    with open(log_path, encoding="utf-8", errors="replace") as fh:
-        hits = [ln.strip() for ln in fh if PLACEMENT.search(ln) and len(ln) < 400]
+def placement_lines(log_path, limit=12, start=0):
+    """What the engine says about where the weights went (GPU vs RAM): the key fact on a 16 GB card.
+    `start` is the byte offset where this server start's output begins (logs are appended to with --merge)."""
+    with open(log_path, "rb") as fh:
+        fh.seek(start)
+        text = fh.read().decode("utf-8", errors="replace")
+    hits = [ln.strip() for ln in text.splitlines() if PLACEMENT.search(ln) and len(ln) < 400]
     return hits[:limit]
+
+
+RAM_LINE = re.compile(r"ram\s+floor ([\d.]+) GiB \(([\d.]+) file cache\) of ([\d.]+) GiB free, ([\d.]+) GiB experts on SSD")
+LOADED = re.compile(r"loaded\s+([\d.]+)GiB .*cuda0=([\d.]+)GiB(?: ram=([\d.]+)GiB)?")
+
+
+def placement_numbers(lines):
+    """Basalt's start lines as numbers: what it saw free, its floor, and where the experts went."""
+    out = {}
+    for ln in lines:
+        m = RAM_LINE.search(ln)
+        if m:
+            out.update(floor_gib=float(m[1]), file_cache_gib=float(m[2]), engine_free_gib=float(m[3]), ssd_gib=float(m[4]))
+        m = LOADED.search(ln)
+        if m:
+            out.update(loaded_gib=float(m[1]), cuda0_gib=float(m[2]), ram_gib=float(m[3] or 0))
+    return out
+
+
+def engine_log_sizes():
+    """Basalt appends every run to ~/.cache/basalt/<pack>/engine.log (prompt-read times, RAM guard, cache lending)."""
+    return {p: os.path.getsize(p) for p in glob.glob(os.path.join(os.path.expanduser("~"), ".cache", "basalt", "*", "engine.log"))}
+
+
+def save_engine_log(before, dest):
+    """Copy what this server start added to Basalt's engine log next to the results."""
+    for p, size in engine_log_sizes().items():
+        start = before.get(p, 0)
+        if size > start:
+            with open(p, "rb") as src, open(dest, "ab") as out:
+                src.seek(start)
+                out.write(src.read())
 
 
 def kill_servers(proc=None):
@@ -114,8 +151,10 @@ def main():
     p.add_argument("--agent-context", type=int, default=24000)
     p.add_argument("--min-free-ram-gib", type=float, default=0, help="wait before each config until this much RAM is free")
     p.add_argument("--max-wait-min", type=float, default=180)
+    p.add_argument("--load-only", action="store_true", help="start, record placement and memory, stop (no benchmark)")
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--prefill-runs", type=int, default=2)
+    p.add_argument("--prefill", default="", help="comma list of prompt sizes, overriding each config's own")
     p.add_argument("--reasoning", default="off,on", help="off, on, or off,on")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-matrix"))
     a = p.parse_args()
@@ -127,7 +166,10 @@ def main():
         print(s, flush=True)
 
     kill_servers()
-    workloads = [w for w in a.workloads.split(",") if w]
+    workloads = bench.ALL if a.workloads == "all" else [w for w in a.workloads.split(",") if w]
+    unknown = [w for w in workloads if w not in bench.WORKLOADS]
+    if unknown:
+        sys.exit(f"unknown workload(s): {', '.join(unknown)}; choose from {', '.join(bench.ALL)} or all")
     for base in a.configs.split(","):
         cfg = dict(CONFIGS[base])
         ram_ok = wait_for_ram(a.min_free_ram_gib, a.max_wait_min, log)
@@ -135,15 +177,19 @@ def main():
             cfg["engine_args"] = (cfg.get("engine_args", "") + " " + a.engine_args).strip()
         key = base + a.tag
         slug = key.replace(":", "-").replace("@", "_")
-        logf = open(os.path.join(a.out, f"server-{slug}.log"), "a" if a.merge else "w", encoding="utf-8", errors="replace")
+        logpath = os.path.join(a.out, f"server-{slug}.log")
+        logstart = os.path.getsize(logpath) if a.merge and os.path.exists(logpath) else 0
+        logf = open(logpath, "a" if a.merge else "w", encoding="utf-8", errors="replace")
         used0 = gpu_used_mib()
         log(f"\n=== {key}  (VRAM used before load: {used0} MiB) ===")
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                os.path.join(HERE, "serve.ps1"), "-Stack", cfg["stack"], "-Model", cfg["model"], "-Mode", cfg["mode"]]
         if cfg.get("engine_args"):
             cmd += ["-EngineArgs", cfg["engine_args"]]
+        eng0 = engine_log_sizes()
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
-        session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": workloads, "vram_used_before_mib": used0, **ram_free_mib(),
+        session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
+                   "load_only": a.load_only, "vram_used_before_mib": used0, **ram_free_mib(),
                    "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", "")}
         old = data["results"].get(key) if a.merge else None
         entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
@@ -158,13 +204,15 @@ def main():
             entry["vram_used_after_load_mib"] = gpu_used_mib()
             entry["after_load"] = ram_free_mib()
             logf.flush()
-            entry["placement"] = session["placement"] = placement_lines(logf.name)
+            entry["placement"] = session["placement"] = placement_lines(logpath, 20, logstart)
+            session["placed"] = placement_numbers(session["placement"])
             session["vram_used_after_load_mib"] = entry["vram_used_after_load_mib"]
             log(f"ready in {entry['load_s']}s: {model}  VRAM used {entry['vram_used_after_load_mib']} MiB, "
                 f"RAM free {entry['after_load']['ram_free_mib']} MiB")
             for ln in entry["placement"]:
                 log("  | " + ln)
-            for rmode in a.reasoning.split(","):
+            log(f"  placed: {session['placed']}")
+            for rmode in ([] if a.load_only else a.reasoning.split(",")):
                 think = rmode == "on"
                 log(f"--- reasoning {rmode}")
                 bench.wait_ready(URL, model, 60, think)
@@ -174,9 +222,10 @@ def main():
                     w["session"] = session["at"]
                 entry.setdefault(f"reasoning_{rmode}", {}).update(res)
                 json.dump(data, open(jpath, "w"), indent=2)
-            if not a.no_prefill:
+            if not a.no_prefill and not a.load_only:
                 log("--- prefill")
-                res = bench.run_suite(URL, model, [], a.prefill_runs, 0, 0, False, cfg["prefill"], 3600, log=log)
+                sizes = [int(x) for x in a.prefill.split(",") if x] or cfg["prefill"]
+                res = bench.run_suite(URL, model, [], a.prefill_runs, 0, 0, False, sizes, 3600, log=log)
                 for w in res.values():
                     w["session"] = session["at"]
                 entry.setdefault("prefill", {}).update(res)
@@ -189,6 +238,7 @@ def main():
             json.dump(data, open(jpath, "w"), indent=2)
             kill_servers(proc)
             logf.close()
+            save_engine_log(eng0, os.path.join(a.out, f"engine-{slug}.log"))
     data["finished"] = time.strftime("%Y-%m-%d %H:%M")
     json.dump(data, open(jpath, "w"), indent=2)
     write_md(data, os.path.join(a.out, "matrix.md"))
