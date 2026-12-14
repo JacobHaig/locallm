@@ -26,9 +26,58 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 16.8 GiB free (`@desk`) | 209 | 389 | 482 | 719 | 426 | 5,175 (4K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 16.1 GiB RAM free | 206 | 381 | 497 | 701 | 405 | 2,861 (23K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 13.3 GiB free (5.6 GiB experts on SSD) | 167 | 161 | 350 | 491 | 179 | 3,007 (23K) | 1.7 GB |
+| 2026-12-14 | Basalt · NVFP4 · long, today's default (8K prompt chunks below 19.6 GiB), apps open, 16.8 GiB free | 211 | 409 | 549 | 730 | 434 | 16,849 (135K) | 1.2 GB |
+| 2026-12-14 | Basalt · NVFP4 · max (1M context), same conditions | 210 | 418 | 524 | 733 | 423 | 16,393 (135K); **5,643 (1.02M)** | 1.2 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
+
+## 2026-12-14 (02:08): every mode on today's defaults, and a million-token prompt
+
+Raw data and report: [`benchmarks/2026-12-14-modes/`](benchmarks/2026-12-14-modes/). One start per mode through
+`serve.ps1`, 01:39–02:08, the desktop as it was (Discord, Brave and Orca open; no ballast): 17,213–17,270 MiB
+available, so `--prefill 8192` for every mode (the rule since 00:53); 1,183–1,222 MiB of VRAM in use before load;
+every start pinned its RAM copy (8.87–9.45 GiB) and kept every expert in RAM or VRAM. Reasoning off then on, 3 runs
+each, then prompt reading (2 runs after a warm-up). Output tok/s (client, median):
+
+| Mode | Reasoning | prose | code | JSON | edit | 3D Snake | agent read | agent write | agent total | agent answer | agent wall |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `long` (256K) | off | 211 | 409 | **549** | 730 | 434 | 15,579 | **528** | **429** | **429** | **8 s** |
+| `long` | on | 206 | 293 | 428 | 391 | 336 | 16,260 | 369 | 351 | 152 | 31 s |
+| `fast` (64K) | off | 205 | 413 | 530 | **762** | 442 | 15,643 | 525 | 425 | 425 | **8 s** |
+| `fast` | on | 209 | 274 | 430 | 382 | 326 | 16,337 | 368 | 345 | 140 | 22 s |
+| `mtp` (64K) | off | **249** | 395 | 518 | 695 | **452** | 16,353 | 493 | 411 | 411 | 9 s |
+| `mtp` | on | 232 | 313 | 426 | 454 | 348 | **17,267** | 351 | 340 | 107 | 45 s |
+| `max` (1M) | off | 210 | **418** | 524 | 733 | 423 | 14,739 | 490 | 407 | 407 | **8 s** |
+| `max` | on | 211 | 290 | 429 | 457 | 303 | 13,846 | 358 | 341 | 160 | 27 s |
+
+All 24 games and 24 agent answers parse. With reasoning on, `mtp` thought longest on the agent task (15,254 tokens,
+10,463 of them thinking, against 7,745–10,830 elsewhere), hence its 45 s.
+
+Prompt reading, tok/s (client, median of 2):
+
+| Mode | ~4K | ~16K | ~33K | ~61K | ~135K | ~555K | ~1.02M |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `fast` | **14,679** | 16,713 | 17,054 | 16,325 | – | – | – |
+| `mtp` | 13,300 | **17,793** | **17,156** | **16,814** | – | – | – |
+| `long` | 1,962 (RAM guard) | – | 9,888 (RAM guard) | – | **16,849** | – | – |
+| `max` | 12,132 | – | – | – | 16,393 | **9,827** | **5,643** |
+
+- **A million-token prompt, read.** `max` read 1,015,619 and 1,015,623 tokens in 179 s each (5,667 / 5,672 tok/s on
+  Basalt's counter), and 555,537 tokens in 56 s, then wrote its 2 tokens. On 2026-12-13 Basalt's RAM guard stopped the
+  555K prompt, and the ~1M one overflowed the context (1,069,659 tokens); `matrix.py` has asked for 950K since
+  (`bench.py` overshoots by ~7%). VRAM in use stayed at 15,216–15,290 MiB.
+- **`long`'s 4K and 32K figures measure the RAM guard, not reading.** During its prompt tests Basalt's free RAM sat at
+  1,778–2,043 MiB, under its 2,048 MiB guard, and a request waits up to 30 s for RAM before it reads; the wait counts
+  in the read time (the first 4K run took 29.7 s, the second 32K run 8.2 s). The one 32K run that didn't wait read
+  at 16,292 tok/s (Basalt's counter), and both 128K runs at 17,037 / 17,253. Why RAM ran lower during `long` than
+  during `fast` and `mtp` isn't measured.
+- **Against 2026-12-13's run of every mode** (16K chunks, 18.1–18.8 GiB available, 1,765–1,784 MiB of VRAM in use
+  before load): writing with reasoning off is level or a little ahead (`long` code 405 → 409, game 428 → 434, agent
+  write 519 → 528), and reading the agent prompt is 4–16% slower (`long` 18,490 → 15,579, `fast` 17,321 → 15,643,
+  `mtp` 17,059 → 16,353, `max` 15,482 → 14,739). Today's desktop left ~1.2–2.0 GiB less RAM and ~540–600 MiB more VRAM free,
+  and the chunk differs, so the run doesn't split those.
+- Kernel pools at the starts: 5,396–5,408 / 1,739–1,744 MiB (paged / nonpaged), about where they were at 01:19.
 
 ## 2026-12-14 (01:35): why Basalt's 15 CPU workers win
 

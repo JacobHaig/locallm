@@ -76,6 +76,10 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. Keep `--vram-reserve-mib` at Basalt's 700: 400 or
   256 run 3–16% faster only until another program takes ~300 MiB of VRAM, then writing falls 50–70% and the RAM guard
   refuses requests (`scripts/vram_ballast.py`, `matrix.py --vram-ballast-mib`, TUNING §1).
+- Where writing time goes (`--decode-timing --wait-stats`, BENCHMARKS 2026-12-14 01:21 / 01:35): a decode window
+  is ~10–12 ms, 82–84% of it the GPU's verify pass, of which ~1 ms waits for the CPU-held experts; drafting is the
+  rest. So more VRAM can buy at most ~10% writing. Other pool sizes lose exactly that wait (8 workers queue, 23 add
+  ~40 µs per layer). `--profile` prints nothing for single requests (multi-slot batch path only).
 - The desktop's available RAM drifted from 21 to 16 GiB overnight on 2026-12-13/14 with the kernel pools at 5.4 GB
   paged / 1.8 GB nonpaged; sessions now record `kernel_paged_mib` / `kernel_nonpaged_mib`. Check them before trusting
   a "free RAM" comparison across hours.
