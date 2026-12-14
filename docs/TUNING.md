@@ -113,6 +113,11 @@ With both covered, 16K reads 3–5% faster: at 19.5 GiB (`chunk-195.json`) the a
 and 18.9K against 18.3K; writing level; 3 starts each, no overlap. Hence the switch at 19.0 GiB (2026-12-14; it was
 19.6, from one start at ~20 GiB).
 
+Smaller than 8K doesn't pay at ~17 GiB (`chunk-4k.json`, 2026-12-14 06:58, 3 starts each): 4K and 6K chunks read 32K
+prompts 14–17% and 8–12% slower than 8K, though 8K leaves 47–144 borrowed slots without a RAM copy there; the agent
+prompt and writing were level. 6K read 128K prompts steadily (16.4–16.6K), where one 8K read in six stalled near the
+RAM guard; `--prefill 6144` suits mostly-128K use at that RAM.
+
 Override with `-EngineArgs '--prefill auto'` (Basalt's own sizing) or `--prefill 24576` / `--ram-reserve-mib N`.
 24K and 32K chunks read 32K prompts as fast and the agent prompt ~15% slower than 16K (`chunk-mid.json`).
 
@@ -243,3 +248,23 @@ The aktor recipe uses 5700–6400 slots with ~14 GB free; scale down with free V
 TensorFold's offload needs ≥24 GiB inside WSL. Raising the cap affects every WSL workload, so it's a trade-off: set
 `memory=26GB`, `wsl --shutdown`, run TensorFold, then put it back. Also install the CUDA **13** toolkit inside WSL
 from NVIDIA's WSL-Ubuntu repo (toolkit only, never a Linux driver package).
+
+## 9. More RAM, or Linux: what other RTX 5080 owners measure (proposals only)
+
+Basalt's community table (`basalt-bench --community`, preset `community-1`: one cold run per fixture, int8 KV, engine
+defaults; other people's PCs, conditions such as open apps unknown) had 155 Qwen4-35B-A3B rows on 2026-12-14
+([BENCHMARKS](BENCHMARKS.md#2026-12-14-0655-where-this-pc-sits-among-rtx-5080s-in-basalts-community-table),
+[`benchmarks/2026-12-14-community/`](benchmarks/2026-12-14-community/)). Two levers stand out. Neither is
+measured on this PC, and both need the user's decision:
+
+- **More RAM.** This PC's row (32 GB, 488 decode, 15.7K at 64K) sits with the other ~31 GB Windows RTX 5080s (494,
+  494, and one at 388). Two Windows 5080s on 47 GB with Arrow Lake CPUs write 553–564 (+13–16%) and read 64K prompts at 19.3K (+23%);
+  one 285K on 127 GB writes 525, 18.5K. That matches what this repo measured on the RAM side: free RAM decides
+  whether the RAM copy is pinned and how many borrowed slots it covers (§1b, §1d). A 2×24 GB or 2×32 GB DDR5 kit is
+  a purchase; check the board's QVL and that the kit runs at 5600 or better.
+- **Linux.** Across 16 GB cards on Basalt 0.7.2–0.7.3 (one GPU), the Linux rows' median decode is 13–20% above the
+  Windows rows' (5080 610 vs 510, 5070 Ti 546 vs 483, 5060 Ti 337 vs 293); prompt reading is about level (64K: 5080
+  18.6K vs 18.1K, 5070 Ti 16.0K both). The two Linux Arrow Lake 5080s write 646 and 684. What makes the gap (no
+  WDDM desktop on the card, no DXGI budget on pinned memory, RAM size) isn't separated by these rows. A dual-boot
+  install is a system change; WSL2 rows exist only for RTX 5090s, where every expert fits in VRAM, so they say
+  nothing about a 16 GB card.

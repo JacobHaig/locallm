@@ -46,6 +46,87 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 | fast | on | 243, 245 / first 250 | 155, 160 / 164 | – | – |
 | mtp | on | 243 / first 250 | 157 / 164 | – | – |
 
+## 2026-12-14 (06:58): smaller prompt chunks at ~17 GiB: 8K stays
+
+Raw data: [`benchmarks/2026-12-14-chunk-small/`](benchmarks/2026-12-14-chunk-small/) (matrix.json with each start's
+placement and engine facts, server and engine logs, console, report.html). Sweep
+[`chunk-4k.json`](../config/sweeps/chunk-4k.json): `long` with `--prefill 8192` (what `serve.ps1` passes below 19.0 GiB),
+4096 and 6144, three rounds in rotation, 06:45–06:58, the same apps open as all morning, 16.7–17.2 GiB available and
+1,291–1,352 MiB of VRAM in use before each load. Every start pinned its RAM copy; nothing on the SSD. Question (from the
+06:42 sweep): at this RAM the copy holds fewer slot copies than an 8K chunk borrows (1,143), so does a 4K chunk (777
+borrowed) read faster?
+
+| Round | Chunk | Available | Lend copies / borrowed | Code write | Agent write | Agent read | 32K read | 128K read | RAM-low warnings |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 8K | 17.09 GiB | 999 / 1,143 | 418 | 513 | 16,211 | **18,563** | 12,259 | 4 |
+| 1 | 4K | 17.11 GiB | 1,072 / 777 | 379 | 531 | 16,423 | 15,884 | 15,886 | 2 |
+| 1 | 6K | 17.18 GiB | 888 / 960 | 382 | 503 | 16,073 | 16,551 | 16,619 | 0 |
+| 2 | 8K | 16.83 GiB | 1,096 / 1,143 | 419 | 515 | 16,664 | **18,403** | 15,934 | 5 |
+| 2 | 4K | 16.70 GiB | 1,043 / 777 | 425 | 521 | 16,005 | 15,831 | 15,734 | 0 |
+| 2 | 6K | 16.94 GiB | 986 / 960 | 402 | 506 | 16,452 | 17,063 | 16,508 | 1 |
+| 3 | 8K | 16.78 GiB | 1,027 / 1,143 | 430 | 512 | 16,318 | **17,843** | 17,212 | 5 |
+| 3 | 4K | 16.74 GiB | 869 / 777 | 396 | 514 | 15,639 | 15,679 | 15,052 | 2 |
+| 3 | 6K | 17.00 GiB | 849 / 960 | 390 | 520 | 15,803 | 16,080 | 16,439 | 2 |
+
+Writing and the agent read: median of 3 requests; 32K and 128K: median of 2. RAM-low warnings: Basalt's
+`RAM low: N MiB free < 2048 MiB guard` lines in the server log, all around the 32K and 128K reads.
+
+- **8K reads 32K prompts fastest in every round**: 14–17% over 4K and 8–12% over 6K, no overlap. The agent prompt
+  (23.4K tokens) reads at 15.6–16.7K with all three, the ranges overlapping, and writing is level (agent 503–531, the three ranges
+  overlap). So the uncovered slots don't decide it here: 8K chunks left 47–144 borrowed slots without a RAM copy and
+  still read fastest. Under ~1,500 uncovered slots the count didn't order reading before either (TUNING §1d).
+- Code writing (the first task after each start) came out 418–430 with 8K and 379–425 with the smaller chunks: 8K
+  led in two rounds of three. The code task runs first after each start, its first request is the slowest (342–396
+  tok/s), and a start's three requests differ by up to 23%, so this isn't read as a chunk effect.
+- 128K prompts: 6K read 16.4–16.6K every round; 4K 15.1–15.9K; 8K 15.9–17.2K, except one read in round 1. During that
+  read free RAM sat at ~2 GiB, Basalt warned three times in 10 s, and the first 8K chunk took 10 s (794 tok/s); the
+  read ended at 7,776 and its start's median at 12,259. Free RAM fell under Basalt's 2 GiB guard in seven of nine
+  starts (lowest 1,805 MiB), the 8K starts more often (4–5 warnings each against 0–2). No request was refused.
+- **Decision**: `serve.ps1` keeps 8K below 19.0 GiB. Someone who mostly sends ~128K prompts at this RAM can pass
+  `-EngineArgs '--prefill 6144'` for steadier long reads at ~10% slower 32K reads.
+
+## 2026-12-14 (06:55): where this PC sits among RTX 5080s in Basalt's community table
+
+Basalt's [`docs/community/runs/`](https://github.com/jesdga95/basalt/tree/6a844e2/docs/community/runs/qwen4-35b-a3b)
+held 155 Qwen4-35B-A3B rows at commit 6a844e2 (06:25 local), two of them new this morning. Every row is
+`basalt-bench --community` (preset `community-1`, int8 KV, 66K context, engine defaults, a cold engine per fixture);
+they come from other people's PCs, one run each, with open apps and overclocks mostly unstated. A copy without the
+submitters' names: [`benchmarks/2026-12-14-community/community-runs.json`](benchmarks/2026-12-14-community/community-runs.json).
+This PC's row is the one from 2026-12-13 23:09 ([below](#2026-12-13-late-night-basalts-community-preset-against-other-pcs)),
+not submitted.
+
+Every desktop RTX 5080 row on Windows from v0.7.2 or v0.7.3 (one GPU), this PC, and the two Linux Arrow Lake 5080s:
+
+| PC (RTX 5080, NVFP4) | OS, Basalt | RAM | RAM read | prose | struct | conv | decode | 16K prompt | 64K prompt |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Core Ultra 7 265K | Windows 0.7.3 | 47 GB | 124.6 GB/s | 281 | 784 | 312 | 564 | 14,388 | 19,276 |
+| Core Ultra 7 265K | Windows 0.7.3 | 47 GB | 82.4 GB/s | 269 | 772 | 335 | 553 | 15,822 | 19,281 |
+| Core Ultra 9 285K | Windows 0.7.2 | 127 GB | 61.6 GB/s | 239 | 745 | 333 | 525 | 14,168 | 18,479 |
+| Core Ultra 7 265K (a fine-tune, not the base model) | Windows 0.7.3 | 31 GB | 75.8 GB/s | 226 | 654 | 293 | 494 | 12,128 | 16,079 |
+| Ryzen 7 9800X3D, PCIe 4 | Windows 0.7.2 | 31 GB | 51.0 GB/s | 236 | 720 | 270 | 494 | 12,681 | 17,793 |
+| **This PC**: Core Ultra 9 285K, apps open | Windows 0.7.3 | 32 GB | 78.1 GB/s | 219 | 678 | 275 | 488 | 12,436 | 15,653 |
+| Ryzen 9 9900X | Windows 0.7.2 | 31 GB | 71.3 GB/s | 200 | 555 | 207 | 388 | 9,448 | 11,523 |
+| Core Ultra 7 265KF | Linux 0.7.3 | 47 GB | 115.4 GB/s | 387 | 907 | 387 | 684 | 20,664 | 22,767 |
+| Core Ultra 9 285K | Linux 0.7.2 | 62 GB | 109.0 GB/s | 309 | 885 | 395 | 646 | 19,758 | 22,838 |
+
+Medians over v0.7.2–0.7.3 rows with one GPU, by card and OS:
+
+| Card | Windows rows | Windows decode | Linux rows | Linux decode | Linux ahead | 64K prompt, Windows / Linux |
+|---|---:|---:|---:|---:|---:|---:|
+| RTX 5080 | 6 | 510 | 10 | 610 | +20% | 18,136 / 18,626 |
+| RTX 5070 Ti | 11 | 483 | 8 | 546 | +13% | 16,048 / 16,009 |
+| RTX 5060 Ti | 7 | 293 | 4 | 337 | +15% | 8,738 / 9,916 |
+
+- This PC sits with the other ~31 GB Windows 5080s (494, 494; one at 388). The two 47 GB Windows 265Ks write 13–16%
+  faster and read 64K prompts 23% faster; the 127 GB 285K (an older build) writes 8% faster, reads 18% faster. That
+  fits what this repo measured on its own RAM: free RAM sets whether Basalt's RAM copy is pinned and how many borrowed
+  slots it covers. It doesn't separate RAM size from the other differences between these PCs.
+- On 16 GB cards the Linux rows write 13–20% faster by median, and read about as fast (the 5060 Ti excepted). The two
+  Linux Arrow Lake 5080s write 646 and 684, 32–40% above this PC. These rows can't say how much of that is the OS
+  (no desktop on the card, no DXGI budget on pinned memory) and how much is RAM.
+- Both are documented as options, not applied: a RAM upgrade is a purchase, Linux an install
+  ([TUNING §9](TUNING.md#9-more-ram-or-linux-what-other-rtx-5080-owners-measure-proposals-only)).
+
 ## 2026-12-14 (06:42): a smaller RAM copy buys ~0.7 GiB of guard margin and costs prompt reading
 
 Raw data: [`benchmarks/2026-12-14-resident/`](benchmarks/2026-12-14-resident/) (matrix.json, report.html, console and

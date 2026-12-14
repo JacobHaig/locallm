@@ -59,6 +59,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   RAM-held experts **on the CPU** (15-worker pool; `pcie=0.0%` in its logs). Its "no AVX-512 ... AVX-2" warning is
   generic: NVFP4 rows run its AVX-VNNI-INT8 kernel, which this 285K has (CPUID checked). RAM: 2×16 GB DDR5-5600.
 - No RTX "unlock" applies to the 5080 (see `docs/TUNING.md` §1c); don't re-research it unless something new ships.
+- Basalt's community table (`benchmarks/2026-12-14-community/`, TUNING §9): Windows RTX 5080s with 47 GB RAM write
+  13–16% faster than this 32 GB PC, and Linux rows write 13–20% faster than Windows ones on 16 GB cards. More RAM or a
+  Linux install is the user's call; neither is set up here.
 - Basalt sizes its GPU and RAM expert tiers from free memory at start, and the drop is steep: with **≥16 GiB
   available in Windows** (≥15 with `--vision off`) every expert sits in RAM; at 13.3 GiB, 5.6 GiB went to the SSD and
   code / game / agent writing ran at 0.4–0.5×. Basalt's own "free" is ~4.3 GiB under Windows' (3.4 with vision off).
@@ -70,8 +73,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   depends on how many cache slots a prompt chunk borrows without a RAM copy (re-read from the SSD): 16K chunks borrow
   2,004 (covered from ~19.0 GiB available), 8K chunks 1,143. `serve.ps1` passes `--prefill 8192` below 19.0 GiB
   available and `16384` from there, plus above 19.6 GiB a larger `--ram-reserve-mib`, for every NVFP4 mode; sweeps
-  that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). Each `matrix.py` session stores both facts as
-  `sessions[].engine` (TUNING §1d).
+  that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). 4K / 6K chunks read slower than 8K at ~17 GiB
+  (32K prompts 8–17%). Each `matrix.py` session stores both facts as `sessions[].engine` (TUNING §1d).
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. Keep `--vram-reserve-mib` at Basalt's 700: 400 or
   256 run 3–16% faster only until another program takes ~300 MiB of VRAM, then writing falls 50–70% and the RAM guard
