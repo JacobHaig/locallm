@@ -73,11 +73,13 @@ def main():
               flush=True)
         ballast = start_ballast(sw.get("ballast"))
         try:
-            subprocess.run(cmd)
+            rc = subprocess.run(cmd).returncode
         finally:
             if ballast:
                 ballast.terminate()  # through its own handle: never by image name (python.exe runs this too)
                 ballast.wait()
+        if rc:  # e.g. a misspelled workload: every later variant would fail the same way
+            sys.exit(f"{tag}: matrix.py exited with {rc}; the sweep stops here")
 
 
 def start_ballast(spec):

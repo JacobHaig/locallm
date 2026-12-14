@@ -119,6 +119,13 @@ Override with `-EngineArgs '--prefill auto'` (Basalt's own sizing) or `--prefill
 Check a start: `engine-*.log` next to the results, or `~\.cache\basalt\<pack>\engine.log`, lines
 `allocating X GiB page-locked cache complement` and `mapped pinned cache complement ready: ...`.
 
+**Capping the copy for RAM-guard margin** (`--resident-budget-gib N`, 2026-12-14, `resident-budget.json`): Basalt's own
+copy grows into the free RAM, so a start leaves ~1.3–1.5 GiB above the RAM guard however much RAM it sees. A cap at
+8 GiB (the 7.5 GiB RAM tier plus ~190 lend copies) left ~2.1 GiB, about 0.7 GiB more, and read 23K–32K prompts 8–24%
+slower (11.8–14.4K against 12.8–18.0K tok/s); writing within 1–9%. Not applied: it trades every request's reading for
+margin. Use `-EngineArgs '--resident-budget-gib 8'` when the desktop grows a lot while the server runs (BENCHMARKS
+2026-12-14 06:42). Never cap below the RAM tier (`placed ram X GiB` in the start log): below it, experts go to the SSD.
+
 ## 1c. "Unlocking" the card: what exists, and what applies to an RTX 5080
 
 Researched 2026-12-13 (sources linked). None of the known unlocks raises this card's inference speed.

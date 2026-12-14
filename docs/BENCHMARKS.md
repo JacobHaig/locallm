@@ -46,6 +46,37 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 | fast | on | 243, 245 / first 250 | 155, 160 / 164 | – | – |
 | mtp | on | 243 / first 250 | 157 / 164 | – | – |
 
+## 2026-12-14 (06:42): a smaller RAM copy buys ~0.7 GiB of guard margin and costs prompt reading
+
+Raw data: [`benchmarks/2026-12-14-resident/`](benchmarks/2026-12-14-resident/) (matrix.json, report.html, console and
+engine logs), sweep [`config/sweeps/resident-budget.json`](../config/sweeps/resident-budget.json). `long` with
+serve.ps1's defaults (8K chunks, Basalt's 2048 reserve) and Basalt's own RAM copy against `--resident-budget-gib 8` and
+`7.6`, two rounds in rotation, 06:33–06:42, 16,514–17,209 MiB available before load, 1,336–1,373 MiB VRAM in use,
+reasoning off. Basalt's RAM copy is the RAM tier (7.5 GiB of experts the GPU doesn't hold, the same in every start)
+plus RAM copies of GPU slots that prompt reads borrow ("lend copies"); the cap only removes lend copies.
+
+| RAM copy | lend copies | free after load (above the 2,048 MiB guard) | code | struct | agent write | agent read | read 32K | read 128K |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Basalt's own: 8.41 / 9.28 GiB | 451 / 959 | 3,614 / 3,387 MiB (1,566 / 1,339) | 402 / 421 | 514 / 528 | 508 / 536 | 12,774 / 15,670 | 15,489 / 17,953 | 16,189 / 17,182 |
+| capped at 8 GiB | 191 / 185 | 4,162 / 4,210 MiB (2,114 / 2,162) | 391 / 385 | 522 / 517 | 523 / 516 | 11,815 / 11,907 | 13,282 / 14,362 | 16,015 / 16,293 |
+| capped at 7.6 GiB (7.68) | none | 4,492 / 3,809 MiB (2,444 / 1,761) | 397 / 398 | 510 / 530 | 497 / 486 | 11,545 / 11,213 | 14,946 / 12,874 | 15,637 / 15,528 |
+
+Output and prompt tok/s, client medians; each cell is round 1 / round 2.
+
+- **Basalt's own copy grows into whatever RAM is free**, so the margin above the guard stays at ~1.3–1.5 GiB however
+  much RAM the start sees (8.41 GiB with 451 lend copies at 16,514 MiB available, 9.28 GiB with 959 at 17,028). A cap
+  keeps the rest free: ~2.1 GiB above the guard at 8 GiB (both rounds); 1.7–2.4 GiB at 7.6, where the desktop moved by
+  ~1 GiB during the second load.
+- **The cost is prompt reading, not writing.** Every prompt read lends GPU slots, and a lent slot without a RAM copy is
+  read back from the file. Agent reading (23K tokens) fell from 12,774–15,670 to 11,213–11,907 tok/s, 32K prompts from
+  15,489–17,953 to 12,874–14,946 (4–28% per round), 128K by 1–10%. Writing moved little: struct and agent write
+  overlap, code ran 1–9% lower (385–398 against 402–421).
+- **So the default stays.** A static cap buys ~0.7 GiB, less than the ~2.2 GiB the desktop took during the 03:59 run,
+  and costs up to a quarter of mid-size reading on every request. For a machine whose desktop grows a lot while the server
+  runs, `-EngineArgs '--resident-budget-gib 8'` is the trade on offer. The better fix is upstream: let the guard drop
+  lend copies (~1.7 MiB each: 1.28 GiB for the 774 between 959 and 185) when RAM runs short, instead of refusing
+  requests; the draft's question 4 now cites these numbers.
+
 ## 2026-12-14 (06:21): MATH-500 and AIME 2025, reasoning on: thinking is worth it on hard problems
 
 `long` only, reasoning on with the model card's sampling, one answer each: `matrix.py --configs nvfp4:long --evals

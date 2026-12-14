@@ -71,6 +71,9 @@ fallen ~2.2 GiB over those minutes with no process growing, so the message looks
 experts view, a parked conversation and some checkpoint blocks, but RAM never came back, and every later request was
 refused at once. At 19.0 GiB with the default 2048 reserve, 700 of the same questions ran clean.
 
-4. Could the guard, under sustained pressure, shed part of the RAM copy (the lend copies first, which only long
-   prompts use) instead of refusing every request until a restart? A start leaves ~1.2–2.3 GiB above the guard whatever
-   the reserve, so any program that grows by more than that after the start stops the server until RAM comes back.
+4. Could the guard, under sustained pressure, shed part of the RAM copy (the lend copies first) instead of refusing
+   every request until a restart? A start leaves ~1.2–2.3 GiB above the guard whatever the reserve, so any program that
+   grows by more than that after the start stops the server until RAM comes back. Measured here with
+   `--resident-budget-gib` (v0.7.3, `long`, 8K chunks): going from 959 lend copies (9.28 GiB copy) to 185 (8.0 GiB)
+   frees 1.28 GiB (~1.7 MiB a copy) and costs prompt reading, not writing: a 23K agent prompt read at 11.9K instead of
+   15.7K tok/s, a 32K prompt at 14.4K instead of 18.0K. A slower read is a better failure than a refused request.
