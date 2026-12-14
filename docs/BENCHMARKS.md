@@ -33,6 +33,31 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (02:56): a 1M context ceiling costs nothing at 556K; how recall fails there
+
+Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@cl1m-1/-2`: `max` as
+shipped, 1M ceiling; `@cl576-1/-2`: `--max-context 589824`), alternating starts 02:56–03:07, all four with
+`--conversation-cache-min-free-mib 8192 --decode-timing --wait-stats`, 3 runs of `--longctx 524288` each
+(555,465–555,695 prompt tokens), reasoning off. 19,722–20,820 MiB available (the second rotation 0.8–1.0 GiB more),
+1,248–1,271 MiB VRAM in use before load, RAM copy pinned (11.3–11.5 GiB). Medians per start:
+
+| Ceiling | read tok/s, starts 1 · 2 | write tok/s, starts 1 · 2 | expert-cache hits | recall, each run (start 1 · start 2) |
+|---|---:|---:|---:|---|
+| 1M (`max`) | 13,554 · 14,212 | 493 · 508 | 95.3–96.9% | 92, 65, 98 · 98, 67, 67% |
+| 576K | 13,048 · 14,494 | 503 · 533 | 95.4–96.8% | 100, 67, 98 · 60, 98, 100% |
+
+- **The ceiling doesn't matter**: writing 506 tok/s with either (median of 6 runs; 456–518 against 483–542), reading
+  13,343–14,436 against 12,721–14,495 (576K 4% slower in one rotation, 2% faster in the other). So the 02:11 start's
+  slow writing at 556K (256–285 tok/s) came from something else: the next section up.
+- **A decode window at 556K** takes 12.6–13.9 ms (short prompts: ~10–12, 01:21 section), 84–86% of it the GPU's
+  verify pass, 0.8–2.3 ms of it waiting for CPU-held experts, 6.3–6.9 tokens per window. The first request of a start
+  waits most (1.9–2.3 ms): Basalt's adaptive tier copies 7.2–7.6 GiB of experts into the shrunken GPU cache during it,
+  5.0–5.9 GiB during the later ones.
+- **How recall fails at 556K**, over 15 NVFP4 runs (these 12, rebuilt from their seeds, and `@kvn`'s 3): 8 runs
+  recalled ≥98%, one 92%, and 6 lost a whole span of 20 records. 3 of those spans have invented values; the other 3
+  copy the right values one record off (two +1, one −1). The middle span failed most often (3 of 6), as at 1.02M. The
+  answer's first record was invented in 11 of the 15 runs. Median recall 98%.
+
 ## 2026-12-14 (02:47): the prompt chunk at 19.0 GiB, and `serve.ps1`'s switch moves down
 
 Same folder and method ([`chunk-19.json`](../config/sweeps/chunk-19.json), 2 variants × 3 rotations, 02:47–02:56,

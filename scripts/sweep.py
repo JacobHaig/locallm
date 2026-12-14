@@ -41,7 +41,7 @@ def main():
     for tag, flags in sw["variants"].items():
         if only and tag not in only:
             continue
-        extra = flags if isinstance(flags, dict) else {}  # {"engine_args": "...", "vram_ballast_mib": N}
+        extra = flags if isinstance(flags, dict) else {}  # {"engine_args": "...", "vram_ballast_mib": N, "longctx": [...]}
         flags = extra.get("engine_args", "") if extra else flags
         if os.path.exists(stop):
             os.remove(stop)
@@ -59,8 +59,14 @@ def main():
             cmd.append("--engine-args=" + flags)  # "=" form: the value itself starts with "--"
         if extra.get("vram_ballast_mib"):
             cmd += ["--vram-ballast-mib", str(extra["vram_ballast_mib"])]
+        longctx = extra.get("longctx", sw.get("longctx"))  # long-context sizes, the sweep's or this variant's own
+        if longctx:
+            cmd += ["--longctx", ",".join(map(str, longctx))]
+        if sw.get("prefill_runs"):
+            cmd += ["--prefill-runs", str(sw["prefill_runs"])]
         print(f"\n##### {tag}: {flags or '(defaults)'}"
-              + (f", {extra['vram_ballast_mib']} MiB VRAM taken after load" if extra.get("vram_ballast_mib") else ""),
+              + (f", {extra['vram_ballast_mib']} MiB VRAM taken after load" if extra.get("vram_ballast_mib") else "")
+              + (f", long context {longctx}" if longctx else ""),
               flush=True)
         ballast = start_ballast(sw.get("ballast"))
         try:

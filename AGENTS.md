@@ -80,6 +80,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   is ~10–12 ms, 82–84% of it the GPU's verify pass, of which ~1 ms waits for the CPU-held experts; drafting is the
   rest. So more VRAM can buy at most ~10% writing. Other pool sizes lose exactly that wait (8 workers queue, 23 add
   ~40 µs per layer). `--profile` prints nothing for single requests (multi-slot batch path only).
+- Long context (`matrix.py --longctx`, BENCHMARKS 2026-12-14 02:25 / 02:41): copying 60 hashed records back is exact
+  to 135K, ~98% at 556K (NVFP4 or int8 KV alike; int8 is much slower), a third at 1.02M. Basalt's idle slot keeps the
+  last conversation in RAM even with its conversation cache off, and the next long read can hit the RAM guard: pass
+  `--conversation-cache-min-free-mib 8192` when sending long prompts back to back. Answers in `longctx/` carry the
+  prompt's seed (`bench.longctx_record` rebuilds any record); the model sometimes writes all records on one line.
 - The desktop's available RAM drifted from 21 to 16 GiB overnight on 2026-12-13/14 with the kernel pools at 5.4 GB
   paged / 1.8 GB nonpaged; sessions now record `kernel_paged_mib` / `kernel_nonpaged_mib`. Check them before trusting
   a "free RAM" comparison across hours.
