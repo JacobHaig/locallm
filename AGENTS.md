@@ -75,6 +75,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   available and `16384` from there, plus above 19.6 GiB a larger `--ram-reserve-mib`, for every NVFP4 mode; sweeps
   that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). 4K / 6K chunks read slower than 8K at ~17 GiB
   (32K prompts 8–17%). Each `matrix.py` session stores both facts as `sessions[].engine` (TUNING §1d).
+- Basalt main between releases: `scripts/build_basalt.ps1` builds the pinned commit (`config/pins.json` "basalt-src")
+  with CUDA 13.0.2 redistributables in `%LOCALAPPDATA%\locallm\toolchain` (no system install; the system CUDA is
+  12.9) and VS 2022 Build Tools, in ~3 min; `-Revert <sha> -Suffix x` A/Bs one commit. Main 8a71034 wrote 1–10%
+  faster than v0.7.3 with the same answers (BENCHMARKS 2026-12-14 10:25); v0.7.3 stays the default until a release.
+  Main's server needs `uv sync` in its runtime folder (pyproject + uv.lock); the build script does it.
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. With reasoning on (BENCHMARKS 2026-12-14 08:48),
   `--spec 4` writes slower and `12` / `16` trade +1–6% on maths for −11 to −15% on JSON: keep 8. Keep

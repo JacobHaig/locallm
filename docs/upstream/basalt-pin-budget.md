@@ -1,6 +1,9 @@
 # Draft upstream report: Basalt sizes the cache complement past the Windows pin budget
 
-Status: **draft, not posted** (posting to the Basalt repo needs the user's OK). Evidence:
+Status: **draft, not posted** (posting to the Basalt repo needs the user's OK). **Re-check on main first** (2026-12-14):
+main's #2395 (740393c, after v0.7.3) caps cumulative host-VMM pins at WDDM's 50%-of-RAM ceiling less 3 GiB and pins a
+copy past it as "page-locked and mapped" (seen at 9.1–9.2 GiB on main 8a71034, built here). Whether a 12+ GiB copy
+still ends up pageable needs a start with ≥19.6 GiB available, which this desktop didn't have that morning. Evidence:
 [`benchmarks/2026-12-13-tuning/`](../benchmarks/2026-12-13-tuning/), journal 2026-12-13, [TUNING §1d](../TUNING.md#1d-prompt-chunk-size-and-basalts-pinned-ram-copy).
 
 ---

@@ -29,6 +29,8 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 | 2026-12-14 | Basalt · NVFP4 · long, today's default (8K prompt chunks below 19.6 GiB), apps open, 16.8 GiB free | 211 | 409 | 549 | 730 | 434 | 16,849 (135K) | 1.2 GB |
 | 2026-12-14 | Basalt · NVFP4 · max (1M context), same conditions | 210 | 418 | 524 | 733 | 423 | 16,393 (135K); **5,643 (1.02M)** | 1.2 GB |
 | 2026-12-14 | Basalt · NVFP4 · long, 16K prompt chunks, 19.5 GiB free (`@c195-c16k`, prompts and agent only) | – | – | – | – | – | **19,259** (135K) | 1.2 GB |
+| 2026-12-14 | Basalt v0.7.3 · NVFP4 · long, 8K chunks, apps open, 15.8–17.0 GiB free (`@rel-2..4`, median of 3 starts) | 210 | 419 | 491 | 732 | 428 | 15,726 (23K); 16,725 (135K) | 1.3 GB |
+| 2026-12-14 | **Basalt main 8a71034 (built here)** · NVFP4 · long, same session (`@main-1..4`, median of 4 starts) | 214 | 423 | **538** | **758** | **452** | **16,044** (23K); 16,816 (135K) | 1.3 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -49,6 +51,71 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-14 (10:25): Basalt main against v0.7.3: 1–10% faster writing, same answers; `945cafc` shows only on JSON and agent
+
+Basalt has no release after v0.7.3, but main (8a71034, 506 commits later) carries Windows and CPU work, among them
+`945cafc`, which fuses up to 8 tokens' NVFP4 gate/up rows in the AVX-VNNI-INT8 CPU kernel (3 before) on CPUs like this
+285K. Built here with [`scripts/build_basalt.ps1`](../scripts/build_basalt.ps1) (CUDA 13.0.2 redistributables, VS 2022,
+the release workflow's options for qwen4exp / sm_120), once as is and once with `945cafc` reverted.
+[`config/sweeps/basalt-main.json`](../config/sweeps/basalt-main.json): `long` on serve.ps1's defaults, reasoning off and
+on, all six workloads (median of 3), 32K / 128K reads (2 each), the first 50 MATH-500 problems in each reasoning mode;
+release / main / revert in rotation for two rounds (09:05–09:53), then release / main for two more (09:54–10:25).
+Raw data: [`benchmarks/2026-12-14-basalt-main/`](benchmarks/2026-12-14-basalt-main/) (matrix.json, report.html,
+console-1/2.log, server and engine logs).
+
+Conditions: the first release start (`rel-1`) had 15.8 GiB available and 2,055 MiB VRAM in use; its RAM copy didn't
+fit (7.8 GiB, 250 experts on the SSD) and the RAM guard held requests back (41 warnings, first tokens up to 28 s), so
+it is left out. The other nine: 15.8–17.0 GiB available, 1,312–1,344 MiB VRAM in use before load, RAM copy 8.77–9.28
+GiB pinned with 762–1,067 slot copies, nothing on the SSD, kernel paged pool 5,904–5,964 MiB.
+
+Write tok/s, median of the starts (release `rel-2..4`, main `main-1..4`, revert `no945-1..2`), with every start's value:
+
+| Task | Release | Main | | Main without `945cafc` |
+|---|---:|---:|---:|---:|
+| prose, reasoning off | 210 (210, 210, 213) | 214 (212, 214, 215, 224) | +2% | 220 (225, 215) |
+| code | 419 (421, 419, 399) | 423 (396, 422, 423, 451) | +1% | 434 (451, 417) |
+| JSON | 491 (487, 491, 511) | **538** (554, 531, 546, 530) | **+10%** | 494 (518, 470) |
+| edit | 732 (711, 732, 748) | 758 (736, 756, 771, 761) | +4% | 764 (762, 766) |
+| 3D game | 428 (428, 433, 423) | 452 (449, 462, 439, 455) | +6% | 456 (454, 459) |
+| agent | 512 (510, 512, 518) | 535 (548, 536, 519, 533) | +4% | 515 (522, 507) |
+| agent prompt read (23K tokens) | 15,726 | 16,044 | +2% | 15,166 |
+| MATH-500, 50 problems | 477 (477, 480, 471) | 500 (503, 499, 500, 478) | +5% | 499 (504, 493) |
+| prose, reasoning on | 205 (209, 202, 205) | 220 (225, 217, 215, 222) | +7% | 224 (223, 226) |
+| code | 313 (294, 317, 313) | 308 (309, 298, 310, 308) | −1% | 298 (306, 290) |
+| JSON (384 thinking tokens) | 389 (389, 397, 388) | 401 (399, 403) | +3% | 394 |
+| agent | 350 (364, 350, 350) | 372 (382, 363, 374, 369) | +6% | 369 (370, 369) |
+| agent prompt read | 16,312 | 16,689 | +2% | 15,919 |
+| MATH-500, 50 problems | 515 (515, 517, 494) | 526 (537, 531, 520, 514) | +2% | 517 (537, 496) |
+
+- **Main writes 1–10% faster on most tasks** and reads the 23K agent prompt 2% faster. Every main start beat every
+  release start on JSON, 3D game and agent (reasoning off) and on prose (reasoning on). Code is level either way.
+  With reasoning on, edit and game thought for very different lengths per start (17–3,046 tokens), so their speeds
+  aren't compared; JSON's are where thinking matched (384 tokens; two main starts thought for 131 and 219).
+- **Same answers**: MATH-500 46–48 of 50 with reasoning off and 50 of 50 with it on, for every start of every build
+  (49 in `rel-1`).
+- **Drafts are accepted less often on main** (prose 47–49% against 58–62%, code 58–70% against 66–76%), yet it writes
+  as fast or faster: its block drafter changed (drafts kept down to 0.7 of the cumulative threshold).
+- **`945cafc` alone** is level with main on most tasks, but with reasoning off the revert falls back to the
+  release's speed on JSON (470–518 against main's 530–554) and agent writing (507–522 against 519–548) in both
+  rounds. A likely reason: with top-8 routing over 256 experts, an 8-row window gives most experts one or two rows, so
+  fusing up to 8 rarely engages, except on repetitive, structured text whose rows may share experts. Two revert
+  starts make this a lead, not a result. The pool's own timer (15 workers, ms per GB of expert weights) reads
+  18.0–21.7 with the fusion and 17.8–18.9 without.
+- **Main sizes its CPU pool by measuring**: it starts 23 workers and its first decode windows time them against 15;
+  every start kept 15 (15: 17.8–21.7 ms/GB, 23: 27.5–57.9), the count the release starts with and the pool sweep
+  chose (01:35).
+- **Pinning**: main pins a RAM copy past the WDDM 50%-of-RAM cap less 3 GiB (#2395) as "page-locked and mapped"
+  instead of through host VMM (9.09–9.28 GiB copies); every copy, either build, stayed pinned.
+- **Reading under the RAM guard**: free RAM sat near the 2,048 MiB guard through every start (9–39 warnings, lowest
+  1,596 MiB). In six of the nine starts one 32K read of three waited 4.8–21.5 s instead of ~1.8 (`rel-2`, `rel-3`,
+  `rel-4`, `main-1`, `main-4`, `no945-2`), and one 128K read in `rel-4` took 27.8 s instead of ~8; the client's
+  "median" of two reads is their mean, so those aren't quoted. In `main-3` the guard stopped both prompt reads ("other
+  programs took 1231 MiB since the engine was ready"). Reads that didn't wait (client): 32K at 14.9–18.3K tok/s
+  (release), 18.3–18.6K (main), 16.3–17.3K (revert); 128K at 16.5–17.0K, 16.7–17.2K and 16.2–17.0K.
+
+Decision: v0.7.3 stays the default until a release carries these changes; `serve.ps1 -Runtime basalt-8a71034` runs
+main for 1–10% more writing. Watch for v0.7.4.
 
 ## 2026-12-14 (08:48): the drafter window with reasoning on: keep 8
 
