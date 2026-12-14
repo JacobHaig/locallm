@@ -8,9 +8,14 @@ GSM8K: grade-school word problems, graded on the final number ("Answer: <number>
 HumanEval: 164 Python functions, graded by running the dataset's own tests on the function the model wrote, each in a
 separate `python -I` process in a temporary folder with a time limit and the file and process calls disabled. The code
 is the local model's; nothing is downloaded or run from elsewhere.
+MATH-500: competition problems (the PRM800K subset of MATH), graded on the last \boxed{} answer: the same text after
+LaTeX clean-up, the same number, or (for simple expressions with sqrt, pi, fractions) the same value.
+AIME 2025: the 30 problems of AIME I and II 2025, integer answers 0-999, graded on the last \boxed{} (else "Answer:").
 
-Both sets are old and almost certainly in Qwen4's training data, and OpenAI marked HumanEval deprecated (2026-10). Read
-the scores as a regression check between this repo's modes, knobs and engines (same weights), not as the model's skill.
+GSM8K and HumanEval are old and almost certainly in Qwen4's training data, and OpenAI marked HumanEval deprecated
+(2026-10); MATH-500 is old too, AIME 2025 newer but public since February 2025. Read the scores as a regression check
+between this repo's modes, knobs and engines (same weights), not as the model's skill. AIME has 30 problems: one problem
+is 3.3 points, so only large differences mean anything.
 The datasets are pinned in config/pins.json ("evals") and cached in %LOCALAPPDATA%\\locallm\\evals (LOCALLM_HOME).
 Reasoning off is greedy, so a rerun gives the same answers; reasoning on samples (Qwen's settings), so it varies.
 """
@@ -33,13 +38,16 @@ import bench  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PINS = os.path.join(HERE, "..", "config", "pins.json")
-EVALS = ("gsm8k", "humaneval")
-MAX_TOKENS = {"gsm8k": (1024, 16384), "humaneval": (2048, 16384)}  # (reasoning off, on)
+EVALS = ("gsm8k", "humaneval", "math500", "aime25")
+# (reasoning off, on). Basalt keeps a quarter of the cap (at most half) for the answer, so thinking gets the rest.
+MAX_TOKENS = {"gsm8k": (1024, 16384), "humaneval": (2048, 16384), "math500": (4096, 32768), "aime25": (16384, 40960)}
 GIVE_UP = 5  # consecutive failed requests (e.g. Basalt's RAM guard refusing every one) end the set early
 TRACE_EVERY = 25  # problems between samples of free RAM
 
 GSM8K_PROMPT = ("Solve this math word problem. Work it out briefly, then write the final answer on the last line as "
                 "\"Answer: <number>\" with no units.\n\n{q}")
+MATH_PROMPT = ("Solve this problem. Show your working briefly, then give only the final answer, simplified, in "
+               "\\boxed{{}}.\n\n{q}")
 HUMANEVAL_PROMPT = ("Complete this Python function. Reply with the whole function (and any imports or helpers it "
                     "needs) in one ```python block, no explanation, no tests.\n\n```python\n{p}```")
 
@@ -98,6 +106,97 @@ def gsm8k_grade(text, gold):
     return got is not None and want is not None and abs(got - want) < 1e-6, got
 
 
+def last_boxed(text):
+    """The contents of the last \\boxed{...} (or \\fbox{...}), braces balanced; None if there is none."""
+    i = max(text.rfind("\\boxed"), text.rfind("\\fbox"))
+    if i < 0:
+        return None
+    j = i + (6 if text.startswith("\\boxed", i) else 5)
+    if j < len(text) and text[j] == " ":  # \boxed 5
+        m = re.match(r" +([^\s$]+)", text[j:])
+        return m[1] if m else None
+    if j >= len(text) or text[j] != "{":
+        return None
+    depth = 0
+    for k in range(j, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[k], 0)
+        if depth == 0:
+            return text[j + 1:k]
+    return None
+
+
+def math_norm(s):
+    """LaTeX answer clean-up, after Hendrycks et al.'s MATH grader: drop spacing, \\left/\\right, units in \\text, degrees,
+    percent and dollar signs, a leading 'x =', and write \\dfrac, \\frac12 and \\sqrt3 one way."""
+    s = s.strip().replace("\n", " ")
+    s = re.sub(r"\\(?:displaystyle|left|right|big|Big|bigl|bigr)", "", s)
+    s = re.sub(r"\\[,;:! ]|\\q?quad", "", s)
+    s = s.replace("\\dfrac", "\\frac").replace("\\tfrac", "\\frac")
+    s = re.sub(r"\^\s*\{?\\circ\}?|°", "", s)
+    s = s.replace("\\%", "").replace("%", "").replace("\\$", "").replace("$", "")
+    s = re.sub(r"\\text\{\s+[^{}]*\}$", "", s)  # a trailing unit: "5 \text{ cm}"
+    s = re.sub(r"\\(?:text|textbf|textrm|mathrm|mathbf|mbox|operatorname)\{([^{}]*)\}", r"\1", s)
+    s = s.replace(" ", "").rstrip(".")
+    if s.count("=") == 1 and len(s.split("=")[0]) <= 2:  # x=5, k=2
+        s = s.split("=")[1]
+    s = re.sub(r"^[a-zA-Z]\\in", "", s)  # x \in [1,2]
+    s = re.sub(r"\\frac(\d)(\d)", r"\\frac{\1}{\2}", s)
+    s = re.sub(r"\\frac\{([^{}]*)\}(\d)", r"\\frac{\1}{\2}", s)
+    s = re.sub(r"\\sqrt(\w)", r"\\sqrt{\1}", s)
+    s = s.replace("{,}", ",")
+    if re.fullmatch(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?", s):  # 1,000
+        s = s.replace(",", "")
+    m = re.fullmatch(r"\(([A-E])\)", s)
+    if m:
+        s = m[1]
+    while len(s) > 2 and s[0] == "{" and s[-1] == "}" and last_boxed("\\boxed" + s) == s[1:-1]:
+        s = s[1:-1]
+    return s
+
+
+def _value(s):
+    """A normalized answer as a number when it is one: 12, -0.5, \\frac{3}{4}, 3/4, 2\\sqrt{3}, \\frac{\\pi}{2}..."""
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    # Simple expressions only: digits, + - * / ^ ( ), sqrt, pi, frac. Anything else is compared as text.
+    e = s.replace("\\cdot", "*").replace("\\times", "*").replace("\\pi", "(pi)")
+    for _ in range(4):
+        e = re.sub(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", r"((\1)/(\2))", e)
+        e = re.sub(r"\\sqrt\{([^{}]*)\}", r"sqrt(\1)", e)
+    e = e.replace("{", "(").replace("}", ")").replace("^", "**")
+    if not re.fullmatch(r"[0-9.+\-*/() ]*(?:(?:sqrt|pi)[0-9.+\-*/() ]*)*", e) or not re.search(r"\d", e):
+        return None
+    e = re.sub(r"(\d|\))\s*(?=sqrt|\(|pi)", r"\1*", e)  # 2sqrt(3) -> 2*sqrt(3)
+    if len(e) > 120 or e.count("**") > 1:  # keep sympy away from towers like 9^{9^{9}}
+        return None
+    try:
+        import sympy
+        v = sympy.sympify(e, locals={"sqrt": sympy.sqrt, "pi": sympy.pi})
+        return float(sympy.N(v))
+    except Exception:
+        return None
+
+
+def math_equal(got, gold):
+    """True when two final answers are the same after clean-up, or the same number."""
+    a, b = math_norm(got), math_norm(gold)
+    if a == b:
+        return True
+    va, vb = _value(a), _value(b)
+    return va is not None and vb is not None and abs(va - vb) <= 1e-6 * max(1.0, abs(vb))
+
+
+def math_grade(text, gold):
+    """Grade a MATH-500 / AIME reply on its last \\boxed{} answer (else a last-line "Answer: ...")."""
+    got = last_boxed(text)
+    if got is None:
+        m = re.findall(r"Answer:\s*\**\s*(.+)", text)
+        got = m[-1].strip().strip("*$ ") if m else None
+    return (got is not None and math_equal(got, str(gold))), got
+
+
 def humaneval_code(text, entry_point):
     """The model's function: the code block that defines entry_point, else the first block, else the whole reply."""
     blocks = re.findall(r"```(?:python|py)?[^\n]*\n(.*?)```", text, re.S)
@@ -139,7 +238,8 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
     for i, row in enumerate(rows):
         if i % TRACE_EVERY == 0:
             trace.append([i, round(time.time() - t0, 1), bench.ram_free_mib()["ram_free_mib"]])
-        prompt = GSM8K_PROMPT.format(q=row["question"]) if name == "gsm8k" else HUMANEVAL_PROMPT.format(p=row["prompt"])
+        prompt = (GSM8K_PROMPT.format(q=row["question"]) if name == "gsm8k" else
+                  HUMANEVAL_PROMPT.format(p=row["prompt"]) if name == "humaneval" else MATH_PROMPT.format(q=row["problem"]))
         try:
             r, text = bench.stream_chat(url, model, prompt, mt, thinking, timeout)
         except Exception as e:  # e.g. the RAM guard: count it wrong, keep going until GIVE_UP in a row
@@ -155,9 +255,12 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
         if name == "gsm8k":
             ok, got = gsm8k_grade(text, row["answer"])
             item = {"i": i, "ok": ok, "got": got}
-        else:
+        elif name == "humaneval":
             ok, err = humaneval_check(row, humaneval_code(text, row["entry_point"]))
             item = {"i": i, "id": row["task_id"], "ok": ok, **({"err": err} if not ok else {})}
+        else:
+            ok, got = math_grade(text, row["answer"])
+            item = {"i": i, "id": row.get("unique_id") or row.get("id"), "ok": ok, "got": got}
         item.update({"tokens": r["tokens"], "think": r["reasoning_tokens"], "finish": r["finish"]})
         items.append(item)
         rs.append(r)

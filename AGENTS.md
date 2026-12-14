@@ -95,9 +95,12 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - A Basalt start takes the commit charge from ~37 to up to 68 GiB (its private bytes plus the driver's backing for
   its VRAM); the system-managed page file grows from 18 to 31–39 GB for the start and shrinks after. Free commit
   while serving: 0.2–2.0 GiB (TUNING §4 has a fixed-size option, not applied).
-- `scripts/evals.py` (or `matrix.py --evals gsm8k,humaneval [--eval-limit N] --workloads ""`): accuracy on GSM8K and
-  HumanEval, datasets pinned in `config/pins.json`. HumanEval runs the model's code in `python -I` with file and
-  process calls disabled. Both sets are old (likely trained on): compare modes and knobs, not models.
+- `scripts/evals.py` (or `matrix.py --evals gsm8k,humaneval,math500,aime25 [--eval-limit N] --workloads ""`):
+  accuracy on GSM8K, HumanEval, MATH-500 (last `\boxed{}`, LaTeX clean-up) and AIME 2025 (30), datasets pinned in
+  `config/pins.json`. HumanEval runs the model's code in `python -I` with file and process calls disabled. All are
+  public (likely trained on): compare modes and knobs, not models. GSM8K / HumanEval: every mode 93–99%, within noise
+  (two starts of one config differ by ~1–2% of problems; reasoning on samples, so runs differ more). Use `--tag` for a
+  repeat, or `--merge` replaces the earlier result for that config and set.
 - `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).
@@ -111,7 +114,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 .\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-DryRun]
 python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
 python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
-python scripts\evals.py [--evals gsm8k,humaneval] [--limit 250] [--thinking]   # accuracy, against a running server
+python scripts\evals.py [--evals gsm8k,humaneval,math500,aime25] [--limit 250] [--thinking]   # accuracy, against a running server
 python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @kn-base-1,@kn-pool8-1]   # one engine flag at a time
 python scripts\ballast.py --target-avail-gib 16.5   # hold RAM (a busier desktop); sweeps take "ballast": {...}
 python scripts\vram_ballast.py --mib 600            # hold VRAM; sweep variants take {"engine_args": "...", "vram_ballast_mib": N}

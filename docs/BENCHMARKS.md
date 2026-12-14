@@ -33,6 +33,39 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (05:00): accuracy, reasoning on: a few more right, mostly on HumanEval
+
+Same harness, `matrix.py --evals gsm8k,humaneval --eval-limit 250 --reasoning on`: the first 250 GSM8K problems and
+all 164 HumanEval, reasoning on with the model card's sampling (temperature 1.0, top-p 0.95, top-k 20), so a rerun
+would give different answers. Caps 16,384 tokens (Basalt keeps 4,096 of them for the answer). Starts at 04:38 / 04:46 /
+04:53 with 18,550 / 17,810 / 18,035 MiB available, ~1.3 GiB VRAM in use before load, serve.ps1's defaults (8K chunks).
+Raw data in [`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/) (`console-4-reasoning-on.log`,
+`evals/*-reason-on.jsonl`).
+
+| Mode | GSM8K right (95% interval) | same 250, reasoning off | write tok/s | overall tok/s | HumanEval right (95% interval) | reasoning off | write tok/s | overall tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| long (NVFP4 KV) | 248 / 250, 99.2% (97.1–99.8) | 242 | 516 | 358 | 159 / 164, 97.0% (93.1–98.7) | 152 | 492 | 324 |
+| fast (int8 KV) | 243 / 250, 97.2% (94.3–98.6) | 244 | 516 | 359 | 155 / 164, 94.5% (89.9–97.1) | 153 | 495 | 347 |
+| mtp (int8 KV, MTP drafter) | 243 / 250, 97.2% (94.3–98.6) | 243 | 435 | 329 | 157 / 164, 95.7% (91.5–97.9) | 153 | 450 | 331 |
+
+- **Thinking helps a little, on every mode.** Against the same problems with reasoning off: `long` +7 / −1 on GSM8K
+  and +10 / −3 on HumanEval, `fast` +2 / −3 and +7 / −5, `mtp` +2 / −2 and +9 / −5. On HumanEval all three gain 2–7
+  problems; on GSM8K only `long` gains.
+- **It costs little time here**: the model thinks briefly on these easy problems, a median 54–75 thinking tokens
+  (median answers 150–158 tokens on GSM8K, 280–320 on HumanEval, about twice reasoning off). A few runs go long: two
+  thoughts hit Basalt's 12,288-token thinking budget (GSM8K 119 on `long`, HumanEval/32 on `mtp`); the budget closed
+  them and both still answered (the first right, the second wrong). Nothing hit the cap, no request failed.
+- **`long` scored highest, but one run of each can't separate the modes**: 248 against 243 on GSM8K (Fisher exact
+  p = 0.18), 159 against 155 on HumanEval (p = 0.41), and the intervals overlap. With sampling on, the run-to-run spread
+  is unmeasured; a second run of `long` and `fast` is queued. The two GSM8K problems `long` missed (12: "before he starts
+  earning", 242: counting the letters read as written) are missed by every mode; so is HumanEval/145 (both ways).
+  HumanEval/32 (`find_zero`) passes on every mode with reasoning off and fails on every mode with it on, three different
+  ways (a time-out, a wrong root, a syntax error after the thinking budget closed). `fast`'s five other GSM8K misses are wrong answers too, not grading errors.
+- **Writing is slower than with reasoning off, most on code**: `long` / `fast` write 516 tok/s on GSM8K (540–543
+  off) and 492–495 on HumanEval (625–629 off); fewer drafts are accepted (79% against 82–83% on GSM8K, 86–87% against
+  92–93% on HumanEval). `mtp` writes 435 / 450 (430 / 562 off), 9–16% under the other two.
+- Free RAM held: the lowest sample during a set was 2,768 MiB available (`long`), 720 MiB above the RAM guard.
+
 ## 2026-12-14 (04:40): accuracy, reasoning off: every mode answers the same
 
 Raw data: [`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/) (matrix.json, matrix.md, every answer in

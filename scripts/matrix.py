@@ -395,7 +395,8 @@ def write_md(data, path):
           for name, v in (e.get(f"evals_{rmode}") or {}).items()]
     if ev:
         lines += ["", "Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the "
-                  "function written. Old sets, likely in the training data: compare modes, not models. Write = median "
+                  "function written, MATH-500 and AIME 2025 on the last \\boxed{} answer. Public sets, likely in the "
+                  "training data: compare modes, not models. Write = median "
                   "output tok/s per answer; overall = all output tokens / wall time.", "",
                   "| Config | Reasoning | Set | right | accuracy | write tok/s | overall tok/s | tokens / answer (think) | "
                   "hit max_tokens | failed |", "|---|---|---|---:|---:|---:|---:|---:|---:|---:|"]

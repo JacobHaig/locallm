@@ -533,7 +533,7 @@ def rw_panels(rows, workload="agent"):
             f"<col style='width:8%'></colgroup><thead><tr><th></th>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>")
 
 
-EVAL_SETS = [("gsm8k", "GSM8K"), ("humaneval", "HumanEval")]
+EVAL_SETS = [("gsm8k", "GSM8K"), ("humaneval", "HumanEval"), ("math500", "MATH-500"), ("aime25", "AIME 2025")]
 
 
 def wilson(k, n, z=1.96):
@@ -550,14 +550,14 @@ def wilson(k, n, z=1.96):
 def evals_section(results):
     """Accuracy per config and reasoning mode (scripts/evals.py): one 0-100% bar per set with its 95% interval, how many
     problems flipped against the first config with the same reasoning mode, then the speeds on their own scales."""
-    rows = [(k, m, e[f"evals_{m}"]) for k, e in results.items() for m in ("off", "on") if e.get(f"evals_{m}")]
+    rows = [(k, m, e[f"evals_{m}"]) for m in ("off", "on") for k, e in results.items() if e.get(f"evals_{m}")]
     if not rows:
         return ""
     sets = [(s, t) for s, t in EVAL_SETS if any(s in r for _, _, r in rows)]
-    first = {}
-    for k, m, r in rows:
+    first = {}  # the reference per reasoning mode and set: the first run with no failed request, untagged ones first
+    for k, m, r in sorted(rows, key=lambda x: "@" in x[0]):
         for s, _ in sets:
-            if s in r:
+            if s in r and not r[s]["failed_requests"]:
                 first.setdefault((m, s), (k, {x["i"]: x["ok"] for x in r[s]["items"]}))
     speed = [("decode", "Write tok/s", SERIES[1]), ("overall", "Overall tok/s", SERIES[2])]
     sv = {}
@@ -568,26 +568,27 @@ def evals_section(results):
                 sv[(i, s, "decode")] = v["median"].get("decode_tps")
                 sv[(i, s, "overall")] = v.get("tokens_per_wall_s")
     vmax = {c: max((v for (_, _, cc), v in sv.items() if cc == c and v), default=1) for c, _, _ in speed}
-    body = []
-    for i, (k, m, r) in enumerate(rows):
-        cells = []
-        for s, title in sets:
+    tables = []
+    for s, title in sets:  # one table per set, speed bars on one scale across them
+        body = []
+        for i, (k, m, r) in enumerate(rows):
             v = r.get(s)
             if not v:
-                cells.append('<td class="na">–</td>' * (2 + len(speed)))
                 continue
             lo, hi = wilson(v["correct"], v["problems"])
             acc = v["accuracy"]
             tip = (f"{label(k)}, reasoning {m}: {title} {v['correct']}/{v['problems']} = {acc:.1%} "
                    f"(95% interval {lo:.1%}-{hi:.1%}); {v['hit_max_tokens']} hit max_tokens, {v['failed_requests']} failed")
-            cells.append(f'<td class="barc" data-tip="{esc(tip)}"><div class="bar" style="width:{max(2, 100 * acc):.1f}%;'
-                         f'background:{SERIES[0]}"></div><span>{100 * acc:.1f}%</span>'
-                         f'<span class="ci">{100 * lo:.1f}–{100 * hi:.1f}</span>'
-                         + (f'<span class="ci warn">{v["failed_requests"]} requests failed'
-                            + (f', set ended at {v["aborted_at"]}' if v.get("aborted_at") is not None else "")
-                            + ': not a score</span>' if v["failed_requests"] else "") + '</td>')
-            fk, fitems = first[(m, s)]
-            if fk == k:
+            cells = [f'<td class="barc" data-tip="{esc(tip)}"><div class="bar" style="width:{max(2, 100 * acc):.1f}%;'
+                     f'background:{SERIES[0]}"></div><span>{100 * acc:.1f}%</span>'
+                     f'<span class="ci">{v["correct"]}/{v["problems"]} · {100 * lo:.1f}–{100 * hi:.1f}</span>'
+                     + (f'<span class="ci warn">{v["failed_requests"]} requests failed'
+                        + (f', set ended at {v["aborted_at"]}' if v.get("aborted_at") is not None else "")
+                        + ': not a score</span>' if v["failed_requests"] else "") + '</td>']
+            fk, fitems = first.get((m, s), (k, {}))
+            if v["failed_requests"]:
+                cells.append("<td class='na'>–</td>")
+            elif fk == k:
                 cells.append("<td class='plain'>reference</td>")
             else:
                 mine = {x["i"]: x["ok"] for x in v["items"]}
@@ -598,13 +599,17 @@ def evals_section(results):
             for c, t, col in speed:
                 x = sv.get((i, s, c))
                 cells.append(bar_cell(x, vmax[c], col, f"{label(k)}, reasoning {m}: {title} {t} {fmt(x)}"))
-        body.append(f"<tr><th class='rowh'>{rowlabel(k)}<span class='tag'>reasoning {m}</span></th>{''.join(cells)}</tr>")
-    head1 = "".join(f"<th colspan='{2 + len(speed)}' class='grp'>{esc(t)}</th>" for _, t in sets)
-    head2 = "".join("<th>Accuracy (95% interval)</th><th>Flipped vs first</th>" + "".join(f"<th>{t}</th>" for _, t, _ in speed)
-                    for _ in sets)
-    cg = "<colgroup><col style='width:16%'>" + ("<col style='width:15%'><col style='width:7%'><col><col>" * len(sets)) + "</colgroup>"
-    return (f"<table class='bars'>{cg}<thead><tr><th></th>{head1}</tr><tr><th></th>{head2}</tr></thead>"
-            f"<tbody>{''.join(body)}</tbody></table>")
+            med = v["median"]
+            think = med.get("reasoning_tokens") or 0
+            cells.append(f"<td class='plain'>{fmt(med.get('tokens'))}" + (f" ({fmt(think)} thinking)" if think else "")
+                         + f"<span class='tag'>{v['hit_max_tokens']} hit the cap ({v['max_tokens']:,})</span></td>")
+            body.append(f"<tr><th class='rowh'>{rowlabel(k)}<span class='tag'>reasoning {m}</span></th>{''.join(cells)}</tr>")
+        head = ("<th>Accuracy (right · 95% interval)</th><th>Flipped vs first</th>" + "".join(f"<th>{t}</th>" for _, t, _ in speed)
+                + "<th>Tokens / answer</th>")
+        tables.append(f"<h3>{esc(title)}</h3><table class='bars'><colgroup><col style='width:20%'><col style='width:24%'>"
+                      f"<col style='width:9%'><col><col><col style='width:15%'></colgroup><thead><tr><th></th>{head}</tr></thead>"
+                      f"<tbody>{''.join(body)}</tbody></table>")
+    return "".join(tables)
 
 
 def time_split(rows, workload):
@@ -823,9 +828,9 @@ document.querySelectorAll('[data-tip]').forEach(el=>{
 
 
 EVAL_NOTE = ("<p class='note'>scripts/evals.py, one answer per problem. GSM8K (grade-school math) is graded on the final "
-             "number, HumanEval by running its tests on the function written. Both are old sets, likely in the training "
-             "data: compare modes and knobs, not models. The bar is 0-100%, with its 95% interval beside it; flipped = "
-             "problems right here and wrong in the first row with the same reasoning mode, and the reverse (same "
+             "number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 (30 problems) on the "
+             "last \\boxed{} answer. All are public, likely in the training data: compare modes and knobs, not models. The bar is 0-100%, with its 95% interval beside it; flipped = "
+             "problems right here and wrong in the first complete row with the same reasoning mode, and the reverse (same "
              "problems, so a few flips either way is noise from tiny numeric differences). Write = median output tok/s "
              "per answer; overall = all output tokens / wall time, prompt reading and grading included. ")
 
