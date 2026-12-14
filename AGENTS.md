@@ -55,7 +55,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   (they overlap; the sum can exceed the total).
 - The card: PCIe Gen 5 ×16, Resizable BAR on, HAGS on, power limit fixed at 360 W (max = default), ~210 W used while
   generating. Generation is limited by RAM-held experts and app-held VRAM, not power or heat. Basalt computes the
-  RAM-held experts **on the CPU** (AVX-2, 15-worker pool; `pcie=0.0%` in its logs). RAM: 2×16 GB DDR5-5600.
+  RAM-held experts **on the CPU** (15-worker pool; `pcie=0.0%` in its logs). Its "no AVX-512 ... AVX-2" warning is
+  generic: NVFP4 rows run its AVX-VNNI-INT8 kernel, which this 285K has (CPUID checked). RAM: 2×16 GB DDR5-5600.
 - No RTX "unlock" applies to the 5080 (see `docs/TUNING.md` §1c); don't re-research it unless something new ships.
 - Basalt sizes its GPU and RAM expert tiers from free memory at start, and the drop is steep: with **≥16 GiB
   available in Windows** (≥15 with `--vision off`) every expert sits in RAM; at 13.3 GiB, 5.6 GiB went to the SSD and

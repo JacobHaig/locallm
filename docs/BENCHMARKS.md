@@ -71,8 +71,10 @@ Not submitted upstream.
 | RTX 5090 PCIe 5 ×16, Ryzen 9 9950X3D, 62 GB | 67.0 GB/s | 387 | 1,130 | 472 | 800 | 23,291 | 29,647 |
 
 - This PC lands 3.5–8% under the 7800X3D / 5070 Ti / 31 GB box, the closest match, on every column, despite the faster
-  card and RAM. Basalt computes RAM-held experts on the CPU, and it warns here that this CPU has no AVX-512 (the
-  7800X3D has it). That is a hypothesis, not tested. The desktop's 1.7 GiB of app VRAM is another difference.
+  card and RAM. Basalt computes RAM-held experts on the CPU and warns here that this CPU has no AVX-512, but its
+  NVFP4 rows then run an AVX-VNNI-INT8 kernel (`vpdpbssd`, `kernels/cpu/nvfp4_avx2.cpp`), and CPUID confirms this
+  285K has AVX-VNNI-INT8; the 7800X3D runs the AVX-512 build. Whether 256- vs 512-bit vectors explain the gap is not
+  measured. The desktop's 1.7 GiB of app VRAM is another difference.
 - Acceptance matches across PCs (struct 94.1% here, 94.3–94.6% elsewhere; prose 58.9% vs 58.9–62.4%), so the drafter
   isn't the difference.
 - Against our own suite (`@nd`, 16K chunks, warm): the community prose fixture writes 219 vs our prose 203–242, and
