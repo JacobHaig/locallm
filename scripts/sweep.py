@@ -12,6 +12,8 @@ last ("@base", "@base2"): the spread between them is the noise floor for that se
 {"target_avail_gib": 16.5} (or {"gib": 3}) to hold RAM with scripts/ballast.py while each variant runs, so every
 start sees the same free RAM (a busier desktop, without closing anything). "evals": ["gsm8k"] with "eval_limit": N
 runs accuracy sets (scripts/evals.py) in each start, e.g. a long run of short requests; "workloads" may be "".
+A variant may be a dict instead of a flag string: {"engine_args": "...", "vram_ballast_mib": N, "longctx": [...],
+"runtime": "basalt-8a71034"} (a Basalt built from source by scripts/build_basalt.ps1; default the release).
 
 To stop a sweep cleanly between variants, create "<sweep file>.stop" (e.g. config/sweeps/basalt-knobs.json.stop);
 it is checked before each variant and deleted when it takes effect.
@@ -43,7 +45,7 @@ def main():
     for tag, flags in sw["variants"].items():
         if only and tag not in only:
             continue
-        extra = flags if isinstance(flags, dict) else {}  # {"engine_args": "...", "vram_ballast_mib": N, "longctx": [...]}
+        extra = flags if isinstance(flags, dict) else {}  # {"engine_args": "...", "vram_ballast_mib": N, "longctx": [...], "runtime": "..."}
         flags = extra.get("engine_args", "") if extra else flags
         if os.path.exists(stop):
             os.remove(stop)
@@ -61,6 +63,8 @@ def main():
             cmd.append("--engine-args=" + flags)  # "=" form: the value itself starts with "--"
         if extra.get("vram_ballast_mib"):
             cmd += ["--vram-ballast-mib", str(extra["vram_ballast_mib"])]
+        if extra.get("runtime"):  # a Basalt built from source (scripts/build_basalt.ps1)
+            cmd += ["--runtime", extra["runtime"]]
         longctx = extra.get("longctx", sw.get("longctx"))  # long-context sizes, the sweep's or this variant's own
         if longctx:
             cmd += ["--longctx", ",".join(map(str, longctx))]
@@ -69,6 +73,7 @@ def main():
         if sw.get("evals"):  # accuracy sets (scripts/evals.py), e.g. a long run of short requests
             cmd += ["--evals", ",".join(sw["evals"]), "--eval-limit", str(sw.get("eval_limit", 0))]
         print(f"\n##### {tag}: {flags or '(defaults)'}"
+              + (f", runtime {extra['runtime']}" if extra.get("runtime") else "")
               + (f", {extra['vram_ballast_mib']} MiB VRAM taken after load" if extra.get("vram_ballast_mib") else "")
               + (f", long context {longctx}" if longctx else ""),
               flush=True)

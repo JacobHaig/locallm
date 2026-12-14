@@ -120,7 +120,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 ```powershell
 .\scripts\doctor.ps1
 .\scripts\install.ps1 [-Stack basalt|llamacpp|qwen4fast] [-Model <pin>]
-.\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-DryRun]
+.\scripts\build_basalt.ps1 [-Revert <commit> -Suffix <name>]   # Basalt main from source -> runtime\basalt-<sha>
+.\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-Runtime basalt-<sha>] [-DryRun]
 python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
 python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
 python scripts\evals.py [--evals gsm8k,humaneval,math500,aime25] [--limit 250] [--thinking]   # accuracy, against a running server
@@ -134,7 +135,7 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 
 | Path | What |
 |---|---|
-| `scripts/` | doctor, install, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, common |
+| `scripts/` | doctor, install, build_basalt, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |

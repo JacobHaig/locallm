@@ -136,7 +136,15 @@ ENGINE_FACTS = {
     "chunk_auto_tokens": (re.compile(r"prompt chunk auto: (\d+) tokens"), int),
     "prompt_borrow_gib": (re.compile(r"the prompt path borrows \d+ CUDA0 cache slots \(([\d.]+) GiB\)"), float),
     "prompt_borrow_slots": (re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots"), int),
-    "cache_slots": (re.compile(r"expert cache (\d+) slots, [\d.]+ GiB of VRAM"), int),
+    "cache_slots": (re.compile(r"(?:expert cache |pre-filled \d+ of )(\d+) slots"), int),   # v0.7.3, main
+    # Basalt main (after v0.7.3): the RAM copy is capped at the pinnable RAM minus a 4 GiB reserve
+    "pin_room_gib": (re.compile(r"RAM room for the complement: ([\d.]+) GiB"), float),
+    "pinnable_gib": (re.compile(r"RAM room for the complement: [\d.]+ GiB \(([\d.]+) GiB pinnable"), float),
+    "ram_copy_experts": (re.compile(r"FileExpertSource: RAM budget [\d.]+ GiB: (\d+) of the"), int),
+    # Basalt main: on a hybrid CPU the first decode windows measure two pool sizes and keep the faster
+    "pool_workers": (re.compile(r"(\d+) expert-pool workers \+ the host thread"), int),
+    "pool_active": (re.compile(r"expert pool: (\d+) active workers"), int),
+    "pool_measured": (re.compile(r"expert pool: \d+ active workers \(measured (.*?)\)"), str),
 }
 
 
@@ -203,6 +211,8 @@ def main():
     p.add_argument("--merge", action="store_true", help="add to existing results for these configs")
     p.add_argument("--engine-args", default="", help="extra engine flags for every config in this run")
     p.add_argument("--tag", default="", help="suffix for the stored config name, e.g. @r512")
+    p.add_argument("--runtime", default="", help="Basalt runtime folder under <LOCALLM_HOME>\\runtime (default: the "
+                   "release, 'basalt'), e.g. basalt-8a71034 from scripts/build_basalt.ps1")
     p.add_argument("--agent-context", type=int, default=24000)
     p.add_argument("--min-free-ram-gib", type=float, default=0, help="wait before each config until this much RAM is free")
     p.add_argument("--max-wait-min", type=float, default=180)
@@ -248,11 +258,20 @@ def main():
                os.path.join(HERE, "serve.ps1"), "-Stack", cfg["stack"], "-Model", cfg["model"], "-Mode", cfg["mode"]]
         if cfg.get("engine_args"):
             cmd += ["-EngineArgs", cfg["engine_args"]]
+        if a.runtime:
+            cmd += ["-Runtime", a.runtime]
         eng0 = engine_log_sizes()
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
         session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
                    "load_only": a.load_only, "vram_used_before_mib": used0, **ram_free_mib(),
                    "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", "")}
+        if a.runtime:  # a Basalt built from source (scripts/build_basalt.ps1): which commit, what was reverted
+            session["runtime"] = a.runtime
+            built = os.path.join(os.environ.get("LOCALLM_HOME") or os.path.join(os.environ["LOCALAPPDATA"], "locallm"),
+                                 "runtime", a.runtime, "locallm-build.json")
+            if os.path.exists(built):
+                with open(built, encoding="utf-8-sig") as f:
+                    session["runtime_build"] = json.load(f)
         vb = None
         old = data["results"].get(key) if a.merge else None
         entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
@@ -319,6 +338,10 @@ def main():
                 for w in res.values():
                     w["session"] = session["at"]
                 entry.setdefault("longctx", {}).update(res)
+            try:  # again at the end: some facts (the pool count Basalt main keeps) come after the first requests
+                session["engine"] = engine_facts(engine_log_delta(eng0))
+            except Exception as e:
+                log(f"  engine facts at the end: {type(e).__name__}: {e}")
             entry.pop("error", None)
         except Exception as e:
             entry["error"] = f"{type(e).__name__}: {e}"

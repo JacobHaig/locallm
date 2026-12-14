@@ -27,7 +27,8 @@ param(
     [int]$Port = 8090,
     [string]$Listen = '127.0.0.1',
     [switch]$DryRun,
-    [string]$EngineArgs = ''
+    [string]$EngineArgs = '',
+    [string]$Runtime = 'basalt'   # Basalt only: a runtime folder, e.g. basalt-8a71034 from scripts\build_basalt.ps1
 )
 . "$PSScriptRoot\common.ps1"
 
@@ -90,8 +91,11 @@ if ($Stack -eq 'basalt' -and $Model -eq 'basalt-nvfp4') {
 }
 
 if ($Stack -eq 'basalt') {
-    $dir = Join-Path $RuntimeDir 'basalt'
+    $dir = Join-Path $RuntimeDir $Runtime
     $exe = Join-Path $dir 'bin\basalt.exe'
+    if (-not (Test-Path $exe) -and -not $DryRun) { throw "No basalt.exe in $dir (install.ps1 -Stack basalt, or build_basalt.ps1)" }
+    $built = Join-Path $dir 'locallm-build.json'
+    if (Test-Path $built) { Write-Host ("  runtime {0}: built from source, {1}" -f $Runtime, ((Get-Content -Raw $built | ConvertFrom-Json).commit)) }
     # --ple-io direct streams the 10.7 GiB n-gram table from disk: ~12-14 GiB process RAM, safe on 32 GB Windows.
     $cmdArgs = @('serve', '--model', $modelFile, '--gpu', '0', '--host', $Listen, '--port', "$Port", '--ple-io', 'direct', '--vision', 'dynamic')
     switch ($Mode) {
