@@ -4,7 +4,8 @@
     python scripts/sweep.py config/sweeps/basalt-knobs.json --only @base,@pool8 --runs 2
 
 A sweep file names the config, the workloads and the variants ({"@tag": "engine flags"}). Each variant is started
-fresh, benchmarked with reasoning off, and stored as "<config><tag>" in <out>/matrix.json. Put a baseline first and
+fresh, benchmarked with reasoning off (or the sweep's "reasoning": "on" / "off,on"), and stored as "<config><tag>"
+in <out>/matrix.json. Put a baseline first and
 last ("@base", "@base2"): the spread between them is the noise floor for that session. Optional keys: "prefill"
 (prompt sizes to read after the workloads, e.g. [4096, 32768]), "load_only", "min_free_ram_gib" with
 "max_wait_min" (wait that long for the RAM, then run anyway and record it), "out", and "ballast":

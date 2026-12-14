@@ -76,9 +76,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). 4K / 6K chunks read slower than 8K at ~17 GiB
   (32K prompts 8–17%). Each `matrix.py` session stores both facts as `sessions[].engine` (TUNING §1d).
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
-  `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. Keep `--vram-reserve-mib` at Basalt's 700: 400 or
-  256 run 3–16% faster only until another program takes ~300 MiB of VRAM, then writing falls 50–70% and the RAM guard
-  refuses requests (`scripts/vram_ballast.py`, `matrix.py --vram-ballast-mib`, TUNING §1).
+  `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. With reasoning on (BENCHMARKS 2026-12-14 08:48),
+  `--spec 4` writes slower and `12` / `16` trade +1–6% on maths for −11 to −15% on JSON: keep 8. Keep
+  `--vram-reserve-mib` at Basalt's 700: 400 or 256 run 3–16% faster only until another program takes ~300 MiB of
+  VRAM, then writing falls 50–70% and the RAM guard refuses requests (`scripts/vram_ballast.py`, `matrix.py
+  --vram-ballast-mib`, TUNING §1).
 - Where writing time goes (`--decode-timing --wait-stats`, BENCHMARKS 2026-12-14 01:21 / 01:35): a decode window
   is ~10–12 ms, 82–84% of it the GPU's verify pass, of which ~1 ms waits for the CPU-held experts; drafting is the
   rest. So more VRAM can buy at most ~10% writing. Other pool sizes lose exactly that wait (8 workers queue, 23 add

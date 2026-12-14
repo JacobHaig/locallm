@@ -50,6 +50,52 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-14 (08:48): the drafter window with reasoning on: keep 8
+
+With reasoning on the drafter is what set `mtp` apart (08:05), so the DFlash 2 window got a second look; the knob
+sweep had tried it with reasoning off only. [`config/sweeps/spec-reasoning.json`](../config/sweeps/spec-reasoning.json):
+`long`, reasoning on (the model card's sampling), code / JSON / agent (median of 3) plus the first 50 MATH-500
+problems, `--spec 8` (Basalt's default) against 4, 12 and 16, and `--suffix-draft 0` against its default 3; two
+rounds in rotation, 10 starts from 08:10 to 08:48. Every start: 16.39–16.74 GiB available (kernel paged pool
+5,910–5,945 MiB), 1,301–1,402 MiB VRAM in use before load, 8K chunks, RAM copy pinned, nothing on the SSD. Raw data:
+[`benchmarks/2026-12-14-spec-reasoning/`](benchmarks/2026-12-14-spec-reasoning/) (matrix.json, report.html,
+console-1.log, server and engine logs).
+
+Write tok/s (median of 3; MATH-500 is the median over its 50 answers), with drafts accepted:
+
+| Start | Code | JSON (median thinking) | Agent | MATH-500 (50) | right | MATH tokens | MATH overall tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `--spec 8` (default), round 1 | 288 (67%) | 414 (85%, 384) | 358 (74%) | 503 (81%) | 50 | 31,964 | 395 |
+| `--spec 8`, round 2 | 287 (64%) | 419 (92%, 384) | 346 (74%) | 481 (82%) | 50 | 40,984 | 378 |
+| `--spec 4`, round 1 | 256 (65%) | 425 (81%, *127*) | 343 (77%) | 438 (83%) | 50 | 34,855 | 372 |
+| `--spec 4`, round 2 | 269 (69%) | 413 (85%, 384) | 326 (79%) | 453 (85%) | 50 | 35,260 | 378 |
+| `--spec 12`, round 1 | 309 (64%) | 450 (79%, *111*) | 343 (74%) | 507 (80%) | 49 | 34,330 | 378 |
+| `--spec 12`, round 2 | 273 (67%) | 371 (77%, 384) | 351 (74%) | 505 (81%) | 50 | 34,678 | 379 |
+| `--spec 16`, round 1 | 288 (64%) | 370 (82%, 384) | 360 (75%) | 513 (81%) | 50 | 37,372 | 401 |
+| `--spec 16`, round 2 | 282 (65%) | 357 (80%, 384) | 362 (76%) | 508 (81%) | 50 | 34,478 | 392 |
+| `--suffix-draft 0`, round 1 | 272 (65%) | 394 (83%, 384) | 360 (75%) | 481 (80%) | 50 | 67,050 | 400 |
+| `--suffix-draft 0`, round 2 | 286 (66%) | 406 (84%, 384) | 353 (75%) | 487 (81%) | 50 | 33,648 | 380 |
+
+- **Window 4 is slower on everything but JSON**: MATH-500 −6 to −13% against the same round's window 8, code −6
+  to −11%, agent −4 to −6%, though its drafts are accepted more often (83–85% on MATH-500). JSON is level where the
+  thinking matched (413 against 419).
+- **Windows 12 and 16 trade JSON for maths**: MATH-500 +1 to +6% (505–513 against 481–503), but JSON −11 to −15% on the
+  three starts whose thinking matched window 8's 384 tokens (357–371 against 414–419; the two starts in italics
+  thought for 111–127 tokens, so their JSON speed isn't comparable). Code and agent are level (−5 to +7% and −4 to +5%).
+- **Suffix drafts off is noise**: MATH-500 −4 / +1%, JSON −5 / −3%, code −6 / 0%, agent 0 / +2% (round 1 / round 2).
+  Round 1 drew two long, right replies (20,410 and 15,481 tokens) that doubled its MATH wall time (168 s against
+  81–108); most likely sampling: drafts are verified, so the knob should change speed, not what gets written.
+- **Noise floor**: the default window itself wrote MATH-500 at 503 and 481 in the two rounds (~4.5% apart), and a start
+  that thought for 111 tokens on JSON wrote it 21% faster than its twin that thought for 384. Agent reading
+  (23,400-token prompt) was 14,696–15,593 tok/s on every start: the window doesn't touch reading.
+- **Accuracy**: 49–50 of 50 everywhere. The one miss (`--spec 12` round 1, problem 1197: `1/18` against `3/56`, a
+  1,053-token reply) was right on the other nine starts.
+- RAM: 1–3 RAM-low warnings per start (lowest 1,790 MiB free), no request refused or stopped, all 30 JSON replies
+  parsed. Lowest free RAM during MATH-500: 2,328–2,904 MiB.
+
+Decision: keep `--spec 8` and `--suffix-draft 3`. A larger window helps only reasoning-heavy maths, by about the
+noise, and costs JSON 11–15%; the smaller one is slower outright.
+
 ## 2026-12-14 (08:05): MATH-500 and AIME with reasoning on, every mode: same answers, MTP writes slower
 
 `fast` and `mtp` joined `long` (06:21) on the hard sets with reasoning on: `matrix.py --configs nvfp4:fast,nvfp4:mtp
