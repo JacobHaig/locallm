@@ -9,7 +9,8 @@ last ("@base", "@base2"): the spread between them is the noise floor for that se
 (prompt sizes to read after the workloads, e.g. [4096, 32768]), "load_only", "min_free_ram_gib" with
 "max_wait_min" (wait that long for the RAM, then run anyway and record it), "out", and "ballast":
 {"target_avail_gib": 16.5} (or {"gib": 3}) to hold RAM with scripts/ballast.py while each variant runs, so every
-start sees the same free RAM (a busier desktop, without closing anything).
+start sees the same free RAM (a busier desktop, without closing anything). "evals": ["gsm8k"] with "eval_limit": N
+runs accuracy sets (scripts/evals.py) in each start, e.g. a long run of short requests; "workloads" may be "".
 
 To stop a sweep cleanly between variants, create "<sweep file>.stop" (e.g. config/sweeps/basalt-knobs.json.stop);
 it is checked before each variant and deleted when it takes effect.
@@ -64,6 +65,8 @@ def main():
             cmd += ["--longctx", ",".join(map(str, longctx))]
         if sw.get("prefill_runs"):
             cmd += ["--prefill-runs", str(sw["prefill_runs"])]
+        if sw.get("evals"):  # accuracy sets (scripts/evals.py), e.g. a long run of short requests
+            cmd += ["--evals", ",".join(sw["evals"]), "--eval-limit", str(sw.get("eval_limit", 0))]
         print(f"\n##### {tag}: {flags or '(defaults)'}"
               + (f", {extra['vram_ballast_mib']} MiB VRAM taken after load" if extra.get("vram_ballast_mib") else "")
               + (f", long context {longctx}" if longctx else ""),

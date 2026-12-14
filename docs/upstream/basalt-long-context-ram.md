@@ -62,3 +62,15 @@ ready". In v0.7.3 that figure is the drop in available RAM minus the engine's wo
 driver holds for the engine would land there too; we haven't checked which it was. Main's 57d33cf (2026-12-14) measures
 the engine's growth from its private footprint after startup shedding instead; we'll re-check the message once a
 release has it.
+
+**A related one, on short requests.** On `long` (256K, 20.4 GiB available at start, `--ram-reserve-mib 3072`), ~320
+short GSM8K questions in a row ran fine, then the guard stopped every request for the rest of the run ("RAM low
+(2,778–3,005 MiB free < 3,072 MiB guard): request stopped; other programs took 1,491–1,718 MiB"). Basalt's working
+set, private bytes and the system's commit charge were flat through it, and the desktop's idle available RAM had
+fallen ~2.2 GiB over those minutes with no process growing, so the message looks right. The guard gave back its mapped
+experts view, a parked conversation and some checkpoint blocks, but RAM never came back, and every later request was
+refused at once. At 19.0 GiB with the default 2048 reserve, 700 of the same questions ran clean.
+
+4. Could the guard, under sustained pressure, shed part of the RAM copy (the lend copies first, which only long
+   prompts use) instead of refusing every request until a restart? A start leaves ~1.2–2.3 GiB above the guard whatever
+   the reserve, so any program that grows by more than that after the start stops the server until RAM comes back.

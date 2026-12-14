@@ -35,6 +35,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PINS = os.path.join(HERE, "..", "config", "pins.json")
 EVALS = ("gsm8k", "humaneval")
 MAX_TOKENS = {"gsm8k": (1024, 16384), "humaneval": (2048, 16384)}  # (reasoning off, on)
+GIVE_UP = 5  # consecutive failed requests (e.g. Basalt's RAM guard refusing every one) end the set early
+TRACE_EVERY = 25  # problems between samples of free RAM
 
 GSM8K_PROMPT = ("Solve this math word problem. Work it out briefly, then write the final answer on the last line as "
                 "\"Answer: <number>\" with no units.\n\n{q}")
@@ -130,16 +132,26 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
     if limit:
         rows = rows[:limit]
     mt = MAX_TOKENS[name][thinking]
-    items, rs, answers = [], [], []
+    items, rs, answers, trace = [], [], [], []
     t0 = time.time()
+    fails = 0
+    aborted = None
     for i, row in enumerate(rows):
+        if i % TRACE_EVERY == 0:
+            trace.append([i, round(time.time() - t0, 1), bench.ram_free_mib()["ram_free_mib"]])
         prompt = GSM8K_PROMPT.format(q=row["question"]) if name == "gsm8k" else HUMANEVAL_PROMPT.format(p=row["prompt"])
         try:
             r, text = bench.stream_chat(url, model, prompt, mt, thinking, timeout)
-        except Exception as e:  # e.g. the RAM guard: count it wrong, keep going
+        except Exception as e:  # e.g. the RAM guard: count it wrong, keep going until GIVE_UP in a row
             items.append({"i": i, "ok": False, "error": f"{type(e).__name__}: {e}"[:200]})
             log(f"  {name} {i}: {items[-1]['error']}")
+            fails += 1
+            if fails >= GIVE_UP:
+                aborted = i + 1 - GIVE_UP
+                log(f"  {name}: {GIVE_UP} requests in a row failed from problem {aborted}: the set ends here")
+                break
             continue
+        fails = 0
         if name == "gsm8k":
             ok, got = gsm8k_grade(text, row["answer"])
             item = {"i": i, "ok": ok, "got": got}
@@ -154,6 +166,7 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
             done = sum(x["ok"] for x in items)
             log(f"  {name} {i + 1}/{len(rows)}: {done}/{len(items)} right, {time.time() - t0:.0f}s")
     wall = time.time() - t0
+    trace.append([len(items), round(wall, 1), bench.ram_free_mib()["ram_free_mib"]])
     correct = sum(x["ok"] for x in items)
     m = {k: bench.med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "tokens",
                                        "reasoning_tokens", "total_s", "read_tps", "prompt_tokens")}
@@ -162,7 +175,7 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
            "failed_requests": sum("error" in x for x in items),
            "tokens_total": sum(r["tokens"] for r in rs), "wall_s": round(wall, 1),
            "tokens_per_wall_s": sum(r["tokens"] for r in rs) / wall if wall else None,
-           "max_tokens": mt, "limit": limit, "median": m, "items": items}
+           "max_tokens": mt, "limit": limit, "aborted_at": aborted, "ram_trace": trace, "median": m, "items": items}
     if save_dir:
         os.makedirs(save_dir, exist_ok=True)
         with open(os.path.join(save_dir, f"{name}{tag}.jsonl"), "w", encoding="utf-8") as f:
@@ -170,7 +183,8 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
                 f.write(json.dumps(a, ensure_ascii=False) + "\n")
     log(f"{name:<10} {correct}/{len(rows)} right ({out['accuracy']:.1%}), write {bench.fmt(m['decode_tps'], '.0f')} tok/s "
         f"(median), {out['tokens_total']:,} tokens in {wall:.0f}s ({bench.fmt(out['tokens_per_wall_s'], '.0f')} tok/s "
-        f"overall), {out['hit_max_tokens']} hit max_tokens, {out['failed_requests']} failed")
+        f"overall), {out['hit_max_tokens']} hit max_tokens, {out['failed_requests']} failed"
+        + (f", ended at problem {aborted}" if aborted is not None else ""))
     return out
 
 

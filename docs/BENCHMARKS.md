@@ -33,6 +33,62 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (04:40): accuracy, reasoning off: every mode answers the same
+
+Raw data: [`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/) (matrix.json, matrix.md, every answer in
+`evals/*.jsonl`, server and engine logs). New [`scripts/evals.py`](../scripts/evals.py) through `matrix.py --evals
+gsm8k,humaneval --reasoning off`: GSM8K's 1,319 test problems (graded on the final number) and HumanEval's 164
+functions (graded by running the dataset's tests on the function written, in `python -I` with file and process calls
+disabled), one greedy answer each. Both sets are old and very likely in the training data, so they compare this
+repo's modes, not the model. Starts at 04:12 / 04:21 / 04:29 with 19,053 / 18,852 / 18,680 MiB available, ~1.3 GiB
+VRAM in use before load, serve.ps1's defaults (8K chunks, Basalt's 2048 reserve).
+
+| Mode | GSM8K right | write tok/s | drafts accepted | HumanEval right | write tok/s | drafts accepted |
+|---|---:|---:|---:|---:|---:|---:|
+| long (NVFP4 KV) | 1,268 / 1,319 (96.1%) | 540 | 82% | 152 / 164 (92.7%) | 629 | 92% |
+| fast (int8 KV) | 1,273 / 1,319 (96.5%) | 543 | 83% | 153 / 164 (93.3%) | 625 | 93% |
+| mtp (int8 KV, MTP drafter) | 1,269 / 1,319 (96.2%) | 430 | 74% | 153 / 164 (93.3%) | 562 | 89% |
+
+- **No mode changes accuracy measurably.** Problem by problem, `long` → `fast` gained 10 and lost 5 GSM8K answers
+  (HumanEval +4 / −3), `long` → `mtp` +13 / −12 (+4 / −3). Two starts of the *same* config (`long`, 8K chunks, ~19
+  GiB; the soak start at 04:06 against this one) differ by +3 / −8 on the 700 problems both answered, and agree word
+  for word on only 202 of the 700 answers: greedy decoding, but each start places experts differently and the GPU
+  rounds differently from the CPU (Basalt says so at start), so the text drifts and correctness moves by ~1–2% of
+  problems between any two starts. Differences under ~1.5 points on GSM8K are noise here.
+- **The MTP drafter is the slow one on short answers**: 430 against 540–543 tok/s on GSM8K (−20%), 562 against
+  625–629 on HumanEval (−10%), accepting fewer drafts (74% against 82–83%). `long` and `fast` write at the same speed;
+  their KV precision only matters for long prompts (02:41).
+- Answers are short with reasoning off: a median 78 tokens for GSM8K and ~160 for HumanEval, so the time to first
+  token (0.12–0.15 s) is a large share and overall throughput is 274–350 tok/s of output against the 430–629 tok/s
+  while streaming.
+- All 12 HumanEval misses on `long` are wrong code (assertion or index errors), none a harness artifact; the harness
+  passes all 164 canonical solutions.
+- The first try at this (03:59) broke after ~320 questions when Basalt's RAM guard started refusing every request:
+  see the next section.
+
+## 2026-12-14 (04:10): a long run of short requests, and the RAM guard
+
+Raw data: `nvfp4:long@guard-stop` and `nvfp4:long@soak-def` in [`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/)
+(guard-stop is not a score: 992 of its 1,319 GSM8K requests and all 164 HumanEval ones were refused), sweep
+[`config/sweeps/soak-short.json`](../config/sweeps/soak-short.json).
+
+- **03:59, 20,980 MiB available at start** (serve.ps1: `--ram-reserve-mib 3072`, 16K chunks): 314 of the first 327
+  GSM8K answers right at 521 tok/s, then from 04:02:20 Basalt refused every request: "RAM low (2,778–3,005 MiB free
+  < 3,072 MiB guard): request stopped; other programs took 1,491–1,718 MiB since the engine was ready". Before that
+  the guard had given back its mapped experts view, waited out ten short dips (up to 30 s each) and dropped a parked
+  conversation and some checkpoint blocks. A 5 s sampler showed Basalt's private bytes (18,605–18,704 MiB) and the
+  system's commit charge flat while Windows' available RAM fell from 4,989 to 2,868 MiB; the desktop's idle available
+  RAM was 21,375 MiB at 03:58 and 19,167 MiB at 04:12, with no process, kernel pool (5.5 GB paged, 1.78 nonpaged) or
+  other app's GPU memory (138–151 MiB shared) showing where ~2.2 GiB went.
+- **04:06, 19,423 MiB available** (Basalt's 2048 reserve, 8K chunks): 700 questions, none refused, 677 right
+  (96.7%), 531 tok/s. Free RAM slid 3,298 → 2,910 MiB over them (~0.55 MiB a request) with Basalt's working set,
+  private working set and private bytes flat. The full reasoning-off runs above (1,483 requests per start) were
+  refused nothing either.
+- **What it means for use:** a start leaves ~1.2–2.3 GiB free above the guard whatever the reserve. If other programs
+  take more than that while the server runs, every request is refused until RAM comes back or the server restarts:
+  the guard sheds what it can but never shrinks the expert copy. Restarting the server re-sizes the copy to the RAM
+  there is. Asked upstream (draft, not posted): could the guard shed lend copies instead of refusing.
+
 ## 2026-12-14 (04:00): recall and writing at 697K tokens
 
 Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@lc695-1..3`, console in

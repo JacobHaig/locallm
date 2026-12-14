@@ -533,6 +533,80 @@ def rw_panels(rows, workload="agent"):
             f"<col style='width:8%'></colgroup><thead><tr><th></th>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>")
 
 
+EVAL_SETS = [("gsm8k", "GSM8K"), ("humaneval", "HumanEval")]
+
+
+def wilson(k, n, z=1.96):
+    """95% interval of a pass rate (Wilson), as fractions."""
+    if not n:
+        return None, None
+    p = k / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return (c - h) / d, (c + h) / d
+
+
+def evals_section(results):
+    """Accuracy per config and reasoning mode (scripts/evals.py): one 0-100% bar per set with its 95% interval, how many
+    problems flipped against the first config with the same reasoning mode, then the speeds on their own scales."""
+    rows = [(k, m, e[f"evals_{m}"]) for k, e in results.items() for m in ("off", "on") if e.get(f"evals_{m}")]
+    if not rows:
+        return ""
+    sets = [(s, t) for s, t in EVAL_SETS if any(s in r for _, _, r in rows)]
+    first = {}
+    for k, m, r in rows:
+        for s, _ in sets:
+            if s in r:
+                first.setdefault((m, s), (k, {x["i"]: x["ok"] for x in r[s]["items"]}))
+    speed = [("decode", "Write tok/s", SERIES[1]), ("overall", "Overall tok/s", SERIES[2])]
+    sv = {}
+    for i, (k, m, r) in enumerate(rows):
+        for s, _ in sets:
+            v = r.get(s)
+            if v:
+                sv[(i, s, "decode")] = v["median"].get("decode_tps")
+                sv[(i, s, "overall")] = v.get("tokens_per_wall_s")
+    vmax = {c: max((v for (_, _, cc), v in sv.items() if cc == c and v), default=1) for c, _, _ in speed}
+    body = []
+    for i, (k, m, r) in enumerate(rows):
+        cells = []
+        for s, title in sets:
+            v = r.get(s)
+            if not v:
+                cells.append('<td class="na">–</td>' * (2 + len(speed)))
+                continue
+            lo, hi = wilson(v["correct"], v["problems"])
+            acc = v["accuracy"]
+            tip = (f"{label(k)}, reasoning {m}: {title} {v['correct']}/{v['problems']} = {acc:.1%} "
+                   f"(95% interval {lo:.1%}-{hi:.1%}); {v['hit_max_tokens']} hit max_tokens, {v['failed_requests']} failed")
+            cells.append(f'<td class="barc" data-tip="{esc(tip)}"><div class="bar" style="width:{max(2, 100 * acc):.1f}%;'
+                         f'background:{SERIES[0]}"></div><span>{100 * acc:.1f}%</span>'
+                         f'<span class="ci">{100 * lo:.1f}–{100 * hi:.1f}</span>'
+                         + (f'<span class="ci warn">{v["failed_requests"]} requests failed'
+                            + (f', set ended at {v["aborted_at"]}' if v.get("aborted_at") is not None else "")
+                            + ': not a score</span>' if v["failed_requests"] else "") + '</td>')
+            fk, fitems = first[(m, s)]
+            if fk == k:
+                cells.append("<td class='plain'>reference</td>")
+            else:
+                mine = {x["i"]: x["ok"] for x in v["items"]}
+                gained = sum(1 for i2, ok in mine.items() if ok and fitems.get(i2) is False)
+                lost = sum(1 for i2, ok in mine.items() if not ok and fitems.get(i2) is True)
+                cells.append(f"<td class='plain' data-tip='{esc(f'Against {label(fk)}: right here and wrong there on {gained}, the reverse on {lost}')}'>"
+                             f"+{gained} / −{lost}</td>")
+            for c, t, col in speed:
+                x = sv.get((i, s, c))
+                cells.append(bar_cell(x, vmax[c], col, f"{label(k)}, reasoning {m}: {title} {t} {fmt(x)}"))
+        body.append(f"<tr><th class='rowh'>{rowlabel(k)}<span class='tag'>reasoning {m}</span></th>{''.join(cells)}</tr>")
+    head1 = "".join(f"<th colspan='{2 + len(speed)}' class='grp'>{esc(t)}</th>" for _, t in sets)
+    head2 = "".join("<th>Accuracy (95% interval)</th><th>Flipped vs first</th>" + "".join(f"<th>{t}</th>" for _, t, _ in speed)
+                    for _ in sets)
+    cg = "<colgroup><col style='width:16%'>" + ("<col style='width:15%'><col style='width:7%'><col><col>" * len(sets)) + "</colgroup>"
+    return (f"<table class='bars'>{cg}<thead><tr><th></th>{head1}</tr><tr><th></th>{head2}</tr></thead>"
+            f"<tbody>{''.join(body)}</tbody></table>")
+
+
 def time_split(rows, workload):
     """Where one request's wall time goes: reading the prompt, reasoning, writing the answer (seconds, one axis)."""
     segs = []
@@ -723,6 +797,9 @@ background:var(--secondary,#f4f4f5);color:var(--secondary-foreground,#171717);cu
 .bars{table-layout:fixed}.bars td.barc{position:relative;text-align:left;padding:6px 4px}
 .bars .bar{height:14px;border-radius:0 4px 4px 0;display:inline-block;vertical-align:middle;max-width:calc(100% - 52px)}
 .bars td.barc span{font-weight:600;font-size:12px;margin-left:6px;vertical-align:middle}
+.bars td.barc span.ci{font-weight:400;font-size:11px;color:var(--muted-foreground,#666)}
+.bars td.barc span.ci.warn{display:block;margin-left:0;color:var(--destructive,#c0392b)}
+th.grp{text-align:center;border-bottom:1px solid var(--border,#e5e5e5)}
 .bars td.stack{text-align:left;padding:6px 4px}.bars td.stack span{font-weight:600;font-size:12px;margin-left:6px;vertical-align:middle}
 .stk{display:inline-flex;gap:2px;width:calc(100% - 40px);height:14px;vertical-align:middle}.seg2{height:14px;border-radius:3px;flex-shrink:1}
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:4px 28px}
@@ -745,6 +822,14 @@ document.querySelectorAll('[data-tip]').forEach(el=>{
 """
 
 
+EVAL_NOTE = ("<p class='note'>scripts/evals.py, one answer per problem. GSM8K (grade-school math) is graded on the final "
+             "number, HumanEval by running its tests on the function written. Both are old sets, likely in the training "
+             "data: compare modes and knobs, not models. The bar is 0-100%, with its 95% interval beside it; flipped = "
+             "problems right here and wrong in the first row with the same reasoning mode, and the reverse (same "
+             "problems, so a few flips either way is noise from tiny numeric differences). Write = median output tok/s "
+             "per answer; overall = all output tokens / wall time, prompt reading and grading included. ")
+
+
 def render(data, extras, prefill_keys, title, context):
     results = dict(extras)
     results.update(data["results"])
@@ -760,6 +845,16 @@ def render(data, extras, prefill_keys, title, context):
     if full:
         rows = full
     pk = prefill_keys or [k for k in results if results[k].get("prefill")]
+    ev = evals_section(results)
+    if not rows:  # an accuracy-only matrix: no speed workloads to chart
+        parts = ["<div class='viz'>"]
+        if ev:
+            parts += ["<h2>Accuracy</h2>", EVAL_NOTE + esc(context) + "</p>", ev]
+        if pk:
+            parts += ["<h2>Prompt reading speed</h2>", prefill_chart(results, pk)]
+        parts.append("</div><div id='tip'></div>")
+        return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{esc(title)}</title><style>{CSS}</style></head>"
+                f"<body class='viz'>{''.join(parts)}<script>{JS}</script></body></html>")
     parts = [
         f"<div class='viz'>{tiles(rows, results)}",
         "<h2>Speed matrix</h2>",
@@ -797,6 +892,8 @@ def render(data, extras, prefill_keys, title, context):
                 "<p class='note'>Variants started in rotation, so free RAM drifting between starts hits each alike. One dot "
                 "per server start (hover for its time and free RAM), the black tick is the median. Look for gaps between "
                 "rows that are larger than the spread within a row.</p>", ab]
+    if ev:
+        parts += ["<h2>Accuracy</h2>", EVAL_NOTE + "</p>", ev]
     parts += [
         "<h2>Read, write, total: the agent task</h2>",
         "<p class='note'>One request that reads a ~24K-token codebase and writes a new module plus tests. Each panel has its "
