@@ -250,17 +250,19 @@ def prefill_prompt(target_tokens):
     return f"Session {random.randrange(1 << 48):x}.\n{doc}\n\nHow many records are there? Answer with a number."
 
 
+def longctx_record(seed, i):
+    """Record i of the long-context document for a seed (the prompt's first line, "Session <seed in hex>.")."""
+    h = int.from_bytes(hashlib.blake2b(f"{seed}:{i}".encode(), digest_size=8).digest(), "little")
+    return f"Record {i}: the sensor at station {h % 97} read {h // 97 % 1000} units at hour {h // 97000 % 24}."
+
+
 def longctx_prompt(target_tokens):
     """Writing with a long context, and recall from it. The prefill document's record lines, but the values come from
     a hash with a fresh seed, so the model can't work them out: it has to copy them. Then it is asked to copy out 20
     records from 10%, 50% and 90% of the way through. Returns (prompt, the 60 lines it should write)."""
     seed = random.randrange(1 << 48)
     n = max(10 * LONGCTX_RUN, int(target_tokens / TOKENS_PER_RECORD))
-
-    def rec(i):
-        h = int.from_bytes(hashlib.blake2b(f"{seed}:{i}".encode(), digest_size=8).digest(), "little")
-        return f"Record {i}: the sensor at station {h % 97} read {h // 97 % 1000} units at hour {h // 97000 % 24}."
-
+    rec = lambda i: longctx_record(seed, i)
     doc = " ".join(rec(i) for i in range(n))
     starts = [int(n * f) for f in LONGCTX_PICKS]
     spans = ", ".join(f"{a} to {a + LONGCTX_RUN - 1}" for a in starts)
@@ -270,10 +272,10 @@ def longctx_prompt(target_tokens):
 
 
 def longctx_recall(text, want):
-    """Share of the wanted record lines that appear, word for word, as a line of the answer: overall, and for each
-    place in the document (10%, 50%, 90%)."""
+    """Share of the wanted records that appear word for word in the answer: overall, and for each place in the
+    document (10%, 50%, 90%). The answer is split at each "Record N:", so records run together on one line count."""
     norm = lambda ln: ln.strip().rstrip(".").strip()  # a copy that drops the full stop still counts
-    got = {norm(ln) for ln in text.splitlines()}
+    got = {norm(r) for r in re.findall(r"Record \d+:.*?(?=\s*Record \d+:|$)", text, re.M)}
     hits = [norm(w) in got for w in want]
     places = [sum(hits[i:i + LONGCTX_RUN]) / LONGCTX_RUN for i in range(0, len(hits), LONGCTX_RUN)]
     return sum(hits) / len(hits), places
@@ -500,7 +502,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
                     if save_dir:  # the answer beside what it should have been, to see how a miss went wrong
                         os.makedirs(save_dir, exist_ok=True)
                         with open(os.path.join(save_dir, f"{name}{tag}-run{i + 1}.txt"), "w", encoding="utf-8") as f:
-                            f.write(f"# {r['prompt_tokens']} prompt tokens, recall {r['recall']:.0%} "
+                            f.write(f"# {prompt.split(chr(10), 1)[0]} {r['prompt_tokens']} prompt tokens, recall {r['recall']:.0%} "
                                     f"(10% / 50% / 90%: {' / '.join(f'{x:.0%}' for x in r['recall_places'])})\n"
                                     "# expected\n" + "\n".join(want) + "\n# answer\n" + text + "\n")
         except (RuntimeError, urllib.error.URLError, ConnectionError) as e:

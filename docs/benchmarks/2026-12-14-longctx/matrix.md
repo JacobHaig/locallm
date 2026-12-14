@@ -21,3 +21,5 @@ Long context (reasoning off): read the prompt, then copy out 60 of its records f
 | nvfp4:max@lc2 | 135,267 | 18,167 | 7.4s | 644 | 636 | 93% | 1562 | 100% | 100% 100% 97% | 100% / 97% / 100% |
 | nvfp4:max@lc2 | longctx_512k | failed: RuntimeError: server returned no tokens | | | | | | | | |
 | nvfp4:max@lc2 | 1,015,714 | 7,847 | 129.4s | 158 | 156 | 88% | 1620 | 33% | 35% 33% 33% | 35% / 0% / 67% |
+| nvfp4:max@kvn | 555,701 | 13,723 | 40.5s | 503 | 497 | 93% | 1562 | 98% | 98% 65% 98% | 95% / 100% / 67% |
+| nvfp4:max@kvi | 555,640 | 9,516 | 58.4s | 264 | 261 | 93% | 1567 | 98% | 95% 98% 98% | 93% / 98% / 100% |

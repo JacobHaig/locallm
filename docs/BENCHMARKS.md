@@ -33,6 +33,35 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (02:41): int8 against NVFP4 KV cache at 556K tokens
+
+Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@kvn` and `@kvi`; answers
+in `longctx/`). `max` with the context ceiling cut to 576K (`--max-context 589824`) so that int8 fits (Basalt's
+cache ceiling: 4.1 GiB NVFP4, 6.7 GiB int8), and `--conversation-cache-min-free-mib 8192` so the idle slot can't
+keep a finished 556K conversation in RAM (the previous section's failure). `--longctx 524288` (555,574–555,724 prompt
+tokens), 3 runs each, reasoning off, greedy. Back to back at 02:41 and 02:44: 19,721 / 19,623 MiB available,
+1,247–1,248 MiB VRAM in use before load, RAM copy pinned (11.3 GiB) in both. Medians of 3 runs:
+
+| KV cache | read tok/s | write tok/s | drafts accepted | expert-cache hits | recall, each run | recall at 10% / 50% / 90%, all runs |
+|---|---:|---:|---:|---:|---|---|
+| NVFP4 (4-bit, the default) | **13,723** | **503** | 93% | 95.6–96.7% | 98%, 65%, 98% | 95% / 100% / 67% |
+| int8 | 9,516 | 264 | 93% | 85.9–87.1% | 95%, 98%, 98% | 93% / 98% / 100% |
+
+- **At 556K the 4-bit KV cache costs no recall**: each cache read back 98% in two of three runs. NVFP4's 65% run
+  copied the 90% span one record late: every line there carried the next record's values under its own number (20
+  lines). The first record of the answer was wrong in all three NVFP4 runs and two of the three int8 runs; the other
+  int8 misses were single lines.
+- So the cache's precision doesn't explain lost recall at 556K. Whether it does at 1.02M (a third recalled) can't be
+  tested here: int8 at 1M would need ~12 GiB of the card's 16 for the cache alone.
+- **int8 reads 31% and writes 47% slower**: its cache is 2.6 GiB larger at this ceiling, and the room comes out of the
+  GPU's expert cache (hits 86–87% against 96–97%). NVFP4 stays the long-context cache.
+- **The grader, again:** five of the six answers wrote the 60 records on one line, not one per line as asked, and the
+  line-based grader scored them 0%. `bench.py` now splits an answer at each "Record N:"; all six were re-graded from
+  the saved answers (the 02:20 start's saved answers grade the same as before). Answer files now begin with the
+  prompt's session seed, so any record of the document can be rebuilt (`bench.longctx_record`).
+- NVFP4 wrote 503 tok/s here at 556K, against 256–285 in the 02:11 start with the full 1M ceiling, at the same
+  expert-cache hit rate (96%). Being tested: 1M against 576K ceiling, alternating starts.
+
 ## 2026-12-14 (02:30): the prompt chunk at 19.5 GiB available
 
 Same folder and method as the 18.0 GiB section below ([`chunk-195.json`](../config/sweeps/chunk-195.json), 2
@@ -86,7 +115,8 @@ Speeds are the second start · the first (client medians); recall is the second 
   span failed in all three runs.
 - **Not a stretched context:** the model card gives 1,048,576 tokens natively, and Basalt logs no rope scaling for
   the pack. What's left: the model itself, its sparse attention (each query reads only its top-scoring keys), or the
-  4-bit NVFP4 KV cache `long` and `max` use (Basalt also offers int8 and fp16). Next: int8 against NVFP4 KV at 556K.
+  4-bit NVFP4 KV cache `long` and `max` use (Basalt also offers int8 and fp16). At 556K int8 and NVFP4 recall the
+  same (02:41, the section above).
 - **The 556K prompt failed in the second start:** Basalt's RAM guard stopped the read at 360,448 of 555,566 tokens.
   The idle slot had kept the previous 135K conversation in RAM (1,046 MiB). Basalt does that even with the
   conversation cache off (`conversation-cache-mib 0`, its default; the idle slot's own image sits outside that budget,
