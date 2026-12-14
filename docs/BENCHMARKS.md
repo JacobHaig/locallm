@@ -33,6 +33,26 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (03:30): recall at 839K tokens
+
+Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@lc780`, console in
+`console-7.log`). `max` with `--conversation-cache-min-free-mib 8192 --decode-timing --wait-stats`, 3 runs of
+`--longctx 786432` (838,841–839,075 prompt tokens), reasoning off. 21,502 MiB available (21.0 GiB, no ballast),
+1,253 MiB VRAM in use before load, RAM copy pinned (11.32 GiB, 2,252 slot copies).
+
+| Run | read tok/s | write tok/s | recall | at 10% / 50% / 90% |
+|---|---:|---:|---:|---|
+| 1 | 11,589 | 272 | 67% | 0% / 100% / 100% |
+| 2 | 11,411 | 268 | 33% | 0% / 0% / 100% |
+| 3 | 11,956 | 282 | 33% | 0% / 0% / 100% |
+
+- **Recall falls between 556K and 839K**: the span 10% of the way in failed in all three runs and the middle in two,
+  each with invented values (no shifted copies); the span 90% in, the most recent text, was right every time. At
+  556K the median was 98% (15 runs), at 1.02M 33–35%.
+- **Writing at 839K: 268–282 tok/s.** The KV took ~3,510 of the expert cache's ~6,000 slots, ~1,260 more than the
+  RAM copy covers even at 21.0 GiB available, so the CPU-held experts again set the pace: 8.8–10.0 ms of each
+  22.6–24.2 ms window waiting for them, expert-cache hits 90.6–91.0%, one CPU expert 121–137 µs.
+
 ## 2026-12-14 (03:07): long prompts write at half speed on less free RAM
 
 Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@hist-*` and `@histdt-*`;
