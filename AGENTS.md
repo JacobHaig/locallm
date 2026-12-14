@@ -59,9 +59,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   RAM-held experts **on the CPU** (15-worker pool; `pcie=0.0%` in its logs). Its "no AVX-512 ... AVX-2" warning is
   generic: NVFP4 rows run its AVX-VNNI-INT8 kernel, which this 285K has (CPUID checked). RAM: 2×16 GB DDR5-5600.
 - No RTX "unlock" applies to the 5080 (see `docs/TUNING.md` §1c); don't re-research it unless something new ships.
-- Basalt's community table (`benchmarks/2026-12-14-community/`, TUNING §9): Windows RTX 5080s with 47 GB RAM write
-  13–16% faster than this 32 GB PC, and Linux rows write 13–20% faster than Windows ones on 16 GB cards. More RAM or a
-  Linux install is the user's call; neither is set up here.
+- Basalt's community table (`benchmarks/2026-12-14-community/`, TUNING §9): this PC writes like the other ≤32 GB
+  Windows RTX 5080s. Linux and bigger-RAM rows are often faster, but split by card and RAM the pattern doesn't hold
+  (Windows 5070 Tis with >32 GB write less). Don't credit OS or RAM size from those rows alone.
 - Basalt sizes its GPU and RAM expert tiers from free memory at start, and the drop is steep: with **≥16 GiB
   available in Windows** (≥15 with `--vision off`) every expert sits in RAM; at 13.3 GiB, 5.6 GiB went to the SSD and
   code / game / agent writing ran at 0.4–0.5×. Basalt's own "free" is ~4.3 GiB under Windows' (3.4 with vision off).

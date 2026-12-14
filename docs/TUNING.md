@@ -249,22 +249,26 @@ TensorFold's offload needs ≥24 GiB inside WSL. Raising the cap affects every W
 `memory=26GB`, `wsl --shutdown`, run TensorFold, then put it back. Also install the CUDA **13** toolkit inside WSL
 from NVIDIA's WSL-Ubuntu repo (toolkit only, never a Linux driver package).
 
-## 9. More RAM, or Linux: what other RTX 5080 owners measure (proposals only)
+## 9. More RAM, or Linux? What Basalt's community table can and can't say (proposals only)
 
 Basalt's community table (`basalt-bench --community`, preset `community-1`: one cold run per fixture, int8 KV, engine
 defaults; other people's PCs, conditions such as open apps unknown) had 155 Qwen4-35B-A3B rows on 2026-12-14
 ([BENCHMARKS](BENCHMARKS.md#2026-12-14-0655-where-this-pc-sits-among-rtx-5080s-in-basalts-community-table),
-[`benchmarks/2026-12-14-community/`](benchmarks/2026-12-14-community/)). Two levers stand out. Neither is
-measured on this PC, and both need the user's decision:
+[`benchmarks/2026-12-14-community/`](benchmarks/2026-12-14-community/)). Compared on Basalt 0.7.2–0.7.3, one desktop
+GPU:
 
-- **More RAM.** This PC's row (32 GB, 488 decode, 15.7K at 64K) sits with the other ~31 GB Windows RTX 5080s (494,
-  494, and one at 388). Two Windows 5080s on 47 GB with Arrow Lake CPUs write 553–564 (+13–16%) and read 64K prompts at 19.3K (+23%);
-  one 285K on 127 GB writes 525, 18.5K. That matches what this repo measured on the RAM side: free RAM decides
-  whether the RAM copy is pinned and how many borrowed slots it covers (§1b, §1d). A 2×24 GB or 2×32 GB DDR5 kit is
-  a purchase; check the board's QVL and that the kit runs at 5600 or better.
-- **Linux.** Across 16 GB cards on Basalt 0.7.2–0.7.3 (one GPU), the Linux rows' median decode is 13–20% above the
-  Windows rows' (5080 610 vs 510, 5070 Ti 546 vs 483, 5060 Ti 337 vs 293); prompt reading is about level (64K: 5080
-  18.6K vs 18.1K, 5070 Ti 16.0K both). The two Linux Arrow Lake 5080s write 646 and 684. What makes the gap (no
-  WDDM desktop on the card, no DXGI budget on pinned memory, RAM size) isn't separated by these rows. A dual-boot
-  install is a system change; WSL2 rows exist only for RTX 5090s, where every expert fits in VRAM, so they say
-  nothing about a 16 GB card.
+- **More RAM.** This PC's row (32 GB, 488 decode, 15.7K at 64K) sits with the other ≤32 GB Windows RTX 5080s (494,
+  494, 388); the three Windows 5080s with more RAM (47, 47, 127 GB) write 525–564 and read 64K prompts at 18.5–19.3K.
+  The 5070 Ti rows don't repeat it: on Windows the ≤32 GB ones write a median 526 (3 rows) and the larger ones 482 (8).
+  So RAM size alone isn't shown to matter; three rows a side, with different CPUs and RAM speeds, can't separate it.
+  What this repo measured is narrower: free RAM *at start* decides placement, pinning and how many borrowed slots
+  the RAM copy covers (§1b, §1d). In the pinned, all-in-RAM starts of the chunk sweeps (16.5 to 20 GiB available) the
+  agent task wrote at 495–531 tok/s, while prompt reading and 500K+ writing moved with free RAM. More RAM would help
+  long prompts here, not short-answer writing. A 2×24 or 2×32 GB DDR5 kit is a purchase; check the board's QVL and
+  that it runs at 5600 or better.
+- **Linux.** Overall, the Linux rows' median decode is 13–20% above the Windows rows' (5080 610 vs 510, 5070 Ti 546
+  vs 483, 5060 Ti 337 vs 293), with prompt reading about level. With RAM size matched the gap is smaller and mixed:
+  5080 >32 GB +10% (10 Linux rows, 3 Windows), 5070 Ti ≤32 GB +6%, 5070 Ti >32 GB −1%, 5060 Ti >32 GB +13%. The two
+  Linux Arrow Lake 5080s write 646 and 684. There may be something there (no desktop on the card, no DXGI budget on
+  pinned memory), but these rows don't size it. A dual-boot install is a system change. WSL2 rows exist only for
+  RTX 5090s, where every expert fits in VRAM, so they say nothing about a 16 GB card.

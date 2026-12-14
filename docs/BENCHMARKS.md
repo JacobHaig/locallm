@@ -117,15 +117,29 @@ Medians over v0.7.2–0.7.3 rows with one GPU, by card and OS:
 | RTX 5070 Ti | 11 | 483 | 8 | 546 | +13% | 16,048 / 16,009 |
 | RTX 5060 Ti | 7 | 293 | 4 | 337 | +15% | 8,738 / 9,916 |
 
-- This PC sits with the other ~31 GB Windows 5080s (494, 494; one at 388). The two 47 GB Windows 265Ks write 13–16%
-  faster and read 64K prompts 23% faster; the 127 GB 285K (an older build) writes 8% faster, reads 18% faster. That
-  fits what this repo measured on its own RAM: free RAM sets whether Basalt's RAM copy is pinned and how many borrowed
-  slots it covers. It doesn't separate RAM size from the other differences between these PCs.
-- On 16 GB cards the Linux rows write 13–20% faster by median, and read about as fast (the 5060 Ti excepted). The two
-  Linux Arrow Lake 5080s write 646 and 684, 32–40% above this PC. These rows can't say how much of that is the OS
-  (no desktop on the card, no DXGI budget on pinned memory) and how much is RAM.
+The same medians split by RAM size (≤32 GB against more), which the first write-up of this section (ed337a8) skipped:
+
+| Card, OS | ≤32 GB rows | decode | >32 GB rows | decode |
+|---|---:|---:|---:|---:|
+| RTX 5080, Windows | 3 | 494 | 3 | 553 |
+| RTX 5080, Linux | 0 | – | 10 | 610 |
+| RTX 5070 Ti, Windows | 3 | 526 | 8 | 482 |
+| RTX 5070 Ti, Linux | 4 | 558 | 4 | 476 |
+| RTX 5060 Ti, Windows | 2 | 263 | 5 | 293 |
+| RTX 5060 Ti, Linux | 1 | 367 | 3 | 332 |
+
+- This PC sits with the other ≤32 GB Windows 5080s (494, 494, 388), and the three with more RAM write 525–564 and read
+  64K prompts 18–23% faster. But the 5070 Ti rows go the other way (Windows ≤32 GB 526, larger 482), so RAM size alone
+  isn't shown to matter: three rows a side, with different CPUs and RAM speeds. This repo's own measurements say
+  something narrower: free RAM at start decides placement, pinning and borrowed-slot coverage; with all experts in
+  RAM and the copy pinned, agent writing held at 495–531 across 16.5–20 GiB available, while reading and 500K+
+  writing moved with it.
+- Overall, Linux rows write 13–20% faster by median on 16 GB cards; matched for RAM size the gap is −1% to +13% (5080
+  >32 GB +10%, 5070 Ti ≤32 GB +6%, >32 GB −1%, 5060 Ti >32 GB +13%). The two Linux Arrow Lake 5080s write 646 and 684,
+  32–40% above this PC. These rows can't say how much of any gap is the OS (no desktop on the card, no DXGI budget on
+  pinned memory) and how much is the rest of the PC.
 - Both are documented as options, not applied: a RAM upgrade is a purchase, Linux an install
-  ([TUNING §9](TUNING.md#9-more-ram-or-linux-what-other-rtx-5080-owners-measure-proposals-only)).
+  ([TUNING §9](TUNING.md#9-more-ram-or-linux-what-basalts-community-table-can-and-cant-say-proposals-only)).
 
 ## 2026-12-14 (06:42): a smaller RAM copy buys ~0.7 GiB of guard margin and costs prompt reading
 
