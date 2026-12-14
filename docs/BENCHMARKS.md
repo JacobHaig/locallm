@@ -93,7 +93,7 @@ the release workflow's options for qwen4exp / sm_120), once as is and once with 
 on, all six workloads (median of 3), 32K / 128K reads (2 each), the first 50 MATH-500 problems in each reasoning mode;
 release / main / revert in rotation for two rounds (09:05–09:53), then release / main for two more (09:54–10:25).
 Raw data: [`benchmarks/2026-12-14-basalt-main/`](benchmarks/2026-12-14-basalt-main/) (matrix.json, report.html,
-console-1/2.log, server and engine logs).
+console-1/2.log, server and engine logs; `build/` holds both source builds' full logs, `smoke/` main's first start).
 
 Conditions: the first release start (`rel-1`) had 15.8 GiB available and 2,055 MiB VRAM in use; its RAM copy didn't
 fit (7.8 GiB, 250 experts on the SSD) and the RAM guard held requests back (41 warnings, first tokens up to 28 s), so

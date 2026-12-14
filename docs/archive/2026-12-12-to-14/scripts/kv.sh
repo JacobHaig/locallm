@@ -1,0 +1,8 @@
+cd "<repo>"
+common="--configs nvfp4:max --merge --reasoning none --no-prefill --prefill-runs 3 --longctx 524288 --out docs/benchmarks/2026-12-14-longctx"
+echo "##### @kvn $(date +%H:%M:%S)"
+python -u scripts/matrix.py $common --tag @kvn --engine-args="--max-context 589824 --conversation-cache-min-free-mib 8192"
+echo "exit $?"
+echo "##### @kvi $(date +%H:%M:%S)"
+python -u scripts/matrix.py $common --tag @kvi --engine-args="--kv int8 --max-context 589824 --conversation-cache-min-free-mib 8192"
+echo "exit $?"

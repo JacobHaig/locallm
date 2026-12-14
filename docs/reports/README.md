@@ -1,0 +1,20 @@
+# Reports posted on PR #1
+
+Copies of every report comment on [PR #1](https://github.com/JacobHaig/locallm/pull/1), saved from GitHub so the record doesn't depend on
+the PR page. The PR is the original; the dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md) hold the
+data. Times are Eastern (UTC−5). After posting a report, refresh with `python scripts/save_reports.py`.
+
+| # | Posted | File | On GitHub | Opens with |
+|---:|---|---|---|---|
+| – | 2026-12-13 16:25 | [00-pr-description.md](00-pr-description.md) | [PR](https://github.com/JacobHaig/locallm/pull/1) | the PR description |
+| 1 | 2026-12-13 16:26 | [01-2026-12-13-1626.md](01-2026-12-13-1626.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7680673283) | Report 1: Basalt v0.7.3 + STQ 3.0 bpw (all modes) |
+| 2 | 2026-12-13 16:42 | [02-2026-12-13-1642.md](02-2026-12-13-1642.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7680927604) | Report 2: qwen4_fast v0.4.1 + IQ3_XXS (GSQ-RCO repack) |
+| 3 | 2026-12-13 17:16 | [03-2026-12-13-1716.md](03-2026-12-13-1716.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7681489115) | Report 3: Basalt v0.7.3 + stock NVFP4 pack (all modes) |
+| 4 | 2026-12-13 21:28 | [04-2026-12-13-2128.md](04-2026-12-13-2128.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7685569542) | Report 4: the desktop as used (NVFP4 `long`, apps open) |
+| 5 | 2026-12-13 22:51 | [05-2026-12-13-2251.md](05-2026-12-13-2251.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7686966262) | Report 5: why prompt reading drifted, and a new default (`--prefill 16384`) |
+| 6 | 2026-12-14 01:19 | [06-2026-12-14-0119.md](06-2026-12-14-0119.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7689615624) | Report 6: modes on the new defaults, the chunk by free RAM, engine knobs, and what the VRAM reserve protects |
+| 7 | 2026-12-14 01:38 | [07-2026-12-14-0138.md](07-2026-12-14-0138.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7689986513) | Report 7: where writing time goes, and why 15 CPU workers win (2026-12-14, 01:19–01:35) |
+| 8 | 2026-12-14 03:32 | [08-2026-12-14-0332.md](08-2026-12-14-0332.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7692415992) | Report 8: every mode on today's defaults, long context to a million tokens, and a lower prompt-chunk line (2026-12-14, 01:39–03:28) |
+| 9 | 2026-12-14 06:30 | [09-2026-12-14-0630.md](09-2026-12-14-0630.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7697306405) | Report 9: accuracy across modes, recall past 556K, and the RAM guard (2026-12-14, 03:30–06:21) |
+| 10 | 2026-12-14 08:08 | [10-2026-12-14-0808.md](10-2026-12-14-0808.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7699926110) | Report 10: every mode with reasoning on, a fairer grader, chunk and RAM-copy knobs, other RTX 5080s (2026-12-14, 06:33–08:05) |
+| 11 | 2026-12-14 10:29 | [11-2026-12-14-1029.md](11-2026-12-14-1029.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7704233912) | Report 11: the drafter window with reasoning on; Basalt main built from source |

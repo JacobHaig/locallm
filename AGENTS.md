@@ -26,7 +26,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   `scripts/report.py`. Always record free VRAM before load, free RAM, and what else was running.
 - **Reports on the PR.** When a result set lands, commit it, then post a short report comment on PR #1 built from the
   committed files. A local `pr-claim-check` hook blocks `gh` posts until numbers are checked; re-run with
-  `CLAIMS_VERIFIED=1` only after checking every figure against the committed data.
+  `CLAIMS_VERIFIED=1` only after checking every figure against the committed data. Then `python
+  scripts\save_reports.py` copies every posted report into `docs/reports/`; commit that too.
+- **Nothing only in scratch.** Console logs, helper scripts and data that back a result go into the repo (the run's
+  benchmark folder, or `docs/archive/`), with user paths replaced by `<LOCALLM_HOME>` / `<repo>` / `<user>`. The
+  agent's scratch folder is temporary.
 - Commit and push to `benchmark-suite` as work lands (approved by the user). **No CI.**
 
 ## Rules
@@ -141,7 +145,7 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 
 | Path | What |
 |---|---|
-| `scripts/` | doctor, install, build_basalt, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, common |
+| `scripts/` | doctor, install, build_basalt, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, save_reports, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |
@@ -149,4 +153,6 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 | `docs/BENCHMARKS.md` | dated results and the progress table |
 | `docs/LANDSCAPE.md` | every framework, library, quant, drafter and claim considered |
 | `docs/journal/` | one file per day |
+| `docs/reports/` | copies of the reports posted on PR #1 (`scripts/save_reports.py`) |
+| `docs/archive/` | working logs, data and one-off helper scripts not tied to one benchmark folder, with an index |
 | `docs/benchmarks/` | raw data, logs, generated games, HTML reports |

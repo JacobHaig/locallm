@@ -136,17 +136,28 @@ tokens on novel prose than on JSON or repetitive edits.
 ## Layout
 
 ```
-scripts/doctor.ps1    read-only machine check
-scripts/install.ps1   pinned, hash-verified install of a stack + model
-scripts/serve.ps1     start the OpenAI-compatible server
-scripts/bench.py      stdlib benchmark: output tok/s, TTFT, prompt reading, GPU load, one-shot game
-scripts/matrix.py     run bench.py across stacks x modes x reasoning, one server at a time
-scripts/report.py     render a matrix as a self-contained HTML report
-scripts/common.ps1    shared helpers
-config/pins.json      every download, pinned
-wsl/tensorfold.sh     optional TensorFold FITQ stack under WSL2
-docs/STACKS.md        the research, the posted claims, and what they measured here
-docs/TUNING.md        Windows / VRAM / RAM tuning
-docs/BENCHMARKS.md    measured results on this machine
-docs/benchmarks/      raw JSON, server logs, generated games, HTML reports
+scripts/doctor.ps1        read-only machine check
+scripts/install.ps1       pinned, hash-verified install of a stack + model
+scripts/build_basalt.ps1  build Basalt's main branch from source (no system CUDA install)
+scripts/serve.ps1         start the OpenAI-compatible server
+scripts/bench.py          stdlib benchmark: output tok/s, TTFT, prompt reading, GPU load, one-shot game
+scripts/evals.py          accuracy: GSM8K, HumanEval, MATH-500, AIME 2025
+scripts/matrix.py         run bench.py / evals across stacks x modes x reasoning, one server at a time
+scripts/sweep.py          one engine flag at a time, from config/sweeps/*.json
+scripts/report.py         render a matrix as a self-contained HTML report
+scripts/ballast.py        hold RAM to simulate a busier desktop (vram_ballast.py: VRAM)
+scripts/save_reports.py   copy the reports posted on PR #1 into docs/reports/
+scripts/common.ps1        shared helpers
+config/pins.json          every download, pinned
+config/sweeps/            engine-flag sweeps
+wsl/tensorfold.sh         optional TensorFold FITQ stack under WSL2
+docs/STACKS.md            the research, the posted claims, and what they measured here
+docs/LANDSCAPE.md         every engine, quant, drafter, knob and claim considered, with status
+docs/TUNING.md            Windows / VRAM / RAM tuning
+docs/BENCHMARKS.md        measured results on this machine, dated
+docs/journal/             one file per day: what was asked, tried, learned, decided
+docs/benchmarks/          raw JSON, server logs, generated games, HTML reports
+docs/reports/             the reports posted on PR #1
+docs/upstream/            bug-report drafts for upstream projects (not posted)
+docs/archive/             working logs, data and helper scripts from the sessions
 ```
