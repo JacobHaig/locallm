@@ -46,12 +46,14 @@ starts, tok/s:
 
 - **Reading.** A prompt chunk borrows GPU expert-cache slots; afterwards their experts come back from Basalt's RAM
   copy, or from the SSD where it has none (4,466–10,247 disk reads/s during auto-chunk 128K reads, 138–299 with 16K
-  chunks). In every start that night, the number of borrowed slots without a RAM copy predicts the 32K read:
-  3,866 → 3.3K tok/s, ~3,100 → 4.0–8.9K, ~2,800 → 12.0–12.4K, 2,100–2,400 → 13.5–14.8K, ≤1,466 → 18.0–19.7K. A 16K
-  chunk borrows 2,004 slots, which the copy always covers.
+  chunks). Across that night's starts, the more borrowed slots lack a RAM copy, the slower the 32K read: 3,866 → 3.3K
+  tok/s, 3,016–3,179 → 4.0–8.9K, 2,788–2,949 → 10.9–12.4K, 2,102–2,409 → 13.5–14.8K, 65–1,466 → 16.2–19.9K, none →
+  18.0–19.1K. Under ~1,500 the count no longer orders the speed: the 16K-chunk starts with a 4 GiB reserve (704–1,035
+  uncovered) read 16.2–18.1K, the 32K-chunk starts (1,207–1,466) 18.9–19.9K. A 16K chunk borrows 2,004 slots, which
+  the copy covered in every 16K-chunk start at the default reserve.
 - **Writing.** Basalt pins its RAM copy only when it fits the GPU's DXGI non-local budget minus usage minus 1 GiB
-  (~12.0 GiB in practice with vision on, 12.6–13.1 off). Every start whose copy went over was kept pageable and wrote 437–496 tok/s;
-  every pinned start 492–527. The 16K-chunk starts had ~1 GiB more free RAM when sizing the copy (12.1–13.1 GiB),
+  (~12.0 GiB in practice with vision on, 12.6–13.1 off). Starts whose copy went over were kept pageable and wrote 437–496 tok/s
+  (median 462 with vision on); pinned starts 478–527 (median 505). The 16K-chunk starts had ~1 GiB more free RAM when sizing the copy (12.1–13.1 GiB),
   so they crossed the limit. [TUNING §1d](TUNING.md#1d-prompt-chunk-size-and-basalts-pinned-ram-copy).
 - `--prefill-cpu-share` 0 / 0.3 / 0.9: no effect (the single-pass gains followed free RAM rising between starts).
 

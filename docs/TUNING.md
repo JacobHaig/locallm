@@ -66,7 +66,7 @@ them as `sessions[].engine`, and the report plots them ("What decides it").
 copied back, from Basalt's RAM copy if it holds them, else page-faulted in from the memory-mapped pack on the SSD
 (4,500–10,200 disk reads/s during a 128K read, against 140–300 with 16K chunks). The fewer borrowed slots lack a RAM
 copy, the faster prompts read: 32K prompts went from 3.3K tok/s (3,866 slots uncovered) through 12K (~2,800) to
-18–20K (none, with 16K or 8K chunks). With the auto chunk, reading depends on free RAM at start. With 16K chunks it
+18–19K (none, with 16K or 8K chunks); under ~1,500 the count no longer orders the speed (16.2–19.9K). With the auto chunk, reading depends on free RAM at start. With 16K chunks it
 doesn't.
 
 **Writing: the pin budget.** Basalt sizes its RAM copy (RAM-tier experts + copies of lendable slots + swap places)
@@ -74,8 +74,8 @@ from free RAM minus `--ram-reserve-mib`, then pins it with the driver. It pins o
 non-local budget minus current usage minus 1 GiB. The refusal prints 11.73 GiB with vision on and 12.57 with vision
 off (15.10 − 2.37 or 1.53 − 1.00), but copies up to 11.95 / 12.64 GiB were pinned and 12.09 / 13.06 refused: **the
 effective limit is ~12.0 GiB with vision on, 12.6–13.1 with vision off**. A bigger copy is kept pageable (`CUDA registration refused (over the pin
-budget); none (kept pageable)` in the engine log), and writing drops by a median 8.5% with vision on and 4.5% with
-vision off (437–496 tok/s per start, against 492–527 pinned).
+budget); none (kept pageable)` in the engine log), and writing drops 8.5% with vision on and 4.5% with vision off in
+the interleaved A/B (per start, over all sweeps: pageable 437–496 tok/s, pinned 478–527).
 A 16K-chunk start has ~1 GiB more free when it sizes the copy, so it crosses the limit first. The default can cross
 it too when free RAM is high: vision off sat at 12.64 GiB, just pinned.
 
