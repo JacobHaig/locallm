@@ -298,7 +298,8 @@ def ab_section(results, set_):
                     f"<td>{len(groups[v])}</td>{''.join(cells)}</tr>")
     table = ("<table class='plainT'><thead><tr><th>Variant</th><th style='text-align:left'>Flags</th><th>Starts</th>"
              + "".join(f"<th>{esc(t)}</th>" for t, _ in panels) + "</tr></thead><tbody>" + "".join(rows)
-             + "</tbody></table><p class='note'>Medians across starts.</p>")
+             + "</tbody></table><p class='note'>Medians of each start's own median. docs/BENCHMARKS.md quotes the median of all runs pooled, "
+             "which can differ by a few tok/s.</p>")
     return legend + "<div class='grid2'>" + "".join(out) + "</div>" + table
 
 

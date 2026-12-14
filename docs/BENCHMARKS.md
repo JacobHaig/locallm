@@ -58,7 +58,7 @@ starts, tok/s:
 **Chunk size** ([`chunk-mid.json`](../config/sweeps/chunk-mid.json)) and **keeping the copy pinned**
 ([`pin-fit.json`](../config/sweeps/pin-fit.json)), 3 interleaved starts each, Windows 19.4–20.4 GiB available:
 
-| Variant | Agent read | 32K | 128K | Agent write | RAM copy | Pinned |
+| Variant | Agent read | 32K | 128K | Agent write (median of 9 runs) | RAM copy | Pinned |
 |---|---:|---:|---:|---:|---|---|
 | auto chunk (old default), chunk sweep | 12,247 | 8,469 | 9,185 | 500 | 10.8–11.1 GiB | 3/3 |
 | auto chunk (old default), pin sweep | 13,188 | 10,910 | 9,462 | 503 | 10.7–11.3 GiB | 3/3 |
