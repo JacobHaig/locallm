@@ -49,6 +49,7 @@ if ($free -ge 0 -and $free -lt 14000) {
 
 # Basalt places the NVFP4 pack's RAM-tier experts once, at start, from free RAM. Measured 2026-12-13: every expert in
 # RAM from ~16 GiB available (~15 with --vision off); at 13.3 GiB, 5.6 GiB went to the SSD and code ran at 0.4x.
+$basaltDefaults = @()
 if ($Stack -eq 'basalt' -and $Model -eq 'basalt-nvfp4') {
     $avail = Get-RamAvailableGiB
     $visionOff = $EngineArgs -match '--vision\s+off'
@@ -58,6 +59,18 @@ if ($Stack -eq 'basalt' -and $Model -eq 'basalt-nvfp4') {
         Write-Warn2 "the SSD while generating (measured: 0.4-0.5x code speed at 13.3 GiB). Close RAM-heavy apps before starting."
         if (-not $visionOff) { Write-Warn2 "Without image input, -EngineArgs '--vision off' lowers the line by ~1 GiB." }
         Write-Warn2 "See docs/TUNING.md section 1b; .\scripts\doctor.ps1 lists the apps holding RAM."
+    }
+    # Prompt chunk and pinned RAM copy (docs/TUNING.md section 1d, measured 2026-12-13 on -Mode long):
+    # 16K chunks read 32K-128K prompts ~2x faster than the auto chunk (no SSD re-reads of borrowed cache slots).
+    # Basalt sizes its RAM copy of the experts at ~(available - 7.95 GiB) with them and pins it only up to ~12.0 GiB
+    # (vision on; ~12.6-13.1 off, with the copy ~0.7 GiB larger); a pageable copy writes 4.5-8.5% slower. Above
+    # ~19.6 GiB available, raise --ram-reserve-mib by as much to keep the copy pinned; below it keep the
+    # default 2048, since the reserve also raises Basalt's RAM floor (the expert-placement cliff, section 1b).
+    if ($EngineArgs -notmatch '--prefill(\s|$)') { $basaltDefaults += @('--prefill', '16384') }
+    if ($EngineArgs -notmatch '--ram-reserve-mib' -and $avail -gt 19.6) {
+        $reserve = 2048 + 256 * [math]::Ceiling(($avail - 19.6) * 4)   # 1 GiB per GiB, in 256 MiB steps
+        $basaltDefaults += @('--ram-reserve-mib', "$reserve")
+        Write-Host ("  {0} GiB RAM available: --ram-reserve-mib {1} keeps Basalt's RAM copy under the pin limit." -f $avail, $reserve)
     }
 }
 
@@ -72,6 +85,7 @@ if ($Stack -eq 'basalt') {
         'mtp'  { $cmdArgs += @('--kv', 'int8', '--max-context', '65536', '--drafter', 'mtp') }
         'max'  { $cmdArgs += @('--kv', 'nvfp4', '--max-context', '1048576') }
     }
+    if ($basaltDefaults) { $cmdArgs += $basaltDefaults }   # before -EngineArgs, which Basalt reads last (last wins)
 }
 elseif ($Stack -eq 'qwen4fast') {
     if ($Mode -eq 'mtp') { throw "Mode mtp is Basalt-only." }

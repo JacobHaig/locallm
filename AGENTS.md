@@ -62,6 +62,12 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   Its RAM guard (`--ram-reserve-mib`, default 2048) stops long prompts when free RAM falls under 2 GB; 1024 with
   vision on fails to start. Check `[server] ram floor ... experts on SSD`, `loaded ... cuda0=...GiB ram=...GiB`, or the
   `placed` numbers `matrix.py` stores per session (TUNING §1b).
+- Basalt pins its RAM copy of the experts only if it fits the GPU's DXGI non-local budget minus usage minus 1 GiB
+  (~12.0 GiB vision on, 12.6–13.1 off). Over it, the copy stays pageable and writing drops 4.5–8.5%. Long-prompt reading
+  depends on how many cache slots a prompt chunk borrows without a RAM copy (re-read from the SSD); `--prefill 16384`
+  removes that dependence. `serve.ps1` now passes `--prefill 16384` and, above 19.6 GiB available, a larger
+  `--ram-reserve-mib` for every NVFP4 mode; sweeps that want Basalt's own chunk pass `--prefill auto`. Each
+  `matrix.py` session stores both facts as `sessions[].engine` (TUNING §1d).
 - `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).

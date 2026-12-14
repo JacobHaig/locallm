@@ -120,10 +120,15 @@ The published 16 GB numbers assume ~15.5 GiB of free VRAM. On this desktop the 5
    with the usual apps open: 16.1 GiB available → 381 tok/s code, 433 tok/s agent writing; 13.3 GiB → 161 and 184.
    `-EngineArgs '--vision off'` lowers the line by ~1 GiB if you don't need image input. Free RAM *after* the start
    matters less, until it drops under 2 GB: then Basalt stops long requests (that ended the 512K-token test).
-2. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now). This frees the
+2. **Prompt chunks of 16K tokens, with Basalt's RAM copy kept pinned** (`serve.ps1` does this by default since
+   2026-12-13). Long prompts read ~2× faster (32K and 128K prompts at 18–19K tok/s, against 5–12K and 9–10K with the
+   auto chunk), because each chunk borrows fewer GPU cache slots than the RAM copy covers. When more than 19.6 GiB is
+   available, `serve.ps1` also raises `--ram-reserve-mib` so the copy stays under the GPU's pin budget; a pageable
+   copy writes ~8% slower. Details: [TUNING §1d](docs/TUNING.md#1d-prompt-chunk-size-and-basalts-pinned-ram-copy).
+3. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now). This frees the
    whole card: a community RTX 5080 run on Linux with 47 GB RAM got 387 prose / 907 JSON tok/s from this pack.
-3. Close GPU-heavy apps, or turn off their hardware acceleration, before starting the server.
-4. Raise `TdrDelay`, and keep a page file of at least 32 GB.
+4. Close GPU-heavy apps, or turn off their hardware acceleration, before starting the server.
+5. Raise `TdrDelay`, and keep a page file of at least 32 GB.
 
 Expect real coding/agent traffic at roughly 60–80% of the bench's structured-output peak: drafters accept fewer
 tokens on novel prose than on JSON or repetitive edits.

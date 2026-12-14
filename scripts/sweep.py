@@ -8,6 +8,9 @@ fresh, benchmarked with reasoning off, and stored as "<config><tag>" in <out>/ma
 last ("@base", "@base2"): the spread between them is the noise floor for that session. Optional keys: "prefill"
 (prompt sizes to read after the workloads, e.g. [4096, 32768]), "load_only", "min_free_ram_gib" with
 "max_wait_min" (wait that long for the RAM, then run anyway and record it), "out".
+
+To stop a sweep cleanly between variants, create "<sweep file>.stop" (e.g. config/sweeps/basalt-knobs.json.stop);
+it is checked before each variant and deleted when it takes effect.
 """
 
 import argparse
@@ -31,9 +34,14 @@ def main():
     sw = json.load(open(a.sweep))
     only = [t for t in a.only.split(",") if t]
     gate = a.min_free_ram_gib if a.min_free_ram_gib is not None else sw.get("min_free_ram_gib", 17)
+    stop = a.sweep + ".stop"
     for tag, flags in sw["variants"].items():
         if only and tag not in only:
             continue
+        if os.path.exists(stop):
+            os.remove(stop)
+            print(f"\n##### stopped before {tag}: {stop} was present", flush=True)
+            return
         cmd = [sys.executable, "-u", os.path.join(HERE, "matrix.py"), "--configs", sw["config"], "--tag", tag,
                "--workloads", sw["workloads"], "--reasoning", sw.get("reasoning", "off"), "--merge",
                "--runs", str(a.runs), "--min-free-ram-gib", str(gate), "--out", sw.get("out", a.out)]

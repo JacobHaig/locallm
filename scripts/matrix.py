@@ -113,6 +113,47 @@ def placement_numbers(lines):
     return out
 
 
+ENGINE_FACTS = {
+    # Basalt's RAM copy of the experts the GPU cache doesn't hold (plus copies of the slots it lends to prompts)
+    "complement_gib": (re.compile(r"allocating ([\d.]+) GiB (?:page-locked|pageable resident) cache complement"), float),
+    # pinned through host VMM, or registered/refused against the GPU's DXGI non-local budget (then kept pageable)
+    "pin": (re.compile(r"mapped pinned cache complement ready: .*?; (.*)"), str),
+    "pin_budget_gib": (re.compile(r"non-local budget ([\d.]+) GiB"), float),
+    "pin_used_gib": (re.compile(r"non-local budget [\d.]+ GiB, mapping allowance [\d.]+ GiB, used ([\d.]+) GiB"), float),
+    "pin_reserve_gib": (re.compile(r"non-local budget [\d.]+ GiB, mapping allowance [\d.]+ GiB, used [\d.]+ GiB, reserve ([\d.]+) GiB"), float),
+    "lend_ram_copies": (re.compile(r"FileExpertSource: (\d+) of the prompt path's \d+ lendable slots"), int),
+    "lendable_slots": (re.compile(r"of the prompt path's (\d+) lendable slots"), int),
+    "chunk_auto_tokens": (re.compile(r"prompt chunk auto: (\d+) tokens"), int),
+    "prompt_borrow_gib": (re.compile(r"the prompt path borrows \d+ CUDA0 cache slots \(([\d.]+) GiB\)"), float),
+    "prompt_borrow_slots": (re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots"), int),
+    "cache_slots": (re.compile(r"expert cache (\d+) slots, [\d.]+ GiB of VRAM"), int),
+}
+
+
+def engine_facts(text):
+    """Basalt's engine-log facts that decide prompt-read and write speed (first occurrence of each)."""
+    out = {}
+    for k, (rx, typ) in ENGINE_FACTS.items():
+        m = rx.search(text)
+        if m:
+            out[k] = typ(m[1].strip()) if typ is str else typ(m[1])
+    if "pin" in out:
+        out["pinned"] = "CUDA-pinned" in out["pin"] or "page-locked and mapped" in out["pin"]
+    return out
+
+
+def engine_log_delta(before):
+    """What this server start has added to Basalt's engine log so far."""
+    text = ""
+    for p, size in engine_log_sizes().items():
+        start = before.get(p, 0)
+        if size > start:
+            with open(p, "rb") as src:
+                src.seek(start)
+                text += src.read().decode("utf-8", errors="replace")
+    return text
+
+
 def engine_log_sizes():
     """Basalt appends every run to ~/.cache/basalt/<pack>/engine.log (prompt-read times, RAM guard, cache lending)."""
     return {p: os.path.getsize(p) for p in glob.glob(os.path.join(os.path.expanduser("~"), ".cache", "basalt", "*", "engine.log"))}
@@ -206,6 +247,11 @@ def main():
             logf.flush()
             entry["placement"] = session["placement"] = placement_lines(logpath, 20, logstart)
             session["placed"] = placement_numbers(session["placement"])
+            try:
+                session["engine"] = engine_facts(engine_log_delta(eng0))
+                log(f"  engine: {session['engine']}")
+            except Exception as e:  # never lose a run over a log parse
+                log(f"  engine facts unavailable: {e}")
             session["vram_used_after_load_mib"] = entry["vram_used_after_load_mib"]
             log(f"ready in {entry['load_s']}s: {model}  VRAM used {entry['vram_used_after_load_mib']} MiB, "
                 f"RAM free {entry['after_load']['ram_free_mib']} MiB")

@@ -16,15 +16,87 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 | 2026-12-12 | Basalt · STQ 3.0 · fast | 194 | 295 | 471 | 656 | – | ~7,000 (27K) | ~2.6 GB |
 | 2026-12-13 | Basalt · STQ 3.0 · long | 212 | 216 | 408 | 482 | 278 | 11,604 (135K) | 3.1 GB |
 | 2026-12-13 | qwen4_fast · IQ3_XXS · fast | 72 | 147 | 160 | 230 | 149 | ~2,100 | 1.1 GB |
-| 2026-12-13 | **Basalt · NVFP4 · long** (default) | 212 | **447** | 531 | **819** | 462 | 14,878 (135K) | 0.9 GB |
+| 2026-12-13 | **Basalt · NVFP4 · long**, auto prompt chunk (default until the night) | 212 | **447** | 531 | **819** | 462 | 14,878 (135K) | 0.9 GB |
 | 2026-12-13 | Basalt · NVFP4 · mtp | **273** | 426 | 513 | 687 | 383 | 16,558 (4K) | 0.9 GB |
-| 2026-12-13 | Basalt · NVFP4 · fast | 204 | 437 | **544** | 801 | **464** | **18,567** (4K) | 1.2 GB |
+| 2026-12-13 | Basalt · NVFP4 · fast | 204 | 437 | **544** | 801 | **464** | 18,567 (4K) | 1.2 GB |
+| 2026-12-13 | **Basalt · NVFP4 · long, new default** (16K prompt chunks, pinned RAM copy), desktop apps open, 19.7 GiB free (`@newdef`) | 204 | 416 | 499 | 721 | 433 | **19,000** (135K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 16.8 GiB free (`@desk`) | 209 | 389 | 482 | 719 | 426 | 5,175 (4K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 16.1 GiB RAM free | 206 | 381 | 497 | 701 | 405 | 2,861 (23K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 13.3 GiB free (5.6 GiB experts on SSD) | 167 | 161 | 350 | 491 | 179 | 3,007 (23K) | 1.7 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
+
+## 2026-12-13 (night): prompt reading, the chunk size and the pin budget
+
+Raw data: [`benchmarks/2026-12-13-tuning/`](benchmarks/2026-12-13-tuning/) (matrix.json with each start's engine
+facts, server and engine logs, `perf-counters.csv`, report.html). NVFP4 `long`, reasoning off, agent task (3 runs),
+then prompt reading at 4K / 32K / 128K (2 runs after a warm-up). Every start put all experts in RAM (11.7 GiB GPU,
+7.8–8.0 GiB RAM). Same apps open as the evening; Windows had 19.7–20.6 GiB available at each A/B start.
+
+**Interleaved A/B** ([`read-ab.json`](../config/sweeps/read-ab.json), 4 variants × 3 rotations), medians across
+starts, tok/s:
+
+| Variant | Agent read | 4K | 32K | 128K | Agent write (median of 9 runs) | RAM copy pinned? |
+|---|---:|---:|---:|---:|---:|---|
+| default | 13,625 | 12,667 | 11,971 | 9,840 | 506 | 3 of 3 |
+| `--prefill 16384` | 17,803 | 11,845 | **18,332** | **18,914** | 463 | 0 of 3 |
+| `--vision off` | 17,615 | 12,974 | 14,152 | 11,620 | **509** | 3 of 3 |
+| `--vision off --prefill 16384` | **17,984** | 12,105 | 18,488 | 18,847 | 486 | 0 of 3 |
+
+- **Reading.** A prompt chunk borrows GPU expert-cache slots; afterwards their experts come back from Basalt's RAM
+  copy, or from the SSD where it has none (4,466–10,247 disk reads/s during auto-chunk 128K reads, 138–299 with 16K
+  chunks). In every start that night, the number of borrowed slots without a RAM copy predicts the 32K read:
+  3,866 → 3.3K tok/s, ~3,100 → 4.0–8.9K, ~2,800 → 12.0–12.4K, 2,100–2,400 → 13.5–14.8K, ≤1,466 → 18.0–19.7K. A 16K
+  chunk borrows 2,004 slots, which the copy always covers.
+- **Writing.** Basalt pins its RAM copy only when it fits the GPU's DXGI non-local budget minus usage minus 1 GiB
+  (~12.0 GiB in practice with vision on, 12.6–13.1 off). Every start whose copy went over was kept pageable and wrote 437–496 tok/s;
+  every pinned start 492–527. The 16K-chunk starts had ~1 GiB more free RAM when sizing the copy (12.1–13.1 GiB),
+  so they crossed the limit. [TUNING §1d](TUNING.md#1d-prompt-chunk-size-and-basalts-pinned-ram-copy).
+- `--prefill-cpu-share` 0 / 0.3 / 0.9: no effect (the single-pass gains followed free RAM rising between starts).
+
+**Chunk size** ([`chunk-mid.json`](../config/sweeps/chunk-mid.json)) and **keeping the copy pinned**
+([`pin-fit.json`](../config/sweeps/pin-fit.json)), 3 interleaved starts each, Windows 19.4–20.4 GiB available:
+
+| Variant | Agent read | 32K | 128K | Agent write | RAM copy | Pinned |
+|---|---:|---:|---:|---:|---|---|
+| auto chunk (old default), chunk sweep | 12,247 | 8,469 | 9,185 | 500 | 10.8–11.1 GiB | 3/3 |
+| auto chunk (old default), pin sweep | 13,188 | 10,910 | 9,462 | 503 | 10.7–11.3 GiB | 3/3 |
+| `--prefill 16384` | 17,442–17,614 | 18,482–18,551 | 18,813–18,833 | 461–469 | 12.1–12.4 GiB | 0/6 |
+| `--prefill 24576` | 15,135 | 19,732 | 17,956 | 510 | 11.75–11.95 GiB | 3/3 |
+| `--prefill 32768` | 14,732 | 19,812 | 17,196 | 505 | 11.4–11.8 GiB | 3/3 |
+| **`--prefill 16384 --ram-reserve-mib 3072`** | **18,561** | **19,107** | 18,156 | **506** | 10.7–11.3 GiB | 3/3 |
+| `--prefill 16384 --ram-reserve-mib 4096` | 15,569 | 16,954 | 17,213 | 496 | 9.7–10.2 GiB | 3/3 |
+
+(16K row: each sweep's median, low to high.) **New default** in `serve.ps1`: `--prefill 16384`, plus
+`--ram-reserve-mib` 2048 + the RAM available above 19.6 GiB, which keeps the copy (available − 7.94 GiB with 16K
+chunks) ~0.5 GiB under the limit without raising the RAM floor on a busy desktop
+([TUNING §1d](TUNING.md#1d-prompt-chunk-size-and-basalts-pinned-ram-copy)).
+
+### The new default, full matrix (`@newdef`, 22:37)
+
+`.\scripts\serve.ps1 -Mode long` as it now stands (`--prefill 16384`; it read ≤19.6 GiB available, so no extra reserve), same
+apps open, VRAM used before load 1.7 GB. Basalt planned with 16.1 GiB free, put every expert in RAM (11.7 GiB GPU,
+7.9 GiB RAM) and pinned an 11.77 GiB RAM copy that covers all 2,004 slots a prompt chunk borrows (2,239 copies).
+
+| Reasoning | prose | code | JSON | edit | 3D Snake | agent read | agent write | agent total | agent answer | agent wall |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| off | 204 | 416 | 499 | 721 | 433 tok/s, 2,179 tokens, 5 s | 18,539 | 516 | 427 | 427 | 8 s |
+| on | 208 | 288 | 433 | 481 | 312 tok/s, 4,295 tokens (2,600 reasoning), 14 s | 17,615 | 366 | 346 | 165 | 23 s |
+| `@desk` off (evening, 16.8 GiB, auto chunk) | 209 | 389 | 482 | 719 | 426 tok/s, 5 s | 2,995 | 491 | 242 | 242 | 16 s |
+| `@desk` on | 200 | 269 | 367 | 488 | 328 tok/s, 14 s | 2,852 | 328 | 260 | 104 | 39 s |
+
+All 3D Snake and agent outputs parse (12 of 12). Prompt reading: 4K 12,302, 32K 18,898, **128K 19,000 tok/s**
+(`@desk`: 5,175 / 2,974 / 7,263; clean afternoon: 14,555 / 7,014 / 13,310).
+
+- **The agent task takes half the time** (8 s vs 16 s reasoning off, 23 s vs 39 s on): reading its 23.4K-token
+  prompt went from ~7.8 s to 1.3 s. That part is the chunk size: the A/B above holds free RAM equal.
+- Writing is level with `@desk` (prose to 3D Snake within −2% to +7%) and agent writing a little higher (516 vs 491,
+  366 vs 328), but `@newdef` started with 2.9 GiB more free RAM, so this run alone doesn't separate the flags from
+  the RAM. The A/B above does: pinned 16K-chunk starts write like the old default (506 vs 503).
+- Against the clean afternoon run (fewer apps open, 0.9 GB VRAM used before load), writing is 0.88–0.96×;
+  the 128K prompt reads 1.4× faster (19,000 vs 13,310 tok/s), and the 32K prompt reads at 18.9K where the afternoon
+  had one 12.4K and one 1.6K run.
 
 ## 2026-12-13 (evening): the desktop as used
 
@@ -74,7 +146,9 @@ takes 2.4× as long.
 doesn't explain a 2–3× gap. What differs: on the desktop Basalt starts serving
 with 1.6–2.0 GiB free (vision on), under its 2 GiB RAM guard; in the afternoon it had 2.6–3.0 GiB. The 128K read ran
 at ~17.8K tok/s for its first 96K tokens (large chunks stream every expert to the GPU) and slowed on the rest.
-Being tested: `--prefill-cpu-share` and `--vision off` (`config/sweeps/prefill-share.json`).
+**Explained later that night** ([below](#2026-12-13-night-prompt-reading-the-chunk-size-and-the-pin-budget)): with
+less free RAM, Basalt's RAM copy covers fewer of the GPU cache slots a prompt chunk borrows, and the rest are
+re-read from the SSD. Not the RAM guard, and not the CPU share.
 
 - **Placement A/B** (load-only, `config/sweeps/placement-ab.json`, default and `--vision off` alternated, 3 starts each,
   21:12–21:14, 16.6–16.8 GiB free in Windows for all six): Basalt planned with 12.4–12.5 GiB free with vision and

@@ -56,6 +56,48 @@ test. Compilers, browsers and games started *after* the server is up eat into th
 records `placed` (floor, file cache, Basalt-free, SSD, RAM and GPU GiB) parsed from the log.
 Data: [`benchmarks/2026-12-13-desktop/`](benchmarks/2026-12-13-desktop/).
 
+## 1d. Prompt chunk size and Basalt's pinned RAM copy
+
+Two engine-log facts decide long-prompt reading and, past a limit, writing too. Every `matrix.py` session now stores
+them as `sessions[].engine`, and the report plots them ("What decides it").
+
+**Reading: borrowed cache slots without a RAM copy.** Each prompt chunk borrows GPU expert-cache slots (auto chunk,
+~48K tokens here: ~4,850 slots, 8.0 GiB; `--prefill 16384`: 2,004 slots, 3.3 GiB). Afterwards their experts are
+copied back, from Basalt's RAM copy if it holds them, else page-faulted in from the memory-mapped pack on the SSD
+(4,500–10,200 disk reads/s during a 128K read, against 140–300 with 16K chunks). The fewer borrowed slots lack a RAM
+copy, the faster prompts read: 32K prompts went from 3.3K tok/s (3,866 slots uncovered) through 12K (~2,800) to
+18–20K (none, with 16K or 8K chunks). With the auto chunk, reading depends on free RAM at start. With 16K chunks it
+doesn't.
+
+**Writing: the pin budget.** Basalt sizes its RAM copy (RAM-tier experts + copies of lendable slots + swap places)
+from free RAM minus `--ram-reserve-mib`, then pins it with the driver. It pins only if the copy fits the GPU's DXGI
+non-local budget minus current usage minus 1 GiB. The refusal prints 11.73 GiB with vision on and 12.57 with vision
+off (15.10 − 2.37 or 1.53 − 1.00), but copies up to 11.95 / 12.64 GiB were pinned and 12.09 / 13.06 refused: **the
+effective limit is ~12.0 GiB with vision on, 12.6–13.1 with vision off**. A bigger copy is kept pageable (`CUDA registration refused (over the pin
+budget); none (kept pageable)` in the engine log), and writing drops by a median 8.5% with vision on and 4.5% with
+vision off (437–496 tok/s per start, against 492–527 pinned).
+A 16K-chunk start has ~1 GiB more free when it sizes the copy, so it crosses the limit first. The default can cross
+it too when free RAM is high: vision off sat at 12.64 GiB, just pinned.
+
+**What `serve.ps1` sets (since 2026-12-13, every NVFP4 mode):** `--prefill 16384`, and above 19.6 GiB available
+`--ram-reserve-mib` = 2048 + the excess, in 256 MiB steps. Why that rule: with 16K chunks the copy comes out at
+Windows-available − 7.94 GiB (vision on; − 7.26 off), so it only crosses the limit above ~19.6 GiB, and the reserve
+shrinks it 1:1. A fixed larger reserve would be wrong: it also raises Basalt's RAM floor 1:1 (`ram floor` 4.3 → 5.3
+GiB at 3072), moving the placement cliff of §1b up. Interleaved A/B at ~20 GiB available (3 starts each):
+
+| Flags | Agent read | 32K read | 128K read | Write | RAM copy pinned |
+|---|---:|---:|---:|---:|---|
+| (old default) | 13,188 | 10,910 | 9,462 | 503 | 3/3 |
+| `--prefill 16384` | 17,442 | 18,482 | 18,813 | 469 | 0/3 |
+| `--prefill 16384 --ram-reserve-mib 3072` | 18,561 | 19,107 | 18,156 | 506 | 3/3 |
+| `--prefill 16384 --ram-reserve-mib 4096` | 15,569 | 16,954 | 17,213 | 496 | 3/3 (copy too small to cover the borrowed slots) |
+
+Override with `-EngineArgs '--prefill auto'` (Basalt's own sizing) or `--prefill 24576` / `--ram-reserve-mib N`.
+24K and 32K chunks read 32K prompts as fast and the agent prompt ~15% slower than 16K (`chunk-mid.json`).
+
+Check a start: `engine-*.log` next to the results, or `~\.cache\basalt\<pack>\engine.log`, lines
+`allocating X GiB page-locked cache complement` and `mapped pinned cache complement ready: ...`.
+
 ## 1c. "Unlocking" the card: what exists, and what applies to an RTX 5080
 
 Researched 2026-12-13 (sources linked). None of the known unlocks raises this card's inference speed.
