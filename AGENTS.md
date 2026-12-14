@@ -85,6 +85,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   last conversation in RAM even with its conversation cache off, and the next long read can hit the RAM guard: pass
   `--conversation-cache-min-free-mib 8192` when sending long prompts back to back. Answers in `longctx/` carry the
   prompt's seed (`bench.longctx_record` rebuilds any record); the model sometimes writes all records on one line.
+  Writing at 500K+ needs free RAM: a long prompt's KV takes expert-cache slots whose experts then come from Basalt's
+  RAM copy, or the SSD past it (556K: 506 tok/s from 19.3 GiB available, 360 at 17.75; the ceiling doesn't matter).
 - The desktop's available RAM drifted from 21 to 16 GiB overnight on 2026-12-13/14 with the kernel pools at 5.4 GB
   paged / 1.8 GB nonpaged; sessions now record `kernel_paged_mib` / `kernel_nonpaged_mib`. Check them before trusting
   a "free RAM" comparison across hours.

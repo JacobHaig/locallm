@@ -33,6 +33,48 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (03:07): long prompts write at half speed on less free RAM
+
+Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@hist-*` and `@histdt-*`;
+sweeps [`longctx-history.json`](../config/sweeps/longctx-history.json) and
+[`longctx-history-dt.json`](../config/sweeps/longctx-history-dt.json), the second with `--decode-timing
+--wait-stats`), 03:07–03:28. `scripts/ballast.py` held RAM at the 02:11 start's level: every start began at
+17,994–18,218 MiB available (17.6–17.8 GiB), with a RAM copy of 9.6–9.8 GiB holding 1,211–1,328 slot copies (the
+02:56 starts at 19.3–20.3 GiB: 2,243–2,392). 1,244–1,285 MiB VRAM in use before load; `max` (1M ceiling) with
+`--conversation-cache-min-free-mib 8192`; 2 runs per prompt size. "33K, 135K, 556K" reads the sizes in the 02:11
+start's order; "556K only" reads just that. 4 starts of each:
+
+| 556K prompts | write tok/s, each run | read tok/s | decode window | CPU wait per window | one CPU expert lands after |
+|---|---|---|---:|---:|---:|
+| 19.3–20.3 GiB, 556K only (02:56 section, 12 runs) | 456–542, median 506 | 12,721–14,495 | 12.6–13.9 ms | 0.8–2.3 ms | 87–101 µs |
+| 17.75 GiB, 556K only (7 runs) | 319–381, median 360 | 10,988–11,733 | 18.0–19.6 ms | 5.3–6.9 ms | 157–167 µs |
+| 17.75 GiB, 33K, 135K, 556K (5 runs) | 250–303, median 258 | 10,817–12,288 | 23.5–28.3 ms | 8.4–11.8 ms | 221–255 µs |
+
+Decode-timing columns: the `histdt` starts and the 02:56 starts. Expert-cache hits were 95.2–96.9% in every run that wrote a full answer.
+
+- **The 02:11 start's slow writing is reproduced** (250–303 tok/s against its 256–285), and it is mostly free RAM:
+  the same 556K prompt alone writes 29% slower at 17.75 GiB than at 19.3+ (median 360 against 506), and reads
+  19% slower (median 11,331 against 13,936). Reading 33K and 135K first costs another 28% (258 against 360). At 33K and 135K themselves the
+  starts at 17.75 GiB write 634–711 tok/s, as at more RAM.
+- **Where the time goes: the CPU-held experts.** The GPU's share of a window hardly changes; the wait for the CPU
+  grows from ~1–2 ms to 5–12 ms, and one expert takes 157–255 µs on the CPU instead of 87–101. The CPU is computing
+  the same share of experts (the hit rate is the same) at under half speed, which is what reading their weights from
+  the SSD instead of RAM looks like. From Basalt's source: a long prompt's KV cache takes the expert cache's last
+  slots (556K: ~2,280 of ~6,000), and Basalt's RAM copy holds those slots' experts only as far as it was sized at
+  start (1,211–1,328 here, 2,243–2,392 at 19.3+ GiB); the rest get RAM only if there is room above Basalt's floor at
+  that moment, else the CPU reads them from the mapped model file. Why the earlier 33K and 135K requests make it worse
+  isn't settled (the KV took its slots in three steps instead of one).
+- **The RAM guard** stopped 2 of the 556K requests at 17.75 GiB (and the start's next one was then not sent), each
+  time reporting that "other programs took 1,476–1,712 MiB since the engine was ready", with the ballast fixed. Whether that is the desktop or Basalt's
+  own reads of the model file counted as someone else's isn't measured. One more run stopped writing by itself after
+  one record.
+- **Recall at 17.75 GiB** looked worse (8 of 13 runs lost at least one span, against 6 of 15 at 19.3+ GiB), but
+  that difference is within chance at these counts (Fisher p = 0.45), and nothing in the computation differs: the
+  GPU waits for every CPU expert (Basalt's doorbell spin has no timeout), and the CPU's share is the same.
+- **Recall at 33K and 135K, across every saved run so far**: 33K 11 of 11 exact; 135K 9 of 11 at 97–100%, the other
+  2 copied the 10% span one record off.
+- `serve.ps1 -Mode max` now warns below 19.3 GiB available that prompts past ~500K tokens write at about half speed.
+
 ## 2026-12-14 (02:56): a 1M context ceiling costs nothing at 556K; how recall fails there
 
 Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@cl1m-1/-2`: `max` as
@@ -158,7 +200,8 @@ Speeds are the second start · the first (client medians); recall is the second 
 - **Writing with the context full:** 644–702 tok/s up to 135K, 274 at 556K, 115–158 at 1.02M. The copying task
   accepts ~90% of the drafts, so these run faster than free writing; the drop with length is the point. At 1.02M the
   start with 1.7 GiB more RAM copy read 21% and wrote 37% faster.
-- **Recall is exact to 135K** (2 wrong values in 180 lines). **At 1.02M it is a third:** each run copied one span
+- **Recall is exact to 135K** (2 wrong values in 180 lines; later runs, 03:07 section: 2 of 11 at 135K copied a span
+  one record off). **At 1.02M it is a third:** each run copied one span
   perfectly and wrote plausible but wrong values for the other two (39–40 wrong lines, none missing), and the middle
   span failed in all three runs.
 - **Not a stretched context:** the model card gives 1,048,576 tokens natively, and Basalt logs no rope scaling for

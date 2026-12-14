@@ -60,6 +60,12 @@ if ($Stack -eq 'basalt' -and $Model -eq 'basalt-nvfp4') {
         if (-not $visionOff) { Write-Warn2 "Without image input, -EngineArgs '--vision off' lowers the line by ~1 GiB." }
         Write-Warn2 "See docs/TUNING.md section 1b; .\scripts\doctor.ps1 lists the apps holding RAM."
     }
+    # A long prompt's KV cache takes the GPU expert cache's last slots; Basalt's RAM copy holds those slots' experts only
+    # as far as free RAM at start allowed, and the CPU reads the rest from the SSD while writing (BENCHMARKS 2026-12-14,
+    # long context): 556K-token prompts wrote 456-542 tok/s from 19.3 GiB available, 249-373 at 17.75 GiB.
+    if ($Mode -eq 'max' -and $avail -lt 19.3) {
+        Write-Warn2 ("{0} GiB RAM available: prompts past ~500K tokens will write at about half speed (measured from 19.3 GiB: full speed)." -f $avail)
+    }
     # Prompt chunk and pinned RAM copy (docs/TUNING.md section 1d, measured 2026-12-13/14 on -Mode long).
     # A prompt chunk borrows GPU expert-cache slots; those without a copy in Basalt's RAM copy are re-read from the
     # SSD after every chunk. 16K chunks borrow 2,004 slots, and the RAM copy holds that many slot copies from ~19.0

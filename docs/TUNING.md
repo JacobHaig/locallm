@@ -194,6 +194,16 @@ compete for space; free some first.
 
 Bigger context takes VRAM from the expert cache. Use the smallest context your work needs.
 
+The context *ceiling* itself costs nothing: Basalt's KV cache is elastic and takes expert-cache slots only as a prompt
+fills it (1M and 576K ceilings wrote and read 556K prompts alike, BENCHMARKS 2026-12-14 02:56). What a long prompt
+costs depends on free RAM at start. Its KV takes the expert cache's last slots (556K: ~2,280 of ~6,000), and Basalt
+keeps those slots' experts in RAM only as far as its RAM copy reaches (sized at start: ~1,250 slot copies at 17.75
+GiB available, ~2,300 at 19.3–20.3). The rest the CPU reads from the SSD while writing: 556K prompts wrote 506 tok/s
+(median) from 19.3 GiB available, 360 at 17.75, and 258 when 33K and 135K requests had come first (BENCHMARKS
+2026-12-14 03:07). `serve.ps1 -Mode max` warns below 19.3 GiB. Send long prompts back to back with
+`--conversation-cache-min-free-mib 8192`, or Basalt's idle slot keeps the last conversation in RAM and the RAM guard
+can stop the next read (02:25).
+
 ## 7. Pinning the expert cache (reproducible output)
 
 On a display-attached card the free VRAM moves between starts, so the cache size, and with it greedy output,
