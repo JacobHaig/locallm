@@ -238,7 +238,8 @@ AB_SETS = {"ab": "A/B: prompt chunk and vision, replicated starts",
            "c195": "A/B: 8K against 16K prompt chunks, RAM held at 19.5 GiB available, replicated starts",
            "kn": "A/B: Basalt engine knobs (RAM held at 18.0 GiB available), replicated starts",
            "vr": "A/B: VRAM reserve and drafter window, with long prompts (RAM held at 18.0 GiB available), replicated starts",
-           "vp": "A/B: VRAM reserve when another program takes VRAM after load (RAM held at 18.0 GiB available), replicated starts"}
+           "vp": "A/B: VRAM reserve when another program takes VRAM after load (RAM held at 18.0 GiB available), replicated starts",
+           "vq": "A/B: 700 against 400 MiB VRAM reserve when another program takes VRAM after load (RAM held at 16.5 GiB available), replicated starts"}
 
 
 def ab_section(results, set_):
@@ -275,7 +276,7 @@ def ab_section(results, set_):
         panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
                   (("Prose", "prose"), ("Code", "code"), ("Code edit", "edit"), ("3D Snake game", "game"),
                    ("Agent task", "agent"))] + [("Agent task: read tok/s", lambda e: off(e, "agent", "read"))]
-    elif set_ in ("vr", "vp"):  # the reserve gives the expert cache more slots: writing, and reading short and long prompts
+    elif set_ in ("vr", "vp", "vq"):  # the reserve gives the expert cache more slots: writing, and reading short and long prompts
         panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
                   (("Code", "code"), ("3D Snake game", "game"), ("Agent task", "agent"))] + [
                   ("Agent task: read tok/s", lambda e: off(e, "agent", "read")),

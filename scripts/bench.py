@@ -286,9 +286,30 @@ def ram_free_mib():
         m = MEMSTAT()
         m.len = ctypes.sizeof(m)
         ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-        return {"ram_free_mib": m.avail // 2**20, "commit_free_mib": m.pf_avail // 2**20}
+        return {"ram_free_mib": m.avail // 2**20, "commit_free_mib": m.pf_avail // 2**20, **kernel_pools_mib()}
     except (AttributeError, OSError):
         return {"ram_free_mib": None, "commit_free_mib": None}
+
+
+def kernel_pools_mib():
+    """Windows' kernel paged and nonpaged pools (GetPerformanceInfo). They count against available RAM; on
+    2026-12-14 they had grown to 5.4 and 1.8 GB over a night of server starts, so every session records them."""
+    try:
+        import ctypes
+
+        class PERFINFO(ctypes.Structure):
+            _fields_ = [("cb", ctypes.c_ulong)] + [(n, ctypes.c_size_t) for n in (
+                "commit_total", "commit_limit", "commit_peak", "phys_total", "phys_avail", "system_cache",
+                "kernel_total", "kernel_paged", "kernel_nonpaged", "page_size")] + [
+                (n, ctypes.c_ulong) for n in ("handles", "processes", "threads")]
+        pi = PERFINFO()
+        pi.cb = ctypes.sizeof(pi)
+        if not ctypes.windll.psapi.GetPerformanceInfo(ctypes.byref(pi), pi.cb):
+            return {}
+        return {"kernel_paged_mib": pi.kernel_paged * pi.page_size // 2**20,
+                "kernel_nonpaged_mib": pi.kernel_nonpaged * pi.page_size // 2**20}
+    except (AttributeError, OSError):
+        return {}
 
 
 class GpuSampler:

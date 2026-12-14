@@ -22,6 +22,14 @@ from RAM over PCIe instead of from VRAM. Published 16 GB numbers assume ~15.5 Gi
 If VRAM stays tight: `-Mode mtp` (the MTP drafter is ~0.5 GiB smaller than DFlash2, and was the best free-prose
 mode measured).
 
+**Basalt's VRAM reserve (`--vram-reserve-mib`, 700 on Windows): leave it.** Measured 2026-12-14: 400 or 256 MiB give
+the expert cache ~160–250 more slots and run 3–4% faster writing and 10–16% faster reading the agent prompt, but only
+while nothing else wants VRAM. When another program took 300 MiB after Basalt had loaded (`scripts/vram_ballast.py`),
+the driver moved VRAM contents into system RAM: code and game writing fell 50–70% and Basalt's RAM guard then refused
+requests. With 700 MiB the same 300 MiB cost nothing, and 600 MiB cost 21–30% on short requests until the next long
+prompt made Basalt shrink its cache (it re-checks free VRAM only when a request grows its KV cache). Use 400 only on a
+quiet desktop: `-EngineArgs '--vram-reserve-mib 400'`. [BENCHMARKS](BENCHMARKS.md#2026-12-14-0054-what-the-vram-reserve-protects)
+
 ## 1b. Keep RAM free (the biggest factor measured so far)
 
 The NVFP4 pack puts ~12.5 GiB on the GPU and ~7 GiB of experts in RAM. Basalt sizes that RAM tier from free RAM at

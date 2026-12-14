@@ -73,9 +73,12 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). Each `matrix.py` session stores both facts as
   `sessions[].engine` (TUNING §1d).
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
-  `--adapt-swaps`, `--suffix-draft`, `--spec 6` don't help. `--vram-reserve-mib` below the Windows default (700)
-  reads and writes faster with nothing else taking VRAM; `scripts/vram_ballast.py` (VRAM held after load,
-  `matrix.py --vram-ballast-mib`) measures the cost when something does.
+  `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. Keep `--vram-reserve-mib` at Basalt's 700: 400 or
+  256 run 3–16% faster only until another program takes ~300 MiB of VRAM, then writing falls 50–70% and the RAM guard
+  refuses requests (`scripts/vram_ballast.py`, `matrix.py --vram-ballast-mib`, TUNING §1).
+- The desktop's available RAM drifted from 21 to 16 GiB overnight on 2026-12-13/14 with the kernel pools at 5.4 GB
+  paged / 1.8 GB nonpaged; sessions now record `kernel_paged_mib` / `kernel_nonpaged_mib`. Check them before trusting
+  a "free RAM" comparison across hours.
 - `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).

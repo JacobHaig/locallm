@@ -74,6 +74,44 @@ pooled (6 runs; `--spec 12`: one start, 3 runs), and the change against the defa
   finished runs when one fails.
 - 67 of the 69 stored games and all 69 stored agent answers parse (the lost start's 3 games are on disk and parse).
 
+## 2026-12-14 (00:54): what the VRAM reserve protects
+
+Raw data and report: [`benchmarks/2026-12-14-vram-pressure/`](benchmarks/2026-12-14-vram-pressure/)
+([`vram-pressure.json`](../config/sweeps/vram-pressure.json), then
+[`vram-pressure-400.json`](../config/sweeps/vram-pressure-400.json)). NVFP4 `long` on the new chunk rule (8K below
+19.6 GiB), reasoning off, one start per row. Once the server was ready, `scripts/vram_ballast.py` took 300 or 600 MiB
+of VRAM (plus ~135 MiB for its CUDA context) and wrote it every 2 s, like an app's buffers, until the end. Both
+sweeps were stopped after their first rotation: the lower reserves failed outright, and repeating that only
+pressed the desktop's RAM. Output and prompt tok/s, median of the start's runs:
+
+| Reserve | Taken after load | Available at start | code | 3D Snake | agent write | agent read | 128K read | What happened |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 700 (default) | 0 | 17.96 GiB | 391 | 411 | 495 | 18,383 | 17,726 | |
+| 700 | 300 | 18.01 | 377 | 424 | 494 | 16,664 | 16,452 | |
+| 700 | 600 | 17.92 | **302** | **306** | 496 | 17,078 | 16,735 | short requests slow until a long prompt makes Basalt shrink its cache |
+| 256 | 0 | 16.25 | 407 | 440 | 510 | 14,674 | 16,320 | the desktop had drifted down 1.7 GiB: smaller RAM copy |
+| 256 | 300 | 16.68 | **206** | **257** | 422 | **7,525** | – | driver moved memory to system RAM; then the RAM guard stopped requests |
+| 256 | 600 | 16.50 | – | – | – | – | – | every request stopped by the RAM guard |
+| 700 | 0 | 16.35 | 404 | 433 | 519 | 13,878 | 16,586 | second sweep, at the desktop's lower RAM |
+| 700 | 600 | 16.46 | **282** | **342** | 505 | 12,447 | 15,846 | as above |
+| 400 | 0 | 16.46 | 405 | 441 | 523 | 15,776 | (16,802 / 3,622) | runs shown: the second 128K run waited 30 s on the RAM guard |
+| 400 | 300 | 16.24 | **121** | **118** | 469 | **7,619** | – | driver moved memory to system RAM; then the RAM guard |
+| 400 | 600 | 16.15 | **53** | – | – | – | – | every later request stopped by the RAM guard |
+
+- **Keep Basalt's 700 MiB.** With 400 or 256 MiB, another program taking 300 MiB after load cut code and game
+  writing by 50–70%, and the RAM guard then refused requests ("other programs took 1,063–1,275 MiB since the engine
+  was ready": the driver had moved VRAM contents into system RAM). VRAM in use barely moved with the grab (e.g.
+  15,644 → 15,665 MiB), which is what moving, rather than refusing, looks like.
+- **With 700 MiB, a 300 MiB grab costs nothing on writing, a 600 MiB grab 21–30% on short requests.** Basalt gives
+  VRAM back only when a request grows its elastic KV cache: the agent task's 23K prompt shrank the expert cache from
+  5,800 to 5,448 slots and its writing was back at 464–497 tok/s. Short prompts never trigger it, so code and the
+  game stayed slow. A periodic free-VRAM check in Basalt would close that gap.
+- The extra speed of a smaller reserve (previous section: +3–4% writing, +10–16% agent reading) is only there while
+  nothing else on the desktop wants VRAM. On this desktop (Discord, Brave, VS Code, Orca open) that can't be counted
+  on: `--vram-reserve-mib 400` stays an opt-in for a quiet desktop, not a default.
+- VRAM in use by other programs before load fell from 1,696 to 1,178 MiB over these 20 minutes, and available RAM
+  from 18.0 to 16.2 GiB (see the journal: kernel pools).
+
 ## 2026-12-14 (00:31): the VRAM reserve, with long prompts
 
 Raw data and report: [`benchmarks/2026-12-14-vram-reserve/`](benchmarks/2026-12-14-vram-reserve/)
@@ -100,7 +138,7 @@ nothing on the SSD. Output and prompt tok/s, median of all runs of both starts p
   scratch fits.
 - **`--spec 12` does nothing** (within ±3%) and adds nothing to a 400 MiB reserve. The +3–4% in the knob sweep was
   one start.
-- Not the default yet: the reserve is headroom for other programs' VRAM. The VRAM-pressure sweep
+- **Result: keep 700** (section above). The reserve is headroom for other programs' VRAM. The VRAM-pressure sweep
   ([`vram-pressure.json`](../config/sweeps/vram-pressure.json)) measures 700 against 256 while
   `scripts/vram_ballast.py` takes 300 or 600 MiB after load.
 
