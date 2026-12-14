@@ -8,6 +8,7 @@ Stdlib only. Each workload runs N times and the median is reported. Two numbers 
     python scripts/bench.py --workloads game         # one-shot 3D Snake game, saves the code it wrote
     python scripts/bench.py --thinking               # reasoning on (slower, realistic for agents)
     python scripts/bench.py --prefill 4096,16384     # prompt-read speed at these prompt sizes
+    python scripts/bench.py --longctx 131072         # read a long prompt, then copy out 60 records from it
     python scripts/bench.py --json results.json
 
 Output tok/s = (completion_tokens - 1) / (time of last token - time of first token). With reasoning on,
@@ -18,6 +19,7 @@ structured and repetitive output than on free prose, so one number would mislead
 
 import argparse
 import ast
+import hashlib
 import json
 import os
 import random
@@ -59,6 +61,9 @@ THINK_SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20}
 TOKENS_PER_RECORD = 24.4  # measured on Qwen4's tokenizer for the prefill record line below
 TOKENS_PER_MODULE = 668  # measured on Qwen4's tokenizer: 46 modules + task = 30,904 tokens
 MAX_TOKENS = {"game": (16384, 28000), "agent": (6144, 24000)}  # (reasoning off, on); other workloads use --max-tokens
+LONGCTX_PICKS = (0.1, 0.5, 0.9)  # where in the document the records to copy out start
+LONGCTX_RUN = 20  # records copied from each place: 60 lines, ~1,500 tokens
+LONGCTX_MAX_TOKENS = 3072
 
 ENTITIES = ["Customer", "Order", "Invoice", "Product", "Supplier", "Shipment", "Warehouse", "Payment", "Refund",
             "Coupon", "Review", "Category", "Employee", "Ticket", "Subscription", "Address", "Cart", "Return",
@@ -245,6 +250,35 @@ def prefill_prompt(target_tokens):
     return f"Session {random.randrange(1 << 48):x}.\n{doc}\n\nHow many records are there? Answer with a number."
 
 
+def longctx_prompt(target_tokens):
+    """Writing with a long context, and recall from it. The prefill document's record lines, but the values come from
+    a hash with a fresh seed, so the model can't work them out: it has to copy them. Then it is asked to copy out 20
+    records from 10%, 50% and 90% of the way through. Returns (prompt, the 60 lines it should write)."""
+    seed = random.randrange(1 << 48)
+    n = max(10 * LONGCTX_RUN, int(target_tokens / TOKENS_PER_RECORD))
+
+    def rec(i):
+        h = int.from_bytes(hashlib.blake2b(f"{seed}:{i}".encode(), digest_size=8).digest(), "little")
+        return f"Record {i}: the sensor at station {h % 97} read {h // 97 % 1000} units at hour {h // 97000 % 24}."
+
+    doc = " ".join(rec(i) for i in range(n))
+    starts = [int(n * f) for f in LONGCTX_PICKS]
+    spans = ", ".join(f"{a} to {a + LONGCTX_RUN - 1}" for a in starts)
+    ask = (f"Copy out records {spans} exactly as they appear above, one record per line, in that order. "
+           "Write nothing else.")
+    return f"Session {seed:x}.\n{doc}\n\n{ask}", [rec(i) for a in starts for i in range(a, a + LONGCTX_RUN)]
+
+
+def longctx_recall(text, want):
+    """Share of the wanted record lines that appear, word for word, as a line of the answer: overall, and for each
+    place in the document (10%, 50%, 90%)."""
+    norm = lambda ln: ln.strip().rstrip(".").strip()  # a copy that drops the full stop still counts
+    got = {norm(ln) for ln in text.splitlines()}
+    hits = [norm(w) in got for w in want]
+    places = [sum(hits[i:i + LONGCTX_RUN]) / LONGCTX_RUN for i in range(0, len(hits), LONGCTX_RUN)]
+    return sum(hits) / len(hits), places
+
+
 def pick_model(base_url, timeout):
     try:
         with urllib.request.urlopen(base_url.rstrip("/") + "/models", timeout=timeout) as r:
@@ -363,7 +397,7 @@ def _parses(code):
 
 
 def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking, prefill, timeout, save_dir=None, tag="",
-              log=print, agent_context=24000):
+              log=print, agent_context=24000, longctx=()):
     """Run the workloads (and prefill sizes) and return {name: {"runs": [...], "median": {...}}}."""
     out = {}
     log(f"{'workload':<10} {'client tok/s':>12} {'server tok/s':>12} {'accept':>7} {'TTFT s':>7} {'tokens':>7} {'think':>6}  "
@@ -447,6 +481,41 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
         log(f"{name:<10} {fmt(m['prefill_tps'], ',.0f'):>12} {fmt(m['server_prompt_tps'], ',.0f'):>12} {'':>7} "
             f"{fmt(m['ttft_s'], '.2f'):>7} {int(m['prompt_tokens'] or 0):>7} {'':>6}  "
             f"{fmt(g.get('util_avg'), '.0f'):>4} {fmt(g.get('power_avg_w'), '.0f'):>4} {fmt(g.get('mem_max_mib'), '.0f'):>6}  prompt tok/s")
+
+    if longctx and not prefill:
+        stream_chat(url, model, prefill_prompt(4096), 2, False, timeout)  # the same one-off warm-up as above
+    for size in longctx:
+        # Reasoning off: one long prompt read, then ~1,500 tokens copied out of it (write speed with the context full,
+        # and how much of it the model recalls word for word).
+        name = f"longctx_{size // 1024}k"
+        rs = []
+        gpu = GpuSampler()
+        try:
+            with gpu:
+                for i in range(runs):
+                    prompt, want = longctx_prompt(size)
+                    r, text = stream_chat(url, model, prompt, LONGCTX_MAX_TOKENS, False, timeout)
+                    r["recall"], r["recall_places"] = longctx_recall(text, want)
+                    rs.append(r)
+                    if save_dir:  # the answer beside what it should have been, to see how a miss went wrong
+                        os.makedirs(save_dir, exist_ok=True)
+                        with open(os.path.join(save_dir, f"{name}{tag}-run{i + 1}.txt"), "w", encoding="utf-8") as f:
+                            f.write(f"# {r['prompt_tokens']} prompt tokens, recall {r['recall']:.0%} "
+                                    f"(10% / 50% / 90%: {' / '.join(f'{x:.0%}' for x in r['recall_places'])})\n"
+                                    "# expected\n" + "\n".join(want) + "\n# answer\n" + text + "\n")
+        except (RuntimeError, urllib.error.URLError, ConnectionError) as e:
+            out[name] = {"runs": rs, "error": f"{type(e).__name__}: {e}"}
+            log(f"{name:<10} failed after {len(rs)} run(s): {e}")
+            if not rs:
+                continue
+        m = {k: med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "read_tps",
+                                     "server_prompt_tps", "prompt_tokens", "tokens", "recall")}
+        m["gpu"] = g = gpu.summary() or {}
+        out[name] = {**out.get(name, {}), "runs": rs, "median": m}
+        log(f"{name:<10} {fmt(m['decode_tps']):>12} {fmt(m['server_tps']):>12} {fmt(m['draft_accept'], '.0%'):>7} "
+            f"{fmt(m['ttft_s'], '.2f'):>7} {int(m['tokens'] or 0):>7} {'':>6}  "
+            f"{fmt(g.get('util_avg'), '.0f'):>4} {fmt(g.get('power_avg_w'), '.0f'):>4} {fmt(g.get('mem_max_mib'), '.0f'):>6}  "
+            f"read {int(m['prompt_tokens'] or 0):,} tok at {fmt(m['read_tps'], ',.0f')} tok/s, recall {fmt(m['recall'], '.0%')}")
     return out
 
 
@@ -460,6 +529,7 @@ def main():
     p.add_argument("--workloads", default=",".join(SHORT), help="comma list of: " + ",".join(WORKLOADS) + " (or 'all')")
     p.add_argument("--agent-context", type=int, default=24000, help="prompt size of the agent workload, in tokens")
     p.add_argument("--prefill", default="", help="comma list of prompt sizes in tokens, e.g. 4096,16384,32000")
+    p.add_argument("--longctx", default="", help="comma list of prompt sizes: read, then copy out 60 records (recall)")
     p.add_argument("--thinking", action="store_true", help="leave reasoning on")
     p.add_argument("--save-dir", default="bench-out", help="where the game's code is written")
     p.add_argument("--timeout", type=float, default=1800)
@@ -470,6 +540,7 @@ def main():
     gmt = a.game_max_tokens or (28000 if a.thinking else 16384)
     workloads = ALL if a.workloads == "all" else [w for w in a.workloads.split(",") if w]
     prefill = [int(s) for s in a.prefill.split(",") if s]
+    longctx = [int(s) for s in a.longctx.split(",") if s]
     print(f"server {a.url}  model {model}  runs {a.runs}  max_tokens {a.max_tokens} (game {gmt})  thinking {a.thinking}")
     print("warming up...", flush=True)
     try:
@@ -477,7 +548,8 @@ def main():
     except (urllib.error.URLError, ConnectionError) as e:
         sys.exit(f"cannot reach {a.url}: {e}. Is scripts/serve.ps1 running?")
     results = run_suite(a.url, model, workloads, a.runs, a.max_tokens, gmt, a.thinking, prefill, a.timeout,
-                        a.save_dir, "-think" if a.thinking else "", lambda s: print(s, flush=True), a.agent_context)
+                        a.save_dir, "-think" if a.thinking else "", lambda s: print(s, flush=True), a.agent_context,
+                        longctx)
     if a.json:
         with open(a.json, "w") as f:
             json.dump({"url": a.url, "model": model, "args": vars(a), "results": results}, f, indent=2)

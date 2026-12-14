@@ -32,6 +32,47 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (02:25): long context: writing speed and recall to a million tokens
+
+Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (matrix.json, matrix.md, engine and
+server logs, every answer of the second start in `longctx/` beside what it should have been). A new workload,
+`longctx` (`bench.py --longctx`, `matrix.py --longctx`): the prompt is the prefill test's document of record lines,
+but with values drawn from a hash of a fresh seed, so the model can't work them out; then it is asked to copy out 20
+records from 10%, 50% and 90% of the way in, word for word. Reasoning off, greedy. It gives the writing speed with the
+whole prompt in context, and recall: the share of the 60 lines written exactly (a dropped final full stop allowed).
+
+Two starts of `max` (1M context, NVFP4 KV cache, `--prefill 8192`, RAM copy pinned): `nvfp4:max` at 02:11 with
+18,176 MiB available (RAM copy 9.77 GiB), 2 runs per size; `nvfp4:max@lc2` at 02:20 with 20,007 MiB (RAM copy 11.45
+GiB), 3 runs per size. 1,239–1,241 MiB of VRAM in use before load.
+
+| Prompt | read tok/s | write tok/s | drafts accepted | recall, each run | recall at 10% / 50% / 90% |
+|---|---:|---:|---:|---|---|
+| 33K | 18,047 · 18,643 | 702 · 684 | 93–94% | 100%, 100%, 100% | 100% / 100% / 100% |
+| 135K | 18,167 · 17,329 | 644 · 660 | 92–93% | 100%, 100%, 97% | 100% / 97% / 100% |
+| 556K | – · 12,587 | – · 274 | 89% | (first start, strict grading: ≥33%, ≥67%) | – |
+| 1.02M | 7,847 · 6,503 | 158 · 115 | 88–91% | 35%, 33%, 33% | 35% / 0% / 67% |
+
+Speeds are the second start · the first (client medians); recall is the second start's.
+
+- **Writing with the context full:** 644–702 tok/s up to 135K, 274 at 556K, 115–158 at 1.02M. The copying task
+  accepts ~90% of the drafts, so these run faster than free writing; the drop with length is the point. At 1.02M the
+  start with 1.7 GiB more RAM copy read 21% and wrote 37% faster.
+- **Recall is exact to 135K** (2 wrong values in 180 lines). **At 1.02M it is a third:** each run copied one span
+  perfectly and wrote plausible but wrong values for the other two (39–40 wrong lines, none missing), and the middle
+  span failed in all three runs.
+- **Not a stretched context:** the model card gives 1,048,576 tokens natively, and Basalt logs no rope scaling for
+  the pack. What's left: the model itself, its sparse attention (each query reads only its top-scoring keys), or the
+  4-bit NVFP4 KV cache `long` and `max` use (Basalt also offers int8 and fp16). Next: int8 against NVFP4 KV at 556K.
+- **The 556K prompt failed in the second start:** Basalt's RAM guard stopped the read at 360,448 of 555,566 tokens.
+  The idle slot had kept the previous 135K conversation in RAM (1,046 MiB). Basalt does that even with the
+  conversation cache off (`conversation-cache-mib 0`, its default; the idle slot's own image sits outside that budget,
+  floor `conversation-cache-min-free-mib` 2560). The guard let that conversation go only after it had stopped the
+  request.
+- **The first start was graded strictly** (a line without its final full stop counted as a miss) and its answers
+  weren't saved: its 135K runs scored 100% and 0%, and the second start's saved 0% run turned out to be every value
+  right without the full stops. So its 556K (33%, 67%) and 1.02M (63%, 65%) recall are lower bounds. `bench.py` now
+  allows the full stop and saves every answer.
+
 ## 2026-12-14 (02:08): every mode on today's defaults, and a million-token prompt
 
 Raw data and report: [`benchmarks/2026-12-14-modes/`](benchmarks/2026-12-14-modes/). One start per mode through

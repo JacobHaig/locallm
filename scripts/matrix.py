@@ -209,7 +209,9 @@ def main():
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--prefill-runs", type=int, default=2)
     p.add_argument("--prefill", default="", help="comma list of prompt sizes, overriding each config's own")
-    p.add_argument("--reasoning", default="off,on", help="off, on, or off,on")
+    p.add_argument("--reasoning", default="off,on", help="off, on, off,on, or none (skip the workloads)")
+    p.add_argument("--longctx", default="", help="comma list of prompt sizes: read one, then copy out 60 records from "
+                   "it (write speed with the context full, and recall); --prefill-runs runs each")
     p.add_argument("--vram-ballast-mib", type=int, default=0,
                    help="once the server is ready, hold this much VRAM (scripts/vram_ballast.py) while it is benchmarked")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-matrix"))
@@ -281,7 +283,7 @@ def main():
                 time.sleep(3)
                 session["vram_ballast"] = {"mib": a.vram_ballast_mib, "line": line, "vram_used_mib": gpu_used_mib()}
                 log(f"  {line}; VRAM used now {session['vram_ballast']['vram_used_mib']} MiB")
-            for rmode in ([] if a.load_only else a.reasoning.split(",")):
+            for rmode in ([] if a.load_only else [r for r in a.reasoning.split(",") if r not in ("", "none")]):
                 think = rmode == "on"
                 log(f"--- reasoning {rmode}")
                 bench.wait_ready(URL, model, 60, think)
@@ -298,6 +300,14 @@ def main():
                 for w in res.values():
                     w["session"] = session["at"]
                 entry.setdefault("prefill", {}).update(res)
+            longctx = [int(x) for x in a.longctx.split(",") if x]
+            if longctx and not a.load_only:
+                log("--- long context: read, then copy out 60 records")
+                res = bench.run_suite(URL, model, [], a.prefill_runs, 0, 0, False, [], 3600, os.path.join(a.out, "longctx"),
+                                      f"-{slug}", log=log, longctx=longctx)
+                for w in res.values():
+                    w["session"] = session["at"]
+                entry.setdefault("longctx", {}).update(res)
             entry.pop("error", None)
         except Exception as e:
             entry["error"] = f"{type(e).__name__}: {e}"
@@ -352,6 +362,24 @@ def write_md(data, path):
                 continue
             m = v["median"]
             lines.append(f"| {key} | {int(m['prompt_tokens'] or 0):,} | {f(m['prefill_tps'], ',.0f')} | {f(m['server_prompt_tps'], ',.0f')} | {f(m['ttft_s'], '.1f')}s |")
+    lc = [(key, name, v) for key, e in data["results"].items() for name, v in (e.get("longctx") or {}).items()]
+    if lc:
+        lines += ["", "Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the "
+                  "way in. Recall = share of those 60 lines written word for word.", "",
+                  "| Config | Prompt tokens | read tok/s | TTFT | write tok/s (client) | server | drafts accepted | tokens | recall "
+                  "(median) | each run | by place, all runs (10% / 50% / 90%) |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|"]
+        for key, name, v in lc:
+            if "median" not in v:
+                lines.append(f"| {key} | {name} | failed: {v.get('error', '?')} | | | | | | | | |")
+                continue
+            m = v["median"]
+            each = " ".join(f"{r['recall']:.0%}" for r in v["runs"] if r.get("recall") is not None)
+            pl = [r["recall_places"] for r in v["runs"] if r.get("recall_places")]
+            places = " / ".join(f"{sum(p[j] for p in pl) / len(pl):.0%}" for j in range(3)) if pl else "-"
+            lines.append(f"| {key} | {int(m['prompt_tokens'] or 0):,} | {f(m['read_tps'], ',.0f')} | {f(m['ttft_s'], '.1f')}s | "
+                         f"{f(m['decode_tps'], '.0f')} | {f(m['server_tps'], '.0f')} | {f(m['draft_accept'], '.0%')} | "
+                         f"{int(m['tokens'] or 0)} | {f(m['recall'], '.0%')} | {each} | {places} |")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
