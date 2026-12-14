@@ -87,10 +87,11 @@ the interleaved A/B (per start, over all sweeps: pageable 437–496 tok/s, pinne
 A 16K-chunk start has ~1 GiB more free when it sizes the copy, so it crosses the limit first. The default can cross
 it too when free RAM is high: vision off sat at 12.64 GiB, just pinned.
 
-**What `serve.ps1` sets (every NVFP4 mode):** `--prefill 8192` below 19.6 GiB available and `--prefill 16384` from
-there (since 2026-12-14; 16384 always on 2026-12-13), and above 19.6 GiB `--ram-reserve-mib` = 2048 + the excess, in
-256 MiB steps. The chunk rule: a 16K chunk borrows 2,004 slots, and Basalt's RAM copy holds that many slot copies only
-from ~19.6 GiB available; below it 8K chunks (1,143 slots) are covered and 16K chunks are not (next paragraph). Why that rule: with 16K chunks the copy comes out at
+**What `serve.ps1` sets (every NVFP4 mode):** `--prefill 8192` below 19.0 GiB available and `--prefill 16384` from
+there (since 2026-12-14 03:00; 19.6 GiB from 00:53; 16384 always on 2026-12-13), and above 19.6 GiB `--ram-reserve-mib`
+= 2048 + the excess, in 256 MiB steps. The chunk rule: a 16K chunk borrows 2,004 slots, and Basalt's RAM copy holds
+that many slot copies from ~19.0 GiB available (2,058–2,112 at 18.9–19.0 GiB); below it 8K chunks (1,143 slots) are
+covered and 16K chunks are not (next paragraph). Why that rule: with 16K chunks the copy comes out at
 Windows-available − 7.94 GiB (vision on; − 7.26 off), so it only crosses the limit above ~19.6 GiB, and the reserve
 shrinks it 1:1. A fixed larger reserve would be wrong: it also raises Basalt's RAM floor 1:1 (`ram floor` 4.3 → 5.3
 GiB at 3072), moving the placement cliff of §1b up. Interleaved A/B at ~20 GiB available (3 starts each):
@@ -107,8 +108,10 @@ agent prompt at 3.0K tok/s against 11.5K with 16K chunks and 13.0K with 8K chunk
 16.0K; writing 470 / 495 / 496. Smaller chunks borrow fewer slots than a small RAM copy can cover. At 18.0 GiB
 (`chunk-18.json`, 3 starts each) 8K still read the agent prompt 19% faster than 16K (18.2K / 15.3K) and 32K prompts 4%
 faster, 128K level, writing level: the copy held 1,148–1,332 slot copies, enough for 8K's 1,143 but not 16K's 2,004.
-At ~20 GiB, with both covered, 16K read 32K and 128K prompts 3–4% faster (one start each). Hence the 19.6 GiB switch.
-The 19.5 GiB run (`chunk-195.json`) waits for a desktop that leaves that much.
+With both covered, 16K reads 3–5% faster: at 19.5 GiB (`chunk-195.json`) the agent prompt 18.7K against 18.2K and
+128K prompts 19.3K against 18.3K, and at 19.0 GiB (`chunk-19.json`, the 16K starts at 18.9–19.0) 18.7K against 18.0K
+and 18.9K against 18.3K; writing level; 3 starts each, no overlap. Hence the switch at 19.0 GiB (2026-12-14; it was
+19.6, from one start at ~20 GiB).
 
 Override with `-EngineArgs '--prefill auto'` (Basalt's own sizing) or `--prefill 24576` / `--ram-reserve-mib N`.
 24K and 32K chunks read 32K prompts as fast and the agent prompt ~15% slower than 16K (`chunk-mid.json`).

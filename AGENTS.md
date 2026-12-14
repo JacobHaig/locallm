@@ -68,7 +68,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - Basalt pins its RAM copy of the experts only if it fits the GPU's DXGI non-local budget minus usage minus 1 GiB
   (~12.0 GiB vision on, 12.6–13.1 off). Over it, the copy stays pageable and writing drops 4.5–8.5%. Long-prompt reading
   depends on how many cache slots a prompt chunk borrows without a RAM copy (re-read from the SSD): 16K chunks borrow
-  2,004 (covered from ~19.6 GiB available), 8K chunks 1,143. `serve.ps1` passes `--prefill 8192` below 19.6 GiB
+  2,004 (covered from ~19.0 GiB available), 8K chunks 1,143. `serve.ps1` passes `--prefill 8192` below 19.0 GiB
   available and `16384` from there, plus above 19.6 GiB a larger `--ram-reserve-mib`, for every NVFP4 mode; sweeps
   that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). Each `matrix.py` session stores both facts as
   `sessions[].engine` (TUNING §1d).

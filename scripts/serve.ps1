@@ -62,16 +62,17 @@ if ($Stack -eq 'basalt' -and $Model -eq 'basalt-nvfp4') {
     }
     # Prompt chunk and pinned RAM copy (docs/TUNING.md section 1d, measured 2026-12-13/14 on -Mode long).
     # A prompt chunk borrows GPU expert-cache slots; those without a copy in Basalt's RAM copy are re-read from the
-    # SSD after every chunk. 16K chunks borrow 2,004 slots, and the RAM copy holds that many slot copies only from
-    # ~19.6 GiB available: below it 8K chunks (1,143 slots) read faster (agent prompt +19% at 18.0 GiB, +13% and
-    # 128K prompts 1.4x at 16.5 GiB, writing level); from it 16K reads 32K-128K prompts 3-4% faster. Either reads
-    # 32K-128K prompts ~2x faster than Basalt's own (auto) chunk.
+    # SSD after every chunk. 16K chunks borrow 2,004 slots, and the RAM copy holds that many slot copies from ~19.0
+    # GiB available (2,058-2,112 at 18.9-19.0 GiB, 1,148-1,189 at 18.0): below it 8K chunks (1,143 slots) read faster
+    # (agent prompt +19% at 18.0 GiB, +13% and 128K prompts 1.4x at 16.5 GiB, writing level); from it 16K reads 3-5%
+    # faster (3 starts each at 19.0 and at 19.5 GiB). Either reads 32K-128K prompts ~2x faster than Basalt's own (auto)
+    # chunk.
     # Basalt sizes its RAM copy of the experts at ~(available - 7.95 GiB) with them and pins it only up to ~12.0 GiB
     # (vision on; ~12.6-13.1 off, with the copy ~0.7 GiB larger); a pageable copy writes 4.5-8.5% slower. Above
     # ~19.6 GiB available, raise --ram-reserve-mib by as much to keep the copy pinned; below it keep the
     # default 2048, since the reserve also raises Basalt's RAM floor (the expert-placement cliff, section 1b).
     if ($EngineArgs -notmatch '--prefill(\s|$)') {
-        $chunk = if ($avail -lt 19.6) { 8192 } else { 16384 }
+        $chunk = if ($avail -lt 19.0) { 8192 } else { 16384 }
         $basaltDefaults += @('--prefill', "$chunk")
         Write-Host ("  {0} GiB RAM available: --prefill {1} (prompt chunk, docs/TUNING.md section 1d)." -f $avail, $chunk)
     }

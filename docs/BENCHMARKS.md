@@ -33,6 +33,29 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (02:47): the prompt chunk at 19.0 GiB, and `serve.ps1`'s switch moves down
+
+Same folder and method ([`chunk-19.json`](../config/sweeps/chunk-19.json), 2 variants × 3 rotations, 02:47–02:56,
+console in `console-c19.log`). The ballast held 344–1,396 MiB; the 16K starts began at 19,328–19,440 MiB available
+(18.9–19.0 GiB), the 8K starts at 19,435–19,513 (19.0–19.1); 1,244–1,299 MiB VRAM in use before load; kernel pools
+5.4–5.5 GB paged / 1.8 GB nonpaged; RAM copy pinned (11.0–11.2 GiB) and nothing on the SSD in all six. Medians across
+starts; write is the median of all 9 runs:
+
+| Prompt chunk | Agent read | 4K | 32K | 128K | Agent write | Borrowed slots without a RAM copy |
+|---|---:|---:|---:|---:|---:|---:|
+| `--prefill 16384` | **18,741** | **13,974** | **19,151** | **18,936** | **525** | 0 (the copy holds 2,058–2,112 of 2,004) |
+| `--prefill 8192` | 17,991 | 13,483 | 18,421 | 18,322 | 519 | 0 (2,152–2,205 of 1,143) |
+
+- **16K still reads 3–4% faster at 19.0 GiB**: agent prompt +4%, 32K +4%, 128K +3%, with no overlap between starts
+  (16K 18,718–18,764 / 19,122–19,363 / 18,718–18,987; 8K 17,696–18,385 / 18,216–18,489 / 18,025–18,331). 4K and
+  writing overlap.
+- Its copy still covered the 2,004 slots a 16K chunk borrows, by 54–108, at 18.9–19.0 GiB. The straight line from
+  18.0 and 19.5 GiB had put the edge at ~19,450 MiB; the copy grows faster than that between 18.0 and 19.0.
+- **`serve.ps1` now switches at 19.0 GiB** (was 19.6): `--prefill 16384` from 19.0 GiB available, 8192 below. Every
+  16K start here sat under 19.0 and was covered, so the line keeps ~0.1 GiB of margin. Close to the edge the cost of
+  either chunk is a few percent; well below it (18.0 GiB) 16K loses 19%. The `--ram-reserve-mib` rule (above 19.6
+  GiB, for the pin limit) is unchanged.
+
 ## 2026-12-14 (02:41): int8 against NVFP4 KV cache at 556K tokens
 
 Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@kvn` and `@kvi`; answers
@@ -83,7 +106,7 @@ starts; write is the median of all 9 runs:
 - **`serve.ps1`'s line at 19.6 GiB is a little high**: these starts sat at 19.4–19.5 GiB, where it would pick 8K and
   give up 3–5%, yet a 16K start's copy held 352–409 slot copies more than a 16K chunk borrows. On a straight line
   between the 18.0 GiB starts (1,148–1,189 copies) and these (2,356–2,413), a 16K start's copy reaches 2,004 at
-  ~19,450 MiB (19.0 GiB). The line stays at 19.6 until a start near 19.0–19.2 GiB confirms it.
+  ~19,450 MiB (19.0 GiB). Checked at 19.0 GiB (02:47, the section above): the line moved to 19.0.
 
 ## 2026-12-14 (02:25): long context: writing speed and recall to a million tokens
 
