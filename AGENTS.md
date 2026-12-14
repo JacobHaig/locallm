@@ -102,10 +102,12 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   accuracy on GSM8K, HumanEval, MATH-500 (last `\boxed{}`, LaTeX clean-up) and AIME 2025 (30), datasets pinned in
   `config/pins.json`. HumanEval runs the model's code in `python -I` with file and process calls disabled. All are
   public (likely trained on): compare modes and knobs, not models. Every mode scores the same within noise (2026-12-14:
-  GSM8K / HumanEval 93–99%, MATH-500 92–93%, AIME 12–14 of 30, reasoning off): two starts of one config differ by
-  ~1–2% of problems, and with reasoning on (sampling) one config moves by up to 6 problems in 250 between runs. Read
-  misses before trusting a new grader (the first math grader missed 11–15 right answers per mode). Use `--tag` for a
-  repeat, or `--merge` replaces the earlier result for that config and set.
+  GSM8K / HumanEval 93–99%, MATH-500 93–94%, AIME 12–14 of 30 with reasoning off; MATH-500 99%, AIME 27–29 with it
+  on): two starts of one config differ by ~1–2% of problems, and with reasoning on (sampling) one config moves by up
+  to 6 problems in 250 between runs. With reasoning on, `mtp` writes MATH-500 12–13% slower than `long` / `fast` (its
+  drafts are accepted less on thinking text). Read every miss before trusting a grader: three rounds of reading
+  turned 2–16 "wrong" MATH-500 answers per run right (`evals.py --regrade` rewrites saved runs; `--selftest` holds the cases).
+  Use `--tag` for a repeat, or `--merge` replaces the earlier result for that config and set.
 - `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).

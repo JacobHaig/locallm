@@ -132,6 +132,7 @@ def math_norm(s):
     """LaTeX answer clean-up, after Hendrycks et al.'s MATH grader: drop spacing, \\left/\\right, units, degrees,
     ordinals, percent and dollar signs, a leading 'x =', and write \\dfrac, \\frac12, \\frac9{19}, \\sqrt3 and _{5} one way."""
     s = s.strip().replace("\n", " ")
+    s = re.sub(r"\\\\\s*\[[\d.]+\s*(?:pt|em|ex|mm)\]", r"\\\\", s)  # a row break with spacing: \\[6pt]
     s = s.replace("\\\\", ";")  # a matrix row break, before the spacing commands below eat a backslash
     s = re.sub(r"\\(?:displaystyle|left|right|big|Big|bigl|bigr)", "", s)
     s = re.sub(r"\\[,;:! ]|\\q?quad", "", s)
@@ -142,8 +143,10 @@ def math_norm(s):
     # "... + 1 \text{(remainder ...)}"
     s = re.sub(r"(?<=[\w}])\s*\\(?:text|mbox|mathrm)\{\s*(?:[a-zA-Z ]+|\([^{}]*\))\s*\}(?:\^\{?\d\}?)?$", "", s)
     s = re.sub(r"\^\{?\\text\{(?:st|nd|rd|th)\}\}?$|\^\{(?:st|nd|rd|th)\}$", "", s)  # 12^{\text{th}}
+    s = re.sub(r"(?<=\S)\s*\\text\{\s*i\.\s*e\.?,?\s*\}.*$", "", s)  # "(-\infty,0] \text{i.e. } y \le 0": the restatement
     s = re.sub(r"\\(?:text|textbf|textrm|mathrm|mathbf|mbox|operatorname)\{([^{}]*)\}", r"\1", s)
     s = re.sub(r"(?<=[\w}])\s*\((?:remainder|where|for|with|when|or|and|i\.e|units?)\b[^()]*\)$", "", s)  # "+1 (remainder 2)"
+    s = re.sub(r"(?<=[\w}])\s*(?:\(\s*\\approx[^()]*\)|\\approx\s*-?[\d.,]+)$", "", s)  # "Navin (\approx 39.57)"
     s = s.replace(" ", "").rstrip(".")
     if s.count("=") == 1 and re.fullmatch(r"[a-zA-Z]{1,2}|[a-zA-Z]\([a-z]\)|\\?vec\{?\w\}?|v", s.split("=")[0]):
         s = s.split("=")[1]  # x=5, k=2, f(x)=..., \mathbf{v}=...
@@ -227,6 +230,23 @@ def _matrix(s):
     return (m[1], [x for x in re.split(r"[;&]", m[2])]) if m else None
 
 
+def _ijk(s):
+    """A normalized 'a i + b j + c k' vector (\\mathbf{i} is plain i by then) as [a, b, c] numbers, or None."""
+    e = _sympy(s, True)
+    syms = {str(x): x for x in e.free_symbols} if e is not None else {}
+    if not syms or not set(syms) <= {"i", "j", "k"}:
+        return None
+    import sympy
+    e = sympy.expand(e)
+    out = [e.coeff(syms[c]) if c in syms else sympy.Integer(0) for c in "ijk"]
+    if sympy.simplify(e - sum(out[n] * syms[c] for n, c in enumerate("ijk") if c in syms)) != 0:
+        return None
+    try:
+        return [float(x) for x in out]
+    except TypeError:
+        return None
+
+
 def _equal1(a, b):
     """One normalized answer against another: same text, same number, or the same expression."""
     if a == b:
@@ -250,11 +270,57 @@ def _items(s):
     return out if len(out) > 1 else None
 
 
+_VAR = r"[a-zA-Z]|\\(?:alpha|beta|gamma|delta|theta|lambda|mu|sigma|tau|phi|omega|rho|epsilon|varepsilon)"
+
+
+def _ineq_interval(s):
+    """A normalized inequality answer as interval notation: '3<\\lambda\\le4' -> '(3,4]', 'y\\le0' -> '(-\\infty,0]',
+    'x<2orx>3' -> '(-\\infty,2)\\cup(3,\\infty)'. None unless every part is a chain in one variable."""
+    s = re.sub(r"\\leqslant|\\leq|\\le(?!ft|ss)|\u2264", "\u2264", s)  # spaces are gone: "0\\lex"
+    s = re.sub(r"\\geqslant|\\geq|\\ge(?!ts)|\u2265", "\u2265", s)
+    s = s.replace("\\lt", "<").replace("\\gt", ">")
+    if not re.search("[<>\u2264\u2265]", s):
+        return None
+    out = []
+    for part in re.split(r"\\cup|\\lor|or|,", s):
+        t = re.split("([<>\u2264\u2265])", part)
+        up = {"<": ")", "\u2264": "]"}
+        down = {">": ")", "\u2265": "]"}
+        if len(t) == 3 and re.fullmatch(_VAR, t[0]) and t[2]:
+            op, c = t[1], t[2]
+            out.append(f"(-\\infty,{c}{up[op]}" if op in up else f"{'(' if op == '>' else '['}{c},\\infty)")
+        elif len(t) == 3 and re.fullmatch(_VAR, t[2]) and t[0]:
+            op, c = t[1], t[0]
+            out.append(f"{'(' if op == '<' else '['}{c},\\infty)" if op in up else f"(-\\infty,{c}{down[op]}")
+        elif len(t) == 5 and re.fullmatch(_VAR, t[2]) and t[0] and t[4] and t[1] in up and t[3] in up:
+            out.append(f"{'(' if t[1] == '<' else '['}{t[0]},{t[4]}{up[t[3]]}")
+        elif len(t) == 5 and re.fullmatch(_VAR, t[2]) and t[0] and t[4] and t[1] in down and t[3] in down:
+            out.append(f"{'(' if t[3] == '>' else '['}{t[4]},{t[0]}{down[t[1]]}")
+        else:
+            return None
+    return "\\cup".join(out)
+
+
+def _same_intervals(a, b):
+    """Two unions of intervals with the same brackets and endpoints ('+\\infty' as '\\infty')."""
+    def parts(s):
+        s = s.replace("+\\infty", "\\infty")
+        ps = [re.fullmatch(r"([(\[])([^,]+),([^,]+)([)\]])", x) for x in s.split("\\cup")]
+        return [(m[1], m[2], m[3], m[4]) for m in ps] if all(ps) else None
+    pa, pb = parts(a), parts(b)
+    return bool(pa and pb and len(pa) == len(pb) and all(
+        x[0] == y[0] and x[3] == y[3] and _equal1(x[1], y[1]) and _equal1(x[2], y[2]) for x, y in zip(pa, pb)))
+
+
 def math_equal(got, gold):
     """True when two final answers are the same after clean-up: as text, as numbers, as expressions, as vectors (entry
     by entry, a scalar in front multiplied in), or as unordered lists and sets ('1, -2' against '-2, 1', a \\pm b
-    against both values). A reply's 'tan A = 2' counts as 2, '(E) Hyperbola' as E, 'East' as 'east'."""
+    against both values). A reply's 'tan A = 2' counts as 2, '(E) Hyperbola' as E, 'East' as 'east', and against an
+    interval answer '3 < \\lambda \\le 4' as (3,4], 'x<2 or x>3' as (-\\infty,2)\\cup(3,\\infty)."""
     a, b = math_norm(got), math_norm(gold)
+    parts = [re.fullmatch(r"([a-zA-Z])=([^=]+)", x) for x in a.split(",")]
+    if len(parts) > 1 and all(parts) and len({m[1] for m in parts}) == 1 and "=" not in b:
+        a = ",".join(m[2] for m in parts)  # x=3,x=5,x=7: the list 3,5,7
     if "=" in a and "=" not in b:
         a = a.rsplit("=", 1)[1]
     m = re.match(r"\(?([A-E])\)", a)
@@ -265,14 +331,22 @@ def math_equal(got, gold):
     if _equal1(a, b):
         return True
     ma, mb = _matrix(a), _matrix(b)
+
+    def entries(m):
+        c = _value(m[0]) if m[0] else 1.0
+        return [_value(x) * c if c is not None and _value(x) is not None else None for x in m[1]], m
+
+    def close(xa, xb):
+        return all(abs(x - y) <= 1e-6 * max(1.0, abs(y)) for x, y in zip(xa, xb))
+
     if ma and mb:
-        def entries(m):
-            c = _value(m[0]) if m[0] else 1.0
-            return [_value(x) * c if c is not None and _value(x) is not None else None for x in m[1]], m
         (xa, ra), (xb, rb) = entries(ma), entries(mb)
         if len(xa) == len(xb) and all(x is not None for x in xa + xb):
-            return all(abs(x - y) <= 1e-6 * max(1.0, abs(y)) for x, y in zip(xa, xb))
+            return close(xa, xb)
         return not ra[0] and not rb[0] and len(ra[1]) == len(rb[1]) and all(_equal1(x, y) for x, y in zip(ra[1], rb[1]))
+    if mb and not ma and re.search(r"\\mathbf\{[ijk]\}", got):  # 2\mathbf{i} - \mathbf{j} + 3\mathbf{k}
+        xa, xb = _ijk(a), entries(mb)[0]
+        return bool(xa and len(xb) == 3 and None not in xb and close(xa, xb))
     pa, pb = _items(a), _items(b)
     if pa and pb and len(pa) == len(pb):
         left = list(pb)
@@ -282,6 +356,9 @@ def math_equal(got, gold):
                 return False
             left.remove(hit)
         return True
+    if re.fullmatch(r"[(\[].*,.*[)\]]", b):  # an interval answer written as inequalities: 3 < \lambda \le 4
+        ia = _ineq_interval(a)
+        return ia is not None and _same_intervals(ia, b)
     return False
 
 
@@ -416,6 +493,17 @@ MATH_CASES = [
     (r"x^{8}+x^{7}+x^{6}+x^{5}+x^{4}+x^{3}+x^{2}+x+1\ \ \text{(remainder } 2\text{)}", "x^8 + x^7 + x^6 + x^5 + x^4 + x^3 + x^2 + x + 1", 1),
     ("x^{8}+x^{7}+x+2", "x^8 + x^7 + x + 1", 0), (r"\sin T = \dfrac{\sqrt{21}}{5}", r"\frac{\sqrt{21}}{5}", 1), (r"\square = 3", "3", 1),
     ("x^2-x", "x(x-1)", 1), ("2^{1000}", "1", 0), (r"\text{Eve}", r"\text{east}", 0), ("f(x)", "f(x)", 1),
+    (r"3 < \lambda \le 4", "(3,4]", 1), (r"3 \le \lambda \le 4", "(3,4]", 0), (r"y \le 0", r"(-\infty, 0]", 1),
+    ("y < 0", r"(-\infty, 0]", 0), (r"x<2 \text{ or } x>3", r"(-\infty, 2) \cup (3, \infty)", 1),
+    (r"x<2 \text{ or } x>4", r"(-\infty, 2) \cup (3, \infty)", 0), (r"x \geq \frac12", r"[0.5,\infty)", 1),
+    (r"4 \ge x > 3", "(3,4]", 1), (r"x \le 4", "(3,4]", 0), (r"\text{Navin} \;(\approx \$39.57)", r"\text{Navin}", 1),
+    (r"\frac{\pi}{4} \approx 0.785", r"\frac{\pi}{4}", 1), (r"\text{Nate} \;(\approx \$39.57)", r"\text{Navin}", 0),
+    (r"(-\infty,\,0] \quad \text{i.e. } y \le 0", r"(-\infty, 0]", 1), (r"(-\infty,\,1] \quad \text{i.e. } y \le 1", r"(-\infty, 0]", 0),
+    (r"\dfrac{16}{49}\mathbf{i}+\dfrac{48}{49}\mathbf{j}+\dfrac{24}{49}\mathbf{k}", r"\begin{pmatrix} 16/49 \\ 48/49 \\ 24/49 \end{pmatrix}", 1),
+    (r"\dfrac{16}{49}\mathbf{i}+\dfrac{48}{49}\mathbf{j}-\dfrac{24}{49}\mathbf{k}", r"\begin{pmatrix} 16/49 \\ 48/49 \\ 24/49 \end{pmatrix}", 0),
+    (r"2\mathbf{i} - \mathbf{j}", r"\begin{pmatrix} 2 \\ -1 \\ 0 \end{pmatrix}", 1),
+    (r"x = 3,\ x = 5,\ x = 7", "3, 5, 7", 1), (r"x = 3,\ x = 5", "3, 5, 7", 0), (r"x = 3,\ y = 5", "3, 5", 0),
+    (r"\begin{pmatrix} -\dfrac{1}{3} \\[6pt] \dfrac{2}{3} \end{pmatrix}", r"\begin{pmatrix} -1/3 \\ 2/3 \end{pmatrix}", 1),
 ]
 
 

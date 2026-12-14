@@ -40,12 +40,53 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 | Mode | Reasoning | GSM8K | HumanEval | MATH-500 | AIME 2025 |
 |---|---|---:|---:|---:|---:|
-| long | off | 1,268 / 1,319 (96.1%) | 152 / 164 (92.7%) | 466 / 500 (93.2%) | 12 / 30 |
-| fast | off | 1,273 / 1,319 (96.5%) | 153 / 164 (93.3%) | 463 / 500 (92.6%) | 14 / 30 |
-| mtp | off | 1,269 / 1,319 (96.2%) | 153 / 164 (93.3%) | 466 / 500 (93.2%) | 14 / 30 |
-| long | on | 248, 242 / first 250 | 159, 157 / 164 | **492 / 500 (98.4%)** | **29 / 30** |
-| fast | on | 243, 245 / first 250 | 155, 160 / 164 | – | – |
-| mtp | on | 243 / first 250 | 157 / 164 | – | – |
+| long | off | 1,268 / 1,319 (96.1%) | 152 / 164 (92.7%) | 467 / 500 (93.4%) | 12 / 30 |
+| fast | off | 1,273 / 1,319 (96.5%) | 153 / 164 (93.3%) | 464 / 500 (92.8%) | 14 / 30 |
+| mtp | off | 1,269 / 1,319 (96.2%) | 153 / 164 (93.3%) | 469 / 500 (93.8%) | 14 / 30 |
+| long | on | 248, 242 / first 250 | 159, 157 / 164 | **495 / 500 (99.0%)** | **29 / 30** |
+| fast | on | 243, 245 / first 250 | 155, 160 / 164 | **495 / 500 (99.0%)** | 27 / 30 |
+| mtp | on | 243 / first 250 | 157 / 164 | **495 / 500 (99.0%)** | 28 / 30 |
+
+MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
+([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-14 (08:05): MATH-500 and AIME with reasoning on, every mode: same answers, MTP writes slower
+
+`fast` and `mtp` joined `long` (06:21) on the hard sets with reasoning on: `matrix.py --configs nvfp4:fast,nvfp4:mtp
+--evals math500,aime25 --reasoning on --merge`, the model card's sampling, one answer each, caps 32,768 / 40,960
+tokens (thinking budget 24,576 / 30,720). Starts at 07:01 and 07:28 with 17,221 / 17,296 MiB available, 1,358 / 1,315
+MiB VRAM in use before load, serve.ps1's defaults (8K chunks), RAM copy pinned, nothing on the SSD. Raw data:
+[`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/) (`console-8-math-reasoning-on-fast-mtp.log`,
+`evals/*-reason-on.jsonl`, report.html). Scores below are from the grader as of 08:05 (this section's last bullet).
+
+| Mode | MATH-500 | AIME 2025 | MATH write / overall tok/s | drafts accepted | median thinking | wall | AIME write / overall tok/s | drafts accepted | median thinking | wall |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| long (NVFP4 KV, 05:57) | **495 / 500** | 29 / 30 | 509 / 407 | 82% | 164 | 20.7 min | 434 / 397 | 79% | 3,571 | 9.2 min |
+| fast (int8 KV) | **495 / 500** | 27 / 30 | 506 / 410 | 81% | 166 | 17.0 min | 427 / 392 | 80% | 4,292 | 9.9 min |
+| mtp (int8 KV, MTP drafter) | **495 / 500** | 28 / 30 | **443** / 374 | 73% | 162 | 20.5 min | 416 / 383 | 72% | 4,660 | 11.6 min |
+
+- **Accuracy is the same on every mode**: 495 / 500 each on MATH-500, with 1–3 problems flipping each way between any
+  two; AIME 27–29 of 30, within two problems. Reasoning on against off: MATH-500 +30 / −2 (`long`), +33 / −2 (`fast`),
+  +30 / −4 (`mtp`); AIME +15 to +17. Level 5 MATH: 130–131 of 134 with reasoning on, 111–120 off.
+- **The MTP drafter is slower with reasoning on**: it writes MATH-500 12–13% slower than `long` / `fast` (443 against
+  506–509) and AIME 3–4% slower; its drafts are accepted less (72–73% against 79–82%). With reasoning off the gap was
+  6% on MATH-500 and none on AIME (05:42), so answer length alone doesn't explain it: the MTP head drafts thinking text
+  worse than the default drafter. Overall (thinking included) `mtp` finishes 8–9% fewer tokens per second on MATH-500.
+- **`fast` and `long` write the same** (506 against 509 on MATH-500, 427 against 434 on AIME): the int8 KV cache
+  costs nothing here and the NVFP4 one gains nothing at these lengths.
+- Thinking budget: `fast` hit it once on MATH-500 and twice on AIME, `mtp` three times on AIME (two of those right).
+  Free RAM's lowest point: 3,050 MiB (`fast`) and 3,008 MiB (`mtp`) available, 960–1,000 MiB above the RAM guard.
+- **Grading, read by hand again**: of `fast`'s 9 MATH-500 misses 4 were right, of `mtp`'s 7 two; the same forms hid
+  5 more misses in the other runs, and reading every remaining miss on all six runs found 3 more (one the vector noted
+  at 06:21). The forms: intervals written as inequalities (`3 < \lambda \le 4` for
+  `(3,4]`, `y \le 0`, `x<2 \text{ or } x>3`), a trailing remark (`\text{Navin} \;(\approx \$39.57)`, `(-\infty,0]
+  \quad \text{i.e. } y \le 0`), a vector in `\mathbf{i}, \mathbf{j}, \mathbf{k}` form, a list of `x = 3,\ x = 5,\ x =
+  7`, and matrix rows with spacing (`\\[6pt]`). `evals.py` reads them all now (82 self-test cases, among them the
+  wrong `3 \le \lambda \le 4` for `(3,4]`), and `--regrade` changed 14 answers, all wrong → right: MATH-500 with
+  reasoning off is now 467 / 464 / 469 (`long` / `fast` / `mtp`, was 466 / 463 / 466), with it on 495 for `long` (was
+  492). AIME is unchanged: its misses are wrong integers, four fractions and two replies cut off at 16,384 tokens. What's left is real: wrong values, replies cut
+  off at 4,096 tokens (reasoning off), one non-answer ("the roots of ..."), and problem 284, where `\cot^{-1}` with
+  range (0, π) gives two more roots than the reference's convention.
 
 ## 2026-12-14 (06:58): smaller prompt chunks at ~17 GiB: 8K stays
 
@@ -179,6 +220,9 @@ Output and prompt tok/s, client medians; each cell is round 1 / round 2.
 
 ## 2026-12-14 (06:21): MATH-500 and AIME 2025, reasoning on: thinking is worth it on hard problems
 
+**Regraded at 08:05**: MATH-500 is now 495 (reasoning on) and 467 (off) for `long`; the figures below are as first
+written ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
 `long` only, reasoning on with the model card's sampling, one answer each: `matrix.py --configs nvfp4:long --evals
 math500,aime25 --reasoning on`. Caps 32,768 tokens for MATH-500 and 40,960 for AIME (Basalt keeps 8,192 / 10,240 for
 the answer, so thinking gets up to 24,576 / 30,720). Start at 05:57 with 17,282 MiB available, 1,290 MiB VRAM in use
@@ -206,6 +250,9 @@ before load, 8K chunks. Raw data: `console-7-math-reasoning-on.log`, `evals/*-re
 - Free RAM held: lowest 2,651 MiB available during the AIME set, 603 MiB above the RAM guard.
 
 ## 2026-12-14 (05:42): MATH-500 and AIME 2025, reasoning off: still no difference between modes
+
+**Regraded at 08:05**: MATH-500 is now 467 / 464 / 469 (`long` / `fast` / `mtp`); the figures below are as first
+written ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
 GSM8K and HumanEval sit at 93–99% on every mode, so `evals.py` gained two harder sets (pinned in `config/pins.json`):
 MATH-500, 500 competition problems in five levels, graded on the last `\boxed{}`; and AIME 2025, 30 problems with
@@ -237,7 +284,8 @@ use before load, serve.ps1's defaults (8K chunks). Raw data in [`benchmarks/2026
 - **By level** (`long`): 42 / 43, 89 / 90, 101 / 105, 115 / 128, 119 / 134 for levels 1–5. The misses are real
   mistakes in the harder half, plus 4–9 replies per mode cut off at 4,096 tokens.
 - **The MTP drafter's deficit shrinks with longer answers**: −20% on GSM8K (78-token answers), −10% on HumanEval
-  (~160), −6% on MATH-500 (~300), none on AIME (~1,200): 457–458 against 451–489 tok/s.
+  (~160), −6% on MATH-500 (~300), none on AIME (~1,200): 457–458 against 451–489 tok/s. (With reasoning on it grows
+  again, to 12–13% on MATH-500: 08:05.)
 
 ## 2026-12-14 (05:00): accuracy, reasoning on: a few more right, mostly on HumanEval
 
