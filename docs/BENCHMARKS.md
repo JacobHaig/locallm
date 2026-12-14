@@ -104,8 +104,8 @@ Write tok/s, median of the starts (release `rel-2..4`, main `main-1..4`, revert 
   18.0–21.7 with the fusion and 17.8–18.9 without. **Follow-up (10:36), the lead refuted**: three more rounds of
   main against the revert, JSON and agent only ([`basalt-945.json`](../config/sweeps/basalt-945.json), 16.5–16.9 GiB
   available, no RAM warnings; [`benchmarks/2026-12-14-basalt-945/`](benchmarks/2026-12-14-basalt-945/)): JSON 507,
-  540, 478 with `945cafc` against 483, 544, 539 without; agent 512, 534, 536 against 548, 539, 526. One build's JSON
-  spans 478–544 across starts. `945cafc` makes no measurable difference here.
+  540, 478 with `945cafc` against 483, 544, 539 without; agent 512, 534, 536 against 548, 539, 526. Each build's JSON
+  spans ~75 tok/s across starts (main 478–554, the revert 470–544). `945cafc` makes no measurable difference here.
 - **Main sizes its CPU pool by measuring**: it starts 23 workers and its first decode windows time them against 15;
   every start kept 15 (15: 17.8–21.7 ms/GB, 23: 27.5–57.9), the count the release starts with and the pool sweep
   chose (01:35).
