@@ -239,7 +239,8 @@ AB_SETS = {"ab": "A/B: prompt chunk and vision, replicated starts",
            "kn": "A/B: Basalt engine knobs (RAM held at 18.0 GiB available), replicated starts",
            "vr": "A/B: VRAM reserve and drafter window, with long prompts (RAM held at 18.0 GiB available), replicated starts",
            "vp": "A/B: VRAM reserve when another program takes VRAM after load (RAM held at 18.0 GiB available), replicated starts",
-           "vq": "A/B: 700 against 400 MiB VRAM reserve when another program takes VRAM after load (RAM held at 16.5 GiB available), replicated starts"}
+           "vq": "A/B: 700 against 400 MiB VRAM reserve when another program takes VRAM after load (RAM held at 16.5 GiB available), replicated starts",
+           "pw": "A/B: CPU pool size with Basalt's wait counters on (RAM held at 16.0 GiB available), replicated starts"}
 
 
 def ab_section(results, set_):
@@ -261,9 +262,10 @@ def ab_section(results, set_):
         vb = ((sorted(groups[v])[0][2].get("sessions") or [{}])[-1]).get("vram_ballast")
         if vb:
             flags[v] = ("" if flags[v] == "defaults" else flags[v] + " ") + f"+ {vb['mib']} MiB VRAM taken after load"
-    # When the first variant runs the defaults, every other row is read against it: a dashed line at its median in
-    # each panel, and the change in the table.
-    ref = variants[0] if flags[variants[0]] == "defaults" and len(variants) > 2 else None
+    # When the first variant runs the defaults (or flags every other variant also starts with, e.g. diagnostics), every
+    # other row is read against it: a dashed line at its median in each panel, and the change in the table.
+    base = flags[variants[0]]
+    ref = variants[0] if len(variants) > 2 and (base == "defaults" or all(flags[v].startswith(base) for v in variants)) else None
     if len(set(chunks.values())) == len(variants) and all(c in CHUNKS for c in chunks.values()):
         colour = {v: SERIES[CHUNKS.index(chunks[v]) % len(SERIES)] for v in variants}
     elif len(variants) <= len(SERIES):
@@ -276,7 +278,7 @@ def ab_section(results, set_):
         panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
                   (("Prose", "prose"), ("Code", "code"), ("Code edit", "edit"), ("3D Snake game", "game"),
                    ("Agent task", "agent"))] + [("Agent task: read tok/s", lambda e: off(e, "agent", "read"))]
-    elif set_ in ("vr", "vp", "vq"):  # the reserve gives the expert cache more slots: writing, and reading short and long prompts
+    elif set_ in ("vr", "vp", "vq", "pw"):  # the reserve gives the expert cache more slots: writing, and reading short and long prompts
         panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
                   (("Code", "code"), ("3D Snake game", "game"), ("Agent task", "agent"))] + [
                   ("Agent task: read tok/s", lambda e: off(e, "agent", "read")),
@@ -331,7 +333,8 @@ def ab_section(results, set_):
         out.append(f"<div><h3>{esc(title)}</h3>{''.join(svg)}</div>")
     legend = "<p class='note'>" + " · ".join(f"<b>{esc(v)}</b>: <code>{esc(f)}</code>" for v, f in flags.items()) + "</p>"
     if ref:
-        legend += (f"<p class='note'>The dashed line in each panel is the median of <b>{esc(ref)}</b> (the defaults); the "
+        what = "the defaults" if base == "defaults" else "the reference"
+        legend += (f"<p class='note'>The dashed line in each panel is the median of <b>{esc(ref)}</b> ({what}); the "
                    "table gives each knob's change against it.</p>")
     pct = lambda m, r: (lambda d: f"{d:+d}%" if d else "±0%")(round(100 * (m / r - 1)))
     med = lambda v, get: (lambda ys: statistics.median(ys) if ys else None)([y for y in (get(e) for _, _, e in groups[v]) if y])
@@ -721,7 +724,7 @@ background:var(--secondary,#f4f4f5);color:var(--secondary-foreground,#171717);cu
 .bars td.barc span{font-weight:600;font-size:12px;margin-left:6px;vertical-align:middle}
 .bars td.stack{text-align:left;padding:6px 4px}.bars td.stack span{font-weight:600;font-size:12px;margin-left:6px;vertical-align:middle}
 .stk{display:inline-flex;gap:2px;width:calc(100% - 40px);height:14px;vertical-align:middle}.seg2{height:14px;border-radius:3px;flex-shrink:1}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:4px 28px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:4px 28px}
 .viz code{font-family:var(--font-mono,ui-monospace,monospace);font-size:12px}
 #tip{position:fixed;pointer-events:none;background:var(--popover,#fff);color:var(--popover-foreground,#171717);
 border:1px solid var(--border,#e5e5e5);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.15);

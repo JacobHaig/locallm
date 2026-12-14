@@ -30,6 +30,47 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (01:35): why Basalt's 15 CPU workers win
+
+Raw data and report: [`benchmarks/2026-12-14-pool-wait/`](benchmarks/2026-12-14-pool-wait/)
+([`pool-wait.json`](../config/sweeps/pool-wait.json)). The knob sweep found 8 and 23 workers slower than Basalt's own
+15 and left the why open. Same three pool sizes, each with `--decode-timing --wait-stats`, two rotations, 01:25–01:35:
+NVFP4 `long` on the `serve.ps1` defaults (`--prefill 8192`), `scripts/ballast.py` holding 16.0–16.2 GiB available at
+every start, RAM copy pinned (8.2–8.5 GiB), every expert in RAM or VRAM, 1,172–1,225 MiB of VRAM in use before load,
+6,033–6,083 cache slots. Reasoning off, 3 runs each. Output tok/s, median of all runs of both starts:
+
+| Pool | code | 3D Snake | agent write | agent read |
+|---|---:|---:|---:|---:|
+| 15 (Basalt's auto: 7 P-cores + 8 E-cores) | 390 | 428 | 531 | 13,442 |
+| 8 | 393 (+1%) | 405 (−5%) | 478 (−10%) | 12,665 (−6%) |
+| 23 | 358 (−8%) | 392 (−8%) | 447 (−16%) | 13,532 (+1%) |
+
+The same direction as the knob sweep at 18.0 GiB (8: −5 / −5 / −6%; 23: −8 / −10 / −12% on code / game / agent).
+Basalt's counters per decode window, both starts pooled (median; the wait from 4–18 blocks of 200 windows each):
+
+| Pool | GPU waits for the CPU (code / game / agent) | verify call (game / agent) | outside the call | CPU work lands after the doorbell: 1 expert · 4 · 7+ |
+|---|---|---|---:|---|
+| 15 | 0.89 / 0.83 / 1.23 ms | 8.38 / 9.71 ms | 1.77–1.86 ms | 92 · 135 · 208 µs |
+| 8 | 1.98 / 1.29 / 1.82 ms | 8.85 / 10.26 ms | 1.78–1.89 ms | 99 · 176 · 287 µs |
+| 23 | 1.82 / 2.07 / 2.79 ms | 9.64 / 11.10 ms | 1.70–1.76 ms | 131 · 183 · 245 µs |
+
+- **The whole loss is the wait.** Against 15 workers the verify call grew by about what the wait grew: on the game
+  +0.47 ms (wait +0.46) with 8 workers and +1.26 ms (wait +1.24) with 23; on the agent task +0.55 (+0.59) and
+  +1.39 (+1.56). The time outside the call (drafting) didn't move, and the GPU's own experts finished 69–70 µs after
+  the doorbell in all three.
+- **8 workers queue.** One CPU expert in a layer lands almost as fast as with 15 (99 against 92 µs), but each further
+  expert adds more: 287 against 208 µs at seven or more.
+- **23 workers start slow.** Every layer's CPU work lands ~40 µs later even with a single expert (131 against 92 µs),
+  and more experts add less than with 15 (245 µs at seven or more). Most layers carry one or two CPU experts, so the
+  fixed cost dominates. Where it comes from (waking and joining more threads, the extra E-cores, sharing RAM bandwidth)
+  isn't measured.
+- **The RAM guard stopped two requests.** In the second rotation the third agent request of both the 8- and the
+  23-worker start sat 30 s with Basalt's free RAM at 1,839–2,043 MiB, under its 2,048 MiB guard, and was stopped;
+  those two rows pool 5 runs. The desktop had freed RAM by then, so the ballast held 708–852 MiB instead of 144–528
+  to bring Windows down to the same ~16,390 MiB available; why that left less room for the agent task isn't measured.
+
+Verdict: keep Basalt's auto pool. The counters now say why the knob sweep came out as it did.
+
 ## 2026-12-14 (01:21): where a decode window's time goes
 
 Raw data and report: [`benchmarks/2026-12-14-decode-timing/`](benchmarks/2026-12-14-decode-timing/) (the engine log
@@ -251,6 +292,7 @@ Not submitted upstream.
 | RTX 5070 Ti PCIe 5 ×16, Core i5-13600K, 96 GB | 76.5 GB/s | 176 | 637 | 216 | 429 | 7,408 | 13,142 |
 | RTX 5060 Ti PCIe 4 ×8, Ryzen 5 9600X, 64 GB | 61.0 GB/s | 144 | 402 | 193 | 308 | 7,804 | 8,052 |
 | RTX 5090 PCIe 5 ×16, Ryzen 9 9950X3D, 62 GB | 67.0 GB/s | 387 | 1,130 | 472 | 800 | 23,291 | 29,647 |
+| RTX 5090 PCIe 5 ×8, Ryzen 7 9800X3D, 64 GB (added 2026-12-14) | 70.8 GB/s | 506 | 1,462 | 611 | 1,084 | 31,112 | 37,467 |
 
 - This PC lands 3.5–8% under the 7800X3D / 5070 Ti / 31 GB box, the closest match, on every column, despite the faster
   card and RAM. Basalt computes RAM-held experts on the CPU and warns here that this CPU has no AVX-512, but its
@@ -259,6 +301,9 @@ Not submitted upstream.
   measured. The desktop's 1.7 GiB of app VRAM is another difference.
 - Acceptance matches across PCs (struct 94.1% here, 94.3–94.6% elsewhere; prose 58.9% vs 58.9–62.4%), so the drafter
   isn't the difference.
+- The two RTX 5090 rows (32 GB of VRAM: every expert fits on the card) show what Windows allows with no CPU-held
+  experts: 800 and 1,084 decode. The faster one is the ×8 card on the 8-core 9800X3D at an 800 W limit (the other:
+  ×16, 16 cores, 600 W); two rows can't say which of those matters.
 - Against our own suite (`@nd`, 16K chunks, warm): the community prose fixture writes 219 vs our prose 203–242, and
   struct 678 vs our edit 693–747. The preset's prompts are cold single requests with the auto chunk; its 16K prompt
   (12.4K) reads below our warm 32K (16.0–19.1K with 16K chunks).
