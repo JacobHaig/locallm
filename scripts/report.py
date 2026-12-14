@@ -196,14 +196,17 @@ def prefill_chart(results, keys):
         for x, y in pts:
             out.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="4.5" fill="{c}" stroke="var(--card,#fff)" stroke-width="2" '
                        f'class="mark" data-tip="{esc(f"{label(k)}: {x:,} tokens read at {y:,.0f} tok/s ({x / y:.1f} s)")}"/>')
-    # End labels, pushed apart so none overlap (>= 15 px).
-    ends = sorted(((Y(p[-1][1]), X(p[-1][0]), k) for k, p in series))
+    # End labels in the right margin for lines that reach the largest prompt, pushed apart (>= 15 px). A line that
+    # stops earlier (a smaller max context, or a failed size) is named by the legend only: a label there would sit
+    # on the lines that go on.
+    ends = sorted(((Y(p[-1][1]), X(p[-1][0]), k) for k, p in series if p[-1][0] >= max(xs) * 0.95))
     placed = []
     for y, x, k in ends:
         y = max(y, placed[-1][0] + 15) if placed else y
         placed.append((y, x, k))
     for y, x, k in placed:
-        out.append(f'<text x="{x + 10:.1f}" y="{y + 4:.1f}" class="lbl">{esc(label(k))}</text>')
+        out.append(f'<text x="{x + 10:.1f}" y="{y + 4:.1f}" class="lbl" paint-order="stroke" stroke="var(--card,#fff)" '
+                   f'stroke-width="3">{esc(label(k))}</text>')
     out.append("</svg>")
     legend = "<div class='legend'>" + "".join(f"<span><i style='background:{SERIES[i % len(SERIES)]}'></i>{esc(label(k))}</span>"
                                             for i, (k, _) in enumerate(series)) + "</div>"
@@ -763,8 +766,8 @@ def render(data, extras, prefill_keys, title, context):
         parts.append("<p class='note'>qwen4_fast doesn't report its reasoning-token count, so its reasoning shows as answer time.</p>")
     parts += [
         "<h2>Prompt reading speed</h2>",
-        "<p class='note'>Prompt tokens / time to first token, median of 2 runs after a warm-up. A missing point failed "
-        "(Basalt's RAM guard stopped the request). Reading speed depends on free RAM and VRAM at the time; each run's "
+        "<p class='note'>Prompt tokens / time to first token, median of 2 runs after a warm-up. A missing point is a request that failed (Basalt's RAM "
+        "guard) or a prompt longer than the mode's context (fast and mtp: 64K). Reading speed depends on free RAM and VRAM at the time; each run's "
         "conditions are in matrix.json and docs/BENCHMARKS.md.</p>",
         prefill_chart(results, pk),
     ]

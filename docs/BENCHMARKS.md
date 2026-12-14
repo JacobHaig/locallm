@@ -20,12 +20,79 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 | 2026-12-13 | Basalt · NVFP4 · mtp | **273** | 426 | 513 | 687 | 383 | 16,558 (4K) | 0.9 GB |
 | 2026-12-13 | Basalt · NVFP4 · fast | 204 | 437 | **544** | 801 | **464** | 18,567 (4K) | 1.2 GB |
 | 2026-12-13 | **Basalt · NVFP4 · long, new default** (16K prompt chunks, pinned RAM copy), desktop apps open, 19.7 GiB free (`@newdef`) | 204 | 416 | 499 | 721 | 433 | **19,000** (135K) | 1.7 GB |
+| 2026-12-13 | Basalt · NVFP4 · fast, new default, apps open, 18.6 GiB free (`@nd`) | 203 | 394 | 516 | 747 | 439 | 17,909 (33K) | 1.7 GB |
+| 2026-12-13 | Basalt · NVFP4 · mtp, new default, apps open, 18.1 GiB free (`@nd`) | 242 | 404 | 516 | 693 | 447 | 17,274 (33K) | 1.7 GB |
+| 2026-12-13 | Basalt · NVFP4 · max (1M context), new default, apps open, 18.2 GiB free (`@nd`) | 204 | 400 | 476 | 736 | 419 | 17,008 (135K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 16.8 GiB free (`@desk`) | 209 | 389 | 482 | 719 | 426 | 5,175 (4K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 16.1 GiB RAM free | 206 | 381 | 497 | 701 | 405 | 2,861 (23K) | 1.7 GB |
 | 2026-12-13 | Basalt · NVFP4 · long, desktop apps open, 13.3 GiB free (5.6 GiB experts on SSD) | 167 | 161 | 350 | 491 | 179 | 3,007 (23K) | 1.7 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
+
+## 2026-12-13 (late night): Basalt's community preset, against other PCs
+
+`basalt-bench --community` (preset `community-1`, Basalt v0.7.3 build fc721dec25): three decode fixtures, then a 16K
+and a 64K prompt, each in a fresh engine (cold, one run each), int8 KV, 66K context, engine defaults otherwise (auto
+prompt chunk; no flags allowed). Same test as the rows other people posted to Basalt's
+[`docs/community/runs/`](https://github.com/jesdga95/basalt/tree/main/docs/community/runs/qwen4-35b-a3b). Here:
+23:09–23:11, same apps open, 18.2 GiB available, 1,765 MiB VRAM in use before; every start pinned a 10.6–10.7 GiB RAM
+copy. Raw: [`benchmarks/2026-12-13-community/`](benchmarks/2026-12-13-community/) (the row, console, engine logs).
+Not submitted upstream.
+
+| PC (all Windows, NVFP4, Basalt 0.7.3) | RAM read | prose | struct | conv | decode (token-weighted) | 16K prompt | 64K prompt |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **This PC**: RTX 5080 PCIe 5 ×16, Core Ultra 9 285K, 32 GB, apps open | 78.1 GB/s | 219 | 678 | 275 | 488 | 12,436 | 15,653 |
+| RTX 5070 Ti PCIe 4 ×16, Ryzen 7 7800X3D, 31 GB | 58.1 GB/s | 228 | 714 | 285 | 529 | 13,204 | 16,457 |
+| RTX 5070 Ti PCIe 5 ×16, Core i5-13600K, 96 GB | 76.5 GB/s | 176 | 637 | 216 | 429 | 7,408 | 13,142 |
+| RTX 5060 Ti PCIe 4 ×8, Ryzen 5 9600X, 64 GB | 61.0 GB/s | 144 | 402 | 193 | 308 | 7,804 | 8,052 |
+| RTX 5090 PCIe 5 ×16, Ryzen 9 9950X3D, 62 GB | 67.0 GB/s | 387 | 1,130 | 472 | 800 | 23,291 | 29,647 |
+
+- This PC lands 3.5–8% under the 7800X3D / 5070 Ti / 31 GB box, the closest match, on every column, despite the faster
+  card and RAM. Basalt computes RAM-held experts on the CPU, and it warns here that this CPU has no AVX-512 (the
+  7800X3D has it). That is a hypothesis, not tested. The desktop's 1.7 GiB of app VRAM is another difference.
+- Acceptance matches across PCs (struct 94.1% here, 94.3–94.6% elsewhere; prose 58.9% vs 58.9–62.4%), so the drafter
+  isn't the difference.
+- Against our own suite (`@nd`, 16K chunks, warm): the community prose fixture writes 219 vs our prose 203–242, and
+  struct 678 vs our edit 693–747. The preset's prompts are cold single requests with the auto chunk; its 16K prompt
+  (12.4K) reads below our warm 32K (16.0–19.1K with 16K chunks).
+
+## 2026-12-13 (late night): every mode on the new defaults
+
+Raw data: [`benchmarks/2026-12-13-modes/`](benchmarks/2026-12-13-modes/) (matrix.json with each start's placement and
+engine facts, server and engine logs, games, report.html). One start per mode through `serve.ps1` (`--prefill 16384`,
+no extra reserve: 18.1–18.8 GiB available, under 19.6), 22:51–23:09, same apps as the evening, 1,765–1,784 MiB VRAM
+in use before load. Every start put all experts in RAM and pinned its RAM copy (10.1–10.8 GiB). Reasoning off then on, 3
+runs each, then prompt reading (2 runs after a warm-up).
+
+| Mode | Reasoning | prose | code | JSON | edit | 3D Snake | agent read | agent write | agent total | agent answer | agent wall |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `long` (256K) | off | 207 | **405** | 508 | 719 | 428 | **18,490** | **519** | **443** | **443** | **8.4 s** |
+| `long` | on | 214 | 285 | 383 | 470 | 348 | 18,169 | 359 | 339 | 176 | 24.2 s |
+| `fast` (64K) | off | 203 | 394 | **516** | **747** | 439 | 17,321 | 507 | 422 | 422 | 8.5 s |
+| `fast` | on | 209 | 277 | 429 | 491 | 355 | 18,109 | 348 | 333 | 135 | 29.5 s |
+| `mtp` (64K) | off | **242** | 404 | **516** | 693 | **447** | 17,059 | 480 | 403 | 403 | 9.3 s |
+| `mtp` | on | 238 | 297 | 409 | 400 | 349 | 17,088 | 367 | 342 | 147 | 21.9 s |
+| `max` (1M) | off | 204 | 400 | 476 | 736 | 419 | 15,482 | 501 | 415 | 415 | 8.8 s |
+| `max` | on | 211 | 310 | 418 | 413 | 319 | 15,029 | 354 | 330 | 137 | 24.6 s |
+
+Prompt reading, tok/s (4K / 32K / 128K): `long` 13,341 / **19,093** / **18,031**; `fast` 13,587 / 17,909 / –;
+`mtp` 13,016 / 17,274 / –; `max` **13,616** / 16,026 / 17,008. `fast` and `mtp` run a 64K context, so their 128K
+prompt was refused (HTTP 400). All 48 game and agent outputs parse.
+
+- **Every mode now reads a 32K prompt at 16.0–19.1K tok/s.** The afternoon run (auto chunk, fewer apps, 17.2–21.2
+  GiB free) read 32K at 7.0K (`long`), 11.8K (`fast`), 11.9K (`mtp`), and 128K at 13.3K (`long`) and 12.0K (`max`).
+- `max` reads slower than `long` (agent 15.5K vs 18.5K) because its RAM copy is smaller (10.05 vs 10.82 GiB) while
+  its chunk borrows more slots (2,118 vs 2,004): 955 borrowed slots without a RAM copy against `long`'s 340. `fast`
+  and `mtp` borrow 1,643 and left 78 and 87 uncovered.
+- Writing, reasoning off: `fast` is within 4% of `long` on every workload, `max` within −6% to +2%. Two starts of
+  `long` tonight (`@newdef`, `@nd`) differ by up to 3% with reasoning off, so gaps under ~5% between single starts
+  are noise. With reasoning on (sampled at temperature 1.0, so each start writes different text) the same two starts
+  differ by up to 12% (JSON 433 vs 383, game 312 vs 348): compare reasoning-on rows only by large gaps. `mtp` writes
+  prose 17% faster than `long` (242 vs 207) and agent output 8% slower (480 vs 519), as in the afternoon (273 vs 212
+  prose).
+- **`long` stays the default**: it writes as fast as `fast`, holds 4× the context and reads long prompts fastest.
+  `mtp` remains the pick for prose-heavy chat.
 
 ## 2026-12-13 (night): prompt reading, the chunk size and the pin budget
 
