@@ -52,7 +52,7 @@ NAMES = {
     "llamacpp": "llama.cpp · UD-IQ4_XS",
 }
 SERIES = ["var(--chart-1,#257de0)", "var(--chart-2,#f47230)", "var(--chart-3,#00b894)", "var(--chart-4,#f2a600)",
-          "var(--chart-5,#ee7fac)"]
+          "var(--chart-5,#ee7fac)", "#7c5cd6"]  # 6th: validated with the five (dataviz validate_palette.js, light)
 
 
 def label(key):
@@ -226,10 +226,11 @@ def prefill_table(series):
             f"<thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table>")
 
 
-AB_TAG = re.compile(r"@(ab|cm|pf)-(.+)-(\d+)$")  # @<set>-<variant>-<n>
+AB_TAG = re.compile(r"@(ab|cm|pf|bd)-(.+)-(\d+)$")  # @<set>-<variant>-<n>
 AB_SETS = {"ab": "A/B: prompt chunk and vision, replicated starts",
            "cm": "A/B: prompt chunk size, replicated starts",
-           "pf": "A/B: 16K chunk with a larger RAM reserve (pinned RAM copy), replicated starts"}
+           "pf": "A/B: 16K chunk with a larger RAM reserve (pinned RAM copy), replicated starts",
+           "bd": "A/B: prompt chunk on a busier desktop (RAM held at 16.5 GiB available), replicated starts"}
 
 
 def ab_section(results, set_):
@@ -303,7 +304,19 @@ def ab_section(results, set_):
     return legend + "<div class='grid2'>" + "".join(out) + "</div>" + table
 
 
-CHUNKS = ["auto chunk", "8K chunk", "16K chunk", "24K chunk", "32K chunk"]  # fixed colour order
+CHUNKS = ["auto chunk", "8K chunk", "16K chunk", "24K chunk", "32K chunk", "auto ≤16K"]  # fixed colour order
+
+
+def chunk_of(session):
+    """The prompt chunk a start ran with: Basalt's own settings line if recorded, else the extra flags."""
+    v = (session.get("placed") or {}).get("prefill")
+    if v is None:
+        m = re.search(r"--prefill (\S+)", session.get("engine_args") or "")
+        v = m[1] if m else "auto"
+    if v.isdigit():
+        return f"{int(v) // 1024}K chunk"
+    m = re.fullmatch(r"auto:(\d+)", v)
+    return f"auto ≤{int(m[1]) // 1024}K" if m else "auto chunk"
 
 
 def start_points(results):
@@ -319,8 +332,7 @@ def start_points(results):
             ag = mine((e.get("reasoning_off") or {}).get("agent"))
             pf = mine((e.get("prefill") or {}).get("prefill_32k")) or {}
             args = s.get("engine_args") or ""
-            m = re.search(r"--prefill (\d+)", args)
-            chunk = f"{int(m[1]) // 1024}K chunk" if m else "auto chunk"
+            chunk = chunk_of(s)
             pts.append({"key": key, "at": at, "eng": eng, "chunk": chunk, "novis": "--vision off" in args, "args": args,
                         "write": metric(ag, "write"), "read32": (pf.get("median") or {}).get("prefill_tps"),
                         # lent slots with no RAM copy: re-read from the SSD for every prompt chunk

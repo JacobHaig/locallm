@@ -7,7 +7,9 @@ A sweep file names the config, the workloads and the variants ({"@tag": "engine 
 fresh, benchmarked with reasoning off, and stored as "<config><tag>" in <out>/matrix.json. Put a baseline first and
 last ("@base", "@base2"): the spread between them is the noise floor for that session. Optional keys: "prefill"
 (prompt sizes to read after the workloads, e.g. [4096, 32768]), "load_only", "min_free_ram_gib" with
-"max_wait_min" (wait that long for the RAM, then run anyway and record it), "out".
+"max_wait_min" (wait that long for the RAM, then run anyway and record it), "out", and "ballast":
+{"target_avail_gib": 16.5} (or {"gib": 3}) to hold RAM with scripts/ballast.py while each variant runs, so every
+start sees the same free RAM (a busier desktop, without closing anything).
 
 To stop a sweep cleanly between variants, create "<sweep file>.stop" (e.g. config/sweeps/basalt-knobs.json.stop);
 it is checked before each variant and deleted when it takes effect.
@@ -19,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -53,7 +56,26 @@ def main():
         if flags:
             cmd.append("--engine-args=" + flags)  # "=" form: the value itself starts with "--"
         print(f"\n##### {tag}: {flags or '(defaults)'}", flush=True)
-        subprocess.run(cmd)
+        ballast = start_ballast(sw.get("ballast"))
+        try:
+            subprocess.run(cmd)
+        finally:
+            if ballast:
+                ballast.terminate()  # through its own handle: never by image name (python.exe runs this too)
+                ballast.wait()
+
+
+def start_ballast(spec):
+    """Hold RAM for one variant (see scripts/ballast.py); returns the process, or None without a spec."""
+    if not spec:
+        return None
+    time.sleep(10)  # let the previous server's memory come back first
+    arg = (["--target-avail-gib", str(spec["target_avail_gib"])] if "target_avail_gib" in spec
+           else ["--gib", str(spec["gib"])])
+    proc = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "ballast.py"), *arg], stdout=subprocess.PIPE,
+                            text=True)
+    print(proc.stdout.readline().rstrip() or "ballast: no output", flush=True)
+    return proc
 
 
 if __name__ == "__main__":

@@ -34,7 +34,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.ps1`, or the
   process list) and wait or ask. Only stop the servers this repo starts, by image name: `basalt.exe`,
   `llama-server.exe`, `qwen4_fast_iq.exe`, `qwen4_fast.exe` (see `kill_servers()` in `scripts/matrix.py`). Never
-  kill by a command-line substring: it matched this agent's own shell twice.
+  kill by a command-line substring: it matched this agent's own shell twice. `scripts/ballast.py` (RAM held to
+  simulate a busier desktop) is stopped through its own process handle, never by image name (`python.exe`).
 - **No hardware or system changes without an explicit yes**: clocks, power limits, BIOS, registry (TdrDelay), driver
   settings, page file. Document the option in `docs/TUNING.md`, propose it, measure before and after once approved.
 - **Ask before deleting models** (they are 25–35 GB downloads). Disk on C: is tight; the page file can grow to 40 GB.
@@ -82,6 +83,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
 python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
 python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @base,@pool8]   # one engine flag at a time
+python scripts\ballast.py --target-avail-gib 16.5   # hold RAM (a busier desktop); sweeps take "ballast": {...}
 python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchmarks\2026-12-12-llamacpp-iq4xs-fast.json]
 ```
 

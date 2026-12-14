@@ -83,7 +83,7 @@ def wait_for_ram(min_gib, max_wait_min, log):
         time.sleep(30)
 
 
-PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit|ram\s+floor", re.I)
+PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit|ram\s+floor|ple-io=", re.I)
 
 
 def placement_lines(log_path, limit=12, start=0):
@@ -110,6 +110,9 @@ def placement_numbers(lines):
         m = LOADED.search(ln)
         if m:
             out.update(loaded_gib=float(m[1]), cuda0_gib=float(m[2]), ram_gib=float(m[3] or 0))
+        if "ple-io=" in ln:  # Basalt's settings line: the prompt chunk it runs with (no prefill= means auto)
+            m = re.search(r"\bprefill=(\S+)", ln)
+            out["prefill"] = m[1] if m else "auto"
     return out
 
 
