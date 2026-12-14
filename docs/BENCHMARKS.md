@@ -30,6 +30,50 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-13/14 (midnight): Basalt's engine knobs, one at a time
+
+Raw data and report: [`benchmarks/2026-12-13-knobs/`](benchmarks/2026-12-13-knobs/)
+([`basalt-knobs.json`](../config/sweeps/basalt-knobs.json)). NVFP4 `long` on the `serve.ps1` defaults
+(`--prefill 16384`), reasoning off, 3 runs per workload, 12 variants × 2 rotations, 23:35–00:21. `scripts/ballast.py`
+held Windows' available RAM at 17.9–18.1 GiB at every start; Basalt pinned its RAM copy and kept every expert in RAM
+or VRAM each time; 1,745–1,797 MiB of VRAM in use before load. Output tok/s, median of all runs of both starts
+pooled (6 runs; `--spec 12`: one start, 3 runs), and the change against the defaults:
+
+| Variant | Flags | prose | code | JSON | edit | 3D Snake | agent write | agent read |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| defaults | (pool of 15 workers, `--spec 8`, `--suffix-draft 3`, `--adapt-swaps 96`, 700 MiB VRAM reserve) | 204 | 398 | 517 | 725 | 421 | 505 | 15,857 |
+| pool8 | `--pool-workers 8` | +2% | −5% | −2% | ±0% | −5% | −6% | −9% |
+| pool11 | `--pool-workers 11` | +1% | +2% | −5% | +2% | ±0% | −3% | ±0% |
+| pool19 | `--pool-workers 19` | +1% | −2% | −3% | +1% | −3% | −2% | −1% |
+| pool23 | `--pool-workers 23` | ±0% | −8% | −8% | −4% | −10% | **−12%** | −2% |
+| pcores | `--pool-affinity p-cores` | +1% | −7% | −1% | +1% | −6% | −8% | +1% |
+| spec6 | `--spec 6` | +3% | +1% | +1% | ±0% | +2% | ±0% | +2% |
+| spec12 | `--spec 12` (one start) | ±0% | +4% | ±0% | +1% | +4% | +3% | −2% |
+| sfx0 | `--suffix-draft 0` | +3% | −3% | ±0% | ±0% | +2% | +1% | −1% |
+| sfx2 | `--suffix-draft 2` | +1% | +3% | +1% | +1% | −1% | −2% | −3% |
+| swap192 | `--adapt-swaps 192` | +3% | −5% | −3% | +1% | −2% | −2% | **−12%** |
+| res400 | `--vram-reserve-mib 400` | +3% | −1% | +3% | +1% | +1% | **+3%** | **+8%** |
+
+- **Noise floor:** the two default starts differed by up to 4% on edit and JSON (740 / 711, 530 / 509) and by under
+  1% on agent writing (503 / 507). Single-digit differences on prose, code, JSON and edit are inside it.
+- **The CPU pool:** Basalt's own pick (15 workers: 7 P-cores plus half the 16 E-cores) is best or level. Fewer
+  workers (8, P-cores only) or more (23) cost 5–12% on code, the game and the agent task, consistently in both
+  rotations.
+- **`--vram-reserve-mib 400`:** the only knob ahead in both starts on the agent task (write 521 / 522 against
+  503 / 507; read 16.9K / 17.3K against 16.2K / 15.7K). It leaves the expert cache 5,903–5,909 slots instead of
+  5,716–5,748, ~300 MiB more VRAM in use after load (15,481–15,493 MiB against 15,173–15,201). Basalt's default on Windows is 700
+  MiB (544 elsewhere) because Windows pages GPU memory; a request's scratch comes out of the reserve, and this sweep
+  ran no long prompts. Follow-up with 32K and 128K prompts: [`vram-reserve.json`](../config/sweeps/vram-reserve.json).
+- **`--adapt-swaps 192`** reads the agent prompt 12% slower in both starts (14.1K / 13.9K) and writes no faster.
+- **`--spec 12`:** +3–4% on code, the game and the agent task from one start; the other start lost its data (below).
+  Repeated in the follow-up.
+- `--spec 6` and `--suffix-draft` 0 / 2 are inside the noise.
+- One start lost its data: in `@kn-spec12-1` Basalt's RAM guard stopped the second agent request after a 30 s wait
+  ("other programs took 1644 MiB since the engine was ready"), and the exception discarded the start's finished
+  workloads. The console log had prose 209, code 397, JSON 397, edit 723, game 428 tok/s. `bench.py` now keeps
+  finished runs when one fails.
+- 67 of the 69 stored games and all 69 stored agent answers parse (the lost start's 3 games are on disk and parse).
+
 ## 2026-12-13 (late night): the prompt chunk on a busier desktop
 
 Raw data: [`benchmarks/2026-12-13-chunk-by-ram/`](benchmarks/2026-12-13-chunk-by-ram/). `scripts/ballast.py` held

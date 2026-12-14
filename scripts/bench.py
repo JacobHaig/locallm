@@ -349,12 +349,17 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
         f"{'GPU%':>4} {'W':>4} {'VRAM':>6}  notes")
     for name in workloads:
         mt = game_max_tokens if name == "game" else MAX_TOKENS[name][thinking] if name in MAX_TOKENS else max_tokens
-        rs = []
+        rs, errors = [], []
         ram0 = ram_free_mib()["ram_free_mib"]
         with GpuSampler() as gpu:
             for i in range(runs):
                 prompt = agent_prompt(agent_context) if name == "agent" else WORKLOADS[name]
-                r, text = stream_chat(url, model, prompt, mt, thinking, timeout)
+                try:
+                    r, text = stream_chat(url, model, prompt, mt, thinking, timeout)
+                except Exception as e:  # e.g. Basalt's RAM guard stopped it: keep the runs done and the other workloads
+                    errors.append(f"run {i + 1}: {type(e).__name__}: {e}")
+                    log(f"{name:<10} {errors[-1]}")
+                    break
                 if name == "agent":
                     blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
                     r["code_blocks"] = len(blocks)
@@ -369,6 +374,9 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
                             f.write(code)
                         r["saved"] = path
                 rs.append(r)
+        if not rs:
+            log(f"{name:<10} no run finished: left out")
+            continue
         m = {k: med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "tokens", "reasoning_tokens",
                                      "total_s", "e2e_tps", "answer_tps", "read_tps", "prompt_tokens", "server_prompt_tps")}
         m["gpu"] = g = gpu.summary() or {}
@@ -386,6 +394,9 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
         if stopped:
             note += f" {stopped}/{len(rs)} hit max_tokens"
         out[name] = {"runs": rs, "median": m}
+        if errors:
+            out[name]["errors"] = errors
+            note += f" ({len(errors)} failed, {len(rs)} kept)"
         log(f"{name:<10} {fmt(m['decode_tps']):>12} {fmt(m['server_tps']):>12} {fmt(m['draft_accept'], '.0%'):>7} "
             f"{fmt(m['ttft_s'], '.2f'):>7} {int(m['tokens']):>7} {fmt(m['reasoning_tokens'], '.0f'):>6}  "
             f"{fmt(g.get('util_avg'), '.0f'):>4} {fmt(g.get('power_avg_w'), '.0f'):>4} {fmt(g.get('mem_max_mib'), '.0f'):>6}  {note}")

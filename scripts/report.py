@@ -236,7 +236,8 @@ AB_SETS = {"ab": "A/B: prompt chunk and vision, replicated starts",
            "bd": "A/B: prompt chunk on a busier desktop (RAM held at 16.5 GiB available), replicated starts",
            "c18": "A/B: 8K against 16K prompt chunks, RAM held at 18.0 GiB available, replicated starts",
            "c195": "A/B: 8K against 16K prompt chunks, RAM held at 19.5 GiB available, replicated starts",
-           "kn": "A/B: Basalt engine knobs (RAM held at 18.0 GiB available), replicated starts"}
+           "kn": "A/B: Basalt engine knobs (RAM held at 18.0 GiB available), replicated starts",
+           "vr": "A/B: VRAM reserve and drafter window, with long prompts (RAM held at 18.0 GiB available), replicated starts"}
 
 
 def ab_section(results, set_):
@@ -253,16 +254,28 @@ def ab_section(results, set_):
     # Colour follows the entity: when every variant runs its own prompt chunk, use the chunk colours of the
     # "What decides it" charts; otherwise the rotation order.
     chunks = {v: chunk_of((sorted(groups[v])[0][2].get("sessions") or [{}])[-1]) for v in variants}
+    flags = {v: (groups[v][0][2].get("config") or {}).get("engine_args") or "defaults" for v in variants}
+    # When the first variant runs the defaults, every other row is read against it: a dashed line at its median in
+    # each panel, and the change in the table.
+    ref = variants[0] if flags[variants[0]] == "defaults" and len(variants) > 2 else None
     if len(set(chunks.values())) == len(variants) and all(c in CHUNKS for c in chunks.values()):
         colour = {v: SERIES[CHUNKS.index(chunks[v]) % len(SERIES)] for v in variants}
-    else:
-        colour = {v: SERIES[i % len(SERIES)] for i, v in enumerate(variants)}
+    elif len(variants) <= len(SERIES):
+        colour = {v: SERIES[i] for i, v in enumerate(variants)}
+    else:  # more variants than hues: the row label carries identity, never a recycled hue
+        colour = {v: SERIES[0] for v in variants}
     pf = lambda e, n: ((e.get("prefill") or {}).get(n) or {}).get("median", {}).get("prefill_tps")
     off = lambda e, w, m: metric((e.get("reasoning_off") or {}).get(w), m)
     if set_ == "kn":  # engine knobs: mostly about writing, so every writing workload
         panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
                   (("Prose", "prose"), ("Code", "code"), ("Code edit", "edit"), ("3D Snake game", "game"),
                    ("Agent task", "agent"))] + [("Agent task: read tok/s", lambda e: off(e, "agent", "read"))]
+    elif set_ == "vr":  # the reserve gives the expert cache more slots: writing, and reading short and long prompts
+        panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
+                  (("Code", "code"), ("3D Snake game", "game"), ("Agent task", "agent"))] + [
+                  ("Agent task: read tok/s", lambda e: off(e, "agent", "read")),
+                  ("32K prompt: read tok/s", lambda e: pf(e, "prefill_32k")),
+                  ("128K prompt: read tok/s", lambda e: pf(e, "prefill_128k"))]
     else:
         panels = [("Agent task: read tok/s", lambda e: off(e, "agent", "read")),
                   ("32K prompt: read tok/s", lambda e: pf(e, "prefill_32k")),
@@ -287,6 +300,10 @@ def ab_section(results, set_):
             tick = f"{t / 1000:g}K" if vmax >= 3000 else str(t)
             svg.append(f'<line x1="{X(t):.1f}" y1="{top}" x2="{X(t):.1f}" y2="{H - 20}" class="grid"/>'
                        f'<text x="{X(t):.1f}" y="{H - 6}" class="axis" text-anchor="middle">{tick}</text>')
+        ref_ys = [p[3] for p in pts[ref] if p[3]] if ref else []
+        if ref_ys:
+            svg.append(f'<line x1="{X(statistics.median(ref_ys)):.1f}" y1="{top}" x2="{X(statistics.median(ref_ys)):.1f}" '
+                       f'y2="{H - 20}" stroke="var(--muted-foreground,#666)" stroke-width="1.5" stroke-dasharray="4 3"/>')
         for i, v in enumerate(variants):
             y = top + i * rowh + rowh / 2
             c = colour[v]
@@ -306,14 +323,24 @@ def ab_section(results, set_):
                            f'class="mark" data-tip="{esc(tip)}"/>')
         svg.append("</svg>")
         out.append(f"<div><h3>{esc(title)}</h3>{''.join(svg)}</div>")
-    flags = {v: (groups[v][0][2].get("config") or {}).get("engine_args") or "defaults" for v in variants}
     legend = "<p class='note'>" + " · ".join(f"<b>{esc(v)}</b>: <code>{esc(f)}</code>" for v, f in flags.items()) + "</p>"
+    if ref:
+        legend += (f"<p class='note'>The dashed line in each panel is the median of <b>{esc(ref)}</b> (the defaults); the "
+                   "table gives each knob's change against it.</p>")
+    pct = lambda m, r: (lambda d: f"{d:+d}%" if d else "±0%")(round(100 * (m / r - 1)))
+    med = lambda v, get: (lambda ys: statistics.median(ys) if ys else None)([y for y in (get(e) for _, _, e in groups[v]) if y])
     rows = []
     for v in variants:
         cells = []
         for _, get in panels:
-            ys = [y for y in (get(e) for _, _, e in groups[v]) if y]
-            cells.append(f"<td>{statistics.median(ys):,.0f}</td>" if ys else "<td>–</td>")
+            m, r = med(v, get), (med(ref, get) if ref else None)
+            if m is None:
+                cells.append("<td>–</td>")
+            elif r and v != ref:
+                cells.append(f"<td><span class='nw'>{m:,.0f} <small style='color:var(--muted-foreground,#666)'>"
+                             f"{pct(m, r)}</small></span></td>")
+            else:
+                cells.append(f"<td>{m:,.0f}</td>")
         rows.append(f"<tr><th class='rowh'><span class='nw'>{esc(v)}</span></th><td style='text-align:left;white-space:nowrap'><code>{esc(flags[v])}</code></td>"
                     f"<td>{len(groups[v])}</td>{''.join(cells)}</tr>")
     table = ("<table class='plainT'><thead><tr><th>Variant</th><th style='text-align:left'>Flags</th><th>Starts</th>"
