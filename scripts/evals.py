@@ -2,6 +2,8 @@
 
     python scripts/evals.py                               # GSM8K (all 1,319) and HumanEval (164), reasoning off
     python scripts/evals.py --evals gsm8k --limit 250 --thinking
+    python scripts/evals.py --selftest                    # the graders against known answers (no server needed)
+    python scripts/evals.py --regrade docs/benchmarks/<run>/matrix.json   # grade saved answers again after a fix
     python scripts/matrix.py --configs nvfp4:long,nvfp4:fast --evals gsm8k,humaneval --workloads "" --no-prefill
 
 GSM8K: grade-school word problems, graded on the final number ("Answer: <number>", else the last number written).
@@ -136,10 +138,12 @@ def math_norm(s):
     s = s.replace("\\dfrac", "\\frac").replace("\\tfrac", "\\frac")
     s = re.sub(r"\^\s*\{?\\circ\}?|°", "", s)
     s = s.replace("\\%", "").replace("%", "").replace("\\$", "").replace("$", "")
+    # a trailing unit or remark: "5 \text{ cm}", "864 \mbox{ inches}^2", "12\pi \text{ inches per second}",
+    # "... + 1 \text{(remainder ...)}"
+    s = re.sub(r"(?<=[\w}])\s*\\(?:text|mbox|mathrm)\{\s*(?:[a-zA-Z ]+|\([^{}]*\))\s*\}(?:\^\{?\d\}?)?$", "", s)
     s = re.sub(r"\^\{?\\text\{(?:st|nd|rd|th)\}\}?$|\^\{(?:st|nd|rd|th)\}$", "", s)  # 12^{\text{th}}
-    # a trailing unit after a number: "5 \text{ cm}", "864 \mbox{ inches}^2", "\frac{270}7\text{ degrees}"
-    s = re.sub(r"([\d}])\s*\\(?:text|mbox|mathrm)\{\s*[a-zA-Z ]+\}(?:\^\{?\d\}?)?$", r"\1", s)
     s = re.sub(r"\\(?:text|textbf|textrm|mathrm|mathbf|mbox|operatorname)\{([^{}]*)\}", r"\1", s)
+    s = re.sub(r"(?<=[\w}])\s*\((?:remainder|where|for|with|when|or|and|i\.e|units?)\b[^()]*\)$", "", s)  # "+1 (remainder 2)"
     s = s.replace(" ", "").rstrip(".")
     if s.count("=") == 1 and re.fullmatch(r"[a-zA-Z]{1,2}|[a-zA-Z]\([a-z]\)|\\?vec\{?\w\}?|v", s.split("=")[0]):
         s = s.split("=")[1]  # x=5, k=2, f(x)=..., \mathbf{v}=...
@@ -148,7 +152,7 @@ def math_norm(s):
     s = re.sub(r"\\frac(\d)\{", r"\\frac{\1}{", s)
     s = re.sub(r"\\frac\{([^{}]*)\}(\d)", r"\\frac{\1}{\2}", s)
     s = re.sub(r"\\sqrt(\w)", r"\\sqrt{\1}", s)
-    s = re.sub(r"_\{(\w)\}", r"_\1", s)
+    s = re.sub(r"([_^])\{(\w)\}", r"\1\2", s)  # 4210_{5}, x^{8}
     s = s.replace("{,}", ",")
     if re.fullmatch(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?", s):  # 1,000
         s = s.replace(",", "")
@@ -171,7 +175,8 @@ def _sympy(s, symbols=False):
     names = set(re.findall(r"[A-Za-z]+", e))
     letters = {n for n in names if len(n) == 1}
     if (not re.fullmatch(r"[0-9A-Za-z.+\-*/() ]*", e) or names - {"sqrt", "pi"} - letters
-            or (letters and not symbols) or not re.search(r"\d", e) or len(e) > 120 or e.count("**") > 1):
+            or (letters and not symbols) or not re.search(r"\d", e) or len(e) > 200
+            or re.search(r"\*\*\s*\(*\s*[\w.]+\s*\)*\s*\*\*|\*\*\s*\(*\s*\d{4}", e)):  # no 9^{9^9}, no 2^{1000}
         return None  # 2+-letter names other than sqrt / pi never reach sympify (it evaluates its input)
     e = re.sub(r"(\d|\))\s*(?=sqrt|\(|pi|[A-Za-z])", r"\1*", e)  # 2sqrt(3), 9a, 2(x+1)
     e = re.sub(r"(?<![A-Za-z])([A-Za-z])(?=\(|\d)", r"\1*", e)  # a(b+1), x2
@@ -232,11 +237,31 @@ def _equal1(a, b):
     return _same_expr(a, b)
 
 
+def _items(s):
+    """An unordered list's items: '1,-2' or a set '\\{1\\pm\\sqrt{5},-2\\}', a\\pmb written out as a+b and a-b. None for one
+    value, or for tuples and intervals (their brackets keep order)."""
+    if s.startswith("\\{") and s.endswith("\\}"):
+        s = s[2:-2]
+    elif re.match(r"[(\[{]", s):
+        return None
+    out = []
+    for x in s.split(","):
+        out += [x.replace("\\pm", "+"), x.replace("\\pm", "-")] if x.count("\\pm") == 1 else [x]
+    return out if len(out) > 1 else None
+
+
 def math_equal(got, gold):
     """True when two final answers are the same after clean-up: as text, as numbers, as expressions, as vectors (entry
-    by entry, a scalar in front multiplied in), or as unordered lists ('1, -2' against '-2, 1'; not tuples or
-    intervals, whose brackets keep order)."""
+    by entry, a scalar in front multiplied in), or as unordered lists and sets ('1, -2' against '-2, 1', a \\pm b
+    against both values). A reply's 'tan A = 2' counts as 2, '(E) Hyperbola' as E, 'East' as 'east'."""
     a, b = math_norm(got), math_norm(gold)
+    if "=" in a and "=" not in b:
+        a = a.rsplit("=", 1)[1]
+    m = re.match(r"\(?([A-E])\)", a)
+    if re.fullmatch(r"[A-E]", b) and m and (len(a) == 1 or a[0] == "("):
+        a = m[1]
+    if a.isalpha() and b.isalpha():
+        a, b = a.lower(), b.lower()
     if _equal1(a, b):
         return True
     ma, mb = _matrix(a), _matrix(b)
@@ -248,18 +273,15 @@ def math_equal(got, gold):
         if len(xa) == len(xb) and all(x is not None for x in xa + xb):
             return all(abs(x - y) <= 1e-6 * max(1.0, abs(y)) for x, y in zip(xa, xb))
         return not ra[0] and not rb[0] and len(ra[1]) == len(rb[1]) and all(_equal1(x, y) for x, y in zip(ra[1], rb[1]))
-    if ("\\pm" in a) != ("\\pm" in b) and (a + b).count("\\pm") == 1:  # 1\pm\sqrt{19} against 1+\sqrt{19},1-\sqrt{19}
-        a, b = (x.replace("\\pm", "+") + "," + x.replace("\\pm", "-") if "\\pm" in x and "," not in x else x for x in (a, b))
-    if "," in a and "," in b and not re.match(r"[(\[{]", a) and not re.match(r"[(\[{]", b):
-        pa, pb = a.split(","), b.split(",")
-        if len(pa) == len(pb):
-            left = list(pb)
-            for x in pa:
-                hit = next((y for y in left if _equal1(x, y)), None)
-                if hit is None:
-                    return False
-                left.remove(hit)
-            return True
+    pa, pb = _items(a), _items(b)
+    if pa and pb and len(pa) == len(pb):
+        left = list(pb)
+        for x in pa:
+            hit = next((y for y in left if _equal1(x, y)), None)
+            if hit is None:
+                return False
+            left.remove(hit)
+        return True
     return False
 
 
@@ -370,6 +392,64 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
     return out
 
 
+# (reply's answer, dataset's answer, same?) for math_equal: every case here came up in a real run or guards against one.
+MATH_CASES = [
+    (r"\dfrac{\pi}{2}", r"\frac{\pi}{2}", 1), (r"\left( 3, \frac{\pi}{2} \right)", r"(3,\frac{\pi}{2})", 1), ("0.5", r"\frac12", 1),
+    (r"\frac{\sqrt3}{2}", r"\frac{\sqrt{3}}{2}", 1), (r"\frac{1}{2}\sqrt{3}", r"\frac{\sqrt{3}}{2}", 1), (r"90^\circ", "90", 1),
+    ("x = 5", "5", 1), ("1{,}000", "1000", 1), (r"\text{(C)}", r"\text{(C)}", 1), ("(C)", "C", 1), (r"5 \text{ cm}", "5", 1),
+    (r"\$18.90", "18.90", 1), (r"2\sqrt{3}", r"\sqrt{12}", 1), ("6", "7", 0), (r"\frac{3}{4}", "0.7", 0), ("(1,2)", "(2,1)", 0),
+    ("12", "1,2", 0), ("9^{9^{9^{9}}}", "1", 0), (r"\text{Evelyn}", r"\text{Evelyn}", 1), (r"x \in [-2,7]", "[-2,7]", 1),
+    ("-2, 1", "1,-2", 1), ("1, -2", "-2,1", 1), ("1, -2", "1, 2", 0), ("(3,4]", "[3,4)", 0), ("[1,2]", "[2,1]", 0),
+    ("4210_5", "4210_{5}", 1), ("864", r"864 \mbox{ inches}^2", 1), ("15", r"15\mbox{ cm}^2", 1), (r"12^{\text{th}}", "12", 1),
+    (r"\dfrac{9}{19}", r"\frac9{19}", 1), (r"\frac{9a + 11}{20}", r"\frac{11+9a}{20}", 1), (r"\frac{9a + 12}{20}", r"\frac{11+9a}{20}", 0),
+    (r"\mathbf{v} = \begin{pmatrix} -\frac{1}{3} \\ \frac{2}{3} \\ \frac{5}{3} \end{pmatrix}",
+     r"\begin{pmatrix} -1/3 \\ 2/3 \\ 5/3 \end{pmatrix}", 1),
+    (r"\dfrac{8}{49}\begin{pmatrix} 2 \\ 6 \\ 3 \end{pmatrix}", r"\begin{pmatrix} 16/49 \\ 48/49 \\ 24/49 \end{pmatrix}", 1),
+    (r"\begin{pmatrix} 1 \\ 2 \end{pmatrix}", r"\begin{pmatrix} 2 \\ 1 \end{pmatrix}", 0),
+    (r"3 \pm 2\sqrt{2}, -3 \pm 2\sqrt{2}", r"3 \pm 2 \sqrt{2}", 0), ("-0.09", r"\frac{9}{100}", 0),
+    (r"\frac{270}{7}", r"\frac{270}7\text{ degrees}", 1), ("x^2+2x+1", "(x+1)^2", 1), ("eval(chr(95))", "1", 0),
+    (r"\text{E}", r"\text{(E)}", 1), ("2x", "2y", 0), (r"1+\sqrt{19}, 1-\sqrt{19}", r"1 \pm \sqrt{19}", 1), ("70", "070", 1),
+    ("-3", "3", 0), (r"\tan A = 2", "2", 1), (r"\text{East}", r"\text{east}", 1), (r"\text{(E) Hyperbola}", r"\text{(E)}", 1),
+    (r"\text{(D) Parabola}", r"\text{(E)}", 0), (r"12\pi \text{ inches per second}", r"12\pi", 1),
+    (r"12^{\text{th}}\ \text{grade}", "12", 1), (r"\{-2,\;1+\sqrt5,\;1-\sqrt5\}", r"\{1\pm\sqrt{5},-2\}", 1),
+    (r"\{-2,\;1+\sqrt5\}", r"\{1\pm\sqrt{5},-2\}", 0),
+    (r"x^{8}+x^{7}+x^{6}+x^{5}+x^{4}+x^{3}+x^{2}+x+1\ \ \text{(remainder } 2\text{)}", "x^8 + x^7 + x^6 + x^5 + x^4 + x^3 + x^2 + x + 1", 1),
+    ("x^{8}+x^{7}+x+2", "x^8 + x^7 + x + 1", 0), (r"\sin T = \dfrac{\sqrt{21}}{5}", r"\frac{\sqrt{21}}{5}", 1), (r"\square = 3", "3", 1),
+    ("x^2-x", "x(x-1)", 1), ("2^{1000}", "1", 0), (r"\text{Eve}", r"\text{east}", 0), ("f(x)", "f(x)", 1),
+]
+
+
+def selftest():
+    """The graders against the datasets' own answers and MATH_CASES; HumanEval's canonical solutions pass, a wrong one
+    and a guarded os.remove fail. Returns True when all hold."""
+    good = True
+    rows = dataset("gsm8k")
+    n = sum(gsm8k_grade("Answer: " + r["answer"].split("####")[-1].strip(), r["answer"])[0] for r in rows)
+    print(f"gsm8k: {n}/{len(rows)} gold answers grade right")
+    good &= n == len(rows)
+    rows = dataset("math500")
+    n = sum(math_grade(r["solution"], r["answer"])[0] for r in rows)
+    print(f"math500: {n}/{len(rows)} reference solutions grade right")
+    good &= n == len(rows)
+    rows = dataset("aime25")
+    n = sum(math_grade(f"so \\boxed{{{r['answer']}}}", r["answer"])[0] for r in rows)
+    print(f"aime25: {n}/{len(rows)} answers grade right")
+    good &= n == len(rows)
+    bad = [(g, w) for g, w, want in MATH_CASES if math_equal(g, w) != bool(want)]
+    print(f"math_equal: {len(MATH_CASES) - len(bad)}/{len(MATH_CASES)} cases" + (f"; wrong: {bad}" if bad else ""))
+    good &= not bad
+    rows = dataset("humaneval")
+    n = sum(humaneval_check(r, r["prompt"] + r["canonical_solution"])[0] for r in rows)
+    wrong = humaneval_check(rows[0], rows[0]["prompt"] + "    return not " + rows[0]["entry_point"] + "\n")[0]
+    # Deleting its own (existing) script file would succeed without GUARD; with it, os.remove is None and the check fails.
+    guarded = humaneval_check(rows[0], "import os\nos.remove(__file__)\n" + rows[0]["prompt"] + rows[0]["canonical_solution"])[0]
+    print(f"humaneval: {n}/{len(rows)} canonical solutions pass; a wrong one {'passes' if wrong else 'fails'}; "
+          f"os.remove {'runs' if guarded else 'is refused'}")
+    good &= n == len(rows) and not wrong and not guarded
+    print("self-test", "passed" if good else "FAILED")
+    return good
+
+
 def regrade(matrix_path, sets=("math500", "aime25")):
     """Grade the saved answers again with this file's graders and update matrix.json (after a grader fix, so every
     run is graded the same way). Keeps the first grade as `correct_first`. Run it only when no matrix.py is writing."""
@@ -413,7 +493,11 @@ def main():
     p.add_argument("--json", help="write the results here")
     p.add_argument("--regrade", metavar="MATRIX_JSON", help="grade the saved MATH-500 / AIME answers of a matrix.py run "
                    "again (after a grader fix) and update it; asks the server nothing")
+    p.add_argument("--selftest", action="store_true", help="check the graders against the datasets' own answers and "
+                   "known cases; asks the server nothing")
     a = p.parse_args()
+    if a.selftest:
+        sys.exit(0 if selftest() else 1)
     if a.regrade:
         regrade(a.regrade)
         return
