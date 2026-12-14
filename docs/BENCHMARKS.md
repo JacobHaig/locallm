@@ -52,7 +52,7 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
-## 2026-12-14 (10:25): Basalt main against v0.7.3: 1–10% faster writing, same answers; `945cafc` shows only on JSON and agent
+## 2026-12-14 (10:25): Basalt main against v0.7.3: 1–10% faster writing, same answers; `945cafc` alone shows nothing
 
 Basalt has no release after v0.7.3, but main (8a71034, 506 commits later) carries Windows and CPU work, among them
 `945cafc`, which fuses up to 8 tokens' NVFP4 gate/up rows in the AVX-VNNI-INT8 CPU kernel (3 before) on CPUs like this
@@ -101,7 +101,11 @@ Write tok/s, median of the starts (release `rel-2..4`, main `main-1..4`, revert 
   rounds. A likely reason: with top-8 routing over 256 experts, an 8-row window gives most experts one or two rows, so
   fusing up to 8 rarely engages, except on repetitive, structured text whose rows may share experts. Two revert
   starts make this a lead, not a result. The pool's own timer (15 workers, ms per GB of expert weights) reads
-  18.0–21.7 with the fusion and 17.8–18.9 without.
+  18.0–21.7 with the fusion and 17.8–18.9 without. **Follow-up (10:36), the lead refuted**: three more rounds of
+  main against the revert, JSON and agent only ([`basalt-945.json`](../config/sweeps/basalt-945.json), 16.5–16.9 GiB
+  available, no RAM warnings; [`benchmarks/2026-12-14-basalt-945/`](benchmarks/2026-12-14-basalt-945/)): JSON 507,
+  540, 478 with `945cafc` against 483, 544, 539 without; agent 512, 534, 536 against 548, 539, 526. One build's JSON
+  spans 478–544 across starts. `945cafc` makes no measurable difference here.
 - **Main sizes its CPU pool by measuring**: it starts 23 workers and its first decode windows time them against 15;
   every start kept 15 (15: 17.8–21.7 ms/GB, 23: 27.5–57.9), the count the release starts with and the pool sweep
   chose (01:35).
