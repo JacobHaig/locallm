@@ -74,6 +74,27 @@ pooled (6 runs; `--spec 12`: one start, 3 runs), and the change against the defa
   finished runs when one fails.
 - 67 of the 69 stored games and all 69 stored agent answers parse (the lost start's 3 games are on disk and parse).
 
+## 2026-12-14 (00:21): the prompt chunk at 18.0 GiB available
+
+Same folder and method as the next section ([`chunk-18.json`](../config/sweeps/chunk-18.json), 2 variants × 3
+rotations, 00:21–00:30). The desktop alone now left 17.9–18.1 GiB available, so the ballast held at most 80 MiB:
+every start began at 17.89–18.01 GiB; 1,752–1,816 MiB VRAM in use before load; RAM copy pinned and nothing on the SSD
+in all six. Medians across starts; write is the median of all 9 runs:
+
+| Prompt chunk | Agent read | 4K | 32K | 128K | Agent write | Agent wall | Borrowed slots without a RAM copy |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `--prefill 16384` (default) | 15,286 | 12,838 | 17,633 | 17,388 | 499 | 8.5 s | 815–856 |
+| `--prefill 8192` | **18,190** | **13,259** | **18,274** | **17,522** | **501** | 8.1 s | 0 (the copy covers all 1,143) |
+
+- **8K reads the agent prompt 19% faster at 18.0 GiB** (all three 8K starts 17.7–18.3K; all three 16K starts
+  15.0–15.4K), 32K prompts 4% faster, 128K level; writing level.
+- The reason is the borrowed slots again: at 18.0 GiB Basalt's RAM copy holds 1,148–1,332 slot copies. A 16K chunk
+  borrows 2,004 slots, so ~830 come back from the SSD after each chunk; an 8K chunk borrows 1,143, all covered.
+- Across every start recorded so far, the copy holds 2,004 or more slot copies only from ~19.6 GiB available (e.g.
+  `@newdef` at 19.70 GiB: 2,239). At ~20 GiB, with both chunks covered, 16K read 32K and 128K prompts 3–4% faster
+  and the agent prompt 2% slower (`@pcs0-c16k`, whose copy was over the pin limit, against `@pcs0-c8k`; one start
+  each, 2026-12-13).
+
 ## 2026-12-13 (late night): the prompt chunk on a busier desktop
 
 Raw data: [`benchmarks/2026-12-13-chunk-by-ram/`](benchmarks/2026-12-13-chunk-by-ram/). `scripts/ballast.py` held
@@ -93,7 +114,8 @@ reasoning off, 4 variants × 3 rotations, 23:11–23:34. Medians across starts; 
   few are read from the SSD while writing). This is the evening's slow `@desk` reading (2,995 agent / 2,974 at 32K),
   now reproduced on purpose.
 - **At 16.5 GiB, 8K chunks read best**: 13% faster on the agent prompt and 1.4× at 128K than 16K, same writing. At ~20
-  GiB the order flips (one start each: 16K 3–6% faster at 32K and 128K). 8K vs 16K at 18.0 and 19.5 GiB is next.
+  GiB the order flips (one start each: 16K 3–6% faster at 32K and 128K). At 18.0 GiB 8K still reads best (section
+  above); the 19.5 GiB run waits for a desktop with that much free.
 - `auto:16384` picks 16,384 here and matches `--prefill 16384`.
 
 ## 2026-12-13 (late night): Basalt's community preset, against other PCs
