@@ -92,6 +92,11 @@ GiB at 3072), moving the placement cliff of §1b up. Interleaved A/B at ~20 GiB 
 | `--prefill 16384 --ram-reserve-mib 3072` | 18,561 | 19,107 | 18,156 | 506 | 3/3 |
 | `--prefill 16384 --ram-reserve-mib 4096` | 15,569 | 16,954 | 17,213 | 496 | 3/3 (copy too small to cover the borrowed slots) |
 
+**On a busier desktop** (16.5 GiB available, held by `scripts/ballast.py`, 3 starts each): Basalt's own chunk read the
+agent prompt at 3.0K tok/s against 11.5K with 16K chunks and 13.0K with 8K chunks, and 128K prompts at 7.4K / 11.6K /
+16.0K; writing 470 / 495 / 496. Smaller chunks borrow fewer slots than a small RAM copy can cover. Whether `serve.ps1`
+should switch to 8K below some free-RAM level is being measured (`chunk-18.json`, `chunk-195.json`).
+
 Override with `-EngineArgs '--prefill auto'` (Basalt's own sizing) or `--prefill 24576` / `--ram-reserve-mib N`.
 24K and 32K chunks read 32K prompts as fast and the agent prompt ~15% slower than 16K (`chunk-mid.json`).
 

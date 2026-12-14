@@ -83,7 +83,7 @@ def wait_for_ram(min_gib, max_wait_min, log):
         time.sleep(30)
 
 
-PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit|ram\s+floor|ple-io=", re.I)
+PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit|ram\s+floor|ple-io=|did not start", re.I)
 
 
 def placement_lines(log_path, limit=12, start=0):
@@ -104,6 +104,9 @@ def placement_numbers(lines):
     """Basalt's start lines as numbers: what it saw free, its floor, and where the experts went."""
     out = {}
     for ln in lines:
+        if "did not start" in ln:  # Basalt retries a failed engine start: only the last attempt serves
+            out = {"prefill": out["prefill"]} if "prefill" in out else {}
+            continue
         m = RAM_LINE.search(ln)
         if m:
             out.update(floor_gib=float(m[1]), file_cache_gib=float(m[2]), engine_free_gib=float(m[3]), ssd_gib=float(m[4]))
@@ -113,6 +116,9 @@ def placement_numbers(lines):
         if "ple-io=" in ln:  # Basalt's settings line: the prompt chunk it runs with (no prefill= means auto)
             m = re.search(r"\bprefill=(\S+)", ln)
             out["prefill"] = m[1] if m else "auto"
+    retries = sum("did not start" in ln for ln in lines)
+    if retries:
+        out["engine_retries"] = retries
     return out
 
 
@@ -134,8 +140,12 @@ ENGINE_FACTS = {
 
 
 def engine_facts(text):
-    """Basalt's engine-log facts that decide prompt-read and write speed (first occurrence of each)."""
-    out = {}
+    """Basalt's engine-log facts that decide prompt-read and write speed, from the last engine start in `text`
+    (the server retries an engine that did not start; the earlier attempt's facts would be wrong)."""
+    starts = [m.start() for m in re.finditer(r"basalt: system: ", text)]
+    if starts:
+        text = text[starts[-1]:]
+    out = {"engine_starts": len(starts)} if len(starts) > 1 else {}
     for k, (rx, typ) in ENGINE_FACTS.items():
         m = rx.search(text)
         if m:

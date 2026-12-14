@@ -229,11 +229,13 @@ def prefill_table(series):
             f"<thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table>")
 
 
-AB_TAG = re.compile(r"@(ab|cm|pf|bd|kn)-(.+)-(\d+)$")  # @<set>-<variant>-<n>
+AB_TAG = re.compile(r"@([a-z0-9]+)-(.+)-(\d+)$")  # @<set>-<variant>-<n>; only the sets in AB_SETS count
 AB_SETS = {"ab": "A/B: prompt chunk and vision, replicated starts",
            "cm": "A/B: prompt chunk size, replicated starts",
            "pf": "A/B: 16K chunk with a larger RAM reserve (pinned RAM copy), replicated starts",
            "bd": "A/B: prompt chunk on a busier desktop (RAM held at 16.5 GiB available), replicated starts",
+           "c18": "A/B: 8K against 16K prompt chunks, RAM held at 18.0 GiB available, replicated starts",
+           "c195": "A/B: 8K against 16K prompt chunks, RAM held at 19.5 GiB available, replicated starts",
            "kn": "A/B: Basalt engine knobs (RAM held at 18.0 GiB available), replicated starts"}
 
 
@@ -248,6 +250,13 @@ def ab_section(results, set_):
     if not groups:
         return ""
     variants = list(groups)  # first-seen order = the rotation order in the sweep file
+    # Colour follows the entity: when every variant runs its own prompt chunk, use the chunk colours of the
+    # "What decides it" charts; otherwise the rotation order.
+    chunks = {v: chunk_of((sorted(groups[v])[0][2].get("sessions") or [{}])[-1]) for v in variants}
+    if len(set(chunks.values())) == len(variants) and all(c in CHUNKS for c in chunks.values()):
+        colour = {v: SERIES[CHUNKS.index(chunks[v]) % len(SERIES)] for v in variants}
+    else:
+        colour = {v: SERIES[i % len(SERIES)] for i, v in enumerate(variants)}
     pf = lambda e, n: ((e.get("prefill") or {}).get(n) or {}).get("median", {}).get("prefill_tps")
     off = lambda e, w, m: metric((e.get("reasoning_off") or {}).get(w), m)
     if set_ == "kn":  # engine knobs: mostly about writing, so every writing workload
@@ -280,7 +289,7 @@ def ab_section(results, set_):
                        f'<text x="{X(t):.1f}" y="{H - 6}" class="axis" text-anchor="middle">{tick}</text>')
         for i, v in enumerate(variants):
             y = top + i * rowh + rowh / 2
-            c = SERIES[i % len(SERIES)]
+            c = colour[v]
             svg.append(f'<text x="{left - 8}" y="{y + 4:.1f}" class="lbl" text-anchor="end">{esc(v)}</text>')
             ys = [p[3] for p in pts[v] if p[3]]
             if ys:
@@ -547,7 +556,9 @@ def server_starts(results):
                 continue
             ssd = placed.get("ssd_gib") or 0
             for ln in s.get("placement") or []:  # the later warning counts the experts that actually stayed on SSD
-                if "experts on SSD (" in ln:
+                if "did not start" in ln:  # a retried engine start: only the last attempt counts
+                    ssd = placed.get("ssd_gib") or 0
+                elif "experts on SSD (" in ln:
                     ssd = float(ln.split("experts on SSD (")[1].split(" GiB")[0])
             speed = {}
             for w, title in WORK:

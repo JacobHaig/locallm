@@ -30,6 +30,28 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-13 (late night): the prompt chunk on a busier desktop
+
+Raw data: [`benchmarks/2026-12-13-chunk-by-ram/`](benchmarks/2026-12-13-chunk-by-ram/). `scripts/ballast.py` held
+Windows' available RAM at 16.4–16.5 GiB at every start (the usual apps plus a locked 1.8–4.0 GiB block), so the
+variants differ only in their flags. [`busy-desktop.json`](../config/sweeps/busy-desktop.json), NVFP4 `long`,
+reasoning off, 4 variants × 3 rotations, 23:11–23:34. Medians across starts; write is the median of all 9 runs:
+
+| Prompt chunk | Agent read | 4K | 32K | 128K | Agent write | Agent wall | Borrowed slots without a RAM copy |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `--prefill 16384` (default) | 11,498 | 6,148 | 13,089 | 11,641 | 495 | 9.1 s | 1,630–1,727 |
+| `--prefill 8192` | **13,003** | **7,511** | **14,148** | **16,011** | **496** | 8.8 s | 680–756 |
+| `--prefill auto:16384` | 11,570 | 6,042 | 13,001 | 11,805 | 494 | 8.8 s | 1,650–1,739 |
+| `--prefill auto` (Basalt's own, ~41K) | 3,000 | 5,020 | 3,017 | 7,363 | 470 | 16.2 s | 4,226 |
+
+- **Basalt's own chunk is the worst case on a busy desktop**: 3.8–4.7× slower on the agent prompt and at 32K, and 5%
+  slower writing (its RAM copy, 7.9 GiB, holds no slot copies and falls ~0.2 GiB short of the RAM-tier experts, so a
+  few are read from the SSD while writing). This is the evening's slow `@desk` reading (2,995 agent / 2,974 at 32K),
+  now reproduced on purpose.
+- **At 16.5 GiB, 8K chunks read best**: 13% faster on the agent prompt and 1.4× at 128K than 16K, same writing. At ~20
+  GiB the order flips (one start each: 16K 3–6% faster at 32K and 128K). 8K vs 16K at 18.0 and 19.5 GiB is next.
+- `auto:16384` picks 16,384 here and matches `--prefill 16384`.
+
 ## 2026-12-13 (late night): Basalt's community preset, against other PCs
 
 `basalt-bench --community` (preset `community-1`, Basalt v0.7.3 build fc721dec25): three decode fixtures, then a 16K
