@@ -33,6 +33,81 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+Accuracy ([`scripts/evals.py`](../scripts/evals.py)), Basalt · NVFP4 pack, 2026-12-14: right answers. Reasoning off is
+greedy; reasoning on samples, so its GSM8K and HumanEval runs were done twice where two numbers are shown. Within a
+reasoning mode the modes don't differ beyond run-to-run noise.
+
+| Mode | Reasoning | GSM8K | HumanEval | MATH-500 | AIME 2025 |
+|---|---|---:|---:|---:|---:|
+| long | off | 1,268 / 1,319 (96.1%) | 152 / 164 (92.7%) | 466 / 500 (93.2%) | 12 / 30 |
+| fast | off | 1,273 / 1,319 (96.5%) | 153 / 164 (93.3%) | 463 / 500 (92.6%) | 14 / 30 |
+| mtp | off | 1,269 / 1,319 (96.2%) | 153 / 164 (93.3%) | 466 / 500 (93.2%) | 14 / 30 |
+| long | on | 248, 242 / first 250 | 159, 157 / 164 | **492 / 500 (98.4%)** | **29 / 30** |
+| fast | on | 243, 245 / first 250 | 155, 160 / 164 | – | – |
+| mtp | on | 243 / first 250 | 157 / 164 | – | – |
+
+## 2026-12-14 (06:21): MATH-500 and AIME 2025, reasoning on: thinking is worth it on hard problems
+
+`long` only, reasoning on with the model card's sampling, one answer each: `matrix.py --configs nvfp4:long --evals
+math500,aime25 --reasoning on`. Caps 32,768 tokens for MATH-500 and 40,960 for AIME (Basalt keeps 8,192 / 10,240 for
+the answer, so thinking gets up to 24,576 / 30,720). Start at 05:57 with 17,282 MiB available, 1,290 MiB VRAM in use
+before load, 8K chunks. Raw data: `console-7-math-reasoning-on.log`, `evals/*-reason-on.jsonl`.
+
+| Set | reasoning off | reasoning on | flips off → on | write tok/s | overall tok/s | median tokens (thinking) | longest thought | wall |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| MATH-500 | 466 / 500 (93.2%) | **492 / 500 (98.4%)** | +30 / −4 | 509 | 407 | 415 (164) | 24,576 (budget, 3 times) | 20.7 min |
+| AIME 2025 | 12 / 30 | **29 / 30** | +17 / −0 | 434 | 397 | 4,219 (3,571) | 30,720 (budget, twice) | 9.2 min |
+
+- **Thinking pays on hard problems**: MATH-500 level 5 goes from 119 to 130 of 134 and level 4 from 115 to 128 of 128
+  (levels 1–5 with reasoning on: 43 / 43, 87 / 90, 104 / 105, 128 / 128, 130 / 134). On AIME it turns 12 of 30 into
+  29: every problem right without thinking stays right, 17 more. The easy sets (GSM8K, HumanEval) gained only a few.
+- **The cost is time, not speed**: writing holds 434–509 tok/s, but a hard AIME problem thinks for up to 30,720 tokens
+  (~70 s); the median is 3,571 thinking tokens (~8 s). Two AIME thoughts and three MATH-500 thoughts reached Basalt's
+  thinking budget; the budget closed them and each still answered (MATH-500: all three right; AIME: one right, one
+  wrong).
+- **Read 29 / 30 with care**: AIME 2025 has been public since February 2025, and seven of the right answers came after
+  fewer than 600 thinking tokens (six of them also right with reasoning off). The set separates reasoning on from off; it doesn't rank this model against others.
+- **Grading**: the answers with reasoning on are wordier (`\tan A = 2`, `(E) Hyperbola`, `12^{\text{th}}\ \text{grade}`,
+  a remark after the result); 10 of the first 18 MATH-500 misses were right, and the grader now accepts those forms
+  (commit 9c7238d). Every AIME answer was checked by hand. Of the 8 MATH-500 misses left, 5 are wrong (four wrong values,
+  one with two extra roots) and 3 are right in a form the grader doesn't read: a vector in `i, j, k` form and two
+  intervals written as inequalities (`3 < \lambda \le 4` against `(3,4]`).
+- Free RAM held: lowest 2,651 MiB available during the AIME set, 603 MiB above the RAM guard.
+
+## 2026-12-14 (05:42): MATH-500 and AIME 2025, reasoning off: still no difference between modes
+
+GSM8K and HumanEval sit at 93–99% on every mode, so `evals.py` gained two harder sets (pinned in `config/pins.json`):
+MATH-500, 500 competition problems in five levels, graded on the last `\boxed{}`; and AIME 2025, 30 problems with
+integer answers. `matrix.py --evals math500,aime25 --reasoning off`, one greedy answer each, caps 4,096 (MATH-500) and
+16,384 tokens (AIME). Starts at 05:00 / 05:14 / 05:27 with 17,599 / 17,629 / 17,714 MiB available, ~1.3 GiB VRAM in
+use before load, serve.ps1's defaults (8K chunks). Raw data in [`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/)
+(`console-5-math-reasoning-off.log`, `evals/math500-*`, `evals/aime25-*`).
+
+| Mode | MATH-500 right | first grade | write tok/s | overall | drafts accepted | hit 4,096 | AIME 2025 right | write tok/s | median tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| long (NVFP4 KV) | 466 / 500 (93.2%) | 451 | 484 | 408 | 80% | 4 | 12 / 30 | 456 | 1,355 |
+| fast (int8 KV) | 463 / 500 (92.6%) | 450 | 489 | 411 | 80% | 8 | 14 / 30 | 451 | 1,238 |
+| mtp (int8 KV, MTP drafter) | 466 / 500 (93.2%) | 454 | 457 | 415 | 76% | 9 | 14 / 30 | 458 | 1,186 |
+
+- **No mode changes accuracy here either.** Between any two modes, 12–17 MATH-500 problems flip each way (`fast`
+  against `long` +14 / −17, `mtp` against `long` +16 / −16, `mtp` against `fast` +15 / −12). AIME's 12–14 of 30 differ
+  by two problems, and one AIME problem is 3.3 points.
+- **The first grader was too strict on 12–15 answers per mode**, all checked by hand: lists in another order (`-2, 1`
+  against `1,-2`), `\mathbf{v} = \begin{pmatrix}-\frac{1}{3}...` against `-1/3`, a scalar in front of a vector,
+  `4210_5` against `4210_{5}`, units (`864 \mbox{ inches}^2`), `12^{\text{th}}`, `\frac9{19}`, `9a + 11` against
+  `11+9a`, `1 \pm \sqrt{19}` against the two roots, and replies with no box (a bare `64` or `(E)` on the last line).
+  Two replies on `long` end inside the box (`\boxed{1+\sqrt{19}, 1-\sqrt{19}`): each of 14 replies checked against the
+  server's `/tokenize` is one token longer than its text (the end token), these two included, so the model stopped
+  there and nothing was lost in the stream. The
+  grader now closes such a box. `evals.py --regrade` grades saved answers again; "first grade" is the score before (AIME: one more on `fast`,
+  a bare `70`). The scores here are from the final grader (06:21, after the reasoning-on round below added more forms);
+  `evals.py --selftest` checks it.
+  No answer went from right to wrong, and all 500 reference solutions still grade right.
+- **By level** (`long`): 42 / 43, 89 / 90, 101 / 105, 115 / 128, 119 / 134 for levels 1–5. The misses are real
+  mistakes in the harder half, plus 4–9 replies per mode cut off at 4,096 tokens.
+- **The MTP drafter's deficit shrinks with longer answers**: −20% on GSM8K (78-token answers), −10% on HumanEval
+  (~160), −6% on MATH-500 (~300), none on AIME (~1,200): 457–458 against 451–489 tok/s.
+
 ## 2026-12-14 (05:00): accuracy, reasoning on: a few more right, mostly on HumanEval
 
 Same harness, `matrix.py --evals gsm8k,humaneval --eval-limit 250 --reasoning on`: the first 250 GSM8K problems and
@@ -56,8 +131,8 @@ Raw data in [`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/) (`con
   thoughts hit Basalt's 12,288-token thinking budget (GSM8K 119 on `long`, HumanEval/32 on `mtp`); the budget closed
   them and both still answered (the first right, the second wrong). Nothing hit the cap, no request failed.
 - **`long` scored highest, but one run of each can't separate the modes**: 248 against 243 on GSM8K (Fisher exact
-  p = 0.18), 159 against 155 on HumanEval (p = 0.41), and the intervals overlap. With sampling on, the run-to-run spread
-  is unmeasured; a second run of `long` and `fast` is queued. The two GSM8K problems `long` missed (12: "before he starts
+  p = 0.18), 159 against 155 on HumanEval (p = 0.41), and the intervals overlap. A second run of `long` and `fast`
+  (05:42 / 05:49, below) reversed the order. The two GSM8K problems `long` missed (12: "before he starts
   earning", 242: counting the letters read as written) are missed by every mode; so is HumanEval/145 (both ways).
   HumanEval/32 (`find_zero`) passes on every mode with reasoning off and fails on every mode with it on, three different
   ways (a time-out, a wrong root, a syntax error after the thinking budget closed). `fast`'s five other GSM8K misses are wrong answers too, not grading errors.
@@ -65,6 +140,11 @@ Raw data in [`benchmarks/2026-12-14-evals/`](benchmarks/2026-12-14-evals/) (`con
   off) and 492–495 on HumanEval (625–629 off); fewer drafts are accepted (79% against 82–83% on GSM8K, 86–87% against
   92–93% on HumanEval). `mtp` writes 435 / 450 (430 / 562 off), 9–16% under the other two.
 - Free RAM held: the lowest sample during a set was 2,768 MiB available (`long`), 720 MiB above the RAM guard.
+- **A second run settles it: the modes are equal** (`@r2`, `console-6-reasoning-on-r2.log`). Starts at 05:42 / 05:49 (17,676 / 16,543 MiB available, every
+  expert still in RAM or VRAM): `long` 248 → 242 on GSM8K (+0 / −6) and 159 → 157 on HumanEval (+4 / −6); `fast` 243 →
+  245 (+2 / −0) and 155 → 160 (+7 / −2). With sampling on, one config moves by up to 6 problems between runs, more than
+  the gaps between modes. Over the five reasoning-on runs, 241 of the 250 GSM8K problems were right every time, 2
+  never, 7 sometimes; HumanEval 143 / 1 / 20 of 164.
 
 ## 2026-12-14 (04:40): accuracy, reasoning off: every mode answers the same
 

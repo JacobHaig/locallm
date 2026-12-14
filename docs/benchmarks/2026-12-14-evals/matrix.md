@@ -9,7 +9,7 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
 
-Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written. Old sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
+Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
 | Config | Reasoning | Set | right | accuracy | write tok/s | overall tok/s | tokens / answer (think) | hit max_tokens | failed |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -18,13 +18,25 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | nvfp4:long@soak-def | off | gsm8k | 677/700 | 96.7% | 531 | 301 | 77 (0) | 0 | 0 |
 | nvfp4:long | off | gsm8k | 1268/1319 | 96.1% | 540 | 306 | 78 (0) | 1 | 0 |
 | nvfp4:long | off | humaneval | 152/164 | 92.7% | 629 | 350 | 161 (0) | 0 | 0 |
+| nvfp4:long | off | math500 | 466/500 | 93.2% | 484 | 408 | 302 (0) | 4 | 0 |
+| nvfp4:long | off | aime25 | 12/30 | 40.0% | 456 | 416 | 1355 (0) | 0 | 0 |
 | nvfp4:long | on | gsm8k | 248/250 | 99.2% | 516 | 358 | 158 (56) | 0 | 0 |
 | nvfp4:long | on | humaneval | 159/164 | 97.0% | 492 | 324 | 319 (75) | 0 | 0 |
+| nvfp4:long | on | math500 | 492/500 | 98.4% | 509 | 407 | 415 (164) | 0 | 0 |
+| nvfp4:long | on | aime25 | 29/30 | 96.7% | 434 | 397 | 4219 (3571) | 0 | 0 |
 | nvfp4:fast | off | gsm8k | 1273/1319 | 96.5% | 543 | 306 | 78 (0) | 0 | 0 |
 | nvfp4:fast | off | humaneval | 153/164 | 93.3% | 625 | 348 | 159 (0) | 0 | 0 |
+| nvfp4:fast | off | math500 | 463/500 | 92.6% | 489 | 411 | 301 (0) | 8 | 0 |
+| nvfp4:fast | off | aime25 | 14/30 | 46.7% | 451 | 432 | 1238 (0) | 0 | 0 |
 | nvfp4:fast | on | gsm8k | 243/250 | 97.2% | 516 | 359 | 150 (55) | 0 | 0 |
 | nvfp4:fast | on | humaneval | 155/164 | 94.5% | 495 | 347 | 303 (72) | 0 | 0 |
 | nvfp4:mtp | off | gsm8k | 1269/1319 | 96.2% | 430 | 274 | 78 (0) | 1 | 0 |
 | nvfp4:mtp | off | humaneval | 153/164 | 93.3% | 562 | 331 | 160 (0) | 0 | 0 |
+| nvfp4:mtp | off | math500 | 466/500 | 93.2% | 457 | 415 | 304 (0) | 9 | 0 |
+| nvfp4:mtp | off | aime25 | 14/30 | 46.7% | 458 | 451 | 1186 (0) | 3 | 0 |
 | nvfp4:mtp | on | gsm8k | 243/250 | 97.2% | 435 | 329 | 150 (54) | 0 | 0 |
 | nvfp4:mtp | on | humaneval | 157/164 | 95.7% | 450 | 331 | 282 (55) | 0 | 0 |
+| nvfp4:long@r2 | on | gsm8k | 242/250 | 96.8% | 522 | 367 | 150 (50) | 0 | 0 |
+| nvfp4:long@r2 | on | humaneval | 157/164 | 95.7% | 488 | 344 | 282 (73) | 0 | 0 |
+| nvfp4:fast@r2 | on | gsm8k | 245/250 | 98.0% | 523 | 361 | 156 (53) | 0 | 0 |
+| nvfp4:fast@r2 | on | humaneval | 160/164 | 97.6% | 494 | 353 | 292 (70) | 0 | 0 |
