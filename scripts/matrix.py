@@ -28,6 +28,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench  # noqa: E402
+import evals  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 URL = "http://127.0.0.1:8090/v1"
@@ -212,6 +213,8 @@ def main():
     p.add_argument("--reasoning", default="off,on", help="off, on, off,on, or none (skip the workloads)")
     p.add_argument("--longctx", default="", help="comma list of prompt sizes: read one, then copy out 60 records from "
                    "it (write speed with the context full, and recall); --prefill-runs runs each")
+    p.add_argument("--evals", default="", help="accuracy sets to run per reasoning mode: " + ",".join(evals.EVALS))
+    p.add_argument("--eval-limit", type=int, default=0, help="first N problems of each set (0: all)")
     p.add_argument("--vram-ballast-mib", type=int, default=0,
                    help="once the server is ready, hold this much VRAM (scripts/vram_ballast.py) while it is benchmarked")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-matrix"))
@@ -225,9 +228,10 @@ def main():
 
     kill_servers()
     workloads = bench.ALL if a.workloads == "all" else [w for w in a.workloads.split(",") if w]
-    unknown = [w for w in workloads if w not in bench.WORKLOADS]
+    unknown = [w for w in workloads if w not in bench.WORKLOADS] + [e for e in a.evals.split(",") if e and e not in evals.EVALS]
     if unknown:
-        sys.exit(f"unknown workload(s): {', '.join(unknown)}; choose from {', '.join(bench.ALL)} or all")
+        sys.exit(f"unknown workload(s) or eval(s): {', '.join(unknown)}; choose from {', '.join(bench.ALL)} or all, "
+                 f"and {', '.join(evals.EVALS)}")
     for base in a.configs.split(","):
         cfg = dict(CONFIGS[base])
         ram_ok = wait_for_ram(a.min_free_ram_gib, a.max_wait_min, log)
@@ -287,12 +291,19 @@ def main():
                 think = rmode == "on"
                 log(f"--- reasoning {rmode}")
                 bench.wait_ready(URL, model, 60, think)
-                res = bench.run_suite(URL, model, workloads, a.runs, 768, GAME_MAX[think], think, [], 3600,
-                                      os.path.join(a.out, "games"), f"-{slug}-reason-{rmode}", log, a.agent_context)
-                for w in res.values():
-                    w["session"] = session["at"]
-                entry.setdefault(f"reasoning_{rmode}", {}).update(res)
-                json.dump(data, open(jpath, "w"), indent=2)
+                if workloads:
+                    res = bench.run_suite(URL, model, workloads, a.runs, 768, GAME_MAX[think], think, [], 3600,
+                                          os.path.join(a.out, "games"), f"-{slug}-reason-{rmode}", log, a.agent_context)
+                    for w in res.values():
+                        w["session"] = session["at"]
+                    entry.setdefault(f"reasoning_{rmode}", {}).update(res)
+                    json.dump(data, open(jpath, "w"), indent=2)
+                for name in [e for e in a.evals.split(",") if e]:
+                    res = evals.run_eval(name, URL, model, think, a.eval_limit, 3600, os.path.join(a.out, "evals"),
+                                         f"-{slug}-reason-{rmode}", log)
+                    res["session"] = session["at"]
+                    entry.setdefault(f"evals_{rmode}", {})[name] = res
+                    json.dump(data, open(jpath, "w"), indent=2)
             if not a.no_prefill and not a.load_only:
                 log("--- prefill")
                 sizes = [int(x) for x in a.prefill.split(",") if x] or cfg["prefill"]
@@ -380,6 +391,19 @@ def write_md(data, path):
             lines.append(f"| {key} | {int(m['prompt_tokens'] or 0):,} | {f(m['read_tps'], ',.0f')} | {f(m['ttft_s'], '.1f')}s | "
                          f"{f(m['decode_tps'], '.0f')} | {f(m['server_tps'], '.0f')} | {f(m['draft_accept'], '.0%')} | "
                          f"{int(m['tokens'] or 0)} | {f(m['recall'], '.0%')} | {each} | {places} |")
+    ev = [(key, rmode, name, v) for key, e in data["results"].items() for rmode in ("off", "on")
+          for name, v in (e.get(f"evals_{rmode}") or {}).items()]
+    if ev:
+        lines += ["", "Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the "
+                  "function written. Old sets, likely in the training data: compare modes, not models. Write = median "
+                  "output tok/s per answer; overall = all output tokens / wall time.", "",
+                  "| Config | Reasoning | Set | right | accuracy | write tok/s | overall tok/s | tokens / answer (think) | "
+                  "hit max_tokens | failed |", "|---|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+        for key, rmode, name, v in ev:
+            m = v["median"]
+            lines.append(f"| {key} | {rmode} | {name} | {v['correct']}/{v['problems']} | {v['accuracy']:.1%} | "
+                         f"{f(m['decode_tps'], '.0f')} | {f(v['tokens_per_wall_s'], '.0f')} | {f(m['tokens'], '.0f')} "
+                         f"({f(m['reasoning_tokens'], '.0f')}) | {v['hit_max_tokens']} | {v['failed_requests']} |")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 

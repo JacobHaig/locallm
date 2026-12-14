@@ -48,3 +48,6 @@ Long context (reasoning off): read the prompt, then copy out 60 of its records f
 | nvfp4:max@pin-2048-1 | 838,835 | 11,668 | 71.9s | 318 | 311 | 91% | 1628 | 63% | 63% | 90% / 0% / 100% |
 | nvfp4:max@pin-rule-2 | 838,823 | 11,548 | 72.6s | 272 | 267 | 92% | 1589 | 78% | 93% 63% | 85% / 50% / 100% |
 | nvfp4:max@pin-2048-2 | 838,940 | 12,092 | 69.4s | 323 | 318 | 88% | 1626 | 52% | 33% 72% | 20% / 38% / 100% |
+| nvfp4:max@lc695-1 | 697,353 | 12,546 | 55.6s | 379 | 372 | 90% | 1620 | 82% | 97% 67% | 45% / 100% / 100% |
+| nvfp4:max@lc695-2 | 697,319 | 13,122 | 53.1s | 375 | 371 | 91% | 1627 | 82% | 67% 97% | 45% / 100% / 100% |
+| nvfp4:max@lc695-3 | longctx_640k | failed: RuntimeError: server returned no tokens | | | | | | | | |

@@ -33,6 +33,42 @@ Best result per stack on each test day, reasoning off, output tok/s (median of 3
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here.
 
+## 2026-12-14 (04:00): recall and writing at 697K tokens
+
+Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@lc695-1..3`, console in
+`console-9.log`, sweep [`config/sweeps/longctx-700.json`](../config/sweeps/longctx-700.json)). `max` with serve.ps1's
+defaults plus `--conversation-cache-min-free-mib 8192 --decode-timing --wait-stats`, 3 starts of 2 runs of
+`--longctx 655360` (697,221–697,454 prompt tokens), reasoning off. 20,351 / 21,331 / 21,483 MiB available
+(19.9–21.0 GiB, no ballast), 1,284–1,305 MiB VRAM in use before load, 16K prompt chunks, RAM copy pinned
+(11.41–11.65 GiB, 2,284–2,429 slot copies).
+
+| Start · run | read tok/s | write tok/s | recall | at 10% / 50% / 90% | CPU wait / window | one CPU expert | hits |
+|---|---:|---:|---:|---|---:|---:|---:|
+| 1 · 1 | 12,431 | 367 | 97% | 90% / 100% / 100% | 4.7 of 17.5 ms | 105 µs | 93.0% |
+| 1 · 2 | 12,865 | 376 | 67% | 0% / 100% / 100% | 3.9 of 16.3 ms | 98 µs | 94.0% |
+| 2 · 1 | 13,163 | 346 | 67% | 0% / 100% / 100% | 4.7 of 17.6 ms | 109 µs | 92.9% |
+| 2 · 2 | 13,289 | 396 | 97% | 90% / 100% / 100% | 4.0 of 16.5 ms | 103 µs | 93.6% |
+| 3 | | | | stopped by the RAM guard | | | |
+
+- **Recall at 697K: 97% or 67%, nothing between.** The middle and latest spans were right in all 4 runs; the span
+  10% of the way in either lost its first two records (97%) or went whole: one run invented all 20 values, one
+  invented the first and copied the next 19 one or two records off. With 556K (median 98%, 15 runs) and 839K (median
+  65%, 10 runs), recall starts to fall between 556K and 697K, oldest text first. The first record of the 10% span was
+  wrong in all 4 runs, as in 11 of 15 at 556K.
+- **Writing at 697K: 346–396 tok/s (median 372)**, between 556K (506) and 839K (263 with the pin rule). The KV took
+  ~2,890 of ~6,000 expert-cache slots, ~460–600 more than the RAM copy covers, so the CPU waited 3.9–4.7 ms per window
+  (0.8–2.3 at 556K, 8.8–11.5 at 839K).
+- **Start 3's request was stopped by the RAM guard** at 3,470 MiB free under serve.ps1's 3,584 MiB reserve ("other
+  programs took 1,552 MiB since the engine was ready"). In start 2, sampled every 5 s, Windows' available RAM sat
+  at 3,085–3,656 MiB through both requests: never more than ~70 MiB above that reserve, and at times under it (the
+  guard reads free RAM its own way and lets short dips pass: its log has many "RAM low ... RAM back" pairs).
+- **Memory commit during a start** (sampled every 5 s through starts 2 and 3): the system's commit charge went from
+  ~38,200 MiB idle to 62,542–69,592 MiB (37.3 → up to 68.0 GiB). Basalt's own private bytes were 17,994–18,877 MiB;
+  the rest fits the driver backing its VRAM with commit (TUNING §4). The system-managed page file grew from 18,122 MB
+  to 31,218–38,817 MB during the start, free commit stayed at 227–2,002 MiB (227 while start 3 loaded), and each stop
+  gave it back (18,122 MB again). Windows grows the page file as commit runs short, so nothing failed, but ~20 GB of
+  C: comes and goes with every start, and a program asking for memory in a 227 MiB moment could be refused.
+
 ## 2026-12-14 (03:37): past ~560K tokens, a larger unpinned RAM copy writes 21% faster
 
 Raw data: [`benchmarks/2026-12-14-longctx/`](benchmarks/2026-12-14-longctx/) (`nvfp4:max@pin-*`, sweep

@@ -176,6 +176,15 @@ pin memory and reports little free commit, set the page file to at least 32 GB: 
 Performance → Advanced → Virtual memory. With only ~46 GB free on C:, a larger page file and the 28.5 GB model
 compete for space; free some first.
 
+Measured 2026-12-14 (BENCHMARKS 04:00), system-managed page file: idle, the desktop's commit charge is ~38,200 MiB
+with an 18,122 MB page file. A `max` start takes it to 62,500–69,600 MiB (Basalt's private bytes ~18,000–18,900, the
+rest the driver's backing for its VRAM); Windows grows the page file to 31–39 GB for the start and shrinks it back at
+the stop. Free commit while serving: 0.2–2.0 GiB. Nothing failed, but in a 227 MiB moment another program's
+allocation could have. **Option (needs the user's yes; not applied):** a fixed page file, initial = maximum =
+40,960 MB, so the space is reserved up front instead of grown under pressure. Cost: ~23 GB more of C: held all the
+time (54 GB free when idle). Measure before and after: free commit at the start's low point (`commit_free_mib` in
+each session; a 5 s sampler like the one in the journal of 2026-12-14).
+
 ## 5. Disk
 
 - `--ple-io direct` reads the 10.7 GiB n-gram table in 4 KiB random reads per token, so it needs an **NVMe SSD**.

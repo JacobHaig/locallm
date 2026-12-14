@@ -58,5 +58,7 @@ pageable copy's coverage matters more than its pinning.
    at the same RAM)? The KV took its slots in three steps instead of one.
 
 The RAM guard also stopped several of these requests with "other programs took 1,476–2,540 MiB since the engine was
-ready". That figure is the drop in available RAM minus the engine's working-set growth, so memory the driver holds
-for the engine would land there too; we haven't checked which it was.
+ready". In v0.7.3 that figure is the drop in available RAM minus the engine's working-set growth, so memory the
+driver holds for the engine would land there too; we haven't checked which it was. Main's 57d33cf (2026-12-14) measures
+the engine's growth from its private footprint after startup shedding instead; we'll re-check the message once a
+release has it.

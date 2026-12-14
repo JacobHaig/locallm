@@ -81,16 +81,23 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   rest. So more VRAM can buy at most ~10% writing. Other pool sizes lose exactly that wait (8 workers queue, 23 add
   ~40 µs per layer). `--profile` prints nothing for single requests (multi-slot batch path only).
 - Long context (`matrix.py --longctx`, BENCHMARKS 2026-12-14 02:25 / 02:41): copying 60 hashed records back is exact
-  to 135K, ~98% at 556K (NVFP4 or int8 KV alike; int8 is much slower), a third to two thirds at 839K (the oldest span
-  lost first), a third at 1.02M. Basalt's idle slot keeps the
-  last conversation in RAM even with its conversation cache off, and the next long read can hit the RAM guard: pass
+  to 135K, ~98% at 556K (NVFP4 or int8 KV alike; int8 is much slower), 82% at 697K (97% or 67%, 4 runs), a median
+  65% at 839K (10 runs; the oldest span lost first), a third at 1.02M. Basalt's idle slot keeps the last conversation in RAM even with its conversation cache off, and the next long read can hit the RAM guard: pass
   `--conversation-cache-min-free-mib 8192` when sending long prompts back to back. Answers in `longctx/` carry the
   prompt's seed (`bench.longctx_record` rebuilds any record); the model sometimes writes all records on one line.
   Writing at 500K+ needs free RAM: a long prompt's KV takes expert-cache slots whose experts then come from Basalt's
   RAM copy, or the SSD past it (556K: 506 tok/s from 19.3 GiB available, 360 at 17.75; the ceiling doesn't matter).
+  Well past 560K, Basalt's own `--ram-reserve-mib 2048` (a larger, unpinned RAM copy) wrote 839K prompts 21% faster
+  than serve.ps1's pin rule (318 against 263 tok/s, BENCHMARKS 03:37), but 1 request in 4 hit the RAM guard.
 - The desktop's available RAM drifted from 21 to 16 GiB overnight on 2026-12-13/14 with the kernel pools at 5.4 GB
   paged / 1.8 GB nonpaged; sessions now record `kernel_paged_mib` / `kernel_nonpaged_mib`. Check them before trusting
   a "free RAM" comparison across hours.
+- A Basalt start takes the commit charge from ~37 to up to 68 GiB (its private bytes plus the driver's backing for
+  its VRAM); the system-managed page file grows from 18 to 31–39 GB for the start and shrinks after. Free commit
+  while serving: 0.2–2.0 GiB (TUNING §4 has a fixed-size option, not applied).
+- `scripts/evals.py` (or `matrix.py --evals gsm8k,humaneval [--eval-limit N] --workloads ""`): accuracy on GSM8K and
+  HumanEval, datasets pinned in `config/pins.json`. HumanEval runs the model's code in `python -I` with file and
+  process calls disabled. Both sets are old (likely trained on): compare modes and knobs, not models.
 - `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).
@@ -104,6 +111,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 .\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-DryRun]
 python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
 python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
+python scripts\evals.py [--evals gsm8k,humaneval] [--limit 250] [--thinking]   # accuracy, against a running server
 python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @kn-base-1,@kn-pool8-1]   # one engine flag at a time
 python scripts\ballast.py --target-avail-gib 16.5   # hold RAM (a busier desktop); sweeps take "ballast": {...}
 python scripts\vram_ballast.py --mib 600            # hold VRAM; sweep variants take {"engine_args": "...", "vram_ballast_mib": N}
@@ -114,7 +122,7 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 
 | Path | What |
 |---|---|
-| `scripts/` | doctor, install, serve, bench, matrix, report, common |
+| `scripts/` | doctor, install, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |
