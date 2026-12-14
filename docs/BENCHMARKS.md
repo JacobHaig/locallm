@@ -52,6 +52,37 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-14 (11:04): Basalt main against v0.7.3 in `mtp` mode: 0–12% faster, MTP still drafts thinking text worse
+
+[`config/sweeps/basalt-main-mtp.json`](../config/sweeps/basalt-main-mtp.json): `mtp` (int8 KV, MTP drafter, 64K), the
+release against main 8a71034 (built here, 10:25), two rounds in rotation, 10:36–11:04; all six workloads (median of 3),
+reasoning off and on, the first 50 MATH-500 problems in each. Every start: 16.36–16.77 GiB available, 1,318–1,338 MiB
+VRAM in use before load, RAM copy 8.96–9.29 GiB pinned, nothing on the SSD, 5–11 RAM-low warnings, nothing refused.
+Raw data: [`benchmarks/2026-12-14-basalt-main-mtp/`](benchmarks/2026-12-14-basalt-main-mtp/).
+
+| Write tok/s per start (MATH-500: drafts accepted) | v0.7.3 | main |
+|---|---:|---:|
+| prose, reasoning off | 243.6, 243.0 | 250.9, 250.7 |
+| code | 386.3, 387.2 | 408.4, 398.3 |
+| JSON | 526.1, 529.2 | 534.0, 530.1 |
+| edit | 638.0, 672.5 | 697.1, 713.0 |
+| 3D game | 450.0, 457.5 | 468.5, 477.7 |
+| agent | 476.0, 486.9 | 495.1, 495.3 |
+| MATH-500 (50): right, write | 44, 439 (75%); 46, 428 (74%) | 47, 462 (74%); 46, 460 (77%) |
+| prose, reasoning on | 230.6, 236.9 | 244.1, 246.8 |
+| code | 293.1, 310.2 | 323.8, 328.6 |
+| agent | 349.7, 352.2 | 367.1, 358.8 |
+| MATH-500 (50): right, write | 50, 438 (73%); 50, 434 (73%) | 50, 441 (72%); 49, 453 (74%) |
+| agent prompt read (23K), off / on | 16,098, 14,844 / 15,957, 15,636 | 16,660, 15,745 / 16,268, 17,329 |
+
+- **Reasoning off, every main start beat both release starts on every task**: prose +3%, code +3–6%, JSON +0–2%,
+  edit +4–12%, game +2–6%, agent +2–4%, MATH-500 +5–8% (smallest to largest change over the four start pairs).
+  Reasoning on: prose +3–7%, code +4–12%, agent +2–5%, MATH-500 +1–4%; JSON, edit and game thought for different lengths per start and aren't compared.
+- **The MTP drafter still drafts thinking text worse on main**: MATH-500 drafts accepted 72–74% on both builds, and
+  `mtp` on main writes reasoning-on MATH-500 at 441–453 against 514–537 for main's `long` (10:25), as on the release
+  (08:05). For reasoning, keep `long` or `fast`.
+- Same answers: MATH-500 44–47 of 50 with reasoning off (greedy; the release 44 / 46, main 47 / 46), 49–50 with it on.
+
 ## 2026-12-14 (10:25): Basalt main against v0.7.3: 1–10% faster writing, same answers; `945cafc` alone shows nothing
 
 Basalt has no release after v0.7.3, but main (8a71034, 506 commits later) carries Windows and CPU work, among them
