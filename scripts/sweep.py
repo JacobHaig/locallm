@@ -41,6 +41,8 @@ def main():
     for tag, flags in sw["variants"].items():
         if only and tag not in only:
             continue
+        extra = flags if isinstance(flags, dict) else {}  # {"engine_args": "...", "vram_ballast_mib": N}
+        flags = extra.get("engine_args", "") if extra else flags
         if os.path.exists(stop):
             os.remove(stop)
             print(f"\n##### stopped before {tag}: {stop} was present", flush=True)
@@ -55,7 +57,11 @@ def main():
             cmd.append("--load-only")
         if flags:
             cmd.append("--engine-args=" + flags)  # "=" form: the value itself starts with "--"
-        print(f"\n##### {tag}: {flags or '(defaults)'}", flush=True)
+        if extra.get("vram_ballast_mib"):
+            cmd += ["--vram-ballast-mib", str(extra["vram_ballast_mib"])]
+        print(f"\n##### {tag}: {flags or '(defaults)'}"
+              + (f", {extra['vram_ballast_mib']} MiB VRAM taken after load" if extra.get("vram_ballast_mib") else ""),
+              flush=True)
         ballast = start_ballast(sw.get("ballast"))
         try:
             subprocess.run(cmd)

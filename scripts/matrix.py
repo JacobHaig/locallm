@@ -210,6 +210,8 @@ def main():
     p.add_argument("--prefill-runs", type=int, default=2)
     p.add_argument("--prefill", default="", help="comma list of prompt sizes, overriding each config's own")
     p.add_argument("--reasoning", default="off,on", help="off, on, or off,on")
+    p.add_argument("--vram-ballast-mib", type=int, default=0,
+                   help="once the server is ready, hold this much VRAM (scripts/vram_ballast.py) while it is benchmarked")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-matrix"))
     a = p.parse_args()
     os.makedirs(os.path.join(a.out, "games"), exist_ok=True)
@@ -245,6 +247,7 @@ def main():
         session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
                    "load_only": a.load_only, "vram_used_before_mib": used0, **ram_free_mib(),
                    "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", "")}
+        vb = None
         old = data["results"].get(key) if a.merge else None
         entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
         entry["config"] = cfg
@@ -271,6 +274,13 @@ def main():
             for ln in entry["placement"]:
                 log("  | " + ln)
             log(f"  placed: {session['placed']}")
+            if a.vram_ballast_mib:  # another program takes VRAM after the server has sized itself
+                vb = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "vram_ballast.py"), "--mib",
+                                       str(a.vram_ballast_mib)], stdout=subprocess.PIPE, text=True)
+                line = vb.stdout.readline().rstrip() or "vram ballast: no output"
+                time.sleep(3)
+                session["vram_ballast"] = {"mib": a.vram_ballast_mib, "line": line, "vram_used_mib": gpu_used_mib()}
+                log(f"  {line}; VRAM used now {session['vram_ballast']['vram_used_mib']} MiB")
             for rmode in ([] if a.load_only else a.reasoning.split(",")):
                 think = rmode == "on"
                 log(f"--- reasoning {rmode}")
@@ -294,6 +304,9 @@ def main():
             log("ERROR " + entry["error"])
             traceback.print_exc()
         finally:
+            if vb:
+                vb.terminate()  # through its own handle: never by image name (python.exe runs this too)
+                vb.wait()
             json.dump(data, open(jpath, "w"), indent=2)
             kill_servers(proc)
             logf.close()

@@ -34,8 +34,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.ps1`, or the
   process list) and wait or ask. Only stop the servers this repo starts, by image name: `basalt.exe`,
   `llama-server.exe`, `qwen4_fast_iq.exe`, `qwen4_fast.exe` (see `kill_servers()` in `scripts/matrix.py`). Never
-  kill by a command-line substring: it matched this agent's own shell twice. `scripts/ballast.py` (RAM held to
-  simulate a busier desktop) is stopped through its own process handle, never by image name (`python.exe`).
+  kill by a command-line substring: it matched this agent's own shell twice. `scripts/ballast.py` and
+  `scripts/vram_ballast.py` (RAM / VRAM held to simulate a busier desktop) are stopped through their own process
+  handles, never by image name (`python.exe`).
 - **No hardware or system changes without an explicit yes**: clocks, power limits, BIOS, registry (TdrDelay), driver
   settings, page file. Document the option in `docs/TUNING.md`, propose it, measure before and after once approved.
 - **Ask before deleting models** (they are 25–35 GB downloads). Disk on C: is tight; the page file can grow to 40 GB.
@@ -66,10 +67,15 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   `placed` numbers `matrix.py` stores per session (TUNING §1b).
 - Basalt pins its RAM copy of the experts only if it fits the GPU's DXGI non-local budget minus usage minus 1 GiB
   (~12.0 GiB vision on, 12.6–13.1 off). Over it, the copy stays pageable and writing drops 4.5–8.5%. Long-prompt reading
-  depends on how many cache slots a prompt chunk borrows without a RAM copy (re-read from the SSD); `--prefill 16384`
-  removes that dependence. `serve.ps1` now passes `--prefill 16384` and, above 19.6 GiB available, a larger
-  `--ram-reserve-mib` for every NVFP4 mode; sweeps that want Basalt's own chunk pass `--prefill auto`. Each
-  `matrix.py` session stores both facts as `sessions[].engine` (TUNING §1d).
+  depends on how many cache slots a prompt chunk borrows without a RAM copy (re-read from the SSD): 16K chunks borrow
+  2,004 (covered from ~19.6 GiB available), 8K chunks 1,143. `serve.ps1` passes `--prefill 8192` below 19.6 GiB
+  available and `16384` from there, plus above 19.6 GiB a larger `--ram-reserve-mib`, for every NVFP4 mode; sweeps
+  that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). Each `matrix.py` session stores both facts as
+  `sessions[].engine` (TUNING §1d).
+- Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
+  `--adapt-swaps`, `--suffix-draft`, `--spec 6` don't help. `--vram-reserve-mib` below the Windows default (700)
+  reads and writes faster with nothing else taking VRAM; `scripts/vram_ballast.py` (VRAM held after load,
+  `matrix.py --vram-ballast-mib`) measures the cost when something does.
 - `bench.py`'s prefill prompt overshoots its target by ~7% at 1M tokens; the agent prompt is calibrated at 668
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).
@@ -85,6 +91,7 @@ python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--j
 python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
 python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @kn-base-1,@kn-pool8-1]   # one engine flag at a time
 python scripts\ballast.py --target-avail-gib 16.5   # hold RAM (a busier desktop); sweeps take "ballast": {...}
+python scripts\vram_ballast.py --mib 600            # hold VRAM; sweep variants take {"engine_args": "...", "vram_ballast_mib": N}
 python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchmarks\2026-12-12-llamacpp-iq4xs-fast.json]
 ```
 

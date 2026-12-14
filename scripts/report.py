@@ -237,7 +237,8 @@ AB_SETS = {"ab": "A/B: prompt chunk and vision, replicated starts",
            "c18": "A/B: 8K against 16K prompt chunks, RAM held at 18.0 GiB available, replicated starts",
            "c195": "A/B: 8K against 16K prompt chunks, RAM held at 19.5 GiB available, replicated starts",
            "kn": "A/B: Basalt engine knobs (RAM held at 18.0 GiB available), replicated starts",
-           "vr": "A/B: VRAM reserve and drafter window, with long prompts (RAM held at 18.0 GiB available), replicated starts"}
+           "vr": "A/B: VRAM reserve and drafter window, with long prompts (RAM held at 18.0 GiB available), replicated starts",
+           "vp": "A/B: VRAM reserve when another program takes VRAM after load (RAM held at 18.0 GiB available), replicated starts"}
 
 
 def ab_section(results, set_):
@@ -255,6 +256,10 @@ def ab_section(results, set_):
     # "What decides it" charts; otherwise the rotation order.
     chunks = {v: chunk_of((sorted(groups[v])[0][2].get("sessions") or [{}])[-1]) for v in variants}
     flags = {v: (groups[v][0][2].get("config") or {}).get("engine_args") or "defaults" for v in variants}
+    for v in variants:  # a program taking VRAM after load (matrix.py --vram-ballast-mib) is part of the variant
+        vb = ((sorted(groups[v])[0][2].get("sessions") or [{}])[-1]).get("vram_ballast")
+        if vb:
+            flags[v] = ("" if flags[v] == "defaults" else flags[v] + " ") + f"+ {vb['mib']} MiB VRAM taken after load"
     # When the first variant runs the defaults, every other row is read against it: a dashed line at its median in
     # each panel, and the change in the table.
     ref = variants[0] if flags[variants[0]] == "defaults" and len(variants) > 2 else None
@@ -270,7 +275,7 @@ def ab_section(results, set_):
         panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
                   (("Prose", "prose"), ("Code", "code"), ("Code edit", "edit"), ("3D Snake game", "game"),
                    ("Agent task", "agent"))] + [("Agent task: read tok/s", lambda e: off(e, "agent", "read"))]
-    elif set_ == "vr":  # the reserve gives the expert cache more slots: writing, and reading short and long prompts
+    elif set_ in ("vr", "vp"):  # the reserve gives the expert cache more slots: writing, and reading short and long prompts
         panels = [(f"{t}: write tok/s", lambda e, w=w: off(e, w, "write")) for t, w in
                   (("Code", "code"), ("3D Snake game", "game"), ("Agent task", "agent"))] + [
                   ("Agent task: read tok/s", lambda e: off(e, "agent", "read")),

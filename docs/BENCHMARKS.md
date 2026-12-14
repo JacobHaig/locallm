@@ -74,6 +74,36 @@ pooled (6 runs; `--spec 12`: one start, 3 runs), and the change against the defa
   finished runs when one fails.
 - 67 of the 69 stored games and all 69 stored agent answers parse (the lost start's 3 games are on disk and parse).
 
+## 2026-12-14 (00:31): the VRAM reserve, with long prompts
+
+Raw data and report: [`benchmarks/2026-12-14-vram-reserve/`](benchmarks/2026-12-14-vram-reserve/)
+([`vram-reserve.json`](../config/sweeps/vram-reserve.json)). NVFP4 `long`, `--prefill 16384` (the default until
+00:53), reasoning off, 6 variants × 2 rotations, 00:31–00:53. Every start began at 17.84–18.07 GiB available (the
+desktop alone was near 18.0, so the ballast held 0–232 MiB), 1,712–1,811 MiB VRAM in use before load, RAM copy pinned,
+nothing on the SSD. Output and prompt tok/s, median of all runs of both starts pooled (code / game / agent: 6 runs;
+32K / 128K: 4), and the change against Basalt's default:
+
+| `--vram-reserve-mib` | VRAM in use after load | Expert-cache slots | code | 3D Snake | agent write | agent read | 32K read | 128K read |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 700 (Windows default) | 15,177–15,180 MiB | 5,723–5,759 | 407 | 416 | 504 | 15,608 | 18,058 | 17,151 |
+| 550 | 15,330–15,355 | 5,797–5,837 | +3% | +4% | +3% | +3% | ±0% | +3% |
+| 400 | 15,480–15,483 | 5,885–5,930 | −4% | +4% | +3% | +10% | +6% | +3% |
+| 256 (Basalt's floor) | 15,567–15,629 | 5,976–6,017 | ±0% | +5% | **+4%** | **+16%** | +4% | **+5%** |
+| `--spec 12` (reserve 700) | 15,179–15,180 | 5,733–5,765 | −1% | +2% | +2% | −1% | −3% | +2% |
+| 400 and `--spec 12` | 15,480–15,481 | 5,915–5,941 | −2% | +7% | +3% | +13% | +8% | +4% |
+
+- **Less reserve, more expert cache, faster.** Each step down gives the cache ~75–90 more slots, and Basalt's RAM copy
+  keeps more slot copies to lend (1,140–1,254 at 700, 1,480–1,523 at 256). At 256 MiB the starts don't overlap the
+  default's on agent writing (517 / 526 against 504 / 505), agent reading (18.3K / 18.0K against 15.0K / 16.2K) or the
+  game (432 / 440 against 426 / 407). Code is noisy across starts (382–441) and shows no trend.
+- Every 128K prompt read cleanly at every reserve (peak VRAM in use 15,647 MiB of 16,303 at 256): the request's
+  scratch fits.
+- **`--spec 12` does nothing** (within ±3%) and adds nothing to a 400 MiB reserve. The +3–4% in the knob sweep was
+  one start.
+- Not the default yet: the reserve is headroom for other programs' VRAM. The VRAM-pressure sweep
+  ([`vram-pressure.json`](../config/sweeps/vram-pressure.json)) measures 700 against 256 while
+  `scripts/vram_ballast.py` takes 300 or 600 MiB after load.
+
 ## 2026-12-14 (00:21): the prompt chunk at 18.0 GiB available
 
 Same folder and method as the next section ([`chunk-18.json`](../config/sweeps/chunk-18.json), 2 variants × 3
