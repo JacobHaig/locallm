@@ -10,6 +10,9 @@
   max     The model's full 1M context: NVFP4 KV (Basalt) / int4 KV (qwen4fast). Experts move to RAM to make room,
           so decode is slower; close other apps first (Basalt stops a request when free RAM drops under 2 GB).
   (qwen4fast: fast = 64K int8 KV, long = 256K int4 KV; DFlash2 + suffix-automaton "hybrid" drafting in both.)
+  (GGUF head-to-head stacks, Unsloth UD-IQ4_XS, 2026-12-14: rstrata = RustingStrata, q8 KV, built-in MTP 1;
+   l0xre = L0xRE-Runtime's launcher, its qwen4-512k profile (q4_0 KV in host RAM, its DFlash2 drafter);
+   fast = 64K, long = 160K / 144K.)
 
 .EXAMPLE
   .\scripts\serve.ps1                       # Basalt + NVFP4 pack, 256K context
@@ -17,11 +20,13 @@
   .\scripts\serve.ps1 -Stack llamacpp
   .\scripts\serve.ps1 -Model basalt-stq-3.0  # smaller STQ pack (28.5 GB)
   .\scripts\serve.ps1 -Stack qwen4fast
+  .\scripts\serve.ps1 -Stack rstrata        # RustingStrata on the Unsloth GGUF
+  .\scripts\serve.ps1 -Stack l0xre          # L0xRE-Runtime on the Unsloth GGUF
   .\scripts\serve.ps1 -DryRun
   .\scripts\serve.ps1 -EngineArgs '--expert-cache 3500'   # extra engine flags, appended verbatim
 #>
 param(
-    [ValidateSet('basalt', 'llamacpp', 'qwen4fast')] [string]$Stack = 'basalt',
+    [ValidateSet('basalt', 'llamacpp', 'qwen4fast', 'rstrata', 'l0xre')] [string]$Stack = 'basalt',
     [string]$Model,
     [ValidateSet('fast', 'long', 'mtp', 'max')] [string]$Mode,
     [int]$Port = 8090,
@@ -32,7 +37,7 @@ param(
 )
 . "$PSScriptRoot\common.ps1"
 
-if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs' }[$Stack] }
+if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs'; rstrata = 'gguf-iq4xs'; l0xre = 'gguf-iq4xs' }[$Stack] }
 if (-not $Mode) { $Mode = if ($Stack -eq 'basalt') { 'long' } else { 'fast' } }
 $m = $Pins.models.$Model
 if (-not $m) { throw "unknown model '$Model'" }
@@ -105,6 +110,42 @@ if ($Stack -eq 'basalt') {
         'max'  { $cmdArgs += @('--kv', 'nvfp4', '--max-context', '1048576') }
     }
     if ($basaltDefaults) { $cmdArgs += $basaltDefaults }   # before -EngineArgs, which Basalt reads last (last wins)
+}
+elseif ($Stack -eq 'rstrata') {
+    # RustingStrata v1.8.5 (pure Rust, one exe). Pass shard 1 only: shard 2 (n-gram table) opens as part of the split.
+    # The context default is 4096, so always set --ctx. MTP is off unless --mtp N (or a calibration file) says
+    # otherwise; --mtp 1 is its own best on Qwen4 (docs/BENCHMARKS.md upstream). --pin / --arena do nothing on Windows
+    # with 32 GB RAM. NVRTC 13.0.2 from the Basalt build toolchain, so it never picks up the system CUDA 12.9 one.
+    if ($Mode -in 'mtp', 'max') { throw "Mode $Mode is not set up for rstrata." }
+    $dir = Join-Path $RuntimeDir 'rustingstrata'
+    $exe = Join-Path $dir 'rustingstrata.exe'
+    foreach ($d in 'cache', 'data') { Ensure-Dir (Join-Path $dir $d) }
+    $env:XDG_CACHE_HOME = Join-Path $dir 'cache'   # cubins, calibration, expert routing profile (read at the next start)
+    $env:XDG_DATA_HOME = Join-Path $dir 'data'     # usage.json
+    $env:STRATA_NO_UPDATE_CHECK = '1'
+    $env:STRATA_NVRTC = Join-Path $LocalLmHome 'toolchain\cuda-13.0.2\bin\x64\nvrtc64_130_0.dll'
+    $ctx = if ($Mode -eq 'long') { '163840' } else { '65536' }
+    $cmdArgs = @('serve', '--model', $modelFile, '--gpu', '--backend', 'cuda', '--addr', "${Listen}:$Port", '--alias', 'qwen4',
+        '--no-webui', '--parallel', '1', '--ctx', $ctx, '--kv', 'q8', '--mtp', '1')
+}
+elseif ($Stack -eq 'l0xre') {
+    # L0xRE-Runtime v0.1.8.1 (a llama.cpp fork, binaries only) through its own launcher and qwen4-512k profile, with our
+    # Unsloth shard 1 (shard 2 beside it) and its pinned DFlash2 drafter. The profile places nothing by itself
+    # (--fit off): --n-cpu-moe 20 keeps layers 0-19's experts in RAM. Its 2,048-token thinking cap is lifted.
+    # A settings file carries the flags, since PowerShell 5.1 mangles a bare `--` on a native command line.
+    if ($Mode -in 'mtp', 'max') { throw "Mode $Mode is not set up for l0xre." }
+    $dir = Join-Path $RuntimeDir 'l0xre\L0xRE-v0.1.8.1-windows-sm120'
+    $exe = 'python'
+    $ctx = if ($Mode -eq 'long') { '147456' } else { '65536' }
+    $extra = @('-c', $ctx, '--n-cpu-moe', '20', '--reasoning-budget', '-1', '--alias', 'qwen4')
+    if ($EngineArgs.Trim()) { $extra += @($EngineArgs.Trim() -split '\s+'); $EngineArgs = '' }
+    $settings = [ordered]@{ profile = 'qwen4-512k'; host = $Listen; port = $Port
+        models_dir = (Join-Path $ModelDir 'gguf-dflash2-l0xre'); model = $modelFile
+        draft = (Join-Path $ModelDir 'gguf-dflash2-l0xre\qwen4-dflash2-q6_k.gguf')
+        vision = $false; download = $false; low_vram = 'off'; extra_args = $extra }
+    $settingsFile = Join-Path $RuntimeDir 'l0xre\settings-locallm.json'
+    if (-not $DryRun) { $settings | ConvertTo-Json | Set-Content -Encoding ASCII $settingsFile }
+    $cmdArgs = @('-I', (Join-Path $dir 'launch.py'), '--settings', $settingsFile, '--no-download')
 }
 elseif ($Stack -eq 'qwen4fast') {
     if ($Mode -eq 'mtp') { throw "Mode mtp is Basalt-only." }

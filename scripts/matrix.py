@@ -49,6 +49,8 @@ CONFIGS = {
     # GGUF head-to-head (2026-12-14): every engine on the same Unsloth UD-IQ4_XS file, 64K context. --load-mode none:
     # with mmap the mapped file stays in the working set (15.6 GB) and pages on a 10-17 GB-available desktop.
     "llamacpp:h2h": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536 --load-mode none", "prefill": [4096, 32768, 60000]},
+    "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
+    "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
 }
 GAME_MAX = (16384, 28000)  # max_tokens for the game, reasoning (off, on)
 
