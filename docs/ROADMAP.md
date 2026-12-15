@@ -63,9 +63,12 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
 
 | Item | State |
 |---|---|
-| **Basalt main c2fe821** (65 commits past 8a71034): faster NVFP4 prompt-reading attention (`693b8c0`), a new NVFP4 MoE tile kernel for compact GPUs (`0409074`), a 45% roof on the page-locked RAM copy and lend regions kept under it (`85e7f98`…`df43581`), tiered VRAM slots (`4864ded`), faster prefix hashing (`9f5a8d5`) | building (21:20); then a sweep against v0.7.3 and 8a71034, `long`, reasoning off and on, 32K / 128K reads, 50 MATH-500 problems; `mtp` after if `long` gains |
+| **GGUF engine head-to-head** (the user's posts, 2026-12-14): llama.cpp b12977, RustingStrata v1.8.5, L0xRE-Runtime v0.1.8.1, Betelgeuse v0.10.0 (built here for sm_120), Strata v0.2.31, all on Unsloth UD-IQ4_XS at 64K; the six workloads, reasoning off and on, 4K / 32K / 60K reads, 50 MATH-500 | running from 22:11: llama.cpp, then RustingStrata and L0xRE queued (`gguf-h2h/queue-1.ps1`); Betelgeuse builds in the gap; each start waits for 14 GiB available |
+| **Strata against Basalt** (the user: "they compete … test both with the most updated versions") | Strata v0.2.31 on its own Balanced-v3 pack (24.9 GB, QAT, MTP sidecar), downloading; then interleaved starts against Basalt NVFP4 `long` (v0.7.3 and main c2fe821) with the same RAM gate, speed and MATH-500; Strata on the GGUF too (the head-to-head row) |
+| **Basalt main c2fe821** (65 commits past 8a71034): faster NVFP4 prompt-reading attention (`693b8c0`), a new NVFP4 MoE tile kernel for compact GPUs (`0409074`), a 45% roof on the page-locked RAM copy and lend regions kept under it (`85e7f98`…`df43581`), tiered VRAM slots (`4864ded`), faster prefix hashing (`9f5a8d5`) | built (21:27); its sweep (`basalt-main2.json`) waits until the GGUF engines and Strata are done, then runs against v0.7.3 and 8a71034, `long`, reasoning off and on, 32K / 128K reads, 50 MATH-500 problems; `mtp` after if `long` gains |
 | **Basalt v0.7.4** | not released (checked 21:13; v0.7.3 of 2026-12-11 is the newest tag). Check every session. |
-| Desktop RAM | 6.5–8.7 GB available at 21:15 with the user's apps and Go tests running; sweeps wait for ≥16.4 GiB rather than measure SSD reads |
+| Desktop RAM | 6.5–17 GB available through the evening with the user's apps running; Basalt sweeps wait for ≥16.3 GiB, the GGUF engines for 14 (with mmap, llama.cpp paged at 10.6) |
+| Disk | 209 GB free on C: from 22:23 (the user removed games) |
 
 ## Phase 3: next, no decision needed (in this order)
 
