@@ -13,8 +13,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
    result): if it was done, skip it or re-run it as a new dated entry that links the old one.
 3. Skim [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (best numbers so far, with conditions) and
    [`docs/LANDSCAPE.md`](docs/LANDSCAPE.md) (everything considered, and its status).
-4. `git status`, `git log --oneline -10`. Work happens on branch `benchmark-suite`, PR #1 on the private repo
-   `JacobHaig/locallm`.
+4. `git status`, `git log --oneline -10`. Work happens on **`main`** of the private repo `JacobHaig/locallm`: commit and
+   push straight to `main`, no branches or pull requests (the user, 2026-12-14 22:10). The old `benchmark-suite`
+   branch and PR #1 were merged into `main` that night.
 5. `.\scripts\doctor.ps1` for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
 
 ## Keep the record (the user asked for this explicitly)
@@ -37,15 +38,16 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - **Benchmarks, as they happen.** Raw output into `docs/benchmarks/<date>-<name>/` (matrix.json, matrix.md, server
   logs, generated code, report.html); a dated section plus the progress table in `docs/BENCHMARKS.md`; render with
   `scripts/report.py`. Always record free VRAM before load, free RAM, and what else was running.
-- **Reports on the PR.** When a result set lands, commit it, then post a short report comment on PR #1 built from the
-  committed files. A local `pr-claim-check` hook blocks `gh` posts until numbers are checked; re-run with
-  `CLAIMS_VERIFIED=1` only after checking every figure against the committed data. Then `python
-  scripts\save_reports.py` copies every posted report into `docs/reports/`; commit that too.
+- **Reports in `docs/reports/`.** When a result set lands, write a short report as the next numbered file in
+  [`docs/reports/`](docs/reports/) (`12-YYYY-MM-DD-HHMM.md`, …), built from the committed files with every figure
+  checked against them, add it to that folder's index, and commit it to `main`. Reports 1–11 were comments on PR #1
+  (merged); `scripts/save_reports.py` refreshes those copies only. No new PRs or PR comments.
 - **Nothing only in scratch.** Console logs, helper scripts and data that back a result go into the repo (the run's
   benchmark folder, or `docs/archive/`), with user paths replaced by `<LOCALLM_HOME>` / `<repo>` / `<user>`. The
   agent's scratch folder is temporary.
-- Commit and push to `benchmark-suite` as work lands, without asking (the user asked for this again on
-  2026-12-14: "continue to make commits without me asking"). **No CI.**
+- Commit and push to **`main`** as work lands, often, without asking (the user, 2026-12-14: "continue to make commits
+  without me asking", "Make sure we keep committing frequently", "just merge right to main … Don't do pull requests,
+  just do commits"). **No CI.**
 
 ## Rules
 
@@ -169,6 +171,6 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 | `docs/BIBLE.md` | every work item so far, in order, with its outcome and evidence; index by subject; open items |
 | `docs/ROADMAP.md` | the whole plan: done, now, next, waiting on the user, watching, the larger picture |
 | `docs/journal/` | one file per day |
-| `docs/reports/` | copies of the reports posted on PR #1 (`scripts/save_reports.py`) |
+| `docs/reports/` | the reports: 1–11 posted on PR #1 (merged; `scripts/save_reports.py`), 12 on written here directly |
 | `docs/archive/` | working logs, data and one-off helper scripts not tied to one benchmark folder, with an index |
 | `docs/benchmarks/` | raw data, logs, generated games, HTML reports |

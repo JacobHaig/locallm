@@ -36,8 +36,8 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
 3. **Measure**: `matrix.py` / `sweep.py` A/B against the current default, interleaved starts, free VRAM and RAM
    recorded per start; speed (writing and reading, reasoning off and on) and accuracy (`evals.py`) together.
 4. **Decide**: a change becomes the default only if it is faster across starts and no less accurate.
-5. **Record**: raw data in `docs/benchmarks/`, a dated BENCHMARKS section, the journal, LANDSCAPE, AGENTS.md; a report
-   on PR #1 (copied to `docs/reports/`); commit and push as it lands.
+5. **Record**: raw data in `docs/benchmarks/`, a dated BENCHMARKS section, the journal, the BIBLE, LANDSCAPE,
+   AGENTS.md; a report in `docs/reports/`; commit and push to `main` as it lands (no branches or PRs since 2026-12-14).
 
 ## Phase 1: done (2026-12-12 to 2026-12-14)
 
@@ -90,7 +90,7 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
    cutoff) and MBPP+ first; MMLU-Pro needs `pyarrow`; GPQA Diamond needs a gated Hugging Face consent (user).
 8. **The kernel-pool drift** (paged pool 5.4 → 6.3 GB in a day, taking free RAM with it): find the owner by pool tag.
    `poolmon` comes with the WDK (a large install: ask first); look for a lighter route first.
-9. **Report 12** on PR #1: the `945cafc` refutation, `mtp` on main, c2fe821, the saved records.
+9. **Report 12** in `docs/reports/`: the `945cafc` refutation, `mtp` on main, c2fe821, the GGUF head-to-head, the saved records.
 
 ## Phase 4: waiting on the user (decisions, with what each could buy)
 

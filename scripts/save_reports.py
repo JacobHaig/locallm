@@ -1,8 +1,11 @@
-"""Save PR #1's description and every report comment into docs/reports/, one Markdown file each, plus an index.
+"""Save PR #1's description and its report comments (reports 1-11) into docs/reports/, one Markdown file each, and
+refresh their rows in the index.
 
-    python scripts/save_reports.py            # after posting a report, then commit docs/reports/
+    python scripts/save_reports.py            # then commit docs/reports/
 
-Uses the `gh` CLI (logged in). GitHub stays the original; this keeps a copy in the repo. Times are Eastern (UTC-5).
+PR #1 was merged on 2026-12-14; since then reports are written straight into docs/reports/ (12 on) and added to the
+index by hand. This script keeps the index's intro and those later rows. Uses the `gh` CLI (logged in). Times are
+Eastern (UTC-5).
 """
 import datetime as dt
 import json
@@ -43,12 +46,14 @@ def main():
         first = next((line.strip("# ").strip() for line in body.splitlines() if line.strip()), "")
         rows.append(f"| {n} | {when:%Y-%m-%d %H:%M} | [{name}]({name}) | [comment]({url}) "
                     f"| {first.replace('|', chr(92) + '|')} |")
-    (OUT / "README.md").write_text(
-        "# Reports posted on PR #1\n\n"
-        f"Copies of every report comment on [PR #1]({pr['url']}), saved from GitHub so the record doesn't depend on\n"
-        "the PR page. The PR is the original; the dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md) hold the\n"
-        "data. Times are Eastern (UTC−5). After posting a report, refresh with `python scripts/save_reports.py`.\n\n"
-        "| # | Posted | File | On GitHub | Opens with |\n|---:|---|---|---|---|\n" + "\n".join(rows) + "\n",
+    index = OUT / "README.md"
+    old = index.read_text(encoding="utf-8").split("\n") if index.exists() else []
+    head = "\n".join(old[:next((i for i, ln in enumerate(old) if ln.startswith("| # |")), 0)]).rstrip("\n")
+    later = [ln for ln in old if ln.startswith("| ") and ln.split("|")[1].strip().isdigit()
+             and int(ln.split("|")[1]) > len(comments)]   # reports written here, not posted on the PR
+    index.write_text(
+        (head or "# Reports") + "\n\n"
+        "| # | Posted | File | On GitHub | Opens with |\n|---:|---|---|---|---|\n" + "\n".join(rows + later) + "\n",
         encoding="utf-8", newline="\n")
     print(f"{len(comments)} comments -> {OUT}")
 

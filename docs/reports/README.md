@@ -1,8 +1,10 @@
-# Reports posted on PR #1
+# Reports
 
-Copies of every report comment on [PR #1](https://github.com/JacobHaig/locallm/pull/1), saved from GitHub so the record doesn't depend on
-the PR page. The PR is the original; the dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md) hold the
-data. Times are Eastern (UTC−5). After posting a report, refresh with `python scripts/save_reports.py`.
+Reports 1–11 were comments on [PR #1](https://github.com/JacobHaig/locallm/pull/1), saved from GitHub so the record doesn't
+depend on the PR page (`python scripts/save_reports.py` refreshes them). PR #1 was merged into `main` on 2026-12-14
+22:09 and work now goes straight to `main`, so from report 12 on each report is written here as a file and added to
+this index by hand. The dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md) hold the data. Times are Eastern
+(UTC−5).
 
 | # | Posted | File | On GitHub | Opens with |
 |---:|---|---|---|---|

@@ -220,7 +220,7 @@ scripts/matrix.py         run bench.py / evals across stacks x modes x reasoning
 scripts/sweep.py          one engine flag at a time, from config/sweeps/*.json
 scripts/report.py         render a matrix as a self-contained HTML report
 scripts/ballast.py        hold RAM to simulate a busier desktop (vram_ballast.py: VRAM)
-scripts/save_reports.py   copy the reports posted on PR #1 into docs/reports/
+scripts/save_reports.py   refresh the copies of reports 1-11 (posted on PR #1) in docs/reports/
 scripts/common.ps1        shared helpers
 config/pins.json          every download, pinned
 config/sweeps/            engine-flag sweeps
@@ -232,7 +232,7 @@ docs/TUNING.md            Windows / VRAM / RAM tuning
 docs/BENCHMARKS.md        measured results on this machine, dated
 docs/journal/             one file per day: what was asked, tried, learned, decided
 docs/benchmarks/          raw JSON, server logs, generated games, HTML reports
-docs/reports/             the reports posted on PR #1
+docs/reports/             the reports (1-11 were posted on PR #1, merged; later ones are written here)
 docs/upstream/            bug-report drafts for upstream projects (not posted)
 docs/archive/             working logs, data and helper scripts from the sessions
 ```
