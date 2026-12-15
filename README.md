@@ -151,6 +151,7 @@ scripts/common.ps1        shared helpers
 config/pins.json          every download, pinned
 config/sweeps/            engine-flag sweeps
 wsl/tensorfold.sh         optional TensorFold FITQ stack under WSL2
+docs/ROADMAP.md           the whole plan: done, now, next, waiting on decisions, watching
 docs/STACKS.md            the research, the posted claims, and what they measured here
 docs/LANDSCAPE.md         every engine, quant, drafter, knob and claim considered, with status
 docs/TUNING.md            Windows / VRAM / RAM tuning

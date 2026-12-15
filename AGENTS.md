@@ -7,6 +7,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 ## Start of a session
 
 1. Read the latest entry in [`docs/journal/`](docs/journal/): it ends with a **Next** list, which is the queue.
+   [`docs/ROADMAP.md`](docs/ROADMAP.md) is the whole plan behind that queue (now, next, waiting on the user,
+   watching, the larger picture): keep it current when plans change or a phase lands.
 2. Skim [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (best numbers so far, with conditions) and
    [`docs/LANDSCAPE.md`](docs/LANDSCAPE.md) (everything considered, and its status).
 3. `git status`, `git log --oneline -10`. Work happens on branch `benchmark-suite`, PR #1 on the private repo
@@ -31,7 +33,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - **Nothing only in scratch.** Console logs, helper scripts and data that back a result go into the repo (the run's
   benchmark folder, or `docs/archive/`), with user paths replaced by `<LOCALLM_HOME>` / `<repo>` / `<user>`. The
   agent's scratch folder is temporary.
-- Commit and push to `benchmark-suite` as work lands (approved by the user). **No CI.**
+- Commit and push to `benchmark-suite` as work lands, without asking (the user asked for this again on
+  2026-12-14: "continue to make commits without me asking"). **No CI.**
 
 ## Rules
 
@@ -152,6 +155,7 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 | `docs/TUNING.md` | Windows / VRAM / RAM / GPU tuning, and the RTX "unlock" options |
 | `docs/BENCHMARKS.md` | dated results and the progress table |
 | `docs/LANDSCAPE.md` | every framework, library, quant, drafter and claim considered |
+| `docs/ROADMAP.md` | the whole plan: done, now, next, waiting on the user, watching, the larger picture |
 | `docs/journal/` | one file per day |
 | `docs/reports/` | copies of the reports posted on PR #1 (`scripts/save_reports.py`) |
 | `docs/archive/` | working logs, data and one-off helper scripts not tied to one benchmark folder, with an index |
