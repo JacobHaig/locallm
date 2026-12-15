@@ -46,6 +46,9 @@ CONFIGS = {
     "qwen4fast:long": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "long", "prefill": [4096, 32768, 131072, 250000]},
     "llamacpp:fast": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 16384, 30000]},
     "llamacpp:long": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "long", "prefill": [4096, 32768, 120000]},
+    # GGUF head-to-head (2026-12-14): every engine on the same Unsloth UD-IQ4_XS file, 64K context. --load-mode none:
+    # with mmap the mapped file stays in the working set (15.6 GB) and pages on a 10-17 GB-available desktop.
+    "llamacpp:h2h": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536 --load-mode none", "prefill": [4096, 32768, 60000]},
 }
 GAME_MAX = (16384, 28000)  # max_tokens for the game, reasoning (off, on)
 
@@ -194,7 +197,7 @@ def save_engine_log(before, dest):
 def kill_servers(proc=None):
     if proc and proc.poll() is None:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
-    for im in ("basalt.exe", "llama-server.exe", "qwen4_fast_iq.exe", "qwen4_fast.exe"):
+    for im in ("basalt.exe", "llama-server.exe", "qwen4_fast_iq.exe", "qwen4_fast.exe", "rustingstrata.exe", "bel-server.exe"):
         subprocess.run(["taskkill", "/F", "/T", "/IM", im], capture_output=True)
     # Basalt's Python front end runs from the runtime's .venv.
     subprocess.run(["powershell", "-NoProfile", "-Command",
