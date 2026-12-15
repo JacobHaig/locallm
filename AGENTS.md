@@ -62,7 +62,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 
 - **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.ps1`, or the
   process list) and wait or ask. Only stop the servers this repo starts, by image name: `basalt.exe`,
-  `llama-server.exe`, `qwen4_fast_iq.exe`, `qwen4_fast.exe` (see `kill_servers()` in `scripts/matrix.py`). Never
+  `llama-server.exe`, `qwen4_fast_iq.exe`, `qwen4_fast.exe`, `rustingstrata.exe`, `bel-server.exe`, `strata.exe`,
+  `strata-q4-lite.exe` (see `kill_servers()` in `scripts/matrix.py`). Never
   kill by a command-line substring: it matched this agent's own shell twice. `scripts/ballast.py` and
   `scripts/vram_ballast.py` (RAM / VRAM held to simulate a busier desktop) are stopped through their own process
   handles, never by image name (`python.exe`).
@@ -149,6 +150,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).
 - The user often has Discord, Brave, Steam, VS Code and Orca open; they hold 2–5 GB of VRAM and 5–10 GB of RAM.
+- The PC enters Modern Standby after 30 minutes without input (the user's setting; don't change it). On 2026-12-14/15 that
+  put three engines' runs in standby and cut a result file off mid-write. `matrix.py` now holds a power request
+  (`scripts/awake.py`) and stores `sessions[].standby_events` (must be 0); start queues through `awake.py` so the gaps
+  between runs are covered too. Windows Update can still restart the PC at night.
+- Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
   ~12,000 pages/s; 2026-12-15 00:35). llama.cpp-based servers need `--load-mode none` here: with mmap the mapped
@@ -159,6 +165,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 ```powershell
 .\scripts\doctor.ps1
 .\scripts\install.ps1 [-Stack basalt|llamacpp|qwen4fast] [-Model <pin>]
+.\scripts\install.ps1 -RuntimePin basalt-v0.8.0 -SkipModel      # another pinned Basalt release beside the default
+.\scripts\strata_setup.ps1 -Build balanced|compact -Mode fast|long [-Runtime strata-v0.2.31]   # Strata's run config (needs the GPU)
+.\scripts\serve.ps1 -Stack strata|betelgeuse|rstrata|l0xre|llamacpp [-Mode fast|long]
+python scripts\awake.py powershell -File <queue.ps1>   # keep the PC out of standby while a queue runs
+python scripts\scrub.py docs\benchmarks\<dir>          # user paths out of logs, before committing them
 .\scripts\build_basalt.ps1 [-Revert <commit> -Suffix <name>]   # Basalt main from source -> runtime\basalt-<sha>
 .\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-Runtime basalt-<sha>] [-DryRun]
 python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
@@ -174,7 +185,7 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 
 | Path | What |
 |---|---|
-| `scripts/` | doctor, install, build_basalt, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, save_reports, common |
+| `scripts/` | doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, save_reports, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |

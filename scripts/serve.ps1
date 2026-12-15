@@ -14,7 +14,7 @@
    l0xre = L0xRE-Runtime's launcher, its qwen4-512k profile (q4_0 KV in host RAM, its DFlash2 drafter);
    betelgeuse = Betelgeuse built for sm_120 (scripts\build_betelgeuse.ps1), q4_0 GPU KV, its DFlash2 drafter;
    fast = 64K, long = 160K / 144K.)
-  (strata = Strata v0.2.31 on its own Balanced-v3 pack, int8 KV, MTP sidecar: serves the run config
+  (strata = Strata v0.2.32 on its own Balanced-v3 pack, int8 KV, MTP sidecar: serves the run config
    scripts\strata_setup.ps1 made for the mode; fast = 64K, long = 256K.)
 
 .EXAMPLE
@@ -37,7 +37,7 @@ param(
     [string]$Listen = '127.0.0.1',
     [switch]$DryRun,
     [string]$EngineArgs = '',
-    [string]$Runtime = 'basalt'   # Basalt only: a runtime folder, e.g. basalt-8a71034 from scripts\build_basalt.ps1
+    [string]$Runtime = 'basalt'   # Basalt: a runtime folder (basalt-v0.8.0, basalt-8a71034); Strata: a pin (strata-v0.2.31)
 )
 . "$PSScriptRoot\common.ps1"
 
@@ -133,17 +133,21 @@ elseif ($Stack -eq 'rstrata') {
         '--no-webui', '--parallel', '1', '--ctx', $ctx, '--kv', 'q8', '--mtp', '1')
 }
 elseif ($Stack -eq 'strata') {
-    # Strata v0.2.31 (Terminal 0.1.80; Qwen4 engine strata-q4-lite 0.1.79) on its own Balanced-v3 pack. `strata launch`
-    # builds the run config and serves in the background; scripts\strata_setup.ps1 saved that config per mode, and
-    # `strata serve --profile` serves it here in the foreground (its Python front end, the engine as a child process).
+    # Strata on its own packs (strata-balanced-v3, strata-compact-v3); the version is the pin -Runtime names (default "strata", the newest). `strata
+    # launch` builds the run config and serves in the background; scripts\strata_setup.ps1 saved that config per mode and
+    # version, and `strata serve --profile` serves it here in the foreground (its Python front end, the engine as a child).
     if ($Mode -in 'mtp', 'max') { throw "Mode $Mode is not set up for strata." }
+    if ($Runtime -eq 'basalt') { $Runtime = 'strata' }
+    $rt = $Pins.runtimes.$Runtime
+    if (-not $rt.terminal) { throw "No Strata pin '$Runtime' in config\pins.json" }
     $root = Join-Path $RuntimeDir 'strata'
-    $dir = Join-Path $root 'terminal\0.1.80'
+    $dir = Join-Path $root "terminal\$($rt.terminal)"
     $exe = Join-Path $dir 'python\python.exe'
-    $env:STRATA_COMPONENTS_DIR = Join-Path $root 'components'
+    $env:STRATA_COMPONENTS_DIR = Join-Path $root $rt.components
     $env:PYTHONUTF8 = '1'
-    $cfg = Join-Path $root "run-$Mode.json"
-    if (-not (Test-Path $cfg) -and -not $DryRun) { throw "No $cfg. Run: .\scripts\strata_setup.ps1 -Mode $Mode" }
+    $build = $Model -replace '^strata-' -replace '-v\d+$'
+    $cfg = Join-Path $root "run-$build-$Mode-$($rt.version).json"
+    if (-not (Test-Path $cfg) -and -not $DryRun) { throw "No $cfg. Run: .\scripts\strata_setup.ps1 -Build $build -Mode $Mode -Runtime $Runtime" }
     $cmdArgs = @((Join-Path $dir 'strata.py'), 'serve', '--profile', $cfg, '--host', $Listen, '--port', "$Port")
 }
 elseif ($Stack -eq 'l0xre') {

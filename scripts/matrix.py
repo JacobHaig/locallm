@@ -27,6 +27,7 @@ import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import awake  # noqa: E402
 import bench  # noqa: E402
 import evals  # noqa: E402
 
@@ -52,9 +53,12 @@ CONFIGS = {
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "betelgeuse:h2h": {"stack": "betelgeuse", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
-    # Strata on its own Balanced-v3 pack (scripts/strata_setup.ps1 first): 64K like the head-to-head, 256K like nvfp4:long.
+    # Strata on its own packs (scripts/strata_setup.ps1 first): 64K like the head-to-head, 256K like nvfp4:long. Compact
+    # (15.3 GB) is the build its setup recommends for this PC; Balanced (24.9 GB) is nearer the NVFP4 pack's accuracy.
     "strata:fast": {"stack": "strata", "model": "strata-balanced-v3", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "strata:long": {"stack": "strata", "model": "strata-balanced-v3", "mode": "long", "prefill": [4096, 32768, 131072]},
+    "strata-compact:fast": {"stack": "strata", "model": "strata-compact-v3", "mode": "fast", "prefill": [4096, 32768, 60000]},
+    "strata-compact:long": {"stack": "strata", "model": "strata-compact-v3", "mode": "long", "prefill": [4096, 32768, 131072]},
 }
 GAME_MAX = (16384, 28000)  # max_tokens for the game, reasoning (off, on)
 
@@ -271,6 +275,7 @@ def main():
         if a.runtime:
             cmd += ["-Runtime", a.runtime]
         eng0 = engine_log_sizes()
+        t_start = time.time()
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
         session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
                    "load_only": a.load_only, "vram_used_before_mib": used0, **ram_free_mib(),
@@ -326,13 +331,13 @@ def main():
                     for w in res.values():
                         w["session"] = session["at"]
                     entry.setdefault(f"reasoning_{rmode}", {}).update(res)
-                    json.dump(data, open(jpath, "w"), indent=2)
+                    save_json(data, jpath)
                 for name in [e for e in a.evals.split(",") if e]:
                     res = evals.run_eval(name, URL, model, think, a.eval_limit, 3600, os.path.join(a.out, "evals"),
                                          f"-{slug}-reason-{rmode}", log)
                     res["session"] = session["at"]
                     entry.setdefault(f"evals_{rmode}", {})[name] = res
-                    json.dump(data, open(jpath, "w"), indent=2)
+                    save_json(data, jpath)
             if not a.no_prefill and not a.load_only:
                 log("--- prefill")
                 sizes = [int(x) for x in a.prefill.split(",") if x] or cfg["prefill"]
@@ -361,14 +366,32 @@ def main():
             if vb:
                 vb.terminate()  # through its own handle: never by image name (python.exe runs this too)
                 vb.wait()
-            json.dump(data, open(jpath, "w"), indent=2)
+            session["standby_events"] = awake.standby_events(t_start)  # 0: the PC stayed awake; else don't trust the speeds
+            if session["standby_events"]:
+                log(f"  WARNING: {session['standby_events']} Modern Standby events during this run")
+            save_json(data, jpath)
             kill_servers(proc)
             logf.close()
             save_engine_log(eng0, os.path.join(a.out, f"engine-{slug}.log"))
     data["finished"] = time.strftime("%Y-%m-%d %H:%M")
-    json.dump(data, open(jpath, "w"), indent=2)
+    save_json(data, jpath)
     write_md(data, os.path.join(a.out, "matrix.md"))
     log(f"\nwrote {jpath} and matrix.md")
+
+
+def save_json(data, path):
+    """Write beside the file, then swap it in: a run cut off mid-write (sleep, reboot) leaves the last complete one."""
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    for _ in range(20):  # OneDrive or a reader can hold the old file for a moment
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            time.sleep(0.5)
+    os.replace(tmp, path)
 
 
 def write_md(data, path):
@@ -443,4 +466,7 @@ def write_md(data, path):
 
 
 if __name__ == "__main__":
-    main()
+    with awake.keep_awake() as granted:
+        if not granted:
+            print("Windows refused the power request: the PC may go to standby during this run", flush=True)
+        main()

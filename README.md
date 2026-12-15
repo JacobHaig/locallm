@@ -163,8 +163,9 @@ Write speeds use the tests above (prompt 48–1,050 tokens, 768 written). Read s
 
 The GGUF rows share one file and a 64K context window ([BENCHMARKS 2026-12-15 00:19](docs/BENCHMARKS.md#2026-12-15-0019-the-gguf-head-to-head-betelgeuse-is-the-fastest-gguf-engine-all-far-behind-basalt)):
 Betelgeuse reads 2–4× faster than the other GGUF engines, and Basalt on its NVFP4 pack reads ~3× and writes 2.4–3.3×
-faster than Betelgeuse. Still to come: L0xRE (its first run paged), and Strata, Basalt's main rival, on its own pack
-against Basalt at a 256K context window with 135K-token prompts. Everything else considered (engines, packs, drafters, GPU "unlocks",
+faster than Betelgeuse. **These GGUF numbers are being re-measured (2026-12-15):** the PC was in Modern Standby for all of
+them but llama.cpp's, which may have slowed them. Also running: Strata v0.2.32 (Basalt's main rival, on its own pack)
+against Basalt v0.8.0 and v0.7.3 at a 256K context window with 135K-token prompts. Everything else considered (engines, packs, drafters, GPU "unlocks",
 public claims) is in [docs/LANDSCAPE.md](docs/LANDSCAPE.md); what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Quick start

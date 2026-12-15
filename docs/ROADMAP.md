@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-14 21:30** (Eastern).
+plans change. Last updated: **2026-12-15 18:30** (Eastern).
 
 ## The goal
 
@@ -63,18 +63,17 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
 
 | Item | State |
 |---|---|
-| **GGUF engine head-to-head** (the user's posts, 2026-12-14): llama.cpp b12977, RustingStrata v1.8.5, L0xRE-Runtime v0.1.8.1, Betelgeuse v0.10.0 (built here for sm_120), Strata v0.2.31, all on Unsloth UD-IQ4_XS at 64K; the six workloads, reasoning off and on, 4K / 32K / 60K reads, 50 MATH-500 | running from 22:11: llama.cpp (reasoning off done; reasoning on ran paging, 1.7–3.2 GB available, re-run when RAM allows), then `gguf-h2h/queue-2.ps1`: Strata's download and the Betelgeuse build in the gap, then RustingStrata, L0xRE and Betelgeuse, each start waiting for 14 GiB available (the desktop held ~10 GiB free without a server at 22:45) |
-| **Strata against Basalt** (the user: "they compete … test both with the most updated versions") | Strata v0.2.31 on its own Balanced-v3 pack (24.9 GB, QAT, MTP sidecar), downloading; then interleaved starts against Basalt NVFP4 `long` (v0.7.3 and main c2fe821) with the same RAM gate, speed and MATH-500; Strata on the GGUF too (the head-to-head row) |
-| **Free writing with a ~135K-token codebase** (the user works at ~135,000 tokens of context, 2026-12-14 22:35) | the agent task with `--agent-context 135000` on Basalt `long` (v0.7.3), reasoning off and on: read tok/s and time to first token for the 135K prompt, then write and total tok/s for the code it writes; needs a start with ≥16 GiB available; after Strata |
-| **Basalt main c2fe821** (65 commits past 8a71034): faster NVFP4 prompt-reading attention (`693b8c0`), a new NVFP4 MoE tile kernel for compact GPUs (`0409074`), a 45% roof on the page-locked RAM copy and lend regions kept under it (`85e7f98`…`df43581`), tiered VRAM slots (`4864ded`), faster prefix hashing (`9f5a8d5`) | built (21:27); its sweep (`basalt-main2.json`) waits until the GGUF engines and Strata are done, then runs against v0.7.3 and 8a71034, `long`, reasoning off and on, 32K / 128K reads, 50 MATH-500 problems; `mtp` after if `long` gains |
-| **Basalt v0.7.4** | not released (checked 21:13; v0.7.3 of 2026-12-11 is the newest tag). Check every session. |
+| **GGUF engine head-to-head** (the user's posts, 2026-12-14): llama.cpp b12977, RustingStrata v1.8.5, L0xRE-Runtime v0.1.8.1, Betelgeuse v0.10.0, all on Unsloth UD-IQ4_XS at 64K | measured 2026-12-14 22:11 – 2026-12-15 01:00, but three of the four in Modern Standby (B-255): all four again, awake, at the end of `queue-4.ps1` (2026-12-15) |
+| **Strata against Basalt** (the user: "they compete … test both with the most updated versions") | running since 2026-12-15 18:06 on today's releases: Strata v0.2.32 on Balanced-v3, Basalt v0.8.0, Basalt v0.7.3 (baseline on the new driver), 256K context, reads to 131K, MATH-500; Strata at 64K on v0.2.32 and v0.2.31; then Compact-v3, the build Strata recommends for this PC (`queue-5.ps1`). After: Strata on the shared GGUF and its GSQ-RCO K-quants if Compact is competitive |
+| **Writing with a ~135K-token codebase** (the user works at ~135,000 tokens of context, 2026-12-14 22:35) | in `queue-4.ps1` / `queue-5.ps1`: the agent task with `--agent-context 135000` on Strata v0.2.32 (Balanced, Compact), Basalt v0.8.0 and v0.7.3, reasoning off and on |
+| **Basalt v0.8.0** (released 2026-12-15; it contains main c2fe821, whose own sweep is dropped) | installed beside v0.7.3; first A/B in `queue-4.ps1`. Then several interleaved starts on `long` and `mtp`; the default switches if it is faster and as accurate |
 | Desktop RAM | 6.5–17 GB available through the evening with the user's apps running; Basalt sweeps wait for ≥16.3 GiB, the GGUF engines for 14 (with mmap, llama.cpp paged at 10.6) |
 | Disk | 209 GB free on C: from 22:23 (the user removed games) |
 
 ## Phase 3: next, no decision needed (in this order)
 
-1. **Basalt main c2fe821 sweep** (above). If it beats v0.7.3 and 8a71034 again: say so, and keep v0.7.3 the default
-   until a release unless the user asks to switch.
+1. **Basalt v0.8.0 as the default** (above), if it wins: `install.ps1`, `serve.ps1`, README, and a re-check of the
+   prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
 2. **The pin-budget question on main**: the 45% roof changes how much of the RAM copy Basalt page-locks. Re-check
    [the draft](upstream/basalt-pin-budget.md) against c2fe821's logs; the full re-test needs a start with ≥19.6 GiB
    available. Rewrite or retire the draft by what main does now.

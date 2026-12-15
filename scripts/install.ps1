@@ -8,11 +8,13 @@
   .\scripts\install.ps1 -Stack llamacpp         # llama.cpp + Unsloth UD-IQ4_XS GGUF (fallback)
   .\scripts\install.ps1 -Stack qwen4fast        # chenwainuo/qwen4_fast + IQ3_XXS track
   .\scripts\install.ps1 -SkipModel              # runtime only (about 1 GB)
+  .\scripts\install.ps1 -RuntimePin basalt-v0.8.0 -SkipModel   # another pinned Basalt, beside the default
 #>
 param(
     [ValidateSet('basalt', 'llamacpp', 'qwen4fast')] [string]$Stack = 'basalt',
     [string]$Model,
-    [switch]$SkipModel
+    [switch]$SkipModel,
+    [string]$RuntimePin = 'basalt'   # Basalt only: a "basalt*" release pin in config\pins.json -> runtime\<pin>
 )
 . "$PSScriptRoot\common.ps1"
 
@@ -29,19 +31,25 @@ Write-Step "CUDA 13 runtime DLLs"
 Install-PinnedZip $Pins.runtimes.cuda13 $Cuda13Dir
 
 if ($Stack -eq 'basalt') {
-    $dir = Join-Path $RuntimeDir 'basalt'
-    Write-Step "Basalt $($Pins.runtimes.basalt.version)"
-    Install-PinnedZip $Pins.runtimes.basalt $dir
+    $pin = $Pins.runtimes.$RuntimePin
+    if ($RuntimePin -notlike 'basalt*' -or -not $pin.url) { throw "No Basalt release pin '$RuntimePin' in config\pins.json" }
+    $dir = Join-Path $RuntimeDir $RuntimePin
+    Write-Step "Basalt $($pin.version)"
+    Install-PinnedZip $pin $dir
 
     # basalt serve runs a Python server as a child, using <archive>\.venv when present (docs/platforms.md).
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw "Basalt needs uv: winget install astral-sh.uv" }
     Write-Step "Python 3.12 environment for the Basalt server"
     Push-Location $dir
     try {
-        if (-not (Test-Path '.venv\Scripts\python.exe')) {
-            & uv venv --python 3.12 .venv; if ($LASTEXITCODE -ne 0) { throw "uv venv failed" }
+        if (Test-Path 'uv.lock') {   # v0.8.0 on
+            & uv sync --locked --python 3.12; if ($LASTEXITCODE -ne 0) { throw "uv sync failed" }
+        } else {
+            if (-not (Test-Path '.venv\Scripts\python.exe')) {
+                & uv venv --python 3.12 .venv; if ($LASTEXITCODE -ne 0) { throw "uv venv failed" }
+            }
+            & uv pip install --python .venv\Scripts\python.exe -r requirements.txt; if ($LASTEXITCODE -ne 0) { throw "uv pip install failed" }
         }
-        & uv pip install --python .venv\Scripts\python.exe -r requirements.txt; if ($LASTEXITCODE -ne 0) { throw "uv pip install failed" }
     } finally { Pop-Location }
 
     Add-Cuda13ToPath
