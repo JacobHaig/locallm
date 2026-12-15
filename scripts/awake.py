@@ -1,8 +1,9 @@
 """Keep Windows awake while benchmarks run.
 
-This PC enters Modern Standby after 30 minutes without input. Until 2026-12-15 nothing here asked it not to: the runs from
-23:26 on 2026-12-14 ran in standby, and one was cut off in the middle of a write. A power request is what media players
-use: it belongs to this process, changes no setting, and ends with the process. The display may still turn off.
+This PC turns its display off after 15 minutes without input and sleeps after 30. Until 2026-12-15 nothing here asked it
+not to, and a run was cut off in the middle of a write at night. A power request is what media players use: it belongs to
+this process, changes no setting, and ends with the process. The display still turns off; Windows logs that as "entering
+Modern Standby" (event 506), and the clocks don't drop (BIBLE B-260).
 
   python scripts/awake.py powershell -File queue.ps1     # hold the request while a command runs
 """

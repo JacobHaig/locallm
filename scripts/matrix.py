@@ -366,9 +366,9 @@ def main():
             if vb:
                 vb.terminate()  # through its own handle: never by image name (python.exe runs this too)
                 vb.wait()
-            session["standby_events"] = awake.standby_events(t_start)  # 0: the PC stayed awake; else don't trust the speeds
+            session["standby_events"] = awake.standby_events(t_start)  # the display went off; clocks hold (BIBLE B-260)
             if session["standby_events"]:
-                log(f"  WARNING: {session['standby_events']} Modern Standby events during this run")
+                log(f"  note: the display went off or on {session['standby_events']} times during this run")
             save_json(data, jpath)
             kill_servers(proc)
             logf.close()

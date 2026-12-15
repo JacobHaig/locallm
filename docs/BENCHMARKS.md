@@ -67,11 +67,11 @@ to the first token is next to it, lower is better). Write tok/s = (output tokens
 last output token (higher is better). Total tok/s = output tokens ÷ the whole request, reading included. Median of 3
 runs per test.
 
-**Caveat found 2026-12-15 18:00: not a fair comparison yet.** The PC went into Modern Standby (its 30-minute sleep
-timer) at 23:26 on 2026-12-14 and stayed there. llama.cpp ran before that, awake (22:11–23:05); RustingStrata, L0xRE and
-Betelgeuse ran in standby, where Windows may hold programs back. All four run again, awake, in
-[`queue-4.ps1`](benchmarks/2026-12-15-strata-basalt/queue-4.ps1); until then read this table as a lower bound for the
-last three. Basalt's numbers here are from earlier runs, with the PC awake.
+**Caveat found 2026-12-15 18:00, softened 18:55.** Windows logged Modern Standby from 23:26 on 2026-12-14, so RustingStrata,
+L0xRE and Betelgeuse ran in it and llama.cpp (22:11–23:05) didn't. On this PC that entry is logged when the display turns
+off, and a run that went through it on 2026-12-15 kept its clocks (GPU 2,855 MHz before and after, CPU at 142% of base), so
+these numbers probably stand. All four run again under the same conditions in
+[`queue-4.ps1`](benchmarks/2026-12-15-strata-basalt/queue-4.ps1) to settle it.
 
 **Inputs.** Weights: Unsloth Qwen4-35B-A3B UD-IQ4_XS (two GGUF files, ~18.5 GB) for every engine. Context window:
 65,536 tokens for every engine. Reasoning off: greedy; reasoning on: temperature 1.0, top-p 0.95, top-k 20. The desktop

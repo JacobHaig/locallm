@@ -150,10 +150,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).
 - The user often has Discord, Brave, Steam, VS Code and Orca open; they hold 2–5 GB of VRAM and 5–10 GB of RAM.
-- The PC enters Modern Standby after 30 minutes without input (the user's setting; don't change it). On 2026-12-14/15 that
-  put three engines' runs in standby and cut a result file off mid-write. `matrix.py` now holds a power request
-  (`scripts/awake.py`) and stores `sessions[].standby_events` (must be 0); start queues through `awake.py` so the gaps
-  between runs are covered too. Windows Update can still restart the PC at night.
+- Without input the display turns off after 15 minutes and the PC sleeps after 30 (the user's settings; don't change them).
+  Windows logs "entering Modern Standby" at the first; clocks don't drop there (BIBLE B-260). On 2026-12-15 01:15 a result
+  file was cut off mid-write in that state, most likely by sleep, so `matrix.py` holds a power request (`scripts/awake.py`)
+  and counts those entries in `sessions[].standby_events`; start queues through `awake.py` so the gaps between runs are
+  covered too. Windows Update can still restart the PC at night.
 - Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
