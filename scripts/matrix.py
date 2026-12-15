@@ -51,6 +51,7 @@ CONFIGS = {
     "llamacpp:h2h": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536 --load-mode none", "prefill": [4096, 32768, 60000]},
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
+    "betelgeuse:h2h": {"stack": "betelgeuse", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
 }
 GAME_MAX = (16384, 28000)  # max_tokens for the game, reasoning (off, on)
 

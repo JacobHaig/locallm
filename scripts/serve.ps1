@@ -12,6 +12,7 @@
   (qwen4fast: fast = 64K int8 KV, long = 256K int4 KV; DFlash2 + suffix-automaton "hybrid" drafting in both.)
   (GGUF head-to-head stacks, Unsloth UD-IQ4_XS, 2026-12-14: rstrata = RustingStrata, q8 KV, built-in MTP 1;
    l0xre = L0xRE-Runtime's launcher, its qwen4-512k profile (q4_0 KV in host RAM, its DFlash2 drafter);
+   betelgeuse = Betelgeuse built for sm_120 (scripts\build_betelgeuse.ps1), q4_0 GPU KV, its DFlash2 drafter;
    fast = 64K, long = 160K / 144K.)
 
 .EXAMPLE
@@ -26,7 +27,7 @@
   .\scripts\serve.ps1 -EngineArgs '--expert-cache 3500'   # extra engine flags, appended verbatim
 #>
 param(
-    [ValidateSet('basalt', 'llamacpp', 'qwen4fast', 'rstrata', 'l0xre')] [string]$Stack = 'basalt',
+    [ValidateSet('basalt', 'llamacpp', 'qwen4fast', 'rstrata', 'l0xre', 'betelgeuse')] [string]$Stack = 'basalt',
     [string]$Model,
     [ValidateSet('fast', 'long', 'mtp', 'max')] [string]$Mode,
     [int]$Port = 8090,
@@ -37,7 +38,7 @@ param(
 )
 . "$PSScriptRoot\common.ps1"
 
-if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs'; rstrata = 'gguf-iq4xs'; l0xre = 'gguf-iq4xs' }[$Stack] }
+if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs'; rstrata = 'gguf-iq4xs'; l0xre = 'gguf-iq4xs'; betelgeuse = 'gguf-iq4xs' }[$Stack] }
 if (-not $Mode) { $Mode = if ($Stack -eq 'basalt') { 'long' } else { 'fast' } }
 $m = $Pins.models.$Model
 if (-not $m) { throw "unknown model '$Model'" }
@@ -146,6 +147,28 @@ elseif ($Stack -eq 'l0xre') {
     $settingsFile = Join-Path $RuntimeDir 'l0xre\settings-locallm.json'
     if (-not $DryRun) { $settings | ConvertTo-Json | Set-Content -Encoding ASCII $settingsFile }
     $cmdArgs = @('-I', (Join-Path $dir 'launch.py'), '--settings', $settingsFile, '--no-download')
+}
+elseif ($Stack -eq 'betelgeuse') {
+    # Betelgeuse v0.10.0 built here for sm_120 (scripts\build_betelgeuse.ps1; the release zips are sm_86-only). Its
+    # documented "legacy" path: Q4_0 KV on the GPU (BasinKV, its host-RAM KV, checks for sm_86 only), CPU-held experts
+    # read into RAM (--load-mode none), the n-gram table read on demand (--lazy-mode on), its GPU cache for hot CPU
+    # experts, and its DFlash2 drafter "Sagittarius-A" with batched verification. Maintainers' layout was for 12 GB
+    # cards (--n-cpu-moe 25); here 20 layers' experts stay in RAM, as for l0xre.
+    if ($Mode -in 'mtp', 'max') { throw "Mode $Mode is not set up for betelgeuse." }
+    $dir = @(Get-ChildItem -Directory $RuntimeDir -Filter 'betelgeuse-*' | Sort-Object LastWriteTime -Descending)[0].FullName
+    if (-not $dir -and -not $DryRun) { throw "No runtime\betelgeuse-<sha>: run scripts\build_betelgeuse.ps1" }
+    $exe = Join-Path "$dir" 'bin\bel-server.exe'
+    $ple = Join-Path (Split-Path $modelFile) 'Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf'
+    $draft = Join-Path $ModelDir 'gguf-dflash2-sagittarius\Qwen4-35B-A3B-DFlash2-MXFP4.gguf'
+    $ctx = if ($Mode -eq 'long') { '147456' } else { '65536' }
+    $cmdArgs = @('-m', $modelFile, '--ple', $ple, '--host', $Listen, '--port', "$Port", '-a', 'qwen4',
+        '-c', $ctx, '-b', '512', '-ub', '512', '-np', '1', '-ngl', '99', '-fa', 'on', '-ctk', 'q4_0', '-ctv', 'q4_0',
+        '-t', '8', '-tb', '8', '--load-mode', 'none', '--lazy-mode', 'on', '--cache-ram', '0', '--fit', 'off',
+        '--n-cpu-moe', '20', '-ot', 'per_layer_token_embd\.weight=CPU',
+        '--moe-cache-mib', '1024', '--moe-cache-cpu-share', '0', '--prefill-ubatch', '2048',
+        '--spec-type', 'draft-dflash2', '-md', $draft, '-ngld', '99', '-ctkd', 'bf16', '-ctvd', 'bf16',
+        '--spec-draft-n-ubatch', '64', '--spec-draft-n-max', '7', '--spec-draft-n-min', '1', '--spec-draft-p-min', '0',
+        '--spec-draft-adaptive', '--spec-verify', 'batched')
 }
 elseif ($Stack -eq 'qwen4fast') {
     if ($Mode -eq 'mtp') { throw "Mode mtp is Basalt-only." }
