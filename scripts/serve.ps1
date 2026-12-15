@@ -14,6 +14,8 @@
    l0xre = L0xRE-Runtime's launcher, its qwen4-512k profile (q4_0 KV in host RAM, its DFlash2 drafter);
    betelgeuse = Betelgeuse built for sm_120 (scripts\build_betelgeuse.ps1), q4_0 GPU KV, its DFlash2 drafter;
    fast = 64K, long = 160K / 144K.)
+  (strata = Strata v0.2.31 on its own Balanced-v3 pack, int8 KV, MTP sidecar: serves the run config
+   scripts\strata_setup.ps1 made for the mode; fast = 64K, long = 256K.)
 
 .EXAMPLE
   .\scripts\serve.ps1                       # Basalt + NVFP4 pack, 256K context
@@ -23,11 +25,12 @@
   .\scripts\serve.ps1 -Stack qwen4fast
   .\scripts\serve.ps1 -Stack rstrata        # RustingStrata on the Unsloth GGUF
   .\scripts\serve.ps1 -Stack l0xre          # L0xRE-Runtime on the Unsloth GGUF
+  .\scripts\serve.ps1 -Stack strata -Mode long   # Strata on Balanced-v3 (after scripts\strata_setup.ps1 -Mode long)
   .\scripts\serve.ps1 -DryRun
   .\scripts\serve.ps1 -EngineArgs '--expert-cache 3500'   # extra engine flags, appended verbatim
 #>
 param(
-    [ValidateSet('basalt', 'llamacpp', 'qwen4fast', 'rstrata', 'l0xre', 'betelgeuse')] [string]$Stack = 'basalt',
+    [ValidateSet('basalt', 'llamacpp', 'qwen4fast', 'rstrata', 'l0xre', 'betelgeuse', 'strata')] [string]$Stack = 'basalt',
     [string]$Model,
     [ValidateSet('fast', 'long', 'mtp', 'max')] [string]$Mode,
     [int]$Port = 8090,
@@ -38,7 +41,7 @@ param(
 )
 . "$PSScriptRoot\common.ps1"
 
-if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs'; rstrata = 'gguf-iq4xs'; l0xre = 'gguf-iq4xs'; betelgeuse = 'gguf-iq4xs' }[$Stack] }
+if (-not $Model) { $Model = @{ basalt = 'basalt-nvfp4'; llamacpp = 'gguf-iq4xs'; qwen4fast = 'qwen4fast-iq3xxs'; rstrata = 'gguf-iq4xs'; l0xre = 'gguf-iq4xs'; betelgeuse = 'gguf-iq4xs'; strata = 'strata-balanced-v3' }[$Stack] }
 if (-not $Mode) { $Mode = if ($Stack -eq 'basalt') { 'long' } else { 'fast' } }
 $m = $Pins.models.$Model
 if (-not $m) { throw "unknown model '$Model'" }
@@ -128,6 +131,20 @@ elseif ($Stack -eq 'rstrata') {
     $ctx = if ($Mode -eq 'long') { '163840' } else { '65536' }
     $cmdArgs = @('serve', '--model', $modelFile, '--gpu', '--backend', 'cuda', '--addr', "${Listen}:$Port", '--alias', 'qwen4',
         '--no-webui', '--parallel', '1', '--ctx', $ctx, '--kv', 'q8', '--mtp', '1')
+}
+elseif ($Stack -eq 'strata') {
+    # Strata v0.2.31 (Terminal 0.1.80; Qwen4 engine strata-q4-lite 0.1.79) on its own Balanced-v3 pack. `strata launch`
+    # builds the run config and serves in the background; scripts\strata_setup.ps1 saved that config per mode, and
+    # `strata serve --profile` serves it here in the foreground (its Python front end, the engine as a child process).
+    if ($Mode -in 'mtp', 'max') { throw "Mode $Mode is not set up for strata." }
+    $root = Join-Path $RuntimeDir 'strata'
+    $dir = Join-Path $root 'terminal\0.1.80'
+    $exe = Join-Path $dir 'python\python.exe'
+    $env:STRATA_COMPONENTS_DIR = Join-Path $root 'components'
+    $env:PYTHONUTF8 = '1'
+    $cfg = Join-Path $root "run-$Mode.json"
+    if (-not (Test-Path $cfg) -and -not $DryRun) { throw "No $cfg. Run: .\scripts\strata_setup.ps1 -Mode $Mode" }
+    $cmdArgs = @((Join-Path $dir 'strata.py'), 'serve', '--profile', $cfg, '--host', $Listen, '--port', "$Port")
 }
 elseif ($Stack -eq 'l0xre') {
     # L0xRE-Runtime v0.1.8.1 (a llama.cpp fork, binaries only) through its own launcher and qwen4-512k profile, with our

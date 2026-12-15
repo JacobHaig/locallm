@@ -52,6 +52,9 @@ CONFIGS = {
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "betelgeuse:h2h": {"stack": "betelgeuse", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
+    # Strata on its own Balanced-v3 pack (scripts/strata_setup.ps1 first): 64K like the head-to-head, 256K like nvfp4:long.
+    "strata:fast": {"stack": "strata", "model": "strata-balanced-v3", "mode": "fast", "prefill": [4096, 32768, 60000]},
+    "strata:long": {"stack": "strata", "model": "strata-balanced-v3", "mode": "long", "prefill": [4096, 32768, 131072]},
 }
 GAME_MAX = (16384, 28000)  # max_tokens for the game, reasoning (off, on)
 
@@ -200,7 +203,8 @@ def save_engine_log(before, dest):
 def kill_servers(proc=None):
     if proc and proc.poll() is None:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
-    for im in ("basalt.exe", "llama-server.exe", "qwen4_fast_iq.exe", "qwen4_fast.exe", "rustingstrata.exe", "bel-server.exe"):
+    for im in ("basalt.exe", "llama-server.exe", "qwen4_fast_iq.exe", "qwen4_fast.exe", "rustingstrata.exe", "bel-server.exe",
+               "strata-q4-lite.exe", "strata.exe"):
         subprocess.run(["taskkill", "/F", "/T", "/IM", im], capture_output=True)
     # Basalt's Python front end runs from the runtime's .venv.
     subprocess.run(["powershell", "-NoProfile", "-Command",
