@@ -33,6 +33,9 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-14 | Basalt · NVFP4 · long, 16K prompt chunks, 19.5 GiB free (`@c195-c16k`, prompts and agent only) | – | – | – | – | – | **19,259** (135K) | 1.2 GB |
 | 2026-12-14 | Basalt v0.7.3 · NVFP4 · long, 8K chunks, apps open, 15.8–17.0 GiB free (`@rel-2..4`, median of 3 starts) | 210 | 419 | 491 | 732 | 428 | 15,726 (23K); 16,725 (135K) | 1.3 GB |
 | 2026-12-14 | **Basalt main 8a71034 (built here)** · NVFP4 · long, same session (`@main-1..4`, median of 4 starts) | 214 | 423 | **538** | **758** | **452** | **16,044** (23K); 16,816 (135K) | 1.3 GB |
+| 2026-12-14 | llama.cpp b12977 · UD-IQ4_XS · 64K, no mmap (GGUF head-to-head), 15.8 GiB free | 41 | 67 | 102 | 89 | 81 | 1,519 (23K); 32K read ran out of VRAM | 2.0 GB |
+| 2026-12-14 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, q8 KV, MTP 1, 14.9 GiB free | 80 | 57 | 123 | 65 | 102 | 1,942 (23K); 2,227 (33K); 1,939 (61K) | 1.2 GB |
+| 2026-12-15 | Betelgeuse v0.10.0 (built for sm_120) · UD-IQ4_XS · 64K, q4_0 KV, DFlash2, 18.7 GiB free | 84 | 137 | 175 | 230 | 179 | 5,312 (23K); 5,768 (33K); 5,907 (61K) | 0.8 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -53,6 +56,77 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-15 (00:19): the GGUF head-to-head: Betelgeuse is the fastest GGUF engine, all far behind Basalt
+
+**Question.** The user's posts (2026-12-14) named four engines that run the common GGUF format. How fast do they read
+and write on this PC, on one shared file, against llama.cpp, and how far are they from Basalt?
+
+**How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token (higher is better; time
+to the first token is next to it, lower is better). Write tok/s = (output tokens − 1) ÷ seconds from the first to the
+last output token (higher is better). Total tok/s = output tokens ÷ the whole request, reading included. Median of 3
+runs per test.
+
+**Inputs.** Weights: Unsloth Qwen4-35B-A3B UD-IQ4_XS (two GGUF files, ~18.5 GB) for every engine. Context window:
+65,536 tokens for every engine. Reasoning off: greedy; reasoning on: temperature 1.0, top-p 0.95, top-k 20. The desktop
+as used (Brave, Orca, Discord, VS Code, Go tests); free RAM and the VRAM other apps held at each start are in the table.
+
+| Engine | Settings | RAM free at start | VRAM held by other apps | RAM free after load |
+|---|---|---:|---:|---:|
+| llama.cpp b12977 (reference) | q8_0 KV, `--fit`, MTP n=3, `--load-mode none` | 15.8 GiB | 1,975 MiB | 5.8 GiB |
+| RustingStrata v1.8.5 | q8 KV, MTP 1, NVRTC 13.0.2 | 14.9 GiB | 1,238 MiB | 3.3 GiB |
+| Betelgeuse v0.10.0, built here for sm_120 | q4_0 KV on the GPU, `--n-cpu-moe 20`, no mmap, DFlash2 drafter (sagittarius-a) | 18.7 GiB | 842 MiB | 4.9 GiB |
+| L0xRE-Runtime v0.1.8.1 | its `qwen4-512k` profile: mmap, KV in host RAM | 13–14 GiB | 828 MiB | 1.2 GiB: paged, stopped; rerun queued |
+
+Tests (prompt → output tokens): prose 48 → ~740; code 55 → 768; JSON 82 → 768; code edit 1,050 → 768; 3D game 144 →
+2,000–4,000; agent 23,400 → 3,100–3,800 (reasoning off); MATH-500, the first 50 problems, ~94 → ~240–350; prompt
+reads of 3,989, 32,971 and 61,298 tokens (1–2 tokens out).
+
+**Reading** (the agent's 23,400-token prompt and the read tests; reasoning off):
+
+| Prompt size | llama.cpp | RustingStrata | Betelgeuse | Basalt v0.7.3 NVFP4 `long`, for scale |
+|---|---:|---:|---:|---:|
+| 3,989 tokens | 1,329 read tok/s (3.0 s) | 2,322 read tok/s (1.7 s) | **4,881 read tok/s (0.8 s)** | – |
+| 23,400 tokens (agent) | 1,519 read tok/s (15.4 s) | 1,942 read tok/s (12.1 s) | **5,312 read tok/s (4.4 s)** | 15,726 read tok/s (1.5 s) |
+| 32,971 tokens | failed: CUDA out of memory | 2,227 read tok/s (14.9 s) | **5,768 read tok/s (5.7 s)** | ~18,000 read tok/s (~1.8 s, `max`) |
+| 61,298 tokens | – | 1,939 read tok/s (31.7 s) | **5,907 read tok/s (10.4 s)** | – |
+
+**Writing**, reasoning off (write tok/s):
+
+| Test (prompt → output) | llama.cpp | RustingStrata | Betelgeuse | Basalt v0.7.3, for scale |
+|---|---:|---:|---:|---:|
+| Prose (48 → ~740) | 41.3 | 80.3 | **83.8** | 210 |
+| Code (55 → 768) | 67.4 | 56.6 | **137.0** | 419 |
+| JSON (82 → 768) | 102.0 | 123.2 | **175.1** | 491 |
+| Code edit (1,050 → 768) | 89.0 | 65.0 | **229.9** | 732 |
+| 3D game (144 → 2,100–2,400) | 81.2 | 101.8 | **178.9** | 428 |
+| Agent (23,400 → 3,100–3,800): write | 40.7 | 127.3 | **156.1** | 512 |
+| Agent: total, reading included | 33.9 total tok/s | 85.4 total tok/s | **131.0 total tok/s** | 423 total tok/s |
+| MATH-500 (~94 → ~240) | 67 | 111 | **163** | 477 |
+
+Writing, reasoning on (write tok/s; llama.cpp ran with 1.7–3.2 GB of RAM available and paged, so its row is low):
+
+| Test | llama.cpp (paging) | RustingStrata | Betelgeuse |
+|---|---:|---:|---:|
+| Prose | 29.2 | **86.0** | 81.5 |
+| Code | 59.2 | **107.3** | 96.8 |
+| JSON | 77.5 | **107.9** | 107.2 |
+| Code edit | 44.0 | 117.1 | **182.6** |
+| 3D game | 54.1 | 112.0 | **132.4** |
+| Agent (read tok/s, time to first token) | 33.9 (1,567, 14.9 s) | 102.2 (1,534, 15.3 s) | **121.2 (5,292, 4.4 s)** |
+| MATH-500 | 47 | 129 | **178** |
+
+**Accuracy** (first 50 MATH-500 problems): llama.cpp 48 / 50 off, 50 / 50 on; RustingStrata 47 / 50, 50 / 50;
+Betelgeuse 49 / 50, 50 / 50. The same within noise (one start each).
+
+**What it means.** Betelgeuse reads 2.1–3.7× faster than RustingStrata and llama.cpp and writes fastest on every
+reasoning-off test (with reasoning on, RustingStrata leads on prose, code and JSON by 1–11%); it is the GGUF engine to
+use if one is needed. Basalt on its NVFP4 pack still reads ~3× faster (15,726 against 5,312 read tok/s at 23,400
+tokens) and writes 2.4–3.3× faster. RustingStrata's first run of each
+task is slow (its expert hit rate climbs from ~93% to ~97% as it moves experts onto the GPU), so its reasoning-off
+prose, code and edit medians sit between cold and warm; a warm pass is queued. llama.cpp's 32K read died with CUDA
+out of memory (`--fit` left ~1 GiB); it runs again with `-fitt 2048`. Raw data:
+[`benchmarks/2026-12-14-gguf-h2h/`](benchmarks/2026-12-14-gguf-h2h/); Bible B-249, B-250, B-251, B-252.
 
 ## 2026-12-14 (11:04): Basalt main against v0.7.3 in `mtp` mode: 0–12% faster, MTP still drafts thinking text worse
 

@@ -155,11 +155,16 @@ Write speeds use the tests above (prompt 48–1,050 tokens, 768 written). Read s
 | Basalt v0.7.3 · NVFP4 · `long` | 2026-12-14, apps open | 210 | 419 | 491 | 732 | 16,725 (135K) | default, today's desktop |
 | Basalt v0.7.3 · STQ-Trellis 3.0 bpw · `fast` | 2026-12-12 | 194 | 295 | 471 | 656 | ~7,000 (27K) | tested; slower; deleted |
 | qwen4_fast v0.4.1 · IQ3_XXS (GSQ-RCO) | 2026-12-13 | 72 | 147 | 160 | 230 | ~2,100 (4K–61K) | tested; slower; deleted |
-| llama.cpp b12977 · Unsloth UD-IQ4_XS | 2026-12-12 | 65 | 111 | 125 | 133 | ~870 (27K) | tested; re-measuring tonight |
+| Betelgeuse v0.10.0 (built here for sm_120) · Unsloth UD-IQ4_XS · 64K | 2026-12-15 | 84 | 137 | 175 | 230 | 5,312 (23K); 5,907 (61K) | tested; fastest GGUF engine |
+| RustingStrata v1.8.5 · Unsloth UD-IQ4_XS · 64K | 2026-12-14 | 80 | 57 | 123 | 65 | 1,942 (23K); 2,227 (33K) | tested; warm re-run queued |
+| llama.cpp b12977 · Unsloth UD-IQ4_XS · 64K, no mmap | 2026-12-14 | 41 | 67 | 102 | 89 | 1,519 (23K) | tested; less RAM free than 12-12 |
+| llama.cpp b12977 · Unsloth UD-IQ4_XS | 2026-12-12 | 65 | 111 | 125 | 133 | ~870 (27K) | tested |
 | *Reference: a community Basalt run, Linux RTX 5080, 47 GB RAM* | – | 387 | – | 907 | – | 20,664 (16K) | not this PC |
 
-Being measured on this PC tonight, on one shared GGUF file: llama.cpp, RustingStrata, L0xRE, Betelgeuse and Strata
-(Basalt's main rival, also on its own pack). Everything else considered (engines, packs, drafters, GPU "unlocks",
+The GGUF rows share one file and a 64K context window ([BENCHMARKS 2026-12-15 00:19](docs/BENCHMARKS.md#2026-12-15-0019-the-gguf-head-to-head-betelgeuse-is-the-fastest-gguf-engine-all-far-behind-basalt)):
+Betelgeuse reads 2–4× faster than the other GGUF engines, and Basalt on its NVFP4 pack reads ~3× and writes 2.4–3.3×
+faster than Betelgeuse. Still to come: L0xRE (its first run paged), and Strata, Basalt's main rival, on its own pack
+against Basalt at a 256K context window with 135K-token prompts. Everything else considered (engines, packs, drafters, GPU "unlocks",
 public claims) is in [docs/LANDSCAPE.md](docs/LANDSCAPE.md); what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Quick start
