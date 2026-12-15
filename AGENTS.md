@@ -32,6 +32,15 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - **README speed table.** The top of `README.md` ("Speed on this PC") shows the best measured read / write /
   total tok/s per framework, mode and task, reasoning off and on, plus accuracy. Update it whenever a result beats
   it or the default changes, with the date and a link to the BENCHMARKS section.
+- **Every number says what it is (the user, 2026-12-14 22:35).** No bare figures: every speed is labelled **read
+  tok/s** (prompt tokens ÷ seconds to the first output token), **write tok/s** ((output tokens − 1) ÷ seconds from
+  the first to the last output token) or **total tok/s** (output ÷ the whole request), with the unit in the column
+  header or the cell ("JSON write tok/s: 491"). Next to every result give its inputs: prompt size in tokens, output
+  size in tokens, the context window the server was started with, reasoning off or on, engine, weights, mode, and free
+  RAM / VRAM at start. Put time to first token next to read speeds. Lead with reading and long prompts (the user
+  works at ~135K tokens of context), and say what is good (higher or lower, and against what baseline). Structure
+  every results document in sections: **how to read the numbers → inputs (setup and tests) → reading results →
+  writing results → accuracy → other configurations**. README's "Speed on this PC" is the model.
 - **Landscape, every find.** Any engine, fork, quant, drafter, tool, tuning trick or social-media claim that comes up
   goes into `docs/LANDSCAPE.md` with link, date, status (`default` / `tested` / `installed` / `rejected` / `watch`) and
   the evidence. Nothing gets lost.

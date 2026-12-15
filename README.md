@@ -9,81 +9,158 @@ commands.
 
 ## Speed on this PC (best measured, as of 2026-12-14)
 
-**Write** = tokens the model generates per second, as the client sees them. **Read** = prompt tokens processed per
-second before the first output token. **Total** = output tokens over the whole request, reading included. Reasoning
-off is greedy; reasoning on samples (the model card's settings) and its speed includes the thinking tokens.
-Conditions: the desktop as used (Discord, Brave, Orca open), 15.8–17.2 GiB of RAM available at start, ~1.2–1.3 GB
-of VRAM held by other apps. Every figure links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); the
-whole history is in [docs/BIBLE.md](docs/BIBLE.md).
+**In one line:** the default setup reads a **135,186-token prompt at 16,725 read tok/s** (the first word arrives after
+about **8.1 s**) and then writes code at **419 write tok/s**. For scale, llama.cpp, the common engine most people run,
+read a 27K-token prompt at ~870 read tok/s (31 s to the first token) and wrote code at 111 write tok/s on this PC
+(2026-12-12).
 
-### The default, and the faster build waiting for a release
+Every figure below links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); every work item, kept or
+dropped, is in [docs/BIBLE.md](docs/BIBLE.md).
 
-Framework **Basalt** (CUDA, Windows-native) · weights **stock NVFP4 pack** (Qwen4-35B-A3B, 34.4 GB) · drafter
-**DFlash2** · mode **`long`** (256K context, NVFP4 KV cache). Median of 3 starts (release) / 4 starts (main), each
-task run 3 times ([BENCHMARKS 2026-12-14 10:25](docs/BENCHMARKS.md#2026-12-14-1025-basalt-main-against-v073-110-faster-writing-same-answers-945cafc-alone-shows-nothing)).
+### How to read these numbers
 
-| Task | Write, reasoning off: v0.7.3 (default) | main 8a71034 | Write, reasoning on: v0.7.3 | main 8a71034 |
+| Term | What it means | Unit | Better |
+|---|---|---|---|
+| **Prompt size** | Tokens the model was sent and had to read before answering (a token is ~¾ of an English word) | tokens | – |
+| **Context window** | The most tokens (prompt plus answer) the server was started to hold | tokens | bigger lets you send more |
+| **Output size** | Tokens the model wrote; with reasoning on, its thinking tokens count too | tokens | – |
+| **Read speed** | Prompt size ÷ seconds until the first output token arrives | **read tok/s** | higher |
+| **Time to first token** | How long you wait before anything appears: prompt size ÷ read speed | seconds | lower |
+| **Write speed** | (Output size − 1) ÷ seconds from the first to the last output token | **write tok/s** | higher |
+| **Total speed** | Output size ÷ the whole request's time, reading included | **total tok/s** | higher |
+
+Reasoning off: the model answers directly, greedy (temperature 0). Reasoning on: it thinks first, with the model
+card's sampling (temperature 1.0, top-p 0.95, top-k 20); its write speed includes the thinking tokens, since you wait
+for them. Write speed depends on the text: the drafter (DFlash2) guesses several tokens at a time and is right more
+often on code, JSON and edits than on free prose, so each task gets its own number.
+
+### Inputs: the setup and the tests
+
+**Setup.** Engine **Basalt v0.7.3** (the default; Basalt's unreleased main, commit 8a71034, built here, alongside) ·
+weights **stock NVFP4 pack** of Qwen4-35B-A3B (34.4 GB) · drafter **DFlash2** · mode **`long`**: context window
+**262,144 tokens**, NVFP4 KV cache. The desktop as used (Discord, Brave, Orca open): 15.8–17.0 GiB of RAM available at
+start, ~1.3 GB of VRAM held by other apps. Median of 3 starts (v0.7.3) / 4 starts (main), each task run 3 times
+([BENCHMARKS 2026-12-14 10:25](docs/BENCHMARKS.md#2026-12-14-1025-basalt-main-against-v073-110-faster-writing-same-answers-945cafc-alone-shows-nothing)).
+
+**Tests** (prompt and output sizes as measured):
+
+| Test | What the model gets | Prompt size | Output size | What is measured |
+|---|---|---:|---:|---|
+| Prose | "write a 600-word essay" | 48 tokens | 718–768 tokens (cap 768) | write speed |
+| Code | "write an LRU cache module with tests" | 55 tokens | 768 tokens (the cap) | write speed |
+| JSON | "return 40 employee records as JSON" | 82 tokens | 768 tokens (the cap) | write speed |
+| Code edit | 24 short functions to rewrite | 1,050 tokens | 768 tokens (the cap) | write speed |
+| 3D game | "write a playable 3D Snake game" | 144 tokens | 2,000–4,200 tokens | write speed; the code must parse |
+| Agent | a 23,400-token codebase plus a feature to add | **23,400 tokens** | 1,100–4,300 tokens (median ~3,500) | read, write and total speed |
+| MATH-500 | the first 50 competition problems | ~94 tokens each | ~200–300 tokens each (off), ~330–380 (on) | write speed and right answers |
+| Long prompt | a document of numbered records | **135,186 tokens** (also 33K to 1.02M) | 1–2 tokens | read speed |
+| Long context | the same document, then "copy out these 60 records" | 33K to 1.02M tokens | ~1,500 tokens | write speed with the context full; recall |
+
+### Results: reading (how long you wait before the answer starts)
+
+Default setup (`long`, 262,144-token context window):
+
+| Prompt size | Read speed, v0.7.3 (default) | Read speed, main 8a71034 | Time to first token (default) |
+|---|---:|---:|---:|
+| **135,186 tokens** (long prompt) | **16,725 read tok/s** | 16,816 read tok/s | **8.1 s** |
+| 23,400 tokens (agent codebase), reasoning off | 15,726 read tok/s | 16,044 read tok/s | 1.5 s |
+| 23,400 tokens, reasoning on | 16,312 read tok/s | 16,689 read tok/s | 1.4 s |
+
+Longer prompts need mode **`max`** (context window **1,048,576 tokens**; one start each, 18.2–20.0 GiB of RAM
+available, [02:25](docs/BENCHMARKS.md#2026-12-14-0225-long-context-writing-speed-and-recall-to-a-million-tokens)):
+
+| Prompt size | Read speed | Time to first token | Recall (records copied back exactly) |
+|---|---:|---:|---:|
+| 33K tokens | 18,047–18,643 read tok/s | ~1.8 s | 100% |
+| 135K tokens | 17,329–18,167 read tok/s | 7.4–7.8 s | 97–100% |
+| 556K tokens | 12,587 read tok/s | ~44 s | ≥33–67% (strict grading) |
+| 1.02M tokens | 6,503–7,847 read tok/s | ~2.2–2.6 min | ~33% |
+
+- Best 135K read so far: **19,259 read tok/s** (7.0 s to the first token) with 19.5 GiB of RAM free.
+- Free RAM at start matters most for reading: below ~16 GiB available, Basalt reads some experts from the SSD and
+  everything slows (see [AGENTS.md](AGENTS.md), machine facts).
+- Recall falls past ~556K tokens (the model, not the engine: int8 and NVFP4 KV caches recall the same). For work that
+  needs every detail, keep prompts under ~556K.
+
+### Results: writing (how fast the answer comes out)
+
+Default setup, prompt and output sizes as in the tests table:
+
+| Test (prompt → output) | Reasoning off: v0.7.3 (default) | Reasoning off: main 8a71034 | Reasoning on: v0.7.3 | Reasoning on: main 8a71034 |
 |---|---:|---:|---:|---:|
-| Prose | 210 | 214 | 205 | 220 |
-| Code | 419 | 423 | 313 | 308 |
-| JSON | 491 | **538** | 389 | 401 |
-| Code edit | 732 | **758** | – | – |
-| 3D Snake game (one shot) | 428 | **452** | – | – |
-| Agent (23K-token prompt) | 512 | 535 | 350 | 372 |
-| MATH-500 (first 50 problems) | 477 | 500 | 515 | 526 |
-| **Read**, 23K-token agent prompt | 15,726 | 16,044 | 16,312 | 16,689 |
-| **Read**, 135K-token prompt | 16,725 | 16,816 | | |
+| Prose (48 → ~760 tokens) | 210 write tok/s | 214 write tok/s | 205 write tok/s | 220 write tok/s |
+| Code (55 → 768) | 419 write tok/s | 423 write tok/s | 313 write tok/s | 308 write tok/s |
+| JSON (82 → 768) | 491 write tok/s | **538 write tok/s** | 389 write tok/s | 401 write tok/s |
+| Code edit (1,050 → 768) | 732 write tok/s | **758 write tok/s** | – | – |
+| 3D game (144 → 2,000–4,200) | 428 write tok/s | **452 write tok/s** | – | – |
+| Agent (23,400 → ~3,500): write | 512 write tok/s | 535 write tok/s | 350 write tok/s | 372 write tok/s |
+| Agent: total, reading included | 423 total tok/s | 435 total tok/s | 338 total tok/s | 351 total tok/s |
+| MATH-500 (~94 → ~250 off / ~350 on) | 477 write tok/s | 500 write tok/s | 515 write tok/s | 526 write tok/s |
 
-- Main is Basalt's unreleased branch, built here (`scripts/build_basalt.ps1`): 1–10% faster on most tasks (code
-  with reasoning on: −1%), same answers. v0.7.3
-  stays the default until Basalt tags a release; `.\scripts\serve.ps1 -Runtime basalt-8a71034` runs main.
+Writing with a long prompt already in the context (mode `max`, the copying task; it accepts ~90% of drafts, so it
+writes faster than free text would, [02:25](docs/BENCHMARKS.md#2026-12-14-0225-long-context-writing-speed-and-recall-to-a-million-tokens)):
+
+| Prompt in context | Write speed |
+|---|---:|
+| 33K tokens | 684–702 write tok/s |
+| **135K tokens** | **644–660 write tok/s** |
+| 556K tokens | 274 write tok/s |
+| 1.02M tokens | 115–158 write tok/s |
+
+- Main is Basalt's unreleased branch, built here (`scripts/build_basalt.ps1`): 1–10% faster on most tasks (code with
+  reasoning on: −1%), same answers. v0.7.3 stays the default until Basalt tags a release;
+  `.\scripts\serve.ps1 -Runtime basalt-8a71034` runs main.
 - With reasoning on, edit and game thought for very different lengths per start, so they aren't compared.
-- Best reads: **19,259 tok/s** at 135K tokens with 19.5 GiB of RAM free (16K prompt chunks); a **1.02M-token**
-  prompt read at 5,643 tok/s in `max` mode.
+- Not measured yet: free writing (an agent task) with a ~135K-token codebase in the context. Queued.
 
-### Every mode (Basalt v0.7.3 · NVFP4, one start each, 2026-12-14 01:39–02:08)
-
-| Mode (context) | Reasoning | Prose | Code | JSON | Edit | 3D game | Agent write | Agent read | Agent total |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `long` (256K), default | off | 211 | 409 | **549** | 730 | 434 | **528** | 15,579 | **429** |
-| `long` | on | 206 | 293 | 428 | 391 | 336 | 369 | 16,260 | 351 |
-| `fast` (64K) | off | 205 | 413 | 530 | **762** | 442 | 525 | 15,643 | 425 |
-| `fast` | on | 209 | 274 | 430 | 382 | 326 | 368 | 16,337 | 345 |
-| `mtp` (64K) | off | **249** | 395 | 518 | 695 | **452** | 493 | 16,353 | 411 |
-| `mtp` | on | 232 | 313 | 426 | 454 | 348 | 351 | **17,267** | 340 |
-| `max` (1M) | off | 210 | **418** | 524 | 733 | 423 | 490 | 14,739 | 407 |
-| `max` | on | 211 | 290 | 429 | 457 | 303 | 358 | 13,846 | 341 |
-
-`long` and `fast` write alike; `mtp` writes prose fastest but maths with reasoning on 12–13% slower (its drafts are
-accepted less on thinking text); `max` is for prompts past 256K ([02:08](docs/BENCHMARKS.md#2026-12-14-0208-every-mode-on-todays-defaults-and-a-million-token-prompt)).
-
-### Quality (right answers, Basalt v0.7.3 · NVFP4 · `long`)
+### Results: accuracy (right answers, default setup)
 
 | Test | Reasoning off | Reasoning on |
 |---|---:|---:|
-| GSM8K (grade-school maths) | 1,268 / 1,319 (96.1%) | 248 and 242 of the first 250 (two runs) |
-| HumanEval (Python functions, unit tests) | 152 / 164 (92.7%) | 159 and 157 / 164 |
-| MATH-500 (competition maths) | 467 / 500 (93.4%) | **495 / 500 (99.0%)** |
-| AIME 2025 (30 hard problems) | 12 / 30 | **29 / 30** |
+| GSM8K (grade-school maths, 1,319 problems) | 1,268 right (96.1%) | 248 and 242 of the first 250 (two runs) |
+| HumanEval (164 Python functions, unit tests) | 152 right (92.7%) | 159 and 157 right |
+| MATH-500 (500 competition problems) | 467 right (93.4%) | **495 right (99.0%)** |
+| AIME 2025 (30 hard problems) | 12 right | **29 right** |
 
-Every mode scores the same within noise, and Basalt main matched v0.7.3 on the 50-problem MATH-500 check. The NVFP4 pack keeps 93.7% of
-the full-precision model's top-1 choices (KLD 0.072 on Basalt's suite). These sets are public and likely in the
-training data: they compare setups, not models.
+Every mode scores the same within noise, and Basalt main matched v0.7.3 on the 50-problem MATH-500 check. The NVFP4
+pack keeps 93.7% of the full-precision model's top-1 choices (KLD 0.072 on Basalt's suite). These sets are public and
+likely in the training data: they compare setups, not models.
+
+### Every mode (Basalt v0.7.3 · NVFP4, one start each, 2026-12-14 01:39–02:08)
+
+Same tests and sizes as above (agent: 23,400-token prompt, ~3,500 tokens written). Higher is better in every column.
+
+| Mode (context window) | Reasoning | Prose write tok/s | Code write tok/s | JSON write tok/s | Edit write tok/s | 3D game write tok/s | Agent write tok/s | Agent read tok/s (23,400-token prompt) | Agent total tok/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `long` (262,144), default | off | 211 | 409 | **549** | 730 | 434 | **528** | 15,579 | **429** |
+| `long` | on | 206 | 293 | 428 | 391 | 336 | 369 | 16,260 | 351 |
+| `fast` (65,536) | off | 205 | 413 | 530 | **762** | 442 | 525 | 15,643 | 425 |
+| `fast` | on | 209 | 274 | 430 | 382 | 326 | 368 | 16,337 | 345 |
+| `mtp` (65,536) | off | **249** | 395 | 518 | 695 | **452** | 493 | 16,353 | 411 |
+| `mtp` | on | 232 | 313 | 426 | 454 | 348 | 351 | **17,267** | 340 |
+| `max` (1,048,576) | off | 210 | **418** | 524 | 733 | 423 | 490 | 14,739 | 407 |
+| `max` | on | 211 | 290 | 429 | 457 | 303 | 358 | 13,846 | 341 |
+
+`long` and `fast` write alike; `mtp` writes prose fastest but maths with reasoning on 12–13% slower (its drafts are
+accepted less on thinking text); `max` is for prompts past 262K ([02:08](docs/BENCHMARKS.md#2026-12-14-0208-every-mode-on-todays-defaults-and-a-million-token-prompt)).
 
 ### Every framework and model tried (best measured, reasoning off)
 
-| Framework · weights | Measured | Prose | Code | JSON | Edit | Read | Status |
+Write speeds use the tests above (prompt 48–1,050 tokens, 768 written). Read speed is at the prompt size in brackets.
+
+| Framework · weights | Measured | Prose write tok/s | Code write tok/s | JSON write tok/s | Edit write tok/s | Read tok/s (prompt size) | Status |
 |---|---|---:|---:|---:|---:|---:|---|
 | **Basalt main 8a71034 · NVFP4** · `long` | 2026-12-14 | 214 | 423 | 538 | 758 | 16,816 (135K) | built here; waits for a release |
 | **Basalt v0.7.3 · NVFP4** · `long` | 2026-12-13, less VRAM in use (0.9 GB) | 212 | **447** | 531 | **819** | 14,878 (135K) | **default** |
 | Basalt v0.7.3 · NVFP4 · `long` | 2026-12-14, apps open | 210 | 419 | 491 | 732 | 16,725 (135K) | default, today's desktop |
 | Basalt v0.7.3 · STQ-Trellis 3.0 bpw · `fast` | 2026-12-12 | 194 | 295 | 471 | 656 | ~7,000 (27K) | tested; slower; deleted |
-| qwen4_fast v0.4.1 · IQ3_XXS (GSQ-RCO) | 2026-12-13 | 72 | 147 | 160 | 230 | ~2,100 | tested; slower; deleted |
-| llama.cpp b12977 · Unsloth UD-IQ4_XS | 2026-12-12 | 65 | 111 | 125 | 133 | ~870 | tested; model file deleted (re-download to use) |
+| qwen4_fast v0.4.1 · IQ3_XXS (GSQ-RCO) | 2026-12-13 | 72 | 147 | 160 | 230 | ~2,100 (4K–61K) | tested; slower; deleted |
+| llama.cpp b12977 · Unsloth UD-IQ4_XS | 2026-12-12 | 65 | 111 | 125 | 133 | ~870 (27K) | tested; re-measuring tonight |
 | *Reference: a community Basalt run, Linux RTX 5080, 47 GB RAM* | – | 387 | – | 907 | – | 20,664 (16K) | not this PC |
 
-Everything else considered (engines, packs, drafters, GPU "unlocks", public claims) is in
-[docs/LANDSCAPE.md](docs/LANDSCAPE.md); what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+Being measured on this PC tonight, on one shared GGUF file: llama.cpp, RustingStrata, L0xRE, Betelgeuse and Strata
+(Basalt's main rival, also on its own pack). Everything else considered (engines, packs, drafters, GPU "unlocks",
+public claims) is in [docs/LANDSCAPE.md](docs/LANDSCAPE.md); what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Quick start
 

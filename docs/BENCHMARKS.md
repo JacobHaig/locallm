@@ -7,10 +7,12 @@ tokens because you wait for them. Raw results are in [benchmarks/](benchmarks/).
 
 ## Progress
 
-Best result per stack on each test day, reasoning off, output tok/s (median of 3). Day-by-day detail:
-[journal/](journal/).
+Best result per stack on each test day, reasoning off, median of 3 runs. Day-by-day detail: [journal/](journal/).
+Inputs (as measured on 2026-12-14): prose 48-token prompt → ~760 tokens written; code 55 → 768; JSON 82 → 768; edit
+1,050 → 768; 3D Snake 144 → 2,000–4,200. Write tok/s = (output tokens − 1) ÷ seconds from the first to the last
+output token. Read tok/s = prompt tokens ÷ seconds to the first output token, at the prompt size in brackets.
 
-| Date | Stack · pack · mode | prose | code | JSON | edit | 3D Snake | prompt reading | VRAM used before load |
+| Date | Stack · pack · mode | Prose write tok/s | Code write tok/s | JSON write tok/s | Edit write tok/s | 3D Snake write tok/s | Read tok/s (prompt size) | VRAM used before load |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | 2026-12-12 | llama.cpp · UD-IQ4_XS · fast | 65 | 111 | 125 | 133 | – | ~870 | ~2.6 GB |
 | 2026-12-12 | Basalt · STQ 3.0 · fast | 194 | 295 | 471 | 656 | – | ~7,000 (27K) | ~2.6 GB |

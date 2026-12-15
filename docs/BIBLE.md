@@ -268,6 +268,7 @@ past midnight; those rows sit here, as in the journal.
 | B-245 | 21:47–21:54 | llama.cpp `--load-mode none` (no mmap) on a 10–17 GB-available desktop | UD-IQ4_XS, 64K, q8_0 KV, `--fit`, MTP n=3; paging counters sampled while one prose and one code request ran | mmap (default): working set 15.6 GB, 0.6 GB left available, 50–230 MB/s read back from disk, prose 39 / code 41 tok/s. `--load-mode none`: working set 9.8 GB, 4.5 GB left, 8–33 MB/s, prose 58 / code 94 (2026-12-12 at 32K: 65 / 111). Every llama.cpp-based engine in B-244 runs without mmap | ADOPTED | [probe](benchmarks/2026-12-14-gguf-h2h/probe/README.md), [journal](journal/2026-12-14.md#gguf-head-to-head-from-2147) | With ≥22 GB available (mmap may then match) |
 | B-246 | 21:58 | Engine releases re-checked | GitHub releases | Basalt v0.7.3 still newest; Strata v0.2.31, RustingStrata v1.8.5, Betelgeuse v0.10.0 newest (all installed); llama.cpp b13304 (we run b12977): nothing Qwen4/CUDA-specific since, the Qwen4 DFlash2 PR #33695 still open | FOUND | [journal](journal/2026-12-14.md#gguf-head-to-head-from-2147) | PR #33695 merged; a new Basalt or Strata tag |
 | B-247 | 21:54–22:16 | llama.cpp under desktop RAM pressure; `--load-mode mlock` | `--load-mode none` full run started with 4.0 GB free after load; then `mlock` from 13.1 GB available | `none`: Windows trimmed the server from 9.8 to 4.7 GB as the desktop took RAM back; prose 47 / code 55 / struct 54 with the GPU 14–31% busy, stopped. `mlock`: CUDA error "shared object initialization failed" on the first request, server exited. Engines start only with enough RAM available | FAILED | [probe](benchmarks/2026-12-14-gguf-h2h/probe/README.md) | A llama.cpp release that changes Windows mlock |
+| B-248 | 22:35–22:45 | Every number labelled; results documents in fixed sections | The user: "JSON 491" can't be read; label read / write / total tok/s, give prompt size, context window and output size, say what is good, lead with reads at ~135K | README "Speed on this PC" rewritten (how to read → inputs → reading → writing → accuracy → modes → frameworks), output sizes checked against the matrix data; BENCHMARKS progress headers labelled; AGENTS.md rule "Every number says what it is" | ADOPTED | [journal](journal/2026-12-14.md#every-number-labelled-2235-2245), [README](../README.md#speed-on-this-pc-best-measured-as-of-2026-12-14) | – |
 
 ## Index by subject
 
@@ -364,7 +365,7 @@ IDs can appear under more than one subject.
 ### Reports and records
 
 - Reports on PR #1: B-033 (PR and description), B-034 (1), B-038 (2), B-043 (3), B-077 (4), B-093 (5), B-128 (6), B-133 (7), B-155 (8), B-178 (9), B-189 (10), B-204 (11), B-221 (report 12, open).
-- Records: B-046 (journal, LANDSCAPE, AGENTS.md), B-092 (claims re-checked), B-207 (save everything), B-210 (ROADMAP).
+- Records: B-046 (journal, LANDSCAPE, AGENTS.md), B-092 (claims re-checked), B-207 (save everything), B-210 (ROADMAP), B-248 (every number labelled; fixed sections).
 - Community table: B-058, B-097, B-135, B-184, B-185.
 - Public claims: B-027, B-055, B-056, B-057, B-058, B-237.
 
