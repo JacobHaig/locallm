@@ -5,7 +5,8 @@
 .DESCRIPTION
   Betelgeuse's Windows release zips are built for sm_86 only, and its CUDA 13 zip needs driver 620+ (this PC: 610.60),
   so the head-to-head builds the pinned tag ("betelgeuse-src" in config/pins.json) here:
-  1. Uses the CUDA 13.0.2 toolkit that scripts/build_basalt.ps1 fetched into <LOCALLM_HOME>\toolchain (run that first).
+  1. Fetches the pinned CUDA 13.0.2 toolkit into <LOCALLM_HOME>\toolchain (Install-Cuda13Toolkit in common.ps1, shared
+     with build_basalt.ps1), including the NVML headers ggml-cuda.cu includes.
   2. Checks the tag out into <LOCALLM_HOME>\src\betelgeuse (the commit hash is the integrity check) and changes the one
      line that pins the llama target's own CUDA files to sm_86 (src/CMakeLists.txt; upstream issue #2) to 120a-real.
   3. Configures as the release workflow does (.github/workflows/betelgeuse-release.yml), with
@@ -28,9 +29,8 @@ param(
 $src = $Pins.runtimes.'betelgeuse-src'
 if (-not $Commit) { $Commit = $src.commit }
 $tk = $Pins.runtimes.'cuda13-toolkit'
-$cuda = Join-Path $LocalLmHome ("toolchain\cuda-" + $tk.version)
+$cuda = Install-Cuda13Toolkit   # common.ps1: the pinned CUDA 13.0.2 zips, with the NVML and profiler-API headers
 $nvcc = Join-Path $cuda 'bin\nvcc.exe'
-if (-not (Test-Path $nvcc)) { throw "nvcc missing in $cuda (run scripts\build_basalt.ps1 once to fetch the toolkit)" }
 $srcDir = Join-Path $LocalLmHome 'src\betelgeuse'
 $buildDir = Join-Path $LocalLmHome 'build\betelgeuse'
 

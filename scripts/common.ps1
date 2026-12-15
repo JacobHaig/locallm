@@ -135,6 +135,47 @@ function Get-RamAvailableGiB {
     return [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
 }
 
+# CUDA 13.0.2 compiler, headers and libraries for the source builds (build_basalt.ps1, build_betelgeuse.ps1): NVIDIA's
+# redistributable zips pinned in config/pins.json "cuda13-toolkit", SHA-256 checked, merged into one tree under
+# <LOCALLM_HOME>\toolchain (nvcc finds nvvm, crt and the headers relative to bin\). Re-unpacked whenever the pinned set
+# changes. Nothing is installed system-wide. Returns the toolkit folder.
+function Install-Cuda13Toolkit {
+    $tk = $Pins.runtimes.'cuda13-toolkit'
+    $cuda = Join-Path $LocalLmHome ("toolchain\cuda-" + $tk.version)
+    $stampValue = (@($tk.components.PSObject.Properties | ForEach-Object { $_.Value.sha256 }) -join ',')
+    $stamp = Join-Path $cuda '.locallm-sha256'
+    if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $stampValue)) {
+        Write-Ok "$cuda already at $($tk.version)"
+    } else {
+        $cache = Join-Path $LocalLmHome 'downloads'
+        Ensure-Dir $cache
+        if (Test-Path $cuda) { Remove-Item -Recurse -Force $cuda }
+        Ensure-Dir $cuda
+        foreach ($c in $tk.components.PSObject.Properties) {
+            $pin = $c.Value
+            $zip = Join-Path $cache ([System.IO.Path]::GetFileName($pin.url))
+            if (-not ((Test-Path $zip) -and ((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower() -eq $pin.sha256))) {
+                Write-Step "Downloading $($c.Name) $($pin.version)"
+                & "$env:SystemRoot\System32\curl.exe" -sS -L --fail --retry 3 -o $zip $pin.url
+                if ($LASTEXITCODE -ne 0) { throw "download failed: $($pin.url)" }
+            }
+            Assert-Sha256 $zip $pin.sha256
+            $tmp = Join-Path $cache ("unpack-" + $c.Name)
+            if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+            Expand-Archive -Path $zip -DestinationPath $tmp -Force
+            $top = @(Get-ChildItem $tmp)
+            $from = if ($top.Count -eq 1 -and $top[0].PSIsContainer) { $top[0].FullName } else { $tmp }
+            Get-ChildItem -Force $from | ForEach-Object { Copy-Item -Recurse -Force $_.FullName $cuda }
+            Remove-Item -Recurse -Force $tmp
+            Write-Ok "$($c.Name) $($pin.version)"
+        }
+        Set-Content -Path $stamp -Value $stampValue -NoNewline
+    }
+    $nvcc = Join-Path $cuda 'bin\nvcc.exe'
+    if (-not (Test-Path $nvcc)) { throw "nvcc missing in $cuda" }
+    return $cuda
+}
+
 function Add-Cuda13ToPath {
     if (-not (Test-Path (Join-Path $Cuda13Dir 'cublas64_13.dll'))) {
         throw "CUDA 13 runtime missing in $Cuda13Dir. Run: .\scripts\install.ps1 -Stack basalt (or llamacpp)"
