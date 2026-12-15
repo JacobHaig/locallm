@@ -7,7 +7,8 @@ changed, what was tested, what it measured, what was decided, and what comes nex
 |---|---|
 | [2026-12-12](2026-12-12.md) | Repo built from the research report. Basalt + STQ 3.0 picked and measured at 194–656 tok/s; llama.cpp fallback at 65–133. |
 | [2026-12-13](2026-12-13.md) | Full matrix with a one-shot 3D Snake game and reasoning on/off. Three posted claims checked. NVFP4 measured fastest (447 code / 819 edit tok/s) and made the default. Agent read/write/total benchmark added. Evening: what decides speed here (borrowed cache slots, the pin budget); `--prefill 16384` made the default; RAM ballast for controlled sweeps. |
-| [2026-12-14](2026-12-14.md) | Basalt engine knobs swept two rotations at a fixed 18 GiB available (keep the defaults); 8K prompt chunks below 19.6 GiB; the 700 MiB VRAM reserve protects against apps taking VRAM; where a decode window's time goes (the GPU's verify pass, ~10% waiting on the CPU). |
+| [2026-12-14](2026-12-14.md) | Basalt engine knobs swept two rotations at a fixed 18 GiB available (keep the defaults); 8K prompt chunks below 19.6 GiB; the 700 MiB VRAM reserve protects against apps taking VRAM; where a decode window's time goes (the GPU's verify pass, ~10% waiting on the CPU). Basalt main built from source (1–10% faster writing). Evening: work moved straight to `main`; the Bible and ROADMAP; README numbers all labelled (read / write / total tok/s, inputs first); the GGUF head-to-head on one shared file: llama.cpp, RustingStrata (agent 127 write tok/s), Betelgeuse built for sm_120; Strata's Balanced-v3 pack downloaded and its stack set up. |
+| [2026-12-15](2026-12-15.md) | The GGUF head-to-head finishes overnight (Betelgeuse, L0xRE again, RustingStrata warm), then Strata on its own pack against Basalt at 256K and Basalt's agent task at a 135K-token prompt. |
 
 ## How to write an entry
 
