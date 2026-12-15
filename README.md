@@ -7,9 +7,83 @@ This repo writes no inference engine of its own. It distills the community stack
 numbers into pinned, hash-checked install and serve scripts, plus a benchmark suite, so the whole setup is three
 commands.
 
-**On this PC:** 819 tok/s on code edits, ~450 tok/s writing code, a complete 3D Snake game in 5 seconds, prompts read
-at 13–17K tok/s, 256K context. Full matrix: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), and the
-[HTML report](docs/benchmarks/2026-12-13-matrix/report.html) (download and open it in a browser).
+## Speed on this PC (best measured, as of 2026-12-14)
+
+**Write** = tokens the model generates per second, as the client sees them. **Read** = prompt tokens processed per
+second before the first output token. **Total** = output tokens over the whole request, reading included. Reasoning
+off is greedy; reasoning on samples (the model card's settings) and its speed includes the thinking tokens.
+Conditions: the desktop as used (Discord, Brave, Orca open), 15.8–17.2 GiB of RAM available at start, ~1.2–1.3 GB
+of VRAM held by other apps. Every figure links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); the
+whole history is in [docs/BIBLE.md](docs/BIBLE.md).
+
+### The default, and the faster build waiting for a release
+
+Framework **Basalt** (CUDA, Windows-native) · weights **stock NVFP4 pack** (Qwen4-35B-A3B, 34.4 GB) · drafter
+**DFlash2** · mode **`long`** (256K context, NVFP4 KV cache). Median of 3 starts (release) / 4 starts (main), each
+task run 3 times ([BENCHMARKS 2026-12-14 10:25](docs/BENCHMARKS.md#2026-12-14-1025-basalt-main-against-v073-110-faster-writing-same-answers-945cafc-alone-shows-nothing)).
+
+| Task | Write, reasoning off: v0.7.3 (default) | main 8a71034 | Write, reasoning on: v0.7.3 | main 8a71034 |
+|---|---:|---:|---:|---:|
+| Prose | 210 | 214 | 205 | 220 |
+| Code | 419 | 423 | 313 | 308 |
+| JSON | 491 | **538** | 389 | 401 |
+| Code edit | 732 | **758** | – | – |
+| 3D Snake game (one shot) | 428 | **452** | – | – |
+| Agent (23K-token prompt) | 512 | 535 | 350 | 372 |
+| MATH-500 (first 50 problems) | 477 | 500 | 515 | 526 |
+| **Read**, 23K-token agent prompt | 15,726 | 16,044 | 16,312 | 16,689 |
+| **Read**, 135K-token prompt | 16,725 | 16,816 | | |
+
+- Main is Basalt's unreleased branch, built here (`scripts/build_basalt.ps1`): 1–10% faster on most tasks (code
+  with reasoning on: −1%), same answers. v0.7.3
+  stays the default until Basalt tags a release; `.\scripts\serve.ps1 -Runtime basalt-8a71034` runs main.
+- With reasoning on, edit and game thought for very different lengths per start, so they aren't compared.
+- Best reads: **19,259 tok/s** at 135K tokens with 19.5 GiB of RAM free (16K prompt chunks); a **1.02M-token**
+  prompt read at 5,643 tok/s in `max` mode.
+
+### Every mode (Basalt v0.7.3 · NVFP4, one start each, 2026-12-14 01:39–02:08)
+
+| Mode (context) | Reasoning | Prose | Code | JSON | Edit | 3D game | Agent write | Agent read | Agent total |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `long` (256K), default | off | 211 | 409 | **549** | 730 | 434 | **528** | 15,579 | **429** |
+| `long` | on | 206 | 293 | 428 | 391 | 336 | 369 | 16,260 | 351 |
+| `fast` (64K) | off | 205 | 413 | 530 | **762** | 442 | 525 | 15,643 | 425 |
+| `fast` | on | 209 | 274 | 430 | 382 | 326 | 368 | 16,337 | 345 |
+| `mtp` (64K) | off | **249** | 395 | 518 | 695 | **452** | 493 | 16,353 | 411 |
+| `mtp` | on | 232 | 313 | 426 | 454 | 348 | 351 | **17,267** | 340 |
+| `max` (1M) | off | 210 | **418** | 524 | 733 | 423 | 490 | 14,739 | 407 |
+| `max` | on | 211 | 290 | 429 | 457 | 303 | 358 | 13,846 | 341 |
+
+`long` and `fast` write alike; `mtp` writes prose fastest but maths with reasoning on 12–13% slower (its drafts are
+accepted less on thinking text); `max` is for prompts past 256K ([02:08](docs/BENCHMARKS.md#2026-12-14-0208-every-mode-on-todays-defaults-and-a-million-token-prompt)).
+
+### Quality (right answers, Basalt v0.7.3 · NVFP4 · `long`)
+
+| Test | Reasoning off | Reasoning on |
+|---|---:|---:|
+| GSM8K (grade-school maths) | 1,268 / 1,319 (96.1%) | 248 and 242 of the first 250 (two runs) |
+| HumanEval (Python functions, unit tests) | 152 / 164 (92.7%) | 159 and 157 / 164 |
+| MATH-500 (competition maths) | 467 / 500 (93.4%) | **495 / 500 (99.0%)** |
+| AIME 2025 (30 hard problems) | 12 / 30 | **29 / 30** |
+
+Every mode scores the same within noise, and Basalt main matched v0.7.3 on the 50-problem MATH-500 check. The NVFP4 pack keeps 93.7% of
+the full-precision model's top-1 choices (KLD 0.072 on Basalt's suite). These sets are public and likely in the
+training data: they compare setups, not models.
+
+### Every framework and model tried (best measured, reasoning off)
+
+| Framework · weights | Measured | Prose | Code | JSON | Edit | Read | Status |
+|---|---|---:|---:|---:|---:|---:|---|
+| **Basalt main 8a71034 · NVFP4** · `long` | 2026-12-14 | 214 | 423 | 538 | 758 | 16,816 (135K) | built here; waits for a release |
+| **Basalt v0.7.3 · NVFP4** · `long` | 2026-12-13, less VRAM in use (0.9 GB) | 212 | **447** | 531 | **819** | 14,878 (135K) | **default** |
+| Basalt v0.7.3 · NVFP4 · `long` | 2026-12-14, apps open | 210 | 419 | 491 | 732 | 16,725 (135K) | default, today's desktop |
+| Basalt v0.7.3 · STQ-Trellis 3.0 bpw · `fast` | 2026-12-12 | 194 | 295 | 471 | 656 | ~7,000 (27K) | tested; slower; deleted |
+| qwen4_fast v0.4.1 · IQ3_XXS (GSQ-RCO) | 2026-12-13 | 72 | 147 | 160 | 230 | ~2,100 | tested; slower; deleted |
+| llama.cpp b12977 · Unsloth UD-IQ4_XS | 2026-12-12 | 65 | 111 | 125 | 133 | ~870 | tested; model file deleted (re-download to use) |
+| *Reference: a community Basalt run, Linux RTX 5080, 47 GB RAM* | – | 387 | – | 907 | – | 20,664 (16K) | not this PC |
+
+Everything else considered (engines, packs, drafters, GPU "unlocks", public claims) is in
+[docs/LANDSCAPE.md](docs/LANDSCAPE.md); what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Quick start
 

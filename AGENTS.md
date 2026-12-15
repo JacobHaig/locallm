@@ -9,17 +9,28 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 1. Read the latest entry in [`docs/journal/`](docs/journal/): it ends with a **Next** list, which is the queue.
    [`docs/ROADMAP.md`](docs/ROADMAP.md) is the whole plan behind that queue (now, next, waiting on the user,
    watching, the larger picture): keep it current when plans change or a phase lands.
-2. Skim [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (best numbers so far, with conditions) and
+2. Before testing anything, search [`docs/BIBLE.md`](docs/BIBLE.md) (every work item so far, dated, with its
+   result): if it was done, skip it or re-run it as a new dated entry that links the old one.
+3. Skim [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (best numbers so far, with conditions) and
    [`docs/LANDSCAPE.md`](docs/LANDSCAPE.md) (everything considered, and its status).
-3. `git status`, `git log --oneline -10`. Work happens on branch `benchmark-suite`, PR #1 on the private repo
+4. `git status`, `git log --oneline -10`. Work happens on branch `benchmark-suite`, PR #1 on the private repo
    `JacobHaig/locallm`.
-4. `.\scripts\doctor.ps1` for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
+5. `.\scripts\doctor.ps1` for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
 
 ## Keep the record (the user asked for this explicitly)
 
 - **Journal, every day.** Append to `docs/journal/YYYY-MM-DD.md` as work happens (template in
   [`docs/journal/README.md`](docs/journal/README.md)): what was asked, what changed, every test with its conditions and
   result, what was learned, what was decided and why, problems, next steps. Add the day to the journal index.
+- **Bible, every work item.** [`docs/BIBLE.md`](docs/BIBLE.md) is the transactional log the user asked for: one
+  row per work item (model, pack, engine, mode, knob, test, tool, report, decision) with ID, date and time,
+  conditions, result numbers, outcome (ADOPTED / BETTER, NOT ADOPTED / NO EFFECT / WORSE / FAILED / BLOCKED /
+  FOUND / CORRECTED / OPEN), evidence link and "re-test when". Add the row when the item finishes, in the same
+  commit as its results; a repeat is a new row that links the old ID; update the index by subject and the open
+  list at the end.
+- **README speed table.** The top of `README.md` ("Speed on this PC") shows the best measured read / write /
+  total tok/s per framework, mode and task, reasoning off and on, plus accuracy. Update it whenever a result beats
+  it or the default changes, with the date and a link to the BENCHMARKS section.
 - **Landscape, every find.** Any engine, fork, quant, drafter, tool, tuning trick or social-media claim that comes up
   goes into `docs/LANDSCAPE.md` with link, date, status (`default` / `tested` / `installed` / `rejected` / `watch`) and
   the evidence. Nothing gets lost.
@@ -155,6 +166,7 @@ python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchma
 | `docs/TUNING.md` | Windows / VRAM / RAM / GPU tuning, and the RTX "unlock" options |
 | `docs/BENCHMARKS.md` | dated results and the progress table |
 | `docs/LANDSCAPE.md` | every framework, library, quant, drafter and claim considered |
+| `docs/BIBLE.md` | every work item so far, in order, with its outcome and evidence; index by subject; open items |
 | `docs/ROADMAP.md` | the whole plan: done, now, next, waiting on the user, watching, the larger picture |
 | `docs/journal/` | one file per day |
 | `docs/reports/` | copies of the reports posted on PR #1 (`scripts/save_reports.py`) |
