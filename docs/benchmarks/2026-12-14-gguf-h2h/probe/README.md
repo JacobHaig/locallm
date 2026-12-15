@@ -19,3 +19,15 @@ resident. On 2026-12-12 the same file wrote prose 65 / code 111 at 32K context (
 
 Same flags otherwise: `-c 65536 -fa on -ctk q8_0 -ctv q8_0 --spec-type draft-mtp --spec-draft-n-max 3`, `--fit` on
 (it places the experts that don't fit in VRAM on the CPU), 2,452 MiB of VRAM held by other apps.
+
+## Then (21:54–22:16)
+
+- The full `llamacpp:h2h` run with `--load-mode none` (started 21:54 with 4.0 GB free after load) wrote prose 46.9,
+  code 55.4, struct 53.8 tok/s with the GPU 14–31% busy. Windows had trimmed the server's working set from 9.8 to 4.7 GB
+  as the desktop took its RAM back (2.8 GB available, 35K pages/s and 35–130 MB/s read from disk). Stopped:
+  [console](console-llamacpp-loadmode-none-paging-stopped.log), [server log](server-llamacpp-loadmode-none-paging-stopped.log).
+- `--load-mode mlock` (no mmap, locked in RAM, 13.1 GB available at start): the server reported ready, then the first
+  request failed with `CUDA error: shared object initialization failed` in `MUL_MAT` and the server exited
+  ([server log](server-llamacpp-mlock-crash.log), [console](console-llamacpp-mlock-crash.log)). Not usable here.
+- So the llama.cpp-based engines run with `--load-mode none`, and each start waits for enough available RAM (as the
+  Basalt sweeps do) instead of measuring the page file.
