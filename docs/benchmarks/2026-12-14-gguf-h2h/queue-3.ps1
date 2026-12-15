@@ -28,6 +28,10 @@ function Matrix([string]$console, [string[]]$a) {
 if ($After) { Wait-Process -Id $After -ErrorAction SilentlyContinue }
 Say 'queue-3 start'
 
+# 0. L0xRE again (the queue-2 run paged and was stopped): serve.ps1 now passes --load-mode none and -kvo.
+Matrix (Join-Path $h2h 'console-l0xre-2.log') @('--configs', 'l0xre:h2h', '--workloads', 'prose,code,struct,edit,game,agent',
+    '--evals', 'math500', '--eval-limit', '50', '--min-free-ram-gib', '14', '--max-wait-min', '120', '--merge', '--out', $h2h)
+
 Matrix (Join-Path $h2h 'console-rstrata-warm.log') @('--configs', 'rstrata:h2h', '--tag', '@warm', '--reasoning', 'off',
     '--workloads', 'prose,code,struct,edit,game,agent', '--no-prefill', '--min-free-ram-gib', '14', '--max-wait-min', '120',
     '--merge', '--out', $h2h)

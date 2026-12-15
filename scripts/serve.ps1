@@ -151,11 +151,14 @@ elseif ($Stack -eq 'l0xre') {
     # Unsloth shard 1 (shard 2 beside it) and its pinned DFlash2 drafter. The profile places nothing by itself
     # (--fit off): --n-cpu-moe 20 keeps layers 0-19's experts in RAM. Its 2,048-token thinking cap is lifted.
     # A settings file carries the flags, since PowerShell 5.1 mangles a bare `--` on a native command line.
+    # On this desktop (2026-12-14 23:59): the profile's mmap load and host-RAM KV left 1.2 GB available and paged
+    # (25-41K pages/s, prose 19.9 tok/s, GPU 15% busy), so `--load-mode none` (as for llama.cpp, BIBLE B-245) and
+    # `-kvo` (KV back on the GPU: q4_0 at 64K fits in the VRAM the profile leaves free) come after the profile's flags.
     if ($Mode -in 'mtp', 'max') { throw "Mode $Mode is not set up for l0xre." }
     $dir = Join-Path $RuntimeDir 'l0xre\L0xRE-v0.1.8.1-windows-sm120'
     $exe = 'python'
     $ctx = if ($Mode -eq 'long') { '147456' } else { '65536' }
-    $extra = @('-c', $ctx, '--n-cpu-moe', '20', '--reasoning-budget', '-1', '--alias', 'qwen4')
+    $extra = @('-c', $ctx, '--n-cpu-moe', '20', '--load-mode', 'none', '-kvo', '--reasoning-budget', '-1', '--alias', 'qwen4')
     if ($EngineArgs.Trim()) { $extra += @($EngineArgs.Trim() -split '\s+'); $EngineArgs = '' }
     $settings = [ordered]@{ profile = 'qwen4-512k'; host = $Listen; port = $Port
         models_dir = (Join-Path $ModelDir 'gguf-dflash2-l0xre'); model = $modelFile
