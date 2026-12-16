@@ -3,7 +3,10 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-15 18:30** (Eastern).
+plans change. Last updated: **2026-12-15 20:40** (Eastern).
+
+**Status: stopped at the user's request.** No benchmark, queue or server of this repo is running. The default is Basalt v0.7.3.
+Everything measured so far is written up and on `main`; what was still queued is in Phase 2, behind one command.
 
 ## The goal
 
@@ -13,12 +16,16 @@ giving up accuracy**, with every claim measured here and every step written down
 pins, installs, serves, benchmarks and documents the community stacks, and switches the default whenever something
 measures better at equal accuracy.
 
-## Where it stands (2026-12-14)
+## Where it stands (2026-12-15)
 
 | | Now | How we know |
 |---|---|---|
 | Default stack | Basalt v0.7.3 · stock NVFP4 pack · `long` (256K context, DFlash2 drafter) via `scripts/serve.ps1` | [BENCHMARKS](BENCHMARKS.md) |
 | Writing, reasoning off (tok/s, median of starts) | prose 210 · code 419 · JSON 491 · edit 732 · 3D game 428 (v0.7.3, apps open, 16–17 GiB free) | 2026-12-14 10:25 |
+| The same on 2026-12-15 (NVIDIA driver 617.24, 22.5 GiB free, one start) | prose 215 · code 431 · JSON 573 · edit 818 · game 494 write tok/s; a 135,185-token prompt at 20,415 read tok/s (6.6 s) | 2026-12-15 19:35 |
+| Basalt v0.8.0, the next default if it holds up (one start, 18.5 GiB free) | prose 227 · code 459 · JSON 581 · edit 830 · game 479 write tok/s; a 135,184-token prompt at 20,010 read tok/s (6.8 s); 1 of 3 games looped | 2026-12-15 19:35 |
+| A coding task with a 137,600-token codebase | Basalt v0.8.0: first word after 6.6 s, 529 write tok/s, 12.9 s in all. Strata v0.2.32: 30.1 s, 58, 95 s | 2026-12-15 19:35 |
+| Rivals | Strata v0.2.32 (Balanced) reads ~4× and writes 4–15× slower at 256K; Betelgeuse, the fastest GGUF engine, reads ~3× and writes 2.4–3.3× slower; same accuracy | 2026-12-15 00:19 / 19:35 / 20:28 |
 | Writing on Basalt main 8a71034 (built here) | prose 214 · code 423 · JSON 538 · edit 758 · game 452: 1–10% faster, same answers | 2026-12-14 10:25 / 11:04 |
 | Prompt reading | ~16,000 tok/s at 23K and 135K; 19,259 at 135K with 19.5 GiB free; 5,643 at 1.02M (`max`) | Progress table |
 | Accuracy (right answers) | GSM8K / HumanEval 93–99%, MATH-500 93–94%, AIME 2025 12–14 / 30 with reasoning off; MATH-500 99%, AIME 27–29 / 30 with it on; every mode the same within noise | 2026-12-14 evals |
@@ -39,7 +46,7 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
 5. **Record**: raw data in `docs/benchmarks/`, a dated BENCHMARKS section, the journal, the BIBLE, LANDSCAPE,
    AGENTS.md; a report in `docs/reports/`; commit and push to `main` as it lands (no branches or PRs since 2026-12-14).
 
-## Phase 1: done (2026-12-12 to 2026-12-14)
+## Phase 1: done (2026-12-12 to 2026-12-15)
 
 - Benchmark suite: `bench.py` (six workloads, prompt reading to 1M, long-context recall), `matrix.py`, `sweep.py`,
   `report.py` (HTML reports), `evals.py` (GSM8K, HumanEval, MATH-500, AIME 2025, with an audited grader),
@@ -56,44 +63,55 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
 - Basalt main built from source with a pinned CUDA 13.0.2 toolchain (no system install) and measured; one-commit
   A/B (`945cafc`: no effect).
 - Basalt's community table read: this PC writes like the other ≤32 GB Windows RTX 5080s.
-- Record: journal per day, LANDSCAPE, BENCHMARKS, 11 reports on PR #1 (saved in `docs/reports/`), working files
-  archived.
+- The GGUF engine head-to-head (the user's posts, 2026-12-14): llama.cpp, RustingStrata, L0xRE-Runtime and Betelgeuse on one
+  shared file at 64K context. Betelgeuse is the fastest of them; none comes near Basalt.
+- Strata against Basalt on their newest versions (2026-12-15): 256K context, 135K-token reads, a coding task with a
+  137,600-token codebase, MATH-500; Strata also at 64K. Basalt wins every speed test at the same accuracy.
+- Basalt v0.8.0 and Strata v0.2.32 pinned and installed beside the older versions; `install.ps1 -RuntimePin`,
+  `serve.ps1 -Runtime`, `strata_setup.ps1 -Build -Runtime` choose between them.
+- Benchmarks keep the PC awake (`awake.py`), results files can't be cut off by a crash or sleep, `scrub.py` takes user paths
+  out of logs.
+- Record: journal per day, the Bible, LANDSCAPE, BENCHMARKS, reports 1–12 in `docs/reports/`, working files archived.
 
-## Phase 2: now
+## Phase 2: now (stopped 2026-12-15 20:28; nothing runs until it is started again)
 
-| Item | State |
-|---|---|
-| **GGUF engine head-to-head** (the user's posts, 2026-12-14): llama.cpp b12977, RustingStrata v1.8.5, L0xRE-Runtime v0.1.8.1, Betelgeuse v0.10.0, all on Unsloth UD-IQ4_XS at 64K | measured 2026-12-14 22:11 – 2026-12-15 01:00, but three of the four in Modern Standby (B-255): all four again, awake, at the end of `queue-4.ps1` (2026-12-15) |
-| **Strata against Basalt** (the user: "they compete … test both with the most updated versions") | running since 2026-12-15 18:06 on today's releases: Strata v0.2.32 on Balanced-v3, Basalt v0.8.0, Basalt v0.7.3 (baseline on the new driver), 256K context, reads to 131K, MATH-500; Strata at 64K on v0.2.32 and v0.2.31; then Compact-v3, the build Strata recommends for this PC (`queue-5.ps1`). After: Strata on the shared GGUF and its GSQ-RCO K-quants if Compact is competitive |
-| **Writing with a ~135K-token codebase** (the user works at ~135,000 tokens of context, 2026-12-14 22:35) | in `queue-4.ps1` / `queue-5.ps1`: the agent task with `--agent-context 135000` on Strata v0.2.32 (Balanced, Compact), Basalt v0.8.0 and v0.7.3, reasoning off and on |
-| **Basalt v0.8.0** (released 2026-12-15; it contains main c2fe821, whose own sweep is dropped) | installed beside v0.7.3; first A/B in `queue-4.ps1`. Then several interleaved starts on `long` and `mtp`; the default switches if it is faster and as accurate |
-| Desktop RAM | 6.5–17 GB available through the evening with the user's apps running; Basalt sweeps wait for ≥16.3 GiB, the GGUF engines for 14 (with mmap, llama.cpp paged at 10.6) |
-| Disk | 209 GB free on C: from 22:23 (the user removed games) |
+One command runs all of it, in this order, for several hours with the PC kept awake:
+
+```powershell
+python scripts\awake.py powershell -NoProfile -ExecutionPolicy Bypass -File docs\benchmarks\2026-12-15-strata-basalt\queue-rest.ps1
+```
+
+| Order | Item | Why | State |
+|---:|---|---|---|
+| 1 | **Basalt v0.8.0 as the default** (`queue-6.ps1`): the 3D game 40 times, two more starts of each version, HumanEval / MATH-500 / AIME 2025, `mtp` mode | it wrote as fast or faster on five of six tasks in one start, but looped in 1 of 3 games | not run |
+| 2 | **The RAM-reserve rule** (`queue-7.ps1`): v0.8.0 with `serve.ps1`'s larger reserve against Basalt's 2,048 MiB | the rule made v0.7.3 refuse requests with 1.9–3.4 GB free; needs ≥20.5 GiB available at start | not run; until then `-EngineArgs '--ram-reserve-mib 2048'` avoids it |
+| 3 | **The coding task with a 137,600-token codebase** on v0.7.3 and v0.8.0 (`queue-8.ps1`) | v0.7.3's first run doesn't count (6.5 GiB of experts on the SSD) | not run |
+| 4 | **Strata's Compact pack** (`queue-5.ps1`) | the build Strata recommends for this PC; Balanced is too big for the card | not run; downloads 15.3 GB |
+| 5 | **The four GGUF engines again** on driver 617.24, llama.cpp with 2 GiB of VRAM left free | the first pass ran on the old driver, three of the four with the display off | not run; the first numbers probably stand |
+
+Dropped: Strata v0.2.31 at 64K (v0.2.32 replaced it the same day) and the Basalt main c2fe821 sweep (v0.8.0 contains it).
 
 ## Phase 3: next, no decision needed (in this order)
 
 1. **Basalt v0.8.0 as the default** (above), if it wins: `install.ps1`, `serve.ps1`, README, and a re-check of the
    prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
-2. **The pin-budget question on main**: the 45% roof changes how much of the RAM copy Basalt page-locks. Re-check
-   [the draft](upstream/basalt-pin-budget.md) against c2fe821's logs; the full re-test needs a start with ≥19.6 GiB
-   available. Rewrite or retire the draft by what main does now.
-3. **v0.7.4 when it ships**: install pinned, A/B against v0.7.3 (and main) on `long` and `mtp`, reasoning off and on,
-   with MATH-500; switch the default if it is faster and as accurate; update `serve.ps1` if its flags changed.
-4. **Re-sweep the knobs that a new engine can move**, on whichever build becomes the default: `--spec`, the CPU pool,
+2. **The pin-budget question on v0.8.0**: its 45% roof changes how much of the RAM copy Basalt page-locks. Re-check
+   [the draft](upstream/basalt-pin-budget.md) against the v0.8.0 logs and `queue-7`'s result, then rewrite or retire it.
+3. **Re-sweep the knobs that a new engine can move**, on whichever build becomes the default: `--spec`, the CPU pool,
    the prompt-chunk thresholds (8K / 16K by free RAM), `--vram-reserve-mib`, `--prefill-cpu-share`. Also new main
    flags: `--plan-reclaim-mib`, `--kv-pool`, `--gpu-plan`, `/v1/cache/clear`.
-5. **Long context on the new default**: recall at 556K / 697K and writing at 556K, with `/v1/cache/clear` between
+4. **Long context on the new default**: recall at 556K / 697K and writing at 556K, with `/v1/cache/clear` between
    requests (tests whether earlier requests slowing a later long one goes away).
-6. **Benchmark tooling debts**:
+5. **Benchmark tooling debts**:
    - prompt reading stores 2 runs per size and their "median" is the mean, so one stall halves it: store 3 runs and a
      true median, and flag RAM-guard stalls per read;
    - a "benchmarks over time" chart from the progress table and every matrix (the user asked for broad views);
    - `report.py` sets for the main-vs-release sweeps.
-7. **A less public accuracy set** to judge quant or engine changes: LiveCodeBench (dated problems after the model's
+6. **A less public accuracy set** to judge quant or engine changes: LiveCodeBench (dated problems after the model's
    cutoff) and MBPP+ first; MMLU-Pro needs `pyarrow`; GPQA Diamond needs a gated Hugging Face consent (user).
-8. **The kernel-pool drift** (paged pool 5.4 → 6.3 GB in a day, taking free RAM with it): find the owner by pool tag.
-   `poolmon` comes with the WDK (a large install: ask first); look for a lighter route first.
-9. **Report 12** in `docs/reports/`: the `945cafc` refutation, `mtp` on main, c2fe821, the GGUF head-to-head, the saved records.
+7. **The kernel-pool drift** (paged pool 5.4 → 6.3 GB in a day, taking free RAM with it): find the owner by pool tag.
+   `poolmon` comes with the WDK (a large install: ask first); look for a lighter route first. After the 2026-12-15 restart the
+   paged pool was back to 0.65–0.8 GB, so watch it grow from there.
 
 ## Phase 4: waiting on the user (decisions, with what each could buy)
 
@@ -101,13 +119,16 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | Decision | What it could buy | Cost / risk |
 |---|---|---|
-| Switch the default to Basalt main now | +1–10% writing (`long`), +0–12% (`mtp`), measured | unreleased code; in 15 starts of main builds the only refusals came from the RAM guard (the desktop's RAM) |
+| Switch the default to Basalt v0.8.0 now, before its tests | in one start each: +1–16% writing on five of six tasks, −3% on the game; the read tests came out 2–11% slower, from 4 GiB less free RAM | 1 of 3 games looped to the token limit (v0.7.3: 1 of 234); the 40-game test hasn't run |
+| Windows Update restarts at night (active hours or a pause) | a queue can run through the night: it restarted the PC at 02:31 on 2026-12-15 and changed the NVIDIA driver and BIOS | a system setting |
+| Delete what is no longer used | ~3.4 GB: qwen4_fast (1.7), old Basalt main builds (0.8), downloads (0.9), and 30 GB for the shared GGUF file or 41 GB for Strata's Balanced pack once their tests are closed | a later re-test downloads them again |
+| Delete the old `benchmark-suite` branch | one branch fewer (it is fully merged into `main`) | five links in report 11 and its PR comment point at it and would break |
 | Display on the CPU's iGPU (BIOS) | frees the ~1.2 GB dwm holds plus apps' VRAM: more expert-cache slots; writing can gain at most ~10% (the CPU wait), reading more (+10–16% at a 400 / 256 MiB reserve) | a BIOS change, monitor cable to the motherboard |
 | "Prefer no sysmem fallback" for `basalt.exe` (NVIDIA driver setting) | stops silent spill to shared memory under VRAM pressure | driver setting |
 | Lock pages in memory (security policy) | large pages for Basalt instead of 4 KiB (`doctor.ps1` warns) | a local security policy change, sign-out |
 | TdrDelay (registry) | guards long kernels on a display-attached GPU against the 2 s driver timeout | registry change, reboot |
 | Fixed-size page file (TUNING §4) | steadier commit charge (free commit falls to 0.2–2.0 GiB while serving) | system setting, disk |
-| Free disk on C: (51 GB free; the page file can grow to 40 GB) | lets QEngine 2.3.0 (43.7 GiB checkpoint, MTP / dynamic DFlash2, 4-bit KV) be tested | the user's files |
+| Test QEngine 2.3.0 (disk is no longer the limit: 156 GB free on C:) | a Windows-native rival with MTP / dynamic DFlash2 and 4-bit KV; 240 / 257 tok/s on 16 GB by its own figure, below ours | a 43.7 GiB download |
 | Post the three upstream drafts ([pin budget](upstream/basalt-pin-budget.md), [VRAM pressure](upstream/basalt-vram-pressure.md), [long-context RAM](upstream/basalt-long-context-ram.md)) and our community row | upstream fixes that help this PC | outward-facing; the pin-budget draft needs the re-check above first |
 | RAM: 2×32 GB DDR5 | every expert in RAM with margin, 16K chunks always, a larger pinned copy, long-context writing (556K: 506 tok/s from 19.3 GiB free against 360 at 17.75) | purchase; the community table can't say how much speed it adds |
 | Linux (dual boot) | no WDDM; the fastest community 5080 rows are Linux | a second OS; the community table doesn't separate OS from RAM |
@@ -116,11 +137,12 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | What | Why | Trigger to act |
 |---|---|---|
-| Basalt releases and main | the default engine; main has moved 571 commits since v0.7.3 | a tag (Phase 3.3), or main changes kernels / placement |
+| Basalt after v0.8.0 | the default engine | a new tag, or main changes kernels / placement |
 | qwen4_fast after v0.4.1 | sampling and a prefix cache on main | a release with sampling on Windows |
 | llama.cpp DFlash2 for Qwen4 (PR #33695) | the fallback stack's speed | merged |
-| QEngine 2.3.0 | Windows-native, dynamic DFlash2, 4-bit KV; 240 / 257 tok/s on 16 GB (its own figure) | disk freed (Phase 4) |
-| Strata, sergqwer/strata-nvfp4, ik_llama.cpp, ExLlamaV3, aktor-lab fork, TensorFold FITQ | other engines; none beats Basalt on 16 GB by its own numbers | a published 16 GB figure above ours |
+| QEngine 2.3.0 | Windows-native, dynamic DFlash2, 4-bit KV; 240 / 257 tok/s on 16 GB (its own figure) | the user says yes to the download (Phase 4) |
+| Strata after v0.2.32, Betelgeuse after v0.10.0 | the closest rivals, both measured here | a new version that claims a large gain on a 16 GB card |
+| sergqwer/strata-nvfp4, ik_llama.cpp, ExLlamaV3, aktor-lab fork, TensorFold FITQ | other engines; none beats Basalt on 16 GB by its own numbers | a published 16 GB figure above ours |
 | Packs: EXL3 6.08 bpw (KLD 0.036, 39 GiB), MXFP8 (KLD 0.039), GSQ-RCO IQ3_XXS, FITQ presets, a pack with a `dmtp` section | accuracy above NVFP4 (KLD 0.072), or the DMTP drafter | disk and RAM allow, or a pack with `dmtp` ships |
 | Drafters: incoai long-context DFlash2, diffbot tuned MTP head | better acceptance on long or thinking text | usable from Basalt |
 | `--expert-profile` (precomputed hotness), the 5060 Ti "wave-8" recipe | GPU tier choice | a profile for the stock pack |
@@ -132,7 +154,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
   start (as the prompt chunk is), restart cleanly after the RAM guard stops requests, and document client setups
   (editors, chat UIs) against `:8090`. Proposals first; nothing installs as a service or startup task without a yes.
 - **Accuracy as a first-class number.** Today the evals are public sets that likely leaked into training. Add one less
-  contaminated set (Phase 3.7) so a faster pack or engine can be judged on answers, and, if a more accurate pack
+  contaminated set (Phase 3.6) so a faster pack or engine can be judged on answers, and, if a more accurate pack
   (EXL3 6.08, MXFP8) ever fits, measure what its accuracy costs in speed.
 - **Know the ceiling.** The decode timing says a window is mostly the GPU's verify pass; the CPU-held experts are
   ~10%. Beyond engine releases, the remaining big levers are hardware (RAM, the iGPU, Linux), and each is a user

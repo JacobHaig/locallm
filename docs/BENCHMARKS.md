@@ -1,6 +1,7 @@
 # Measured results
 
-All runs: RTX 5080 16 GB (driving the desktop, WDDM), Core Ultra 9 285K, 32 GB RAM, Windows 11, driver 610.60.
+All runs: RTX 5080 16 GB (driving the desktop, WDDM), Core Ultra 9 285K, 32 GB RAM, Windows 11, driver 610.60
+(617.24 from 2026-12-15 02:44).
 Client-side over HTTP with `scripts/bench.py`, median of 3 runs. Reasoning off = greedy, 768 max tokens. Reasoning on
 = temperature 1.0 / top-p 0.95 / top-k 20 (the model card's thinking settings), and the tok/s includes the reasoning
 tokens because you wait for them. Raw results are in [benchmarks/](benchmarks/).
@@ -39,6 +40,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-15 | Basalt v0.8.0 · NVFP4 · long, driver 617.24, 18.5 GiB free (one start) | 227 | 459 | **581** | **830** | 479 | 17,499 (23K); 20,010 (135K) | 0.8 GB |
 | 2026-12-15 | Basalt v0.7.3 · NVFP4 · long, driver 617.24, 22.5 GiB free (one start, RAM guard hit) | 215 | 431 | 573 | 818 | **494** | **21,391** (33K); **20,415** (135K) | 0.8 GB |
 | 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 256K, int8 KV, MTP, 21.6 GiB free | 59 | 59 | 67 | 55 | 62 | 4,795 (23K); 4,602 (135K) | 1.6 GB |
+| 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 64K, MTP, 19.6 GiB free | 83 | 82 | 111 | 107 | 84 | 4,870 (23K) | 0.8 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -60,11 +62,49 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-15 (20:28): Strata v0.2.32 with a 64K context window: up to 2× faster than at 256K, still 3–9× slower than Basalt
+
+**Question.** At 256K context (next section) Strata's Balanced pack had VRAM for only 4,058 of its 10,240 experts. Does the
+smaller 64K window, which leaves more VRAM for experts, close the gap to Basalt?
+
+**How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token; write tok/s = (output tokens − 1) ÷
+seconds from the first to the last output token; total tok/s = output tokens ÷ the whole request. Higher is better for all
+three. Median of 3 runs, one start.
+
+**Inputs.** Strata v0.2.32, Balanced-v3 pack, context window 65,536 tokens, NVIDIA driver 617.24. 19.6 GiB of RAM available and
+777 MiB of VRAM held by other apps at start, 0.5 GiB of RAM left after load; 4,626 of 10,240 experts in VRAM. Same tests as the
+next section. Basalt v0.8.0's column is its 256K-context run from that section, so the window favours Strata here.
+
+**Reading.** The agent's 23,401-token prompt: 4,870 read tok/s (4.8 s to the first token) with reasoning off, 3,983 (5.9 s) with
+it on. Basalt v0.8.0: 17,499 (1.3 s). No separate read tests: the run was stopped before them.
+
+**Writing** (write tok/s):
+
+| Test (prompt → output, reasoning off) | Strata 64K, off | Strata 256K, off | Basalt v0.8.0 256K, off | Strata 64K, on |
+|---|---:|---:|---:|---:|
+| Prose (48 → ~740) | 83 | 59 | **227** | 72 |
+| Code (55 → 768) | 82 | 59 | **459** | 56 |
+| JSON (82 → 768) | 111 | 67 | **581** | 69 |
+| Code edit (1,050 → 768) | 107 | 55 | **830** | 76 |
+| 3D game (144 → 2,850) | 84 | 62 | **479** | 54 |
+| Agent (23,401 → 3,108) | 62 | 59 | **584** | 33 |
+| Agent: total, reading included | 57 total tok/s | 55 total tok/s | **483 total tok/s** | 32 total tok/s |
+| MATH-500 (~94 → ~257) | 67 | 85 | **531** | not run |
+
+**Accuracy** (MATH-500, first 50, reasoning off): 48 / 50, the same within noise as every other setup.
+
+**What it means.** The smaller window helps the five short tasks (1.4–2.0×) but not the agent task (1.04×) or MATH-500 (slower), and reasoning-on
+writing at 64K came out slower than at 256K on four of the six tasks. Only 0.5 GiB of RAM was left, which may be why; that isn't proven.
+Nothing here changes the choice: Basalt writes 2.7–9.4× faster with a window four times as large.
+
+Stopped by hand at 20:28 when the user asked to wrap up: the reasoning-on MATH-500 and the read tests didn't run. Raw data:
+[`benchmarks/2026-12-15-strata-basalt/`](benchmarks/2026-12-15-strata-basalt/) (`strata:fast@v0.2.32`); Bible B-265.
+
 ## 2026-12-15 (19:35): Strata v0.2.32 against Basalt v0.8.0 and v0.7.3 at 256K context: Basalt reads 3.5–4.5× faster and writes 4–15× faster
 
 **Question.** Strata and Basalt are the two rivals for this model, and both released today. Which is faster on this PC, in
 particular at the user's working size (~135,000 tokens of context)? Strata here is its **Balanced** pack; its setup
-recommends the smaller Compact for this PC, which runs next (`queue-5.ps1`).
+recommends the smaller Compact for this PC, which hasn't been measured yet (`queue-5.ps1`).
 
 **How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token (higher is better; the wait for
 the first token is next to it, lower is better). Write tok/s = (output tokens − 1) ÷ seconds from the first to the last
@@ -105,7 +145,7 @@ Tests (prompt → output tokens): prose 48 → ~740; code 55 → 768; JSON 82 �
 | Strata v0.2.32, reasoning on | 4,654 | 29.6 s | 34 | 8,767 | 311 s (31 total tok/s) | 3 / 3 |
 
 Basalt v0.7.3's run of this task doesn't count: other programs took RAM while it started, so it put 6.5 GiB of experts on
-the SSD and its RAM guard then refused requests. It runs again, twice, alternating with v0.8.0 (`queue-8.ps1`).
+the SSD and its RAM guard then refused requests. The repeat (`queue-8.ps1`, two starts each, alternating) hasn't run yet.
 
 **Writing** (write tok/s):
 
@@ -127,13 +167,13 @@ the SSD and its RAM guard then refused requests. It runs again, twice, alternati
 - Strata Balanced is too big for this card: 4,058 of its 10,240 experts fit in VRAM, about a third of the experts each token
   needs come over PCIe, and 1 GB of RAM is left. It is as accurate as Basalt and 4–15× slower to write.
 - v0.8.0 against v0.7.3 isn't settled. v0.7.3 itself is faster than its 2026-12-14 numbers on the new driver (a
-  135K-token prompt at 20,415 against 16,725 read tok/s, with more RAM free). `queue-6.ps1` alternates more starts.
+  135K-token prompt at 20,415 against 16,725 read tok/s, with more RAM free). `queue-6.ps1` alternates more starts; not run yet.
 - v0.8.0 wrote one of its three reasoning-off games as an endless loop (two lines repeated to the 16,384-token limit).
-  v0.7.3 did that once in 234 runs. `queue-6.ps1` runs the game 40 times before v0.8.0 can become the default.
+  v0.7.3 did that once in 234 runs. `queue-6.ps1` has the game run 40 times before v0.8.0 can become the default; not run yet.
 - **Our own RAM rule refused requests.** Above 19.6 GiB available `serve.ps1` raises `--ram-reserve-mib` to keep the experts'
   RAM copy pinned (writing +4.5–8.5%), and that value is also the guard below which Basalt refuses requests: 5,120 MiB
-  here. When other programs took ~4 GB, v0.7.3 refused 5 requests in a row with 1.9–3.4 GB still free. `queue-7.ps1` tests
-  v0.8.0 with the default 2,048.
+  here. When other programs took ~4 GB, v0.7.3 refused 5 requests in a row with 1.9–3.4 GB still free. Until it is settled
+  (`queue-7.ps1`, not run yet), `serve.ps1 -EngineArgs '--ram-reserve-mib 2048'` puts the guard back at Basalt's default.
 
 Raw data: [`benchmarks/2026-12-15-strata-basalt/`](benchmarks/2026-12-15-strata-basalt/); Bible B-261 to B-264.
 
@@ -150,8 +190,8 @@ runs per test.
 **Caveat found 2026-12-15 18:00, softened 18:55.** Windows logged Modern Standby from 23:26 on 2026-12-14, so RustingStrata,
 L0xRE and Betelgeuse ran in it and llama.cpp (22:11–23:05) didn't. On this PC that entry is logged when the display turns
 off, and a run that went through it on 2026-12-15 kept its clocks (GPU 2,855 MHz before and after, CPU at 142% of base), so
-these numbers probably stand. All four run again under the same conditions in
-[`queue-4.ps1`](benchmarks/2026-12-15-strata-basalt/queue-4.ps1) to settle it.
+these numbers probably stand. The repeat of all four under the same conditions hasn't run; it is the last step of
+[`queue-rest.ps1`](benchmarks/2026-12-15-strata-basalt/queue-rest.ps1).
 
 **Inputs.** Weights: Unsloth Qwen4-35B-A3B UD-IQ4_XS (two GGUF files, ~18.5 GB) for every engine. Context window:
 65,536 tokens for every engine. Reasoning off: greedy; reasoning on: temperature 1.0, top-p 0.95, top-k 20. The desktop
@@ -216,7 +256,7 @@ tokens) and writes 2.4–3.3× faster. RustingStrata's first run of each
 task is slow (its expert hit rate climbs from ~93% to ~97% as it moves experts onto the GPU), so its reasoning-off
 code and edit medians sat between cold and warm: the warm pass wrote them 2.0× and 2.4× faster. L0xRE with its KV cache
 on the GPU reads 1.3–1.5× faster than RustingStrata from 23K tokens up, and writes slower. llama.cpp's 32K read died with
-CUDA out of memory (`--fit` left ~1 GiB); it runs again with `-fitt 2048`. Raw data:
+CUDA out of memory (`--fit` left ~1 GiB); the repeat in `queue-rest.ps1` uses `-fitt 2048`. Raw data:
 [`benchmarks/2026-12-14-gguf-h2h/`](benchmarks/2026-12-14-gguf-h2h/) (the L0xRE rerun and the warm pass hold medians
 only: their per-run values were lost when standby cut a write off, B-255); Bible B-249 to B-254.
 
