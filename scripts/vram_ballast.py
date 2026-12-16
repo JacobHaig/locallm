@@ -3,8 +3,7 @@
 
     python scripts/vram_ballast.py --mib 600          # hold 600 MiB of VRAM
 
-It allocates through the CUDA 13 runtime the Basalt stack installs (%LOCALAPPDATA%\\locallm\\runtime\\cuda13, or
-LOCALLM_HOME) and writes the whole block every 2 s, so it stays in use the way an app's VRAM does and the driver
+It allocates through the CUDA 13 runtime install.py puts in <LOCALLM_HOME>/runtime/cuda13 and writes the whole block every 2 s, so it stays in use the way an app's VRAM does and the driver
 can't park it in system memory as idle. Prints one line "vram ballast: holding X MiB, free Y -> Z MiB" once it holds
 the memory, then waits until it is stopped or --minutes pass (default 90). Stop it through its own process handle
 (matrix.py does), never by image name: python.exe is also the benchmark and other tools.
@@ -19,13 +18,15 @@ import os
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+
 
 def cudart():
-    home = os.environ.get("LOCALLM_HOME") or os.path.join(os.environ.get("LOCALAPPDATA", ""), "locallm")
-    path = os.path.join(home, "runtime", "cuda13", "cudart64_13.dll")
+    path = os.path.join(common.CUDA13, "cudart64_13.dll" if common.WIN else "libcudart.so.13")
     if not os.path.exists(path):
-        sys.exit(f"vram ballast: {path} not found (run scripts/install.ps1 -Stack basalt)")
-    return ctypes.WinDLL(path)
+        sys.exit(f"vram ballast: {path} not found (run: make install)")
+    return ctypes.CDLL(path)
 
 
 def main():

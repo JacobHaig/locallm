@@ -13,7 +13,7 @@ last ("@base", "@base2"): the spread between them is the noise floor for that se
 start sees the same free RAM (a busier desktop, without closing anything). "evals": ["gsm8k"] with "eval_limit": N
 runs accuracy sets (scripts/evals.py) in each start, e.g. a long run of short requests; "workloads" may be "".
 A variant may be a dict instead of a flag string: {"engine_args": "...", "vram_ballast_mib": N, "longctx": [...],
-"runtime": "basalt-8a71034"} (a Basalt built from source by scripts/build_basalt.ps1; default the release).
+"runtime": "basalt-8a71034"} (a Basalt built from source by scripts/build_basalt.py; default the release).
 
 To stop a sweep cleanly between variants, create "<sweep file>.stop" (e.g. config/sweeps/basalt-knobs.json.stop);
 it is checked before each variant and deleted when it takes effect.
@@ -63,7 +63,7 @@ def main():
             cmd.append("--engine-args=" + flags)  # "=" form: the value itself starts with "--"
         if extra.get("vram_ballast_mib"):
             cmd += ["--vram-ballast-mib", str(extra["vram_ballast_mib"])]
-        if extra.get("runtime"):  # a Basalt built from source (scripts/build_basalt.ps1)
+        if extra.get("runtime"):  # a Basalt built from source (scripts/build_basalt.py)
             cmd += ["--runtime", extra["runtime"]]
         longctx = extra.get("longctx", sw.get("longctx"))  # long-context sizes, the sweep's or this variant's own
         if longctx:

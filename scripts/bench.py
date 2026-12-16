@@ -32,6 +32,8 @@ import time
 import urllib.error
 import urllib.request
 
+import common
+
 FILLER = "\n".join(
     f"def handler_{i}(request):\n    user = load_user(request.user_id)\n    if user is None:\n        return error(404)\n    return ok(user.to_dict())\n"
     for i in range(24)
@@ -312,19 +314,9 @@ def fmt(v, spec=".1f"):
 
 
 def ram_free_mib():
-    """Free RAM and free commit (Windows GlobalMemoryStatusEx); None elsewhere."""
-    try:
-        import ctypes
-
-        class MEMSTAT(ctypes.Structure):
-            _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in (
-                "total", "avail", "pf_total", "pf_avail", "virt_total", "virt_avail", "ext")]
-        m = MEMSTAT()
-        m.len = ctypes.sizeof(m)
-        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-        return {"ram_free_mib": m.avail // 2**20, "commit_free_mib": m.pf_avail // 2**20, **kernel_pools_mib()}
-    except (AttributeError, OSError):
-        return {"ram_free_mib": None, "commit_free_mib": None}
+    """Available RAM and free commit."""
+    m = common.memory_gib()
+    return {"ram_free_mib": int(m["avail"] * 1024), "commit_free_mib": int(m["commit_free"] * 1024), **kernel_pools_mib()}
 
 
 def kernel_pools_mib():
@@ -548,7 +540,7 @@ def main():
     try:
         wait_ready(a.url, model, 300)
     except (urllib.error.URLError, ConnectionError) as e:
-        sys.exit(f"cannot reach {a.url}: {e}. Is scripts/serve.ps1 running?")
+        sys.exit(f"cannot reach {a.url}: {e}. Start a server first (make daily)")
     results = run_suite(a.url, model, workloads, a.runs, a.max_tokens, gmt, a.thinking, prefill, a.timeout,
                         a.save_dir, "-think" if a.thinking else "", lambda s: print(s, flush=True), a.agent_context,
                         longctx)

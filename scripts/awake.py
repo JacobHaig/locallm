@@ -5,10 +5,11 @@ not to, and a run was cut off in the middle of a write at night. A power request
 this process, changes no setting, and ends with the process. The display still turns off; Windows logs that as "entering
 Modern Standby" (event 506), and the clocks don't drop (BIBLE B-260).
 
-  python scripts/awake.py powershell -File queue.ps1     # hold the request while a command runs
+  python scripts/awake.py python queue.py     # hold the request while a command runs (Linux: just runs it)
 """
 import contextlib
 import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -24,7 +25,11 @@ class _ReasonContext(ctypes.Structure):
 
 @contextlib.contextmanager
 def keep_awake(reason="locallm benchmark"):
-    """Hold a power request (no idle sleep; this process isn't suspended). Yields True if Windows granted it."""
+    """Hold a power request (no idle sleep; this process isn't suspended). Yields True if Windows granted it. Does nothing
+    on Linux (a desktop that sleeps when idle: run under `systemd-inhibit`)."""
+    if os.name != "nt":
+        yield True
+        return
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.PowerCreateRequest.restype = wintypes.HANDLE
     k.PowerCreateRequest.argtypes = [ctypes.POINTER(_ReasonContext)]
@@ -42,7 +47,7 @@ def keep_awake(reason="locallm benchmark"):
 
 
 def standby_events(since):
-    """How often Windows entered or left Modern Standby since a time.time(); None if the event log can't be read."""
+    """How often Windows entered or left Modern Standby since a time.time(); None if the event log can't be read (Linux)."""
     ms = int((time.time() - since) * 1000) + 1000
     q = ("*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=506 or EventID=507) and "
          f"TimeCreated[timediff(@SystemTime) <= {ms}]]]")

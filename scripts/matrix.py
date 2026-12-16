@@ -1,6 +1,6 @@
 """Benchmark every stack x mode x reasoning setting in one go.
 
-For each config: start scripts/serve.ps1, run the short workloads, the one-shot 3D Snake game and the agent task
+For each config: start scripts/serve.py, run the short workloads, the one-shot 3D Snake game and the agent task
 (read a ~24K-token codebase, write a feature) with reasoning off and then on, measure prompt-read speed at several
 sizes, stop the server, move on.
 
@@ -29,6 +29,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import awake  # noqa: E402
 import bench  # noqa: E402
+import common  # noqa: E402
 import evals  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,7 +54,7 @@ CONFIGS = {
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "betelgeuse:h2h": {"stack": "betelgeuse", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
-    # Strata on its own packs (scripts/strata_setup.ps1 first): 64K like the head-to-head, 256K like nvfp4:long. Compact
+    # Strata on its own packs (scripts/strata_setup.py first): 64K like the head-to-head, 256K like nvfp4:long. Compact
     # (15.3 GB) is the build its setup recommends for this PC; Balanced (24.9 GB) is nearer the NVFP4 pack's accuracy.
     "strata:fast": {"stack": "strata", "model": "strata-balanced-v3", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "strata:long": {"stack": "strata", "model": "strata-balanced-v3", "mode": "long", "prefill": [4096, 32768, 131072]},
@@ -206,14 +207,8 @@ def save_engine_log(before, dest):
 
 def kill_servers(proc=None):
     if proc and proc.poll() is None:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
-    for im in ("basalt.exe", "llama-server.exe", "qwen4_fast_iq.exe", "qwen4_fast.exe", "rustingstrata.exe", "bel-server.exe",
-               "strata-q4-lite.exe", "strata.exe"):
-        subprocess.run(["taskkill", "/F", "/T", "/IM", im], capture_output=True)
-    # Basalt's Python front end runs from the runtime's .venv.
-    subprocess.run(["powershell", "-NoProfile", "-Command",
-                    "Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'locallm\\\\runtime\\\\(basalt|llamacpp|qwen4fast)' } | "
-                    "% { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"], capture_output=True)
+        common.kill_tree(proc.pid)
+    common.stop_servers()
     time.sleep(5)
 
 
@@ -226,7 +221,7 @@ def main():
     p.add_argument("--engine-args", default="", help="extra engine flags for every config in this run")
     p.add_argument("--tag", default="", help="suffix for the stored config name, e.g. @r512")
     p.add_argument("--runtime", default="", help="Basalt runtime folder under <LOCALLM_HOME>\\runtime (default: the "
-                   "release, 'basalt'), e.g. basalt-8a71034 from scripts/build_basalt.ps1")
+                   "release, 'basalt'), e.g. basalt-8a71034 from scripts/build_basalt.py")
     p.add_argument("--agent-context", type=int, default=24000)
     p.add_argument("--min-free-ram-gib", type=float, default=0, help="wait before each config until this much RAM is free")
     p.add_argument("--max-wait-min", type=float, default=180)
@@ -268,22 +263,21 @@ def main():
         logf = open(logpath, "a" if a.merge else "w", encoding="utf-8", errors="replace")
         used0 = gpu_used_mib()
         log(f"\n=== {key}  (VRAM used before load: {used0} MiB) ===")
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-               os.path.join(HERE, "serve.ps1"), "-Stack", cfg["stack"], "-Model", cfg["model"], "-Mode", cfg["mode"]]
+        cmd = [sys.executable, os.path.join(HERE, "serve.py"), "--stack", cfg["stack"], "--model", cfg["model"],
+               "--mode", cfg["mode"]]
         if cfg.get("engine_args"):
-            cmd += ["-EngineArgs", cfg["engine_args"]]
+            cmd += ["--engine-args=" + cfg["engine_args"]]
         if a.runtime:
-            cmd += ["-Runtime", a.runtime]
+            cmd += ["--runtime", a.runtime]
         eng0 = engine_log_sizes()
         t_start = time.time()
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
         session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
                    "load_only": a.load_only, "vram_used_before_mib": used0, **ram_free_mib(),
                    "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", "")}
-        if a.runtime:  # a Basalt built from source (scripts/build_basalt.ps1): which commit, what was reverted
+        if a.runtime:  # a Basalt built from source (scripts/build_basalt.py): which commit, what was reverted
             session["runtime"] = a.runtime
-            built = os.path.join(os.environ.get("LOCALLM_HOME") or os.path.join(os.environ["LOCALAPPDATA"], "locallm"),
-                                 "runtime", a.runtime, "locallm-build.json")
+            built = os.path.join(common.RUNTIME, a.runtime, "locallm-build.json")
             if os.path.exists(built):
                 with open(built, encoding="utf-8-sig") as f:
                     session["runtime_build"] = json.load(f)

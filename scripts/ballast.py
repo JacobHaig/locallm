@@ -30,6 +30,8 @@ def main():
     g.add_argument("--target-avail-gib", type=float, help="hold what brings available RAM down to this")
     p.add_argument("--minutes", type=float, default=90)
     a = p.parse_args()
+    if os.name != "nt":
+        sys.exit("ballast: Windows only (VirtualLock)")
 
     avail = ram_free_mib()["ram_free_mib"]
     want = a.gib * 1024 if a.gib is not None else avail - a.target_avail_gib * 1024

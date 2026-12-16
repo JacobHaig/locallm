@@ -18,7 +18,7 @@ GSM8K and HumanEval are old and almost certainly in Qwen4's training data, and O
 (2026-10); MATH-500 is old too, AIME 2025 newer but public since February 2025. Read the scores as a regression check
 between this repo's modes, knobs and engines (same weights), not as the model's skill. AIME has 30 problems: one problem
 is 3.3 points, so only large differences mean anything.
-The datasets are pinned in config/pins.json ("evals") and cached in %LOCALAPPDATA%\\locallm\\evals (LOCALLM_HOME).
+The datasets are pinned in config/pins.json ("evals") and cached in <LOCALLM_HOME>/evals.
 Reasoning off is greedy, so a rerun gives the same answers; reasoning on samples (Qwen's settings), so it varies.
 """
 
@@ -37,6 +37,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench  # noqa: E402
+import common  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PINS = os.path.join(HERE, "..", "config", "pins.json")
@@ -69,14 +70,10 @@ builtins.exit = builtins.quit = None
 """
 
 
-def home():
-    return os.environ.get("LOCALLM_HOME") or os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "locallm")
-
-
 def dataset(name):
     """The pinned dataset's rows, downloaded once into LOCALLM_HOME/evals and checked against its SHA-256."""
     pin = json.load(open(PINS, encoding="utf-8"))["evals"][name]
-    path = os.path.join(home(), "evals", pin["file"])
+    path = os.path.join(common.HOME, "evals", pin["file"])
     if not os.path.exists(path):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with urllib.request.urlopen(pin["url"], timeout=120) as r, open(path + ".part", "wb") as f:

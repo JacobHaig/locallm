@@ -1,0 +1,364 @@
+"""Shared helpers for the scripts here: paths, pins, pinned downloads, free memory, processes. Standard library only;
+Windows and Linux (the Linux side has only been dry-run: no Linux PC with this card here yet).
+"""
+
+import ctypes
+import glob
+import hashlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+WIN = os.name == "nt"
+if WIN:
+    from ctypes import wintypes
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(REPO, "config", "pins.json"), encoding="utf-8") as _f:
+    PINS = json.load(_f)
+
+# Engines and models live OUTSIDE the repo: it sits in OneDrive, and syncing or evicting a 28 GB memory-mapped model file
+# breaks serving. Override with LOCALLM_HOME (e.g. D:\locallm).
+HOME = os.environ.get("LOCALLM_HOME") or os.path.join(
+    os.environ.get("LOCALAPPDATA") if WIN else
+    os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"), "locallm")
+RUNTIME = os.path.join(HOME, "runtime")
+MODELS = os.path.join(HOME, "models")
+DOWNLOADS = os.path.join(HOME, "downloads")
+CUDA13 = os.path.join(RUNTIME, "cuda13")
+API_KEY = os.path.join(HOME, "api-key.txt")  # made by start.py when a server listens beyond this PC
+
+_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+if WIN and _COLOR:
+    os.system("")  # turns on ANSI colours in the Windows console
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+
+
+def _say(code, text):
+    print(f"\033[{code}m{text}\033[0m" if _COLOR else text, flush=True)
+
+
+def step(msg):
+    _say(36, f"==> {msg}")
+
+
+def ok(msg):
+    _say(32, f"  ok   {msg}")
+
+
+def warn(msg):
+    _say(33, f"  warn {msg}")
+
+
+def bad(msg):
+    _say(31, f"  FAIL {msg}")
+
+
+def die(msg):
+    sys.exit(f"error: {msg}")
+
+
+def exe(name):
+    return name + ".exe" if WIN else name
+
+
+def run(cmd, **kw):
+    """Run a command, stop with its name if it fails."""
+    r = subprocess.run(cmd, **kw)
+    if r.returncode:
+        die(f"{os.path.basename(cmd[0])} {' '.join(map(str, cmd[1:3]))} ... failed (exit {r.returncode})")
+    return r
+
+
+# --- pinned downloads ---------------------------------------------------------------------------------------------------
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def check_sha256(path, expected):
+    actual = sha256(path)
+    if actual != expected.lower():
+        die(f"SHA-256 mismatch for {path}\n  expected {expected}\n  actual   {actual}")
+
+
+def platform_pin(pin, name):
+    """The pin's download for this system: its own url / sha256 on Windows, the ones under "linux" on Linux."""
+    if WIN:
+        return pin
+    if "linux" not in pin:
+        die(f"{name}: no Linux build pinned in config/pins.json (add \"linux\": {{\"url\", \"sha256\"}})")
+    return {**pin, **pin["linux"]}
+
+
+def download(pin):
+    """Fetch a pinned archive into the download cache (curl resumes), check its hash, return its path."""
+    os.makedirs(DOWNLOADS, exist_ok=True)
+    path = os.path.join(DOWNLOADS, pin["url"].rsplit("/", 1)[-1])
+    if not (os.path.exists(path) and sha256(path) == pin["sha256"]):
+        step(f"Downloading {pin['url']}")
+        run(["curl", "-L", "--fail", "--retry", "3", "-C", "-", "-o", path, pin["url"]])
+    check_sha256(path, pin["sha256"])
+    return path
+
+
+def unpack(archive, dest):
+    """Unpack into an emptied folder; a single top-level folder in the archive is flattened."""
+    if os.path.exists(dest):
+        shutil.rmtree(dest)
+    os.makedirs(dest)
+    if archive.endswith(".zip"):
+        shutil.unpack_archive(archive, dest)
+    else:
+        shutil.unpack_archive(archive, dest, filter="data")
+    top = os.listdir(dest)
+    if len(top) == 1 and os.path.isdir(os.path.join(dest, top[0])):
+        inner = os.path.join(dest, top[0] + ".unpack")  # a name nothing inside it has
+        os.rename(os.path.join(dest, top[0]), inner)
+        for n in os.listdir(inner):
+            shutil.move(os.path.join(inner, n), os.path.join(dest, n))
+        os.rmdir(inner)
+
+
+def read_stamp(dest):
+    p = os.path.join(dest, ".locallm-sha256")
+    if not os.path.exists(p):
+        return None
+    with open(p, encoding="utf-8-sig") as f:
+        return f.read().strip()
+
+
+def write_stamp(dest, value):
+    with open(os.path.join(dest, ".locallm-sha256"), "w", encoding="ascii") as f:
+        f.write(value)
+
+
+def install_archive(name, dest):
+    pin = platform_pin(PINS["runtimes"][name], name)
+    if read_stamp(dest) == pin["sha256"]:
+        ok(f"{dest} already at {pin['version']}")
+        return
+    unpack(download(pin), dest)
+    write_stamp(dest, pin["sha256"])
+    ok(f"installed {pin['version']} -> {dest}")
+
+
+def model_file(name):
+    """Path of a pinned model's main file."""
+    return os.path.join(MODELS, name, *next(iter(PINS["models"][name]["files"])).split("/"))
+
+
+def install_model(name):
+    """Download a pinned model with the Hugging Face CLI (resumable), then check every file's SHA-256."""
+    m = PINS["models"].get(name) or die(f"unknown model '{name}'. Known: {', '.join(PINS['models'])}")
+    dest = os.path.join(MODELS, name)
+    os.makedirs(dest, exist_ok=True)
+    path = lambda f: os.path.join(dest, *f.split("/"))  # noqa: E731
+    # A file another installed model pins with the same hash (the n-gram table is shared) is hard-linked, not downloaded.
+    for f, want in m["files"].items():
+        for other, o in PINS["models"].items():
+            for of, h in o["files"].items():
+                src = os.path.join(MODELS, other, *of.split("/"))
+                if other != name and h == want and os.path.exists(src) and not os.path.exists(path(f)):
+                    os.makedirs(os.path.dirname(path(f)), exist_ok=True)
+                    os.link(src, path(f))
+                    ok(f"linked {f} from {other}")
+    missing = [f for f in [*m["files"], *m.get("extra_files", [])] if not os.path.exists(path(f))]
+    if missing:
+        free, need = shutil.disk_usage(dest).free, m["bytes"] + 2 * 2**30
+        if free < need:
+            die(f"not enough disk on {dest}: {free / 2**30:.1f} GB free, {need / 2**30:.1f} GB needed for '{name}'. "
+                "Free space, or set LOCALLM_HOME to another drive.")
+        step(f"Downloading {name} ({m['bytes'] / 2**30:.1f} GB) from {m['repo']}@{m['revision'][:8]}")
+        hf = [shutil.which("hf")] if shutil.which("hf") else \
+            ["uvx", "--from", "huggingface_hub[cli]", "hf"] if shutil.which("uv") else \
+            die("need the Hugging Face CLI: 'pip install -U huggingface_hub' or install uv (https://docs.astral.sh/uv/)")
+        run([*hf, "download", m["repo"], *missing, "--revision", m["revision"], "--local-dir", dest])
+    step(f"Verifying SHA-256 of {name} (takes a minute on 30 GB)")
+    for f, want in m["files"].items():
+        check_sha256(path(f), want)
+        ok(f)
+    return dest
+
+
+# --- CUDA 13 ------------------------------------------------------------------------------------------------------------
+
+def add_cuda13_to_path():
+    """The engines' CUDA 13 runtime and cuBLAS, from runtime/cuda13 (or the system's, on Linux)."""
+    if WIN:
+        if not os.path.exists(os.path.join(CUDA13, "cublas64_13.dll")):
+            die(f"CUDA 13 runtime missing in {CUDA13}. Run: make install")
+        os.environ["PATH"] = CUDA13 + os.pathsep + os.environ["PATH"]
+    elif os.path.isdir(CUDA13):
+        old = os.environ.get("LD_LIBRARY_PATH")
+        os.environ["LD_LIBRARY_PATH"] = CUDA13 + (os.pathsep + old if old else "")
+
+
+def install_cuda13_toolkit():
+    """CUDA 13.0.2 compiler, headers and libraries for the source builds: NVIDIA's redistributable zips pinned in
+    config/pins.json "cuda13-toolkit", merged into one tree under <HOME>/toolchain (nvcc finds nvvm, crt and the headers
+    relative to bin/). Re-unpacked when the pinned set changes; nothing is installed system-wide. Returns the folder."""
+    if not WIN:
+        die("the source builds are set up for Windows only (VS 2022 Build Tools, NVIDIA's Windows zips). On Linux, Basalt "
+            "runs from its release build: make install")
+    tk = PINS["runtimes"]["cuda13-toolkit"]
+    cuda = os.path.join(HOME, "toolchain", "cuda-" + tk["version"])
+    stamp = ",".join(c["sha256"] for c in tk["components"].values())
+    if read_stamp(cuda) == stamp:
+        ok(f"{cuda} already at {tk['version']}")
+    else:
+        if os.path.exists(cuda):
+            shutil.rmtree(cuda)
+        os.makedirs(cuda)
+        for name, c in tk["components"].items():
+            tmp = os.path.join(DOWNLOADS, "unpack-" + name)
+            unpack(download(c), tmp)
+            shutil.copytree(tmp, cuda, dirs_exist_ok=True)
+            shutil.rmtree(tmp)
+            ok(f"{name} {c['version']}")
+        write_stamp(cuda, stamp)
+    if not os.path.exists(os.path.join(cuda, "bin", exe("nvcc"))):
+        die(f"nvcc missing in {cuda}")
+    return cuda
+
+
+def msvc_env(cuda):
+    """The environment of a Visual Studio 2022 x64 prompt, with the pinned CUDA toolkit in front."""
+    vswhere = os.path.join(os.environ["ProgramFiles(x86)"], "Microsoft Visual Studio", "Installer", "vswhere.exe")
+    vs = subprocess.run([vswhere, "-version", "[17.0,18.0)", "-products", "*", "-requires",
+                         "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                        capture_output=True, text=True).stdout.splitlines()
+    if not vs:
+        die("Visual Studio 2022 Build Tools with the C++ x64 tools not found")
+    bat = os.path.join(vs[0], "VC", "Auxiliary", "Build", "vcvars64.bat")
+    out = subprocess.run(f'cmd.exe /s /c ""{bat}" >nul && set"', capture_output=True, text=True).stdout
+    env = dict(ln.split("=", 1) for ln in out.splitlines() if "=" in ln[1:])
+    if "INCLUDE" not in {k.upper() for k in env}:
+        die(f"{bat} set up no compiler environment")
+    pathkey = next(k for k in env if k.upper() == "PATH")
+    env[pathkey] = os.path.join(cuda, "bin") + os.pathsep + env[pathkey]
+    env["CUDA_PATH"] = cuda
+    return env
+
+
+def checkout(src, dest, commit, keep=()):
+    """A pinned commit of a git repository (the hash is the integrity check). Returns the full hash."""
+    git = ["git", "-C", dest]
+    if not os.path.exists(os.path.join(dest, ".git")):
+        step(f"Cloning {src['repo']}")
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        run(["git", "clone", "--filter=blob:none", "--no-checkout", src["repo"], dest])
+    run([*git, "fetch", "--quiet", "--tags", "origin"])
+    run([*git, "checkout", "--quiet", "--force", "--detach", commit])
+    run([*git, "clean", "-fdxq", *[x for k in keep for x in ("-e", k)]])
+    return subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def cmake_build(src, build, options, jobs, env, reconfigure=False, targets=()):
+    if reconfigure and os.path.exists(build):
+        shutil.rmtree(build)
+    cuda = env["CUDA_PATH"].replace("\\", "/")
+    cmake = shutil.which("cmake", path=next(v for k, v in env.items() if k.upper() == "PATH")) or die("cmake not found")
+    step(f"Configuring {os.path.basename(build)}")
+    run([cmake, "-S", src, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *options, "-DCMAKE_C_COMPILER=cl",
+         "-DCMAKE_CXX_COMPILER=cl", f"-DCMAKE_CUDA_COMPILER={cuda}/bin/nvcc.exe", f"-DCUDAToolkit_ROOT={cuda}"], env=env)
+    step(f"Building with {jobs} jobs")
+    t = time.time()
+    run([cmake, "--build", build, "-j", str(jobs), *(["--target", *targets] if targets else [])], env=env)
+    ok(f"built in {(time.time() - t) / 60:.1f} min")
+
+
+# --- memory -------------------------------------------------------------------------------------------------------------
+
+def nvidia_smi(fields):
+    """One row of `nvidia-smi --query-gpu`, as a list of strings; [] without an NVIDIA GPU."""
+    try:
+        r = subprocess.run(["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [x.strip() for x in r.stdout.splitlines()[0].split(",")] if r.returncode == 0 and r.stdout.strip() else []
+
+
+def gpu_free_mib():
+    r = nvidia_smi("memory.free")
+    return int(r[0]) if r else -1
+
+
+def memory_gib():
+    """RAM and commit in GiB: total, avail (free + what the system gives back at once: the figure Basalt's expert placement
+    follows at start), commit_limit, commit_free."""
+    if WIN:
+        class S(ctypes.Structure):
+            _fields_ = [("len", wintypes.DWORD), ("load", wintypes.DWORD)] + [
+                (n, ctypes.c_ulonglong) for n in ("total", "avail", "commit_limit", "commit_free", "vt", "va", "ext")]
+        s = S(len=ctypes.sizeof(S))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))
+        return {n: getattr(s, n) / 2**30 for n in ("total", "avail", "commit_limit", "commit_free")}
+    with open("/proc/meminfo", encoding="ascii") as f:
+        kb = {ln.split(":")[0]: int(ln.split()[1]) for ln in f}
+    return {"total": kb["MemTotal"] / 2**20, "avail": kb["MemAvailable"] / 2**20,
+            "commit_limit": kb["CommitLimit"] / 2**20, "commit_free": (kb["CommitLimit"] - kb["Committed_AS"]) / 2**20}
+
+
+def ram_available_gib():
+    return round(memory_gib()["avail"], 1)
+
+
+# --- processes ----------------------------------------------------------------------------------------------------------
+
+def processes():
+    """{pid: path of its executable}, for the processes this user may look at."""
+    out = {}
+    if WIN:
+        k = ctypes.WinDLL("kernel32")
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                 ctypes.POINTER(wintypes.DWORD)]
+        pids, used = (wintypes.DWORD * 16384)(), wintypes.DWORD()
+        k.K32EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(used))
+        for pid in pids[:used.value // 4]:
+            h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if h:
+                buf, n = ctypes.create_unicode_buffer(4096), wintypes.DWORD(4096)
+                if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+                    out[pid] = buf.value
+                k.CloseHandle(h)
+        return out
+    for d in glob.glob("/proc/[0-9]*"):
+        try:  # argv[0] first: a virtual environment's python is a link, and only argv[0] keeps the runtime's path
+            with open(d + "/cmdline", "rb") as f:
+                arg0 = os.fsdecode(f.read().split(b"\0")[0])
+            out[int(d[6:])] = arg0 if os.path.isabs(arg0) else os.readlink(d + "/exe")
+        except OSError:
+            pass
+    return out
+
+
+def kill_tree(pid):
+    """Kill a process; on Windows with its children (Basalt's web server is a python.exe outside the runtime folder)."""
+    if WIN:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+    else:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def stop_servers():
+    """Stop every process that runs from <HOME>/runtime, and nothing else: another program's llama-server stays. Returns
+    the names of what was stopped."""
+    root = os.path.normcase(os.path.abspath(RUNTIME)) + os.sep
+    mine = {pid: p for pid, p in processes().items() if os.path.normcase(p).startswith(root) and pid != os.getpid()}
+    for pid in mine:
+        kill_tree(pid)
+    return [f"{os.path.basename(p)} ({pid})" for pid, p in mine.items()]

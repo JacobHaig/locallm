@@ -7,17 +7,18 @@ import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import HOME, REPO  # noqa: E402
+
 PROFILE = os.path.expanduser("~")
-HOME = os.environ.get("LOCALLM_HOME") or os.path.join(os.environ["LOCALAPPDATA"], "locallm")
 EXT = (".log", ".json", ".jsonl", ".md", ".txt", ".html", ".py", ".ps1")
 
 
 def pattern(path):
-    """The path with \\, \\\\ or / between its parts, a drive as C: or /c, any case."""
+    """The path with \\, \\\\ or / between its parts, a drive as C: or /c (none on Linux), any case."""
     parts = re.split(r"[\\/]", path)
-    drive = parts[0][0]
-    return re.compile(rf"(?:{drive}:|/{drive}(?=/))" + "".join(r"(?:\\\\|\\|/)" + re.escape(p) for p in parts[1:]), re.I)
+    drive = parts[0][:1]
+    return re.compile((rf"(?:{drive}:|/{drive}(?=/))" if drive else "") + "".join(r"(?:\\\\|\\|/)" + re.escape(p) for p in parts[1:]), re.I)
 
 
 RULES = [(pattern(HOME), "<LOCALLM_HOME>"), (pattern(REPO), "<repo>"), (pattern(PROFILE), "<user>")]

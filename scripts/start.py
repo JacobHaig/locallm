@@ -1,0 +1,82 @@
+"""Start a ready-made server by name. No name = daily. Guide: docs/GUIDE.md. The Makefile wraps this (`make daily`).
+
+  python scripts/start.py                                  # daily: Basalt v0.8.0, 256K context, opens its web page
+  python scripts/start.py --list                           # every preset and what it is for
+  python scripts/start.py --stop                           # stop a server this repo started
+  python scripts/start.py betelgeuse
+  python scripts/start.py daily --dry-run                  # print the command only
+  python scripts/start.py daily --listen 0.0.0.0           # other devices may connect, with the key it prints
+  python scripts/start.py daily --engine-args="--vision off"   # extra engine flags, after the preset's own
+"""
+
+import argparse
+import os
+import secrets
+import socket
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+import serve  # noqa: E402
+
+# --ram-reserve-mib 2048 is Basalt's own default. serve.py raises it when much RAM is free (4.5-8.5% faster writing on
+# v0.7.3), but the value is also the limit under which Basalt refuses requests (docs/BIBLE.md B-263), so for daily use
+# beside other programs it stays at the default here.
+SAFE = "--ram-reserve-mib 2048"
+V8 = ["--runtime", "basalt-v0.8.0"]
+PRESETS = {  # name: (what it is for, serve.py options, engine flags)
+    "daily": ("Basalt v0.8.0, 256K context: the one to use", V8 + ["--mode", "long"], SAFE + " --open"),
+    "low-ram": ("daily without image input: for 15-16 GiB of free RAM", V8 + ["--mode", "long"],
+                SAFE + " --vision off --open"),
+    "million": ("Basalt v0.8.0, 1M context: only for prompts past 256K tokens", V8 + ["--mode", "max"],
+                SAFE + " --conversation-cache-min-free-mib 8192 --open"),
+    "stable": ("Basalt v0.7.3, 256K context: the fallback, tested far more here", ["--mode", "long"], SAFE),
+    "betelgeuse": ("Betelgeuse v0.10.0, 64K context: for GGUF files", ["--stack", "betelgeuse", "--mode", "fast"], ""),
+    "betelgeuse-long": ("Betelgeuse v0.10.0, 144K context", ["--stack", "betelgeuse", "--mode", "long"], ""),
+    "strata": ("Strata v0.2.32, 256K context", ["--stack", "strata", "--mode", "long"], ""),
+    "strata-64k": ("Strata v0.2.32, 64K context: writes short answers faster than at 256K",
+                   ["--stack", "strata", "--mode", "fast"], ""),
+}
+
+
+def api_key():
+    """The key file for servers other devices can reach, made on first use."""
+    if not os.path.exists(common.API_KEY):
+        os.makedirs(common.HOME, exist_ok=True)
+        with open(os.open(common.API_KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="ascii") as f:
+            f.write(secrets.token_urlsafe(32))
+    print(f"Other devices can connect. They need the key in {common.API_KEY}")
+    return common.API_KEY
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("preset", nargs="?", default="daily", choices=PRESETS)
+    p.add_argument("--list", action="store_true")
+    p.add_argument("--stop", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--listen", default="127.0.0.1")
+    p.add_argument("--engine-args", default="")
+    a = p.parse_args()
+    if a.list:
+        for name, (what, _, _) in PRESETS.items():
+            print(f"{name:<16} {what}")
+        return 0
+    if a.stop:
+        stopped = common.stop_servers()
+        print("stopped " + ", ".join(stopped) if stopped else "No server of this repo is running.")
+        return 0
+    if not a.dry_run:
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", 8090)) == 0:
+                common.die("port 8090 is in use: a server is already running. Stop it first: Ctrl+C in its window, or make stop")
+    what, options, flags = PRESETS[a.preset]
+    print(f"Preset {a.preset}: {what}")
+    if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
+        options = [*options, "--api-key-file", api_key()]
+    return serve.main([*options, "--listen", a.listen, f"--engine-args={flags} {a.engine_args}".strip(),
+                       *(["--dry-run"] if a.dry_run else [])])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
