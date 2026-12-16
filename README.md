@@ -4,8 +4,9 @@ Run **Qwen4-35B-A3B** (35B-parameter MoE, ~3B active per token) as fast as an **
 OpenAI-compatible API at `http://127.0.0.1:8090/v1`, on native Windows 11.
 
 This repo writes no inference engine of its own. It distills the community stacks that already produce the headline
-numbers into pinned, hash-checked install and serve scripts, plus a benchmark suite, so the whole setup is three
-commands.
+numbers into pinned, hash-checked install and serve scripts, plus a benchmark suite.
+
+**Want to use it? → [docs/GUIDE.md](docs/GUIDE.md)**: `gmake daily`, then chat at <http://127.0.0.1:8090>.
 
 ## Speed on this PC (best measured, as of 2026-12-15)
 
@@ -111,10 +112,10 @@ writes faster than free text would, [02:25](docs/BENCHMARKS.md#2026-12-14-0225-l
 | 556K tokens | 274 write tok/s |
 | 1.02M tokens | 115–158 write tok/s |
 
-- Main is Basalt's unreleased branch, built here (`scripts/build_basalt.ps1`): 1–10% faster on most tasks (code with
+- Main is Basalt's unreleased branch, built here (`scripts/build_basalt.py`): 1–10% faster on most tasks (code with
   reasoning on: −1%), same answers. Basalt v0.8.0 (2026-12-15) is the release after it; it is installed here and
-  starts with `.\scripts\serve.ps1 -Runtime basalt-v0.8.0`. v0.7.3 stays the default until v0.8.0 has had more than one start
-  (one of its three test games looped to the token limit).
+  is what `make daily` starts. v0.7.3 stays `serve.py`'s default, and the one in these tables, until v0.8.0 has had more than one
+  start (one of its three test games looped to the token limit).
 - With reasoning on, edit and game thought for very different lengths per start, so they aren't compared.
 - **A whole coding task with a 137,600-token codebase** (Basalt v0.8.0, 256K context window, reasoning off, 2026-12-15): read at
   **20,950 read tok/s** (6.6 s to the first token), 3,286 tokens written at **529 write tok/s**, 12.9 s in all. With
@@ -182,27 +183,22 @@ pack reads 3.5–4.5× slower than Basalt and writes 4–15× slower ([BENCHMARK
 hasn't been measured. Everything else considered (engines, packs, drafters, GPU "unlocks",
 public claims) is in [docs/LANDSCAPE.md](docs/LANDSCAPE.md); what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Quick start
+## Use it
 
-```powershell
-.\scripts\doctor.ps1                 # read-only check of GPU, RAM, disk, Windows settings, apps holding VRAM
-.\scripts\install.ps1                # Basalt v0.7.3 + stock NVFP4 pack (34.4 GB download)
-.\scripts\serve.ps1                  # http://127.0.0.1:8090/v1, model "qwen4", 256K context
-python .\scripts\bench.py            # in a second terminal
+**[docs/GUIDE.md](docs/GUIDE.md)** is the walkthrough: which engine to pick, how to start and stop it, the chat page, Claude
+Code and other programs, long prompts, other devices, and what to do when something goes wrong. The short version, from
+this folder (`gmake` is GNU make's name on this PC; on Linux type `make`):
+
+```
+gmake check        # free RAM and video memory, and what holds them; changes nothing
+gmake daily        # Basalt v0.8.0, 256K context; opens its chat page at http://127.0.0.1:8090
+gmake stop         # or Ctrl+C in its window
+gmake              # every other preset and tool
 ```
 
-If PowerShell refuses to run scripts: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or prefix each
-command with `powershell -ExecutionPolicy Bypass -File`.
-
-Use it from anything that speaks OpenAI or Anthropic:
-
-```powershell
-curl.exe http://127.0.0.1:8090/v1/chat/completions -H "Content-Type: application/json" `
-  -d '{\"model\":\"qwen4\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}'
-```
-
-Basalt also serves `/v1/messages` (Anthropic), `/v1/responses`, `/health` and `/metrics`. To skip reasoning, send
-`"reasoning_effort": "off"` and `"chat_template_kwargs": {"enable_thinking": false}` (what `bench.py` does).
+Anything that speaks OpenAI (`http://127.0.0.1:8090/v1`) or Anthropic (`http://127.0.0.1:8090`) can connect, with any API key
+and any model name. `"reasoning_effort": "none"` skips the thinking. On another PC, `make install` downloads everything first
+(about 35 GB).
 
 ## What runs, and why this stack
 
@@ -211,7 +207,7 @@ Basalt also serves `/v1/messages` (Anthropic), `/v1/responses`, `/health` and `/
 | Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.7.3, prebuilt Windows x64, Blackwell-only | same | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b12977, CUDA 13.5, native sm_120 |
 | Weights | [jesdga/Qwen4-35B-A3B-Basalt](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) NVFP4, 34.4 GB | [florian862-art/…-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt), 28.5 GB | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), 32.0 GB |
 | Accuracy vs BF16 | **93.7% top-1** | 91.2% top-1, KLD 0.133 | not published on the same suite |
-| Speculative decoding | DFlash2 block drafter (or `-Mode mtp`) | same | MTP head |
+| Speculative decoding | DFlash2 block drafter (or `--mode mtp`) | same | MTP head |
 | Placement here | 12.5 GiB on the GPU, ~7 GiB of experts in RAM | ~98% of experts in VRAM | CPU experts + n-gram table, via `--fit` |
 | **Measured** prose / code / JSON / edit | **212 / 447 / 531 / 819 tok/s** | 200 / 249 / 405 / 559 (Dec 12: 194 / 295 / 471 / 656) | 65 / 111 / 125 / 133 |
 | **Measured** 3D Snake game, one shot | **462 tok/s, 5 s** | 260 tok/s, 8 s | — |
@@ -235,43 +231,50 @@ Why not the others (detail in [docs/STACKS.md](docs/STACKS.md)):
 
 - **qwen4_fast** (chenwainuo, "653 tok/s on an RTX 5080"): installed and measured here at 72–230 tok/s. Its number
   is a HumanEval average with every expert resident on a headless Linux card. Here 7–12% of its experts sit in RAM,
-  the GPU shows 99% busy at 108 W while it waits on PCIe, and the Windows build is greedy-only. `.\scripts\install.ps1 -Stack qwen4fast` if you want
+  the GPU shows 99% busy at 108 W while it waits on PCIe, and the Windows build is greedy-only. `python scripts/install.py --stack qwen4fast` if you want
   to try it.
 - **TensorFold FITQ**: Linux + CUDA 13 + Zig only, slower published 16 GB numbers, needs ≥24 GiB inside WSL. Kept as
   an optional WSL wrapper: [wsl/tensorfold.sh](wsl/tensorfold.sh).
 - **LookAtMyQuant 14.7 GB**: Triton/PyTorch, no Windows support, and 14.7 GB doesn't fit beside the desktop.
-- **Betelgeuse**: tuned for 12 GB / RTX 3060; its Windows sm_120 build is compile-only.
+- **Betelgeuse**: the fastest engine for GGUF files here, but it reads ~3× and writes 2.4–3.3× slower than Basalt
+  (`make betelgeuse`; built from source, because its Windows download doesn't support this card).
+- **Strata**: reads ~4× and writes 4–15× slower than Basalt at 256K (`make strata`).
 - **gpu-unlock**: doesn't support RTX 50-series.
 - **vLLM / SGLang**: a 35B MoE at usable precision doesn't fit in 16 GB, and neither offloads experts as well.
 
 ## Options
 
-```powershell
-.\scripts\install.ps1 -Model basalt-stq-3.0     # 28.5 GB pack: less disk, slower, 91.2% top-1
-.\scripts\install.ps1 -Stack llamacpp           # fallback stack
-.\scripts\install.ps1 -Stack qwen4fast          # chenwainuo/qwen4_fast v0.4.1 + IQ3_XXS track
-.\scripts\install.ps1 -SkipModel                # runtime only (~1 GB)
+The presets cover everyday use. `serve.py` has every engine and mode, and without options it starts Basalt v0.7.3, the version
+the benchmarks above use:
 
-.\scripts\serve.ps1                             # long: 256K ctx, NVFP4 KV (Basalt default)
-.\scripts\serve.ps1 -Mode fast                  # 64K ctx, int8 KV
-.\scripts\serve.ps1 -Mode mtp                   # MTP drafter: ~0.5 GiB less VRAM, best free-prose speed (273 tok/s)
-.\scripts\serve.ps1 -Mode max                   # the full 1M context; needs free RAM, see docs/TUNING.md
-.\scripts\serve.ps1 -EngineArgs '--expert-cache 3500 --vram-reserve-mib 1024'
-.\scripts\serve.ps1 -DryRun                     # print the command only
+```
+python scripts/serve.py                                # long: 256K context, NVFP4 KV
+python scripts/serve.py --runtime basalt-v0.8.0        # the same on v0.8.0
+python scripts/serve.py --mode fast                    # 64K context, int8 KV
+python scripts/serve.py --mode mtp                     # MTP drafter: ~0.5 GiB less VRAM, best free-prose speed (273 tok/s)
+python scripts/serve.py --mode max                     # the full 1M context; needs free RAM, see docs/TUNING.md
+python scripts/serve.py --stack betelgeuse             # or strata, llamacpp, rstrata, l0xre, qwen4fast
+python scripts/serve.py --engine-args="--expert-cache 3500 --vram-reserve-mib 1024"
+python scripts/serve.py --dry-run                      # print the command only
 
-python .\scripts\bench.py --runs 5 --json bench-mine.json
-python .\scripts\bench.py --thinking            # reasoning on (agent-realistic)
-python .\scripts\bench.py --workloads game      # one-shot 3D Snake game; saves the code to bench-out/
-python .\scripts\bench.py --prefill 4096,32768,131072
-python .\scripts\matrix.py --configs nvfp4:fast,nvfp4:long   # start each config, bench it, stop it
-python .\scripts\report.py docs\benchmarks\2026-12-13-matrix\matrix.json --out report.html
+python scripts/install.py                              # Basalt v0.7.3 and its model
+python scripts/install.py --model basalt-stq-3.0       # 28.5 GB pack: less disk, slower, 91.2% top-1
+python scripts/install.py --stack llamacpp             # fallback stack; also qwen4fast, betelgeuse, strata
+python scripts/install.py --skip-model                 # engine only (~1 GB)
+
+python scripts/bench.py --runs 5 --json bench-mine.json
+python scripts/bench.py --thinking                     # reasoning on (agent-realistic)
+python scripts/bench.py --workloads game               # one-shot 3D Snake game; saves the code to bench-out/
+python scripts/bench.py --prefill 4096,32768,131072
+python scripts/matrix.py --configs nvfp4:fast,nvfp4:long   # start each config, bench it, stop it
+python scripts/report.py docs/benchmarks/2026-12-13-matrix/matrix.json --out report.html
 ```
 
 ## Where things go
 
 | What | Where |
 |---|---|
-| Engines, CUDA 13 DLLs, models, download cache | `%LOCALAPPDATA%\locallm` (override: `$env:LOCALLM_HOME = 'D:\locallm'`) |
+| Engines, CUDA 13 DLLs, models, download cache | `%LOCALAPPDATA%\locallm` (Linux: `~/.local/share/locallm`; override with `LOCALLM_HOME`) |
 | Pinned versions, URLs, SHA-256 | [config/pins.json](config/pins.json) |
 
 Models stay **out of this repo** because it lives in OneDrive: syncing a 34 GB file, or OneDrive evicting it to
@@ -283,19 +286,19 @@ to them (driver 610.60 runs them).
 ## Getting more out of the card
 
 The published 16 GB numbers assume ~15.5 GiB of free VRAM. On this desktop the 5080 also drives the display, and
-2–5 GB is taken before the model loads; `doctor.ps1` lists which apps hold it (desktop compositor ~1.2 GB, Discord
+2–5 GB is taken before the model loads; `make check` lists which apps hold it (desktop compositor ~1.2 GB, Discord
 ~0.9 GB, Brave ~0.5 GB when measured). In order of impact (details in [docs/TUNING.md](docs/TUNING.md)):
 
 1. **Start the server with ≥16 GiB of RAM available** (Task Manager → Performance → Memory → Available). Basalt
    places the experts once, at start; below that line it reads part of them from the SSD while generating. Measured
    with the usual apps open: 16.1 GiB available → 381 tok/s code, 433 tok/s agent writing; 13.3 GiB → 161 and 184.
-   `-EngineArgs '--vision off'` lowers the line by ~1 GiB if you don't need image input. Free RAM *after* the start
+   `make low-ram` (`--vision off`) lowers the line by ~1 GiB if you don't need image input. Free RAM *after* the start
    matters less, until it drops under 2 GB: then Basalt stops long requests (that ended the 512K-token test).
-2. **Prompt chunks of 16K tokens (8K below 19.0 GiB available), with Basalt's RAM copy kept pinned** (`serve.ps1`
+2. **Prompt chunks of 16K tokens (8K below 19.0 GiB available), with Basalt's RAM copy kept pinned** (`serve.py`
    does this by default). Long prompts read ~2× faster (32K and 128K prompts at 18–19K tok/s, against 5–12K and 9–10K
    with the auto chunk), because each chunk borrows fewer GPU cache slots than the RAM copy covers. When more than 19.6 GiB is
-   available, `serve.ps1` also raises `--ram-reserve-mib` so the copy stays under the GPU's pin budget; a pageable
-   copy writes ~8% slower. Details: [TUNING §1d](docs/TUNING.md#1d-prompt-chunk-size-and-basalts-pinned-ram-copy).
+   available, `serve.py` also raises `--ram-reserve-mib` so the copy stays under the GPU's pin budget; a pageable
+   copy writes ~8% slower. The presets don't: the same setting makes Basalt refuse requests sooner when RAM runs low. Details: [TUNING §1d](docs/TUNING.md#1d-prompt-chunk-size-and-basalts-pinned-ram-copy).
 3. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now). This frees the
    whole card: a community RTX 5080 run on Linux with 47 GB RAM got 387 prose / 907 JSON tok/s from this pack.
 4. Close GPU-heavy apps, or turn off their hardware acceleration, before starting the server.
@@ -307,10 +310,14 @@ tokens on novel prose than on JSON or repetitive edits.
 ## Layout
 
 ```
-scripts/doctor.ps1        read-only machine check
-scripts/install.ps1       pinned, hash-verified install of a stack + model
-scripts/build_basalt.ps1  build Basalt's main branch from source (no system CUDA install)
-scripts/serve.ps1         start the OpenAI-compatible server
+Makefile                  everyday commands: `make` lists them
+scripts/start.py          the presets behind `make daily` and the others
+scripts/claude_local.py   Claude Code on the local server
+scripts/doctor.py         read-only machine check
+scripts/install.py        pinned, hash-verified install of an engine + model
+scripts/serve.py          start any engine in any mode
+scripts/strata_setup.py   save Strata's settings for one context size
+scripts/build_basalt.py   build Basalt's main branch from source (no system CUDA install); build_betelgeuse.py: Betelgeuse
 scripts/bench.py          stdlib benchmark: output tok/s, TTFT, prompt reading, GPU load, one-shot game
 scripts/evals.py          accuracy: GSM8K, HumanEval, MATH-500, AIME 2025
 scripts/matrix.py         run bench.py / evals across stacks x modes x reasoning, one server at a time
@@ -318,10 +325,11 @@ scripts/sweep.py          one engine flag at a time, from config/sweeps/*.json
 scripts/report.py         render a matrix as a self-contained HTML report
 scripts/ballast.py        hold RAM to simulate a busier desktop (vram_ballast.py: VRAM)
 scripts/save_reports.py   refresh the copies of reports 1-11 (posted on PR #1) in docs/reports/
-scripts/common.ps1        shared helpers
+scripts/common.py         shared helpers
 config/pins.json          every download, pinned
 config/sweeps/            engine-flag sweeps
 wsl/tensorfold.sh         optional TensorFold FITQ stack under WSL2
+docs/GUIDE.md             how to use it every day
 docs/ROADMAP.md           the whole plan: done, now, next, waiting on decisions, watching
 docs/STACKS.md            the research, the posted claims, and what they measured here
 docs/LANDSCAPE.md         every engine, quant, drafter, knob and claim considered, with status

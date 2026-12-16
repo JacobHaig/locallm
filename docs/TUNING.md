@@ -1,6 +1,6 @@
 # Tuning an RTX 5080 desktop for the 16 GB recipes
 
-`scripts\doctor.ps1` checks all of this and changes none of it. Each step below is a manual, deliberate change.
+`scripts/doctor.py` checks all of this and changes none of it. Each step below is a manual, deliberate change.
 Measured on this PC (2026-12-13), in order of impact: **free RAM**, then **VRAM held by other apps**. The card itself
 is not the limit: PCIe Gen 5 ×16, Resizable BAR on, ~210 W of its 360 W while generating, ≤59 °C, no throttling.
 
@@ -13,13 +13,13 @@ from RAM over PCIe instead of from VRAM. Published 16 GB numbers assume ~15.5 Gi
 - **Run the display from the iGPU.** The Core Ultra 9 285K has Intel graphics. Enable it in the BIOS (often
   "iGPU Multi-Monitor" / "Primary Display: IGFX"), plug the monitor into the motherboard, and the 5080 becomes
   compute-only. Windows can still render games on the 5080 (Settings → Display → Graphics).
-- Otherwise, close browsers, Electron apps, and anything with GPU acceleration before `serve.ps1`, and turn off
-  hardware acceleration in apps that stay open. `doctor.ps1` lists who holds VRAM; measured on 2026-12-13: desktop
+- Otherwise, close browsers, Electron apps, and anything with GPU acceleration before `serve.py`, and turn off
+  hardware acceleration in apps that stay open. `doctor.py` lists who holds VRAM; measured on 2026-12-13: desktop
   compositor (dwm) ~1.2 GB, Discord ~0.9 GB, Brave ~0.5 GB, Orca ~0.2 GB, T3 Code ~0.1 GB. Discord and Brave both have
   a "hardware acceleration" switch in their settings.
 - Check with `nvidia-smi --query-gpu=memory.used,memory.free --format=csv`.
 
-If VRAM stays tight: `-Mode mtp` (the MTP drafter is ~0.5 GiB smaller than DFlash2, and was the best free-prose
+If VRAM stays tight: `--mode mtp` (the MTP drafter is ~0.5 GiB smaller than DFlash2, and was the best free-prose
 mode measured).
 
 **Basalt's VRAM reserve (`--vram-reserve-mib`, 700 on Windows): leave it.** Measured 2026-12-14: 400 or 256 MiB give
@@ -28,7 +28,7 @@ while nothing else wants VRAM. When another program took 300 MiB after Basalt ha
 the driver moved VRAM contents into system RAM: code and game writing fell 50–70% and Basalt's RAM guard then refused
 requests. With 700 MiB the same 300 MiB cost nothing, and 600 MiB cost 21–30% on short requests until the next long
 prompt made Basalt shrink its cache (it re-checks free VRAM only when a request grows its KV cache). Use 400 only on a
-quiet desktop: `-EngineArgs '--vram-reserve-mib 400'`. [BENCHMARKS](BENCHMARKS.md#2026-12-14-0054-what-the-vram-reserve-protects)
+quiet desktop: `--engine-args="--vram-reserve-mib 400"`. [BENCHMARKS](BENCHMARKS.md#2026-12-14-0054-what-the-vram-reserve-protects)
 
 ## 1b. Keep RAM free (the biggest factor measured so far)
 
@@ -49,7 +49,7 @@ share for reading them (2.5 GiB at 9.0 GiB free, 3.4 GiB at 8.1), so the floor j
 to 9.0 GiB Basalt-free therefore cost 5.2 GiB of RAM experts, and code, game and agent writing dropped to 0.4–0.5×.
 Basalt-free is about **4.3 GiB under Windows' figure with vision on and 3.4 GiB under it with `--vision off`**, so:
 
-- Start the server with **≥16 GiB available** in Task Manager (≥15 GiB with `-EngineArgs '--vision off'`) to get
+- Start the server with **≥16 GiB available** in Task Manager (≥15 GiB with `--engine-args="--vision off"`) to get
   (nearly) every expert in RAM; at 16.1 GiB only 0.3 GiB went to the SSD.
 - `--vision off` (no image input) adds 1.0 GiB to the free RAM Basalt plans with (A/B, 3 starts each), but only
   ~0.2 GiB once loaded: use it when you don't need images and free RAM is right at the line.
@@ -87,7 +87,7 @@ the interleaved A/B (per start, over all sweeps: pageable 437–496 tok/s, pinne
 A 16K-chunk start has ~1 GiB more free when it sizes the copy, so it crosses the limit first. The default can cross
 it too when free RAM is high: vision off sat at 12.64 GiB, just pinned.
 
-**What `serve.ps1` sets (every NVFP4 mode):** `--prefill 8192` below 19.0 GiB available and `--prefill 16384` from
+**What `serve.py` sets (every NVFP4 mode):** `--prefill 8192` below 19.0 GiB available and `--prefill 16384` from
 there (since 2026-12-14 03:00; 19.6 GiB from 00:53; 16384 always on 2026-12-13), and above 19.6 GiB `--ram-reserve-mib`
 = 2048 + the excess, in 256 MiB steps. The chunk rule: a 16K chunk borrows 2,004 slots, and Basalt's RAM copy holds
 that many slot copies from ~19.0 GiB available (2,058–2,112 at 18.9–19.0 GiB); below it 8K chunks (1,143 slots) are
@@ -118,7 +118,7 @@ prompts 14–17% and 8–12% slower than 8K, though 8K leaves 47–144 borrowed 
 prompt and writing were level. 6K read 128K prompts steadily (16.4–16.6K), where one 8K read in six stalled near the
 RAM guard; `--prefill 6144` suits mostly-128K use at that RAM.
 
-Override with `-EngineArgs '--prefill auto'` (Basalt's own sizing) or `--prefill 24576` / `--ram-reserve-mib N`.
+Override with `--engine-args="--prefill auto"` (Basalt's own sizing) or `--prefill 24576` / `--ram-reserve-mib N`.
 24K and 32K chunks read 32K prompts as fast and the agent prompt ~15% slower than 16K (`chunk-mid.json`).
 
 Check a start: `engine-*.log` next to the results, or `~\.cache\basalt\<pack>\engine.log`, lines
@@ -128,7 +128,7 @@ Check a start: `engine-*.log` next to the results, or `~\.cache\basalt\<pack>\en
 copy grows into the free RAM, so a start leaves ~1.3–1.5 GiB above the RAM guard however much RAM it sees. A cap at
 8 GiB (the 7.5 GiB RAM tier plus ~190 lend copies) left ~2.1 GiB, about 0.7 GiB more, and read 23K–32K prompts 8–24%
 slower (11.8–14.4K against 12.8–18.0K tok/s); writing within 1–9%. Not applied: it trades every request's reading for
-margin. Use `-EngineArgs '--resident-budget-gib 8'` when the desktop grows a lot while the server runs (BENCHMARKS
+margin. Use `--engine-args="--resident-budget-gib 8"` when the desktop grows a lot while the server runs (BENCHMARKS
 2026-12-14 06:42). Never cap below the RAM tier (`placed ram X GiB` in the start log): below it, experts go to the SSD.
 
 ## 1c. "Unlocking" the card: what exists, and what applies to an RTX 5080
@@ -221,15 +221,15 @@ costs depends on free RAM at start. Its KV takes the expert cache's last slots (
 keeps those slots' experts in RAM only as far as its RAM copy reaches (sized at start: ~1,250 slot copies at 17.75
 GiB available, ~2,300 at 19.3–20.3). The rest the CPU reads from the SSD while writing: 556K prompts wrote 506 tok/s
 (median) from 19.3 GiB available, 360 at 17.75, and 258 when 33K and 135K requests had come first (BENCHMARKS
-2026-12-14 03:07). `serve.ps1 -Mode max` warns below 19.3 GiB. Send long prompts back to back with
+2026-12-14 03:07). `serve.py --mode max` warns below 19.3 GiB. Send long prompts back to back with
 `--conversation-cache-min-free-mib 8192`, or Basalt's idle slot keeps the last conversation in RAM and the RAM guard
 can stop the next read (02:25).
 
 Past ~560K tokens even the largest pinned copy (~11.4 GiB, ~2,250 slot copies, the pin limit) falls short: an 839K
 prompt's KV takes ~3,500 slots. There Basalt's own `--ram-reserve-mib 2048` (a ~13 GiB pageable copy, ~3,240 slot
-copies) wrote 21% faster than `serve.ps1`'s pin rule at ~21 GiB available (318 against 263 tok/s, BENCHMARKS
+copies) wrote 21% faster than `serve.py`'s pin rule at ~21 GiB available (318 against 263 tok/s, BENCHMARKS
 2026-12-14 03:37), at the price of less RAM headroom (the RAM guard stopped one request in four). For `max` with
-prompts well past 560K: `-EngineArgs '--ram-reserve-mib 2048'`. Below that, keep the default.
+prompts well past 560K: `--engine-args="--ram-reserve-mib 2048"`. Below that, keep the default.
 
 ## 7. Pinning the expert cache (reproducible output)
 
@@ -237,7 +237,7 @@ On a display-attached card the free VRAM moves between starts, so the cache size
 can change run to run. Pin it:
 
 ```powershell
-.\scripts\serve.ps1 -EngineArgs '--expert-cache 3500 --vram-reserve-mib 1024'
+python scripts/serve.py --engine-args="--expert-cache 3500 --vram-reserve-mib 1024"
 ```
 
 The aktor recipe uses 5700–6400 slots with ~14 GB free; scale down with free VRAM and benchmark.

@@ -55,7 +55,7 @@ Only one server runs at a time, always at port 8090.
 |---|---|---:|---:|
 | **`daily`** | Basalt v0.8.0, with image input | 262,144 tokens | 16 GiB |
 | `low-ram` | the same without image input | 262,144 | 15 GiB |
-| `million` | Basalt v0.8.0 for prompts past 256K tokens; it forgets details past ~550K | 1,048,576 | 19 GiB |
+| `million` | Basalt v0.8.0 for prompts past 256K tokens; it forgets details past ~550K | 1,048,576 | 16 GiB, 19 for prompts past 500K |
 | `stable` | Basalt v0.7.3, the version with the most tests here | 262,144 | 16 GiB |
 | `betelgeuse` / `betelgeuse-long` | Betelgeuse on the GGUF file | 65,536 / 147,456 | 16 GiB |
 | `strata` / `strata-64k` | Strata on its own pack | 262,144 / 65,536 | 16 GiB |
@@ -152,7 +152,7 @@ downloads it. Anything that exists only as a GGUF file needs Betelgeuse or llama
 | "GiB RAM available … reads some from the SSD" at start, or slow writing | less than 16 GiB was free when it started | Ctrl+C, close something big (`gmake check` lists them), start again |
 | A request fails with "RAM … GiB free" | RAM ran out while serving; Basalt refuses rather than freezing the PC | close something; if it keeps happening, restart it, with `gmake low-ram` |
 | Slow after opening a game or a video | another program took video memory | close it, restart the server |
-| The answer repeats itself without end | happens now and then in v0.8.0, mostly at temperature 0 | stop the answer and ask again, or use `gmake stable` |
+| The answer repeats itself without end | seen once here with v0.8.0, at temperature 0 | stop the answer and ask again, or use `gmake stable` |
 | "port 8090 is in use" | a server is already running | use it, or `gmake stop` |
 | Image input is refused | `low-ram`, Betelgeuse and Strata run without it | `gmake daily` |
 | HTTP 400 on a long prompt | it's longer than the context window | `gmake million`, or a shorter prompt |
@@ -174,7 +174,7 @@ new version.
 
 ```
 gmake strata              # 256K context
-gmake strata-64k          # 64K context, writes 1.2 to 2 times faster
+gmake strata-64k          # 64K context; short answers come up to 2 times faster
 ```
 
 It takes about a minute to start and leaves only about 1 GiB of RAM, so close other things first. It has its own chat page at
@@ -207,4 +207,4 @@ On 2026-12-15 every preset was started on this PC and answered questions with an
 Anthropic-style request. All of them also answered a question about a 121,539-token prompt correctly, except the two 64K ones:
 `betelgeuse` got a 44,804-token prompt instead, and `strata-64k` refused the long one, as it should. Image input worked in
 `daily`, `million` and `stable`. Claude Code found and fixed a planted bug on `daily` in about 5 seconds. Details:
-[journal](journal/2026-12-15.md).
+[journal](journal/2026-12-15.md#a-guide-presets-and-scripts-that-run-on-linux-too-20452200), [logs](benchmarks/2026-12-15-presets/).

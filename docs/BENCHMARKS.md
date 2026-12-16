@@ -4,7 +4,8 @@ All runs: RTX 5080 16 GB (driving the desktop, WDDM), Core Ultra 9 285K, 32 GB R
 (617.24 from 2026-12-15 02:44).
 Client-side over HTTP with `scripts/bench.py`, median of 3 runs. Reasoning off = greedy, 768 max tokens. Reasoning on
 = temperature 1.0 / top-p 0.95 / top-k 20 (the model card's thinking settings), and the tok/s includes the reasoning
-tokens because you wait for them. Raw results are in [benchmarks/](benchmarks/).
+tokens because you wait for them. Raw results are in [benchmarks/](benchmarks/). Scripts named `.ps1` below are Python since
+2026-12-15 21:30, same name and behaviour (`serve.ps1 -Mode max` is now `serve.py --mode max`).
 
 ## Progress
 
@@ -104,7 +105,7 @@ Stopped by hand at 20:28 when the user asked to wrap up: the reasoning-on MATH-5
 
 **Question.** Strata and Basalt are the two rivals for this model, and both released today. Which is faster on this PC, in
 particular at the user's working size (~135,000 tokens of context)? Strata here is its **Balanced** pack; its setup
-recommends the smaller Compact for this PC, which hasn't been measured yet (`queue-5.ps1`).
+recommends the smaller Compact for this PC, which hasn't been measured yet (`make queue ONLY=queue-5`).
 
 **How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token (higher is better; the wait for
 the first token is next to it, lower is better). Write tok/s = (output tokens − 1) ÷ seconds from the first to the last
@@ -145,7 +146,7 @@ Tests (prompt → output tokens): prose 48 → ~740; code 55 → 768; JSON 82 �
 | Strata v0.2.32, reasoning on | 4,654 | 29.6 s | 34 | 8,767 | 311 s (31 total tok/s) | 3 / 3 |
 
 Basalt v0.7.3's run of this task doesn't count: other programs took RAM while it started, so it put 6.5 GiB of experts on
-the SSD and its RAM guard then refused requests. The repeat (`queue-8.ps1`, two starts each, alternating) hasn't run yet.
+the SSD and its RAM guard then refused requests. The repeat (`queue-8`, two starts each, alternating) hasn't run yet.
 
 **Writing** (write tok/s):
 
@@ -167,13 +168,13 @@ the SSD and its RAM guard then refused requests. The repeat (`queue-8.ps1`, two 
 - Strata Balanced is too big for this card: 4,058 of its 10,240 experts fit in VRAM, about a third of the experts each token
   needs come over PCIe, and 1 GB of RAM is left. It is as accurate as Basalt and 4–15× slower to write.
 - v0.8.0 against v0.7.3 isn't settled. v0.7.3 itself is faster than its 2026-12-14 numbers on the new driver (a
-  135K-token prompt at 20,415 against 16,725 read tok/s, with more RAM free). `queue-6.ps1` alternates more starts; not run yet.
+  135K-token prompt at 20,415 against 16,725 read tok/s, with more RAM free). `queue-6` alternates more starts; not run yet.
 - v0.8.0 wrote one of its three reasoning-off games as an endless loop (two lines repeated to the 16,384-token limit).
-  v0.7.3 did that once in 234 runs. `queue-6.ps1` has the game run 40 times before v0.8.0 can become the default; not run yet.
+  v0.7.3 did that once in 234 runs. `queue-6` has the game run 40 times before v0.8.0 can become the default; not run yet.
 - **Our own RAM rule refused requests.** Above 19.6 GiB available `serve.ps1` raises `--ram-reserve-mib` to keep the experts'
   RAM copy pinned (writing +4.5–8.5%), and that value is also the guard below which Basalt refuses requests: 5,120 MiB
   here. When other programs took ~4 GB, v0.7.3 refused 5 requests in a row with 1.9–3.4 GB still free. Until it is settled
-  (`queue-7.ps1`, not run yet), `serve.ps1 -EngineArgs '--ram-reserve-mib 2048'` puts the guard back at Basalt's default.
+  (`queue-7`, not run yet), `serve.py --engine-args="--ram-reserve-mib 2048"` puts the guard back at Basalt's default.
 
 Raw data: [`benchmarks/2026-12-15-strata-basalt/`](benchmarks/2026-12-15-strata-basalt/); Bible B-261 to B-264.
 
@@ -191,7 +192,7 @@ runs per test.
 L0xRE and Betelgeuse ran in it and llama.cpp (22:11–23:05) didn't. On this PC that entry is logged when the display turns
 off, and a run that went through it on 2026-12-15 kept its clocks (GPU 2,855 MHz before and after, CPU at 142% of base), so
 these numbers probably stand. The repeat of all four under the same conditions hasn't run; it is the last step of
-[`queue-rest.ps1`](benchmarks/2026-12-15-strata-basalt/queue-rest.ps1).
+[`queue_rest.py`](benchmarks/2026-12-15-strata-basalt/queue_rest.py) (`make queue`).
 
 **Inputs.** Weights: Unsloth Qwen4-35B-A3B UD-IQ4_XS (two GGUF files, ~18.5 GB) for every engine. Context window:
 65,536 tokens for every engine. Reasoning off: greedy; reasoning on: temperature 1.0, top-p 0.95, top-k 20. The desktop
@@ -256,7 +257,7 @@ tokens) and writes 2.4–3.3× faster. RustingStrata's first run of each
 task is slow (its expert hit rate climbs from ~93% to ~97% as it moves experts onto the GPU), so its reasoning-off
 code and edit medians sat between cold and warm: the warm pass wrote them 2.0× and 2.4× faster. L0xRE with its KV cache
 on the GPU reads 1.3–1.5× faster than RustingStrata from 23K tokens up, and writes slower. llama.cpp's 32K read died with
-CUDA out of memory (`--fit` left ~1 GiB); the repeat in `queue-rest.ps1` uses `-fitt 2048`. Raw data:
+CUDA out of memory (`--fit` left ~1 GiB); the repeat in `queue_rest.py` uses `-fitt 2048`. Raw data:
 [`benchmarks/2026-12-14-gguf-h2h/`](benchmarks/2026-12-14-gguf-h2h/) (the L0xRE rerun and the warm pass hold medians
 only: their per-run values were lost when standby cut a write off, B-255); Bible B-249 to B-254.
 
@@ -295,7 +296,7 @@ Raw data: [`benchmarks/2026-12-14-basalt-main-mtp/`](benchmarks/2026-12-14-basal
 
 Basalt has no release after v0.7.3, but main (8a71034, 506 commits later) carries Windows and CPU work, among them
 `945cafc`, which fuses up to 8 tokens' NVFP4 gate/up rows in the AVX-VNNI-INT8 CPU kernel (3 before) on CPUs like this
-285K. Built here with [`scripts/build_basalt.ps1`](../scripts/build_basalt.ps1) (CUDA 13.0.2 redistributables, VS 2022,
+285K. Built here with [`scripts/build_basalt.py`](../scripts/build_basalt.py) (then a PowerShell script) (CUDA 13.0.2 redistributables, VS 2022,
 the release workflow's options for qwen4exp / sm_120), once as is and once with `945cafc` reverted.
 [`config/sweeps/basalt-main.json`](../config/sweeps/basalt-main.json): `long` on serve.ps1's defaults, reasoning off and
 on, all six workloads (median of 3), 32K / 128K reads (2 each), the first 50 MATH-500 problems in each reasoning mode;
@@ -1592,11 +1593,11 @@ abort ("tensor_buft_overrides already set by user"), and the weights then overfl
 
 ## Reproduce
 
-```powershell
-.\scripts\serve.ps1                               # terminal 1
-python .\scripts\bench.py --json bench-mine.json  # terminal 2
-python .\scripts\bench.py --workloads game --thinking
-python .\scripts\matrix.py --configs nvfp4:long,nvfp4:mtp   # or the whole matrix, servers started for you
+```
+python scripts/serve.py                               # terminal 1
+python scripts/bench.py --json bench-mine.json        # terminal 2
+python scripts/bench.py --workloads game --thinking
+python scripts/matrix.py --configs nvfp4:long,nvfp4:mtp   # or the whole matrix, servers started for you
 ```
 
 Close GPU-heavy apps first, and stop GPU jobs such as training runs. To compare against these numbers, check

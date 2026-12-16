@@ -31,7 +31,7 @@ Every fast stack exploits the same three facts:
   - **Stock NVFP4 (default since 2026-12-13)**: `Qwen4-35B-A3B-NVFP4.basalt` from `jesdga/Qwen4-35B-A3B-Basalt`, 34.4 GB
     pinned file. On this PC every mode placed 12.2–12.9 GiB on the GPU and 7.0–7.4 GiB of experts in RAM (~36%), and
     it is still the fastest pack measured: 212 / 447 / 531 / 819 tok/s prose / code / JSON / edit, 13–15K tok/s
-    prompt reading (`-Mode long`). With less than ~9 GiB of RAM free at load, Basalt leaves the rest of the experts on
+    prompt reading (`--mode long`). With less than ~9 GiB of RAM free at load, Basalt leaves the rest of the experts on
     the SSD instead (measured 2026-12-13 evening: 7.3 GiB on SSD, agent task 124 tok/s write, 2.8K tok/s read).
   - Community STQ-Trellis packs, [florian862-art/Qwen4-35B-A3B-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt),
     Apache-2.0, need Basalt ≥ v0.7.3:
@@ -57,8 +57,7 @@ Every fast stack exploits the same three facts:
   Linux (MSVC-built CPU expert kernels); a display-attached GPU can hit TDR; pinned RAM counts against commit charge.
   Open issue aktor-lab/Qwen4-Basalt-NVFP4#4 (5080 Laptop, Windows, v0.7.2): a request stalls ~195 s after
   `a read lends cache slots`; workaround `--short-read 1024`.
-- The `basalt doctor` command in upstream docs **doesn't exist in v0.7.3**; `install.ps1` smoke-tests with
-  `--version` and `--gpu-plan` instead.
+- `basalt doctor` exists from v0.8.0 on (not in v0.7.3); `install.py` smoke-tests both with `--version` and `--gpu-plan`.
 
 ## llama.cpp + Unsloth GGUF (fallback here)
 
@@ -79,7 +78,7 @@ Every fast stack exploits the same three facts:
 
 - [chenwainuo/qwen4_fast](https://github.com/chenwainuo/qwen4_fast) v0.4.1 (Apache-2.0): its own CUDA engine with
   DFlash2 plus suffix-automaton ("SamLookup") drafting. Windows zip ships CUDA 12 DLLs; `tools/serve.py` (from the
-  same tag) is the OpenAI server. `install.ps1 -Stack qwen4fast` installs both, pinned.
+  same tag) is the OpenAI server. `install.py --stack qwen4fast` installs both, pinned.
 - 16 GB track: `iq3_xxs/` from [chenwainuo/Qwen4-35B-A3B-qwen4_fast](https://huggingface.co/chenwainuo/Qwen4-35B-A3B-qwen4_fast),
   a repack of ISTA-DASLab's GSQ-RCO IQ3_XXS (15.0 GB experts + dense). Its n-gram table is byte-identical to the
   Unsloth GGUF's shard 2 (SHA-256 `419b9385…`), so the installer hard-links it instead of downloading 11.5 GB again.
@@ -90,7 +89,7 @@ Every fast stack exploits the same three facts:
 - **On this PC** (display on the 5080): 88.5–92.9% of experts fit, and the engine warns
   `Only 0.00 GiB VRAM free ... WDDM may silently page VRAM`. Measured 61–66 prose / 129–134 code / 135–143 JSON /
   189–200 edit tok/s, GPU 94–99% busy at only ~100 W: it waits on the experts fetched from RAM over PCIe.
-  `--vram-reserve-mb 1280` (set by `serve.ps1`) gains 2–8%.
+  `--vram-reserve-mb 1280` (set by `serve.py`) gains 2–8%.
 - The Windows build reports `Sampling: greedy (legacy/Metal)`: temperature/top-p are ignored.
 - It maps the 10.7 GiB n-gram table into RAM, where Basalt streams it from the SSD. After load, free RAM fell from
   19.9 to 5.2 GB and free commit to 474 MB, which is what made Windows grow the page file to 40 GB during testing.
@@ -104,8 +103,8 @@ Every fast stack exploits the same three facts:
   shard 2 also loads with `--ple`).
 - The circulating RTX 3060 recipe (`--n-cpu-moe 40 -c 1048576 --cache-type-k/v q4_0 --lazy-mode on`) keeps every
   expert in RAM so the whole card holds the 1M KV cache. All its flags exist in b12977. Its own numbers are
-  33–47 tok/s decode and 130–1,075 tok/s prefill: a context-length recipe, not a speed one. Basalt's `-Mode long`
-  on this PC read 259K tokens at 10,308 tok/s; `-Mode max` is the 1M test.
+  33–47 tok/s decode and 130–1,075 tok/s prefill: a context-length recipe, not a speed one. Basalt's `--mode long`
+  on this PC read 259K tokens at 10,308 tok/s; `--mode max` is the 1M test.
 
 ## TensorFold FITQ (optional, WSL2)
 
@@ -139,7 +138,8 @@ Every fast stack exploits the same three facts:
 - [Betelgeuse-AI/Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse): llama.cpp fork for frontier MoE on an RTX 3060
   12 GB / 16 GB RAM. Qwen4 support since v0.10.0. 69 tok/s plain, 195 tok/s peak with DFlash2, on a 3060.
 - Windows builds are CI-smoke-validated on SM86 only; **SM120 is compile-only, not runtime-validated**. Its
-  advantages (NVFP4 host-backed KV to 512K) matter on 12 GB, much less on 16 GB. Not scripted here.
+  advantages (NVFP4 host-backed KV to 512K) matter on 12 GB, much less on 16 GB. Built here for sm_120 with
+  `scripts/build_betelgeuse.py`, started with `make betelgeuse` ([GUIDE](GUIDE.md#betelgeuse)); the fastest GGUF engine here.
 
 ## gpu-unlock
 

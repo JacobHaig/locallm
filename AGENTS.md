@@ -16,7 +16,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 4. `git status`, `git log --oneline -10`. Work happens on **`main`** of the private repo `JacobHaig/locallm`: commit and
    push straight to `main`, no branches or pull requests (the user, 2026-12-14 22:10). The old `benchmark-suite`
    branch and PR #1 were merged into `main` that night.
-5. `.\scripts\doctor.ps1` for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
+5. `python scripts/doctor.py` (`gmake check`) for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
 
 ## Keep the record (the user asked for this explicitly)
 
@@ -60,10 +60,10 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 
 ## Rules
 
-- **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.ps1`, or the
-  process list) and wait or ask. Only stop the servers this repo starts, by image name: `basalt.exe`,
-  `llama-server.exe`, `qwen4_fast_iq.exe`, `qwen4_fast.exe`, `rustingstrata.exe`, `bel-server.exe`, `strata.exe`,
-  `strata-q4-lite.exe` (see `kill_servers()` in `scripts/matrix.py`). Never
+- **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.py`, or the
+  process list) and wait or ask. Only stop the servers this repo starts: `gmake stop`, or
+  `common.stop_servers()`, which stops processes whose program file is under `<LOCALLM_HOME>/runtime` and nothing else
+  (the user's own `llama-server.exe` stays). Never
   kill by a command-line substring: it matched this agent's own shell twice. `scripts/ballast.py` and
   `scripts/vram_ballast.py` (RAM / VRAM held to simulate a busier desktop) are stopped through their own process
   handles, never by image name (`python.exe`).
@@ -78,11 +78,15 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 ## Machine facts and gotchas
 
 - Port 8080 belongs to Orca: the server uses **8090**.
-- Windows PowerShell **5.1** runs the scripts: no `&&`, embedded `"` in native args must be escaped (`serve.ps1`
-  does it). Python 3.14 with `uv`; `hf` CLI; `gh` logged in.
-- Running `basalt.exe` from Git Bash fails (CUDA 13 DLLs not on PATH): go through PowerShell and `Add-Cuda13ToPath`
-  from `scripts/common.ps1`.
-- WDDM: `nvidia-smi` shows per-process VRAM as N/A; `doctor.ps1` reads the GPU Process Memory counters instead
+- **Scripts are Python (stdlib) with Makefile targets for what a person runs; they must also run on Linux. No new `.ps1`,
+  `.cmd` or `.bat`** (the user, 2026-12-15). Windows-only calls go behind `common.WIN`. `.ps1` names in dated entries are
+  history: same name, now `.py`. Check Linux paths in WSL (`wsl -d Ubuntu-24.04`, 8 GB of RAM: dry runs and installs, no serving),
+  in a throwaway `LOCALLM_HOME`, and shut it down after.
+- GNU make here is `gmake` (Strawberry Perl). Makefile recipes use single quotes only: a double quote makes it run Git's
+  `sh.exe`, and Ctrl+C then no longer reaches the server (tested 2026-12-15).
+- Python 3.14 with `uv`; `hf` CLI; `gh` logged in. Running `basalt.exe` by hand needs the CUDA 13 DLLs on PATH:
+  `common.add_cuda13_to_path()`, or start it through `serve.py`.
+- WDDM: `nvidia-smi` shows per-process VRAM as N/A; `doctor.py` reads the GPU Process Memory counters instead
   (they overlap; the sum can exceed the total).
 - The card: PCIe Gen 5 ×16, Resizable BAR on, HAGS on, power limit fixed at 360 W (max = default), ~210 W used while
   generating. Generation is limited by RAM-held experts and app-held VRAM, not power or heat. Basalt computes the
@@ -101,20 +105,20 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - Basalt pins its RAM copy of the experts only if it fits the GPU's DXGI non-local budget minus usage minus 1 GiB
   (~12.0 GiB vision on, 12.6–13.1 off). Over it, the copy stays pageable and writing drops 4.5–8.5%. Long-prompt reading
   depends on how many cache slots a prompt chunk borrows without a RAM copy (re-read from the SSD): 16K chunks borrow
-  2,004 (covered from ~19.0 GiB available), 8K chunks 1,143. `serve.ps1` passes `--prefill 8192` below 19.0 GiB
+  2,004 (covered from ~19.0 GiB available), 8K chunks 1,143. `serve.py` passes `--prefill 8192` below 19.0 GiB
   available and `16384` from there, plus above 19.6 GiB a larger `--ram-reserve-mib`, for every NVFP4 mode; sweeps
   that want a fixed chunk pass `--prefill N` (or `auto`, Basalt's own). 4K / 6K chunks read slower than 8K at ~17 GiB
   (32K prompts 8–17%). Each `matrix.py` session stores both facts as `sessions[].engine` (TUNING §1d).
-- `serve.ps1`'s larger `--ram-reserve-mib` (above 19.6 GiB available) is also Basalt's RAM guard: at 5,120 MiB v0.7.3 refused
-  requests with 1.9–3.4 GB free once other programs took ~4 GB (BIBLE B-263). If that happens, restart with
-  `-EngineArgs '--ram-reserve-mib 2048'`.
-- Basalt main between releases: `scripts/build_basalt.ps1` builds the pinned commit (`config/pins.json` "basalt-src")
+- `serve.py`'s larger `--ram-reserve-mib` (above 19.6 GiB available) is also Basalt's RAM guard: at 5,120 MiB v0.7.3 refused
+  requests with 1.9–3.4 GB free once other programs took ~4 GB (BIBLE B-263). The everyday presets
+  (`start.py`) therefore pass `--ram-reserve-mib 2048`.
+- Basalt main between releases: `scripts/build_basalt.py` builds the pinned commit (`config/pins.json` "basalt-src")
   with CUDA 13.0.2 redistributables in `%LOCALAPPDATA%\locallm\toolchain` (no system install; the system CUDA is
-  12.9) and VS 2022 Build Tools, in ~3 min; `-Revert <sha> -Suffix x` A/Bs one commit. Main 8a71034 wrote faster
+  12.9) and VS 2022 Build Tools, in ~3 min; `--revert <sha> --suffix x` A/Bs one commit. Main 8a71034 wrote faster
   than v0.7.3 on nearly every task (`long` +1–10%, `mtp` +0–12%) with the same answers (BENCHMARKS 2026-12-14 10:25,
   11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.8.0 (2026-12-15) is the release after it:
-  installed beside the default (`serve.ps1 -Runtime basalt-v0.8.0`), one start measured (BENCHMARKS 2026-12-15 19:35). v0.7.3
-  stays the default until `queue-6.ps1` has run (40 games, more starts, accuracy sets).
+  installed beside the default (`serve.py --runtime basalt-v0.8.0`; the `daily` preset), one start measured (BENCHMARKS 2026-12-15 19:35). v0.7.3
+  stays `serve.py`'s default until `queue-6` has run (40 games, more starts, accuracy sets).
   Main's server needs `uv sync` in its runtime folder (pyproject + uv.lock); the build script does it.
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. With reasoning on (BENCHMARKS 2026-12-14 08:48),
@@ -134,7 +138,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   Writing at 500K+ needs free RAM: a long prompt's KV takes expert-cache slots whose experts then come from Basalt's
   RAM copy, or the SSD past it (556K: 506 tok/s from 19.3 GiB available, 360 at 17.75; the ceiling doesn't matter).
   Well past 560K, Basalt's own `--ram-reserve-mib 2048` (a larger, unpinned RAM copy) wrote 839K prompts 21% faster
-  than serve.ps1's pin rule (318 against 263 tok/s, BENCHMARKS 03:37), but 1 request in 4 hit the RAM guard.
+  than serve.py's pin rule (318 against 263 tok/s, BENCHMARKS 03:37), but 1 request in 4 hit the RAM guard.
 - The desktop's available RAM drifted from 21 to 16 GiB overnight on 2026-12-13/14 with the kernel pools at 5.4 GB
   paged / 1.8 GB nonpaged; sessions now record `kernel_paged_mib` / `kernel_nonpaged_mib`. Check them before trusting
   a "free RAM" comparison across hours.
@@ -168,30 +172,33 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 
 ## Commands
 
-```powershell
-.\scripts\doctor.ps1
-.\scripts\install.ps1 [-Stack basalt|llamacpp|qwen4fast] [-Model <pin>]
-.\scripts\install.ps1 -RuntimePin basalt-v0.8.0 -SkipModel      # another pinned Basalt release beside the default
-.\scripts\strata_setup.ps1 -Build balanced|compact -Mode fast|long [-Runtime strata-v0.2.31]   # Strata's run config (needs the GPU)
-.\scripts\serve.ps1 -Stack strata|betelgeuse|rstrata|l0xre|llamacpp [-Mode fast|long]
-python scripts\awake.py powershell -File <queue.ps1>   # keep the PC out of standby while a queue runs
-python scripts\scrub.py docs\benchmarks\<dir>          # user paths out of logs, before committing them
-.\scripts\build_basalt.ps1 [-Revert <commit> -Suffix <name>]   # Basalt main from source -> runtime\basalt-<sha>
-.\scripts\serve.ps1 [-Mode long|fast|mtp|max] [-EngineArgs '...'] [-Runtime basalt-<sha>] [-DryRun]
-python scripts\bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
-python scripts\matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
-python scripts\evals.py [--evals gsm8k,humaneval,math500,aime25] [--limit 250] [--thinking]   # accuracy, against a running server
-python scripts\sweep.py config\sweeps\basalt-knobs.json [--only @kn-base-1,@kn-pool8-1]   # one engine flag at a time
-python scripts\ballast.py --target-avail-gib 16.5   # hold RAM (a busier desktop); sweeps take "ballast": {...}
-python scripts\vram_ballast.py --mib 600            # hold VRAM; sweep variants take {"engine_args": "...", "vram_ballast_mib": N}
-python scripts\report.py docs\benchmarks\<dir>\matrix.json [--extra docs\benchmarks\2026-12-12-llamacpp-iq4xs-fast.json]
+```
+gmake | gmake daily | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
+python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
+python scripts/doctor.py
+python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
+python scripts/install.py --runtime-pin basalt-v0.8.0 --skip-model      # another pinned Basalt release beside v0.7.3
+python scripts/strata_setup.py --build balanced|compact --mode fast|long [--runtime strata-v0.2.31]   # Strata's run config (needs the GPU)
+python scripts/serve.py [--mode long|fast|mtp|max] [--engine-args="..."] [--runtime basalt-<sha>] [--dry-run]
+python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp [--mode fast|long]
+python scripts/awake.py python <queue.py>              # keep the PC out of standby while a queue runs
+python scripts/scrub.py docs/benchmarks/<dir>          # user paths out of logs, before committing them
+python scripts/build_basalt.py [--revert <commit> --suffix <name>]   # Basalt main from source -> runtime/basalt-<sha>
+python scripts/bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
+python scripts/matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
+python scripts/evals.py [--evals gsm8k,humaneval,math500,aime25] [--limit 250] [--thinking]   # accuracy, against a running server
+python scripts/sweep.py config/sweeps/basalt-knobs.json [--only @kn-base-1,@kn-pool8-1]   # one engine flag at a time
+python scripts/ballast.py --target-avail-gib 16.5   # hold RAM (a busier desktop); sweeps take "ballast": {...}
+python scripts/vram_ballast.py --mib 600            # hold VRAM; sweep variants take {"engine_args": "...", "vram_ballast_mib": N}
+python scripts/report.py docs/benchmarks/<dir>/matrix.json [--extra docs/benchmarks/2026-12-12-llamacpp-iq4xs-fast.json]
 ```
 
 ## Where things are
 
 | Path | What |
 |---|---|
-| `scripts/` | doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, save_reports, common |
+| `Makefile`, `docs/GUIDE.md` | everyday use: presets, and the walkthrough for the user |
+| `scripts/` | start (presets), claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, save_reports, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |

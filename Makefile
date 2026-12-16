@@ -7,7 +7,7 @@
 #   DIR=path         project folder for `make claude` (default: here)
 #   ONLY="..."       parts of the benchmark queue for `make queue`
 #
-# Recipes use single quotes, never double: for a double quote, make on Windows starts Git's sh, and Ctrl+C then no longer
+# Recipes that start a program use single quotes, never double: for a double quote, make on Windows starts Git's sh, and Ctrl+C then no longer
 # reaches the server.
 
 ifeq ($(OS),Windows_NT)

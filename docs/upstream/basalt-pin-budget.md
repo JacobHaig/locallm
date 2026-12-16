@@ -48,4 +48,4 @@ warning at sizing time that names `--ram-reserve-mib` as the workaround.
 **Workaround (measured, 3 interleaved starts each):** `--prefill 16384 --ram-reserve-mib 3072` shrinks the complement
 by 1 GiB (10.7–11.3 GiB, pinned) and decodes at 506 tok/s against 469 for `--prefill 16384` alone (12.1–12.4 GiB,
 pageable), with prompt reading within ±4%. But the reserve also raises the RAM floor for the RAM tier, so we only
-raise it when available RAM is high (`scripts/serve.ps1`).
+raise it when available RAM is high (`scripts/serve.py`).
