@@ -111,7 +111,10 @@ writes faster than free text would, [02:25](docs/BENCHMARKS.md#2026-12-14-0225-l
   reasoning on: −1%), same answers. v0.7.3 stays the default until Basalt tags a release;
   `.\scripts\serve.ps1 -Runtime basalt-8a71034` runs main.
 - With reasoning on, edit and game thought for very different lengths per start, so they aren't compared.
-- Not measured yet: free writing (an agent task) with a ~135K-token codebase in the context. Queued.
+- **A whole coding task with a 137,600-token codebase** (Basalt v0.8.0, 256K context window, reasoning off, 2026-12-15): read at
+  **20,950 read tok/s** (6.6 s to the first token), 3,286 tokens written at **529 write tok/s**, 12.9 s in all. With
+  reasoning on: the same reading, 5,360 tokens at 365 write tok/s, 21.4 s. Strata v0.2.32 took 95 s and 311 s
+  ([BENCHMARKS 2026-12-15 19:35](docs/BENCHMARKS.md#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster)). v0.7.3 runs it again.
 
 ### Results: accuracy (right answers, default setup)
 
@@ -153,6 +156,9 @@ Write speeds use the tests above (prompt 48–1,050 tokens, 768 written). Read s
 | **Basalt main 8a71034 · NVFP4** · `long` | 2026-12-14 | 214 | 423 | 538 | 758 | 16,816 (135K) | built here; waits for a release |
 | **Basalt v0.7.3 · NVFP4** · `long` | 2026-12-13, less VRAM in use (0.9 GB) | 212 | **447** | 531 | **819** | 14,878 (135K) | **default** |
 | Basalt v0.7.3 · NVFP4 · `long` | 2026-12-14, apps open | 210 | 419 | 491 | 732 | 16,725 (135K) | default, today's desktop |
+| Basalt v0.8.0 · NVFP4 · `long` | 2026-12-15, driver 617.24, one start | 227 | 459 | 581 | 830 | 20,010 (135K) | being tested as the next default |
+| Basalt v0.7.3 · NVFP4 · `long` | 2026-12-15, driver 617.24, one start | 215 | 431 | 573 | 818 | 20,415 (135K) | default, newest driver |
+| Strata v0.2.32 · its Balanced-v3 pack · 256K context | 2026-12-15 | 59 | 59 | 67 | 55 | 4,602 (135K) | tested; same accuracy, 4–15× slower to write |
 | Basalt v0.7.3 · STQ-Trellis 3.0 bpw · `fast` | 2026-12-12 | 194 | 295 | 471 | 656 | ~7,000 (27K) | tested; slower; deleted |
 | qwen4_fast v0.4.1 · IQ3_XXS (GSQ-RCO) | 2026-12-13 | 72 | 147 | 160 | 230 | ~2,100 (4K–61K) | tested; slower; deleted |
 | Betelgeuse v0.10.0 (built here for sm_120) · Unsloth UD-IQ4_XS · 64K | 2026-12-15 | 84 | 137 | 175 | 230 | 5,312 (23K); 5,907 (61K) | tested; fastest GGUF engine |
@@ -164,8 +170,9 @@ Write speeds use the tests above (prompt 48–1,050 tokens, 768 written). Read s
 The GGUF rows share one file and a 64K context window ([BENCHMARKS 2026-12-15 00:19](docs/BENCHMARKS.md#2026-12-15-0019-the-gguf-head-to-head-betelgeuse-is-the-fastest-gguf-engine-all-far-behind-basalt)):
 Betelgeuse reads 2–4× faster than the other GGUF engines, and Basalt on its NVFP4 pack reads ~3× and writes 2.4–3.3×
 faster than Betelgeuse. **These GGUF numbers are being re-measured (2026-12-15):** the display was off (Modern Standby) for all
-of them but llama.cpp's. Clocks measured since then don't drop in that state, so they probably stand. Also running: Strata v0.2.32 (Basalt's main rival, on its own pack)
-against Basalt v0.8.0 and v0.7.3 at a 256K context window with 135K-token prompts. Everything else considered (engines, packs, drafters, GPU "unlocks",
+of them but llama.cpp's. Clocks measured since then don't drop in that state, so they probably stand. Strata (Basalt's main rival) on its own Balanced
+pack reads 3.5–4.5× slower than Basalt and writes 4–15× slower ([BENCHMARKS 2026-12-15 19:35](docs/BENCHMARKS.md#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster)); its smaller Compact pack is
+being measured. Everything else considered (engines, packs, drafters, GPU "unlocks",
 public claims) is in [docs/LANDSCAPE.md](docs/LANDSCAPE.md); what comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Quick start

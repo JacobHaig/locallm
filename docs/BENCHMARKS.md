@@ -36,6 +36,9 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-14 | llama.cpp b12977 · UD-IQ4_XS · 64K, no mmap (GGUF head-to-head), 15.8 GiB free | 41 | 67 | 102 | 89 | 81 | 1,519 (23K); 32K read ran out of VRAM | 2.0 GB |
 | 2026-12-14 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, q8 KV, MTP 1, 14.9 GiB free | 80 | 57 | 123 | 65 | 102 | 1,942 (23K); 2,227 (33K); 1,939 (61K) | 1.2 GB |
 | 2026-12-15 | Betelgeuse v0.10.0 (built for sm_120) · UD-IQ4_XS · 64K, q4_0 KV, DFlash2, 18.7 GiB free | 84 | 137 | 175 | 230 | 179 | 5,312 (23K); 5,768 (33K); 5,907 (61K) | 0.8 GB |
+| 2026-12-15 | Basalt v0.8.0 · NVFP4 · long, driver 617.24, 18.5 GiB free (one start) | 227 | 459 | **581** | **830** | 479 | 17,499 (23K); 20,010 (135K) | 0.8 GB |
+| 2026-12-15 | Basalt v0.7.3 · NVFP4 · long, driver 617.24, 22.5 GiB free (one start, RAM guard hit) | 215 | 431 | 573 | 818 | **494** | **21,391** (33K); **20,415** (135K) | 0.8 GB |
+| 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 256K, int8 KV, MTP, 21.6 GiB free | 59 | 59 | 67 | 55 | 62 | 4,795 (23K); 4,602 (135K) | 1.6 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -56,6 +59,83 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-15 (19:35): Strata v0.2.32 against Basalt v0.8.0 and v0.7.3 at 256K context: Basalt reads 3.5–4.5× faster and writes 4–15× faster
+
+**Question.** Strata and Basalt are the two rivals for this model, and both released today. Which is faster on this PC, in
+particular at the user's working size (~135,000 tokens of context)? Strata here is its **Balanced** pack; its setup
+recommends the smaller Compact for this PC, which runs next (`queue-5.ps1`).
+
+**How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token (higher is better; the wait for
+the first token is next to it, lower is better). Write tok/s = (output tokens − 1) ÷ seconds from the first to the last
+output token (higher is better). Total tok/s = output tokens ÷ the whole request. Median of 3 runs (2 for the read tests),
+one start per version: differences under ~10% between the two Basalts are within what one start can move.
+
+**Inputs.** Context window 262,144 tokens for all three. Reasoning off: greedy; reasoning on: temperature 1.0, top-p 0.95,
+top-k 20. NVIDIA driver 617.24. The desktop as used; the user's Go test runs took CPU and up to ~5 GB of RAM at times.
+
+| | Strata v0.2.32 | Basalt v0.8.0 | Basalt v0.7.3 |
+|---|---|---|---|
+| Weights | Balanced-v3, 24.9 GB + Q4 n-gram table | NVFP4, 34.4 GB | NVFP4, 34.4 GB |
+| Settings | int8 KV, MTP drafts of 2, 4,096-token prompt chunks | NVFP4 KV, DFlash2 drafts of 8, 16,384-token chunks (8,192 in the 135K coding task) | NVFP4 KV, DFlash2 drafts of 8, 16,384-token chunks |
+| RAM available at start | 21.6 GiB | 18.5 GiB | 22.5 GiB |
+| VRAM held by other apps | 1,566 MiB | 847 MiB | 826 MiB |
+| RAM available after load | 1.0 GiB | 6.6 GiB | 6.1 GiB |
+
+Tests (prompt → output tokens): prose 48 → ~740; code 55 → 768; JSON 82 → 768; code edit 1,050 → 768; 3D game 144 →
+2,100–2,400 (reasoning on: 3,200–6,800); coding agent 23,400 → 3,500–3,800 (on: 8,300–10,700); the same task with a
+137,600-token codebase; MATH-500, the first 50 problems; reads of 3,990, 32,970 and 135,184 tokens (1–2 tokens out).
+
+**Reading** (reasoning off):
+
+| Prompt size | Strata v0.2.32 | Basalt v0.8.0 | Basalt v0.7.3 |
+|---|---:|---:|---:|
+| 3,990 tokens | 4,067 read tok/s (0.98 s) | 14,212 read tok/s (0.28 s) | **15,740 read tok/s (0.25 s)** |
+| 23,400 tokens (agent) | 4,795 read tok/s (4.9 s) | **17,499 read tok/s (1.3 s)** | 9,975 read tok/s (2.4 s; RAM guard, below) |
+| 32,970 tokens | 4,690 read tok/s (7.0 s) | 19,137 read tok/s (1.7 s) | **21,391 read tok/s (1.5 s)** |
+| 135,184 tokens | 4,602 read tok/s (29.4 s) | 20,010 read tok/s (6.8 s) | **20,415 read tok/s (6.6 s)** |
+
+**A whole coding task with a 137,600-token codebase** (read it, then write the feature):
+
+| | Read tok/s | Wait for the first token | Write tok/s | Output tokens | Whole task | Programs that parse |
+|---|---:|---:|---:|---:|---:|---:|
+| Basalt v0.8.0, reasoning off | **20,950** | **6.6 s** | **529** | 3,286 | **12.9 s** (257 total tok/s) | 3 / 3 |
+| Strata v0.2.32, reasoning off | 4,576 | 30.1 s | 58 | 3,627 | 95 s (38 total tok/s) | 3 / 3 |
+| Basalt v0.8.0, reasoning on | **20,967** | **6.6 s** | **365** | 5,360 | **21.4 s** (251 total tok/s) | 3 / 3 |
+| Strata v0.2.32, reasoning on | 4,654 | 29.6 s | 34 | 8,767 | 311 s (31 total tok/s) | 3 / 3 |
+
+Basalt v0.7.3's run of this task doesn't count: other programs took RAM while it started, so it put 6.5 GiB of experts on
+the SSD and its RAM guard then refused requests. It runs again, twice, alternating with v0.8.0 (`queue-8.ps1`).
+
+**Writing** (write tok/s):
+
+| Test (prompt → output) | Strata, reasoning off | v0.8.0, off | v0.7.3, off | Strata, on | v0.8.0, on | v0.7.3, on |
+|---|---:|---:|---:|---:|---:|---:|
+| Prose (48 → ~740) | 59 | **227** | 215 | 65 | **236** | 218 |
+| Code (55 → 768) | 59 | **459** | 431 | 59 | **352** | 239 |
+| JSON (82 → 768) | 67 | **581** | 573 | 86 | **449** | 396 |
+| Code edit (1,050 → 768) | 55 | **830** | 818 | 95 | **490** | 452 |
+| 3D game (144 → 2,100–6,800) | 62 | 479 | **494** | 52 | **356** | 329 |
+| Agent (23,400 → 3,500–10,700) | 59 | **584** | 502 | 64 | **381** | 377 |
+| MATH-500 (~94 → ~200–1,000) | 85 | **531** | 500 (5 problems) | 75 | 524 | **575** |
+
+**Accuracy** (MATH-500, first 50): Strata 49 / 50 with reasoning off and 49 / 50 on; v0.8.0 48 / 50 and 50 / 50; v0.7.3
+5 / 5 answered (off; the server refused the rest) and 50 / 50 on. No difference beyond noise.
+
+**What it means.**
+
+- Strata Balanced is too big for this card: 4,058 of its 10,240 experts fit in VRAM, about a third of the experts each token
+  needs come over PCIe, and 1 GB of RAM is left. It is as accurate as Basalt and 4–15× slower to write.
+- v0.8.0 against v0.7.3 isn't settled. v0.7.3 itself is faster than its 2026-12-14 numbers on the new driver (a
+  135K-token prompt at 20,415 against 16,725 read tok/s, with more RAM free). `queue-6.ps1` alternates more starts.
+- v0.8.0 wrote one of its three reasoning-off games as an endless loop (two lines repeated to the 16,384-token limit).
+  v0.7.3 did that once in 234 runs. `queue-6.ps1` runs the game 40 times before v0.8.0 can become the default.
+- **Our own RAM rule refused requests.** Above 19.6 GiB available `serve.ps1` raises `--ram-reserve-mib` to keep the experts'
+  RAM copy pinned (writing +4.5–8.5%), and that value is also the guard below which Basalt refuses requests: 5,120 MiB
+  here. When other programs took ~4 GB, v0.7.3 refused 5 requests in a row with 1.9–3.4 GB still free. `queue-7.ps1` tests
+  v0.8.0 with the default 2,048.
+
+Raw data: [`benchmarks/2026-12-15-strata-basalt/`](benchmarks/2026-12-15-strata-basalt/); Bible B-261 to B-264.
 
 ## 2026-12-15 (00:19): the GGUF head-to-head: Betelgeuse is the fastest GGUF engine, all far behind Basalt
 

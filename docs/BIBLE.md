@@ -289,6 +289,10 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-257 | 02:29–02:44 | Windows Update changed the machine | NVIDIA driver 610.60 → 617.24, BIOS → 1.21.0, Windows build 26200.9974 → 26200.10251, Intel chipset and network drivers | Still PCIe Gen 5 ×16, Resizable BAR on, RAM at 5600, 360 W. Numbers from before and after aren't directly comparable: Basalt v0.7.3 runs again as the baseline | FOUND | [journal](journal/2026-12-15.md#what-stopped-the-night-1800) | – |
 | B-258 | 01:05, fixed 17:59 | Strata's first benchmark (v0.2.31, 64K) | `strata_setup.ps1` had saved `<preset>.choices.json` (the answers given to `strata launch`) as the run config | `strata: run config needs an args array of strings`; nothing measured. The script now takes exactly `<preset>.json` (Strata turns dots in the name into dashes) and checks it | FAILED | [journal](journal/2026-12-15.md#what-stopped-the-night-1800) | `queue-4` |
 | B-259 | 18:02–18:05 | Basalt v0.8.0 and Strata v0.2.32 (both released today) installed beside the old versions | Pins `basalt-v0.8.0`, `strata` (Control 0.1.82, engine 0.1.81), `strata-v0.2.31`, `strata-compact-v3`; `install.ps1 -RuntimePin`, `serve.ps1 -Runtime`, `strata_setup.ps1 -Build -Runtime` | Both start. Strata's Qwen4 route is now its main engine (`strata.exe` in the `q4_lite` component); its setup recommends Compact, not Balanced, for this PC | OPEN | [journal](journal/2026-12-15.md#both-rivals-released-today-1800) | Results: `queue-4`, `queue-5` |
+| B-261 | 18:06–18:50 | Strata v0.2.32 (Balanced-v3) at 256K context | int8 KV, MTP 2; 21.6 GiB available, 1,566 MiB VRAM held by other apps, 1.0 GiB available after load; driver 617.24 | Reasoning off, write tok/s: prose 59.2, code 59.0, JSON 67.0, edit 54.7, game 62.0, agent 59.3 (23,400 tokens at 4,795 read tok/s, 4.9 s); on: 65.2 / 59.2 / 86.4 / 94.8 / 52.3 / 64.1. Reads: 3,991 tokens at 4,067 read tok/s (0.98 s), 32,970 at 4,690 (7.0 s), 135,184 at 4,602 (29.4 s). MATH-500 49/50 and 49/50. Not paging: 4,058 of 10,240 experts in VRAM, ~35% of routed experts over PCIe | WORSE | [BENCHMARKS](BENCHMARKS.md#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster) | Compact: `queue-5` |
+| B-262 | 18:51–19:05 | Basalt v0.8.0 and v0.7.3, `long`, one start each, on driver 617.24 | v0.8.0: 18.5 GiB available, chunk 16K, reserve 3,072, its pool measured 15 of 23 workers; v0.7.3: 22.5 GiB, reserve 5,120 | v0.8.0 / v0.7.3, reasoning off, write tok/s: prose 227 / 215, code 459 / 431, JSON 581 / 573, edit 830 / 818, game 479 / 494, agent 584 / 502; 135,184-token read 20,010 / 20,415 read tok/s; MATH-500 48/50 and 50/50 (v0.8.0). v0.7.3 is faster than on 2026-12-14 too. One v0.8.0 game looped to the token limit (1 of 3; v0.7.3: 1 of 234) | OPEN | same | `queue-6` (more starts, 40 games, full accuracy sets) |
+| B-263 | 19:00 | `serve.ps1`'s RAM-reserve rule makes Basalt refuse requests | v0.7.3 started at 22.5 GiB available, so the rule set `--ram-reserve-mib 5120`; the user's Go tests then took ~4 GB | 5 MATH-500 requests in a row refused with 1.9–3.4 GB free (43 RAM-low warnings); the default 2,048 would have let nearly all of them run | FOUND | same | `queue-7` (v0.8.0 with 2,048) |
+| B-264 | 19:05–19:35 | The coding task with a 137,600-token codebase | Agent task, `--agent-context 135000`, 256K context, 3 runs each | Reasoning off: Basalt v0.8.0 20,950 read tok/s (6.6 s), 529 write tok/s, 12.9 s in all; Strata v0.2.32 4,576 (30.1 s), 58, 95 s. On: v0.8.0 20,967 (6.6 s), 365, 21.4 s; Strata 4,654 (29.6 s), 34, 311 s. All parse. v0.7.3's run doesn't count: 6.5 GiB of experts on the SSD, requests refused | FOUND | same | v0.7.3: `queue-8` |
 
 ## Index by subject
 
@@ -302,7 +306,7 @@ IDs can appear under more than one subject.
 - qwen4_fast: B-035, B-036, B-037, B-056 (653 tok/s claim), B-065 (weights deleted), B-105, B-160 / B-171 / B-183 (main), B-212, B-233.
 - TensorFold FITQ: B-014, B-022, B-233.
 - QEngine 2.3.0: B-051, B-053, B-136 (blocked on disk), B-228.
-- Strata, RustingStrata, Betelgeuse (re-opened), L0xRE: B-242 (posts), B-243 (installed), B-244 (head-to-head on this 5080), B-250, B-254 (RustingStrata), B-251, B-253 (L0xRE), B-252 (Betelgeuse), B-258, B-259 (Strata v0.2.31 / v0.2.32); Betelgeuse's first check B-016.
+- Strata, RustingStrata, Betelgeuse (re-opened), L0xRE: B-242 (posts), B-243 (installed), B-244 (head-to-head on this 5080), B-250, B-254 (RustingStrata), B-251, B-253 (L0xRE), B-252 (Betelgeuse), B-258, B-259, B-261, B-264 (Strata v0.2.31 / v0.2.32 against Basalt); Betelgeuse's first check B-016.
 - Rejected or parked after research: B-015 LookAtMyQuant, B-016 Betelgeuse, B-017 gpu-unlock, B-018 vLLM / SGLang, B-019 aktor-lab fork, B-052 (Gizlang, qwengine, TensorRT-LLM, KTransformers, PowerInfer, MLC-LLM, Ollama, LM Studio), B-053 (Strata, ExLlamaV3, ik_llama.cpp, strata-nvfp4).
 
 ### Model packs
@@ -354,7 +358,7 @@ IDs can appear under more than one subject.
 - CPU: B-050, B-098, B-107, B-132, B-134.
 - RAM at start and expert placement (the cliff): B-059, B-062, B-069, B-071, B-087, B-209.
 - Pinning and the DXGI pin budget: B-082, B-083, B-085, B-087, B-088, B-103, B-200.
-- RAM guard: B-031, B-041, B-114, B-139, B-143, B-152, B-158, B-162, B-164, B-201.
+- RAM guard: B-263 (our reserve rule refuses requests), B-031, B-041, B-114, B-139, B-143, B-152, B-158, B-162, B-164, B-201.
 - Desktop RAM drift and kernel pools: B-116, B-129, B-130, B-164, B-165, B-209, B-213, B-220.
 - VRAM held by apps and VRAM pressure: B-044, B-122, B-123, B-124, B-125.
 - Page file, commit charge, disk: B-064, B-073, B-159, B-227, B-228.
