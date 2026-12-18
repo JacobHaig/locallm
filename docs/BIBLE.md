@@ -307,6 +307,7 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | ID | Time | Item | What was done (conditions) | Result | Outcome | Evidence | Re-test when |
 |---|---|---|---|---|---|---|---|
 | B-273 | evening, checks 20:20–20:30 | The Makefile in categories (the user's request) | `make` / `make help` prints Servers, Everyday, Measure, Install and build, Upkeep and the settings from the Makefile's own `##@` / `##` lines (`scripts/make_help.py`); new targets `bench-read`, `evals`, `install-stable`, `build-basalt`, `selftest`, `scrub`, setting `DRY=1`; checked on Windows and WSL Ubuntu 24.04 | Help, dry runs, `selftest`, both install targets (nothing downloaded) and `scrub`'s refusal without `DIR` work on both; `bench-read` / `bench` / `evals` not run against a server (10.5 GiB available) | ADOPTED | [journal](journal/2026-12-17.md) | — |
+| B-274 | 20:31–20:50 | The user's `daily` wrote at only 158 write tok/s | One chat request each (39-token prompt, free text, 2,080 / 2,579 tokens out, reasoning off, 256K); first start with <19 GiB available (10.5 at 20:20), second at 19.4 GiB, 13,561 MiB VRAM free | First start: 2,920 of 10,240 experts (5.2 GB) on the SSD, as many expert reads from the SSD as from RAM, 158 write tok/s. After closing apps: none on the SSD, 203.3 write tok/s (+29%), drafts accepted 51%. Prose benchmark on v0.8.0: 227 (B-262) | FOUND | [journal](journal/2026-12-17.md) | — |
 
 ## Index by subject
 
