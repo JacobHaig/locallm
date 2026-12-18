@@ -121,9 +121,11 @@ def main():
         globals()[a.stack](a.runtime_pin)
     for m in [] if a.skip_model else [a.model] if a.model else MODELS[a.stack]:
         c.ok(f"model ready: {c.install_model(m)}")
+    basalt_next = {"basalt": "make stable", "basalt-v0.8.0": "make daily"}.get(
+        a.runtime_pin, f"python scripts/serve.py --runtime {a.runtime_pin}")
     print({"betelgeuse": "\nNext: make build-betelgeuse (once), then make betelgeuse",
            "strata": "\nNext: make strata-setup (once per context size), then make strata",
-           "basalt": "\nNext: make daily"}.get(a.stack, f"\nNext: python scripts/serve.py --stack {a.stack}"))
+           "basalt": f"\nNext: {basalt_next}"}.get(a.stack, f"\nNext: python scripts/serve.py --stack {a.stack}"))
 
 
 if __name__ == "__main__":

@@ -82,6 +82,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   `.cmd` or `.bat`** (the user, 2026-12-15). Windows-only calls go behind `common.WIN`. `.ps1` names in dated entries are
   history: same name, now `.py`. Check Linux paths in WSL (`wsl -d Ubuntu-24.04`, 8 GB of RAM: dry runs and installs, no serving),
   in a throwaway `LOCALLM_HOME`, and shut it down after.
+- The Makefile documents itself: `##@ Name -- note` starts a category, `target: ## text` lists a target, `## text` above
+  `NAME ?= value` lists a setting (never a comment on the assignment line: make keeps the space before `#`). A new target
+  for something a person runs goes in a category with its `##` line.
 - GNU make here is `gmake` (Strawberry Perl). Makefile recipes use single quotes only: a double quote makes it run Git's
   `sh.exe`, and Ctrl+C then no longer reaches the server (tested 2026-12-15).
 - Python 3.14 with `uv`; `hf` CLI; `gh` logged in. Running `basalt.exe` by hand needs the CUDA 13 DLLs on PATH:
@@ -173,7 +176,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 ## Commands
 
 ```
-gmake | gmake daily | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
+gmake | gmake daily [DRY=1] | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
+gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=docs/benchmarks/<run>   # ARGS="..." adds the script's flags
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
 python scripts/doctor.py
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]

@@ -1,73 +1,97 @@
-# Run `make` for the list of targets. Guide: docs/GUIDE.md
+# Run `make` for the targets by category (scripts/make_help.py prints them). Guide: docs/GUIDE.md
 #
 # On Windows, GNU make comes with Strawberry Perl as `gmake` (or mingw32-make): `gmake daily`.
-# Variables you can set on the command line:
-#   ARGS="..."       extra engine flags, e.g. make daily ARGS="--vision off"
-#   LISTEN=0.0.0.0   let other devices connect, with the API key it makes (default 127.0.0.1: this PC only)
-#   DIR=path         project folder for `make claude` (default: here)
-#   ONLY="..."       parts of the benchmark queue for `make queue`
+# `make help` reads this file: `##@ Name -- note` starts a category, `target: ## text` lists a target in it (a rule for
+# $(PRESETS) lists scripts/start.py's presets), and `## text` on the line above `NAME ?= value` lists a setting. Keep
+# comments off the assignment lines: make would keep the space before the `#` in the value.
 #
 # Recipes that start a program use single quotes, never double: for a double quote, make on Windows starts Git's sh, and Ctrl+C then no longer
 # reaches the server.
 
 ifeq ($(OS),Windows_NT)
-PY    ?= python
+PY ?= python
 else
-PY    ?= python3
+PY ?= python3
 endif
-ARGS   ?=
+## extra flags: the engine's for a server (ARGS="--vision off"), the script's own for the other targets
+ARGS ?=
+## 0.0.0.0 lets other devices connect, with the API key it makes (127.0.0.1: this PC only)
 LISTEN ?= 127.0.0.1
-DIR    ?= .
-ONLY   ?=
+## a folder: the project for `claude`, the run for `scrub`
+DIR ?= .
+## parts of the benchmark queue: ONLY="queue-6 queue-8"
+ONLY ?=
+## DRY=1 prints the command instead of running it (servers, queue)
+DRY ?=
 PRESETS := daily low-ram million stable betelgeuse betelgeuse-long strata strata-64k
+DRYRUN = $(if $(DRY),--dry-run)
 
 .DEFAULT_GOAL := help
-.PHONY: help stop check claude bench queue install install-betelgeuse install-strata build-betelgeuse strata-setup $(PRESETS)
+.PHONY: help $(PRESETS) stop check claude bench bench-read evals queue install install-stable build-basalt \
+	install-betelgeuse build-betelgeuse install-strata strata-setup selftest scrub
 
 help:
-	@echo "Servers, one at a time, at http://127.0.0.1:8090 (stop with Ctrl+C or make stop):"
-	@$(PY) scripts/start.py --list
-	@echo "Tools:"
-	@echo "stop             stop a server this repo started"
-	@echo "check            free VRAM, RAM and disk, which apps hold them, what is installed"
-	@echo "claude           Claude Code on the running local server: make claude DIR=path"
-	@echo "bench            measure the running server"
-	@echo "queue            the benchmarks still to run (hours, needs the PC to itself)"
-	@echo "Setting up another PC:"
-	@echo "install          Basalt v0.8.0, its CUDA libraries and the NVFP4 pack (about 35 GB)"
-	@echo "install-strata   Strata and its Balanced pack (34 GB), then strata-setup once"
-	@echo "install-betelgeuse, then build-betelgeuse   its GGUF files (30 GB) and the engine, built from source"
+	@$(PY) scripts/make_help.py '$(MAKE)'
 
-$(PRESETS):
-	@$(PY) scripts/start.py $@ --listen $(LISTEN) --engine-args='$(ARGS)'
+##@ Servers -- one at a time, at http://127.0.0.1:8090; Ctrl+C in its window or `make stop` ends it
 
-stop:
+$(PRESETS): ##
+	@$(PY) scripts/start.py $@ --listen $(LISTEN) --engine-args='$(ARGS)' $(DRYRUN)
+
+##@ Everyday
+
+stop: ## stop a server this repo started (nothing else)
 	@$(PY) scripts/start.py --stop
 
-check:
+check: ## free VRAM, RAM and disk, which apps hold them, what is installed
 	@$(PY) scripts/doctor.py
 
-claude:
-	@$(PY) scripts/claude_local.py --dir '$(DIR)'
+claude: ## Claude Code on the running server: make claude DIR=path
+	@$(PY) scripts/claude_local.py --dir '$(DIR)' $(ARGS)
 
-bench:
-	@$(PY) scripts/bench.py
+##@ Measure -- against the running server; numbers depend on free RAM, see `make check`
 
-queue:
-	@$(PY) docs/benchmarks/2026-12-15-strata-basalt/queue_rest.py $(ONLY)
+bench: ## read / write / total tok/s on short tasks, 3 runs each
+	@$(PY) scripts/bench.py $(ARGS)
 
-install:
+bench-read: ## read tok/s and time to first token at 32K and ~135K-token prompts (needs a 256K server)
+	@$(PY) scripts/bench.py --workloads= --prefill 32768,131072 $(ARGS)
+
+evals: ## accuracy, reasoning off: 50 problems each of GSM8K, HumanEval, MATH-500, AIME 2025 (ARGS="--limit 0": all)
+	@$(PY) scripts/evals.py --limit 50 $(ARGS)
+
+queue: ## the benchmarks still to run: starts its own servers, hours, needs the PC to itself
+	@$(PY) docs/benchmarks/2026-12-15-strata-basalt/queue_rest.py $(ONLY) $(DRYRUN)
+
+##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
+
+install: ## Basalt v0.8.0, its CUDA libraries and the NVFP4 pack (about 35 GB): for daily, low-ram, million
 	@$(PY) scripts/install.py --runtime-pin basalt-v0.8.0
 
-install-betelgeuse:
+install-stable: ## Basalt v0.7.3 beside it (the pack is shared): for stable
+	@$(PY) scripts/install.py --skip-model
+
+build-basalt: ## Basalt main from source at the pinned commit, ~3 min (Windows; testing only)
+	@$(PY) scripts/build_basalt.py $(ARGS)
+
+install-betelgeuse: ## Betelgeuse's GGUF files (30 GB); then build-betelgeuse
 	@$(PY) scripts/install.py --stack betelgeuse
 
-build-betelgeuse:
+build-betelgeuse: ## the Betelgeuse engine, built from source (Windows)
 	@$(PY) scripts/build_betelgeuse.py
 
-install-strata:
+install-strata: ## Strata and its Balanced pack (34 GB); then strata-setup
 	@$(PY) scripts/install.py --stack strata
 
-strata-setup:
+strata-setup: ## Strata's run configs for strata and strata-64k (needs the GPU, once)
 	@$(PY) scripts/strata_setup.py --mode long
 	@$(PY) scripts/strata_setup.py --mode fast
+
+##@ Upkeep -- for the records in docs/
+
+selftest: ## check the accuracy graders against the datasets' own answers (no server)
+	@$(PY) scripts/evals.py --selftest
+
+scrub: ## user paths out of a run's logs before committing: make scrub DIR=docs/benchmarks/<run>
+	@$(if $(filter . ./,$(DIR)),$(error make scrub needs DIR=docs/benchmarks/<run>))
+	@$(PY) scripts/scrub.py '$(DIR)'

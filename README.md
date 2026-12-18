@@ -193,7 +193,7 @@ this folder (`gmake` is GNU make's name on this PC; on Linux type `make`):
 gmake check        # free RAM and video memory, and what holds them; changes nothing
 gmake daily        # Basalt v0.8.0, 256K context; opens its chat page at http://127.0.0.1:8090
 gmake stop         # or Ctrl+C in its window
-gmake              # every other preset and tool
+gmake              # every command, by category: servers, everyday, measure, install and build, upkeep
 ```
 
 Anything that speaks OpenAI (`http://127.0.0.1:8090/v1`) or Anthropic (`http://127.0.0.1:8090`) can connect, with any API key
@@ -310,7 +310,7 @@ tokens on novel prose than on JSON or repetitive edits.
 ## Layout
 
 ```
-Makefile                  everyday commands: `make` lists them
+Makefile                  everyday commands: `make` lists them by category (scripts/make_help.py)
 scripts/start.py          the presets behind `make daily` and the others
 scripts/claude_local.py   Claude Code on the local server
 scripts/doctor.py         read-only machine check

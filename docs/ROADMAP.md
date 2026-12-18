@@ -76,7 +76,8 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
 - Ready-made presets and a guide for everyday use of Basalt, Betelgeuse and Strata (`make daily`, [GUIDE](GUIDE.md)), each started and
   tried; Claude Code on the local server (`make claude`).
 - Every PowerShell script replaced by a Python one behind a Makefile, so the repo also runs on Linux (the installs were tried in
-  WSL; serving there wasn't).
+  WSL; serving there wasn't). `make` lists the targets by category: servers, everyday, measure (`bench-read` for the
+  ~135K-token read), install and build, upkeep (2026-12-17).
 - Record: journal per day, the Bible, LANDSCAPE, BENCHMARKS, reports 1–12 in `docs/reports/`, working files archived.
 
 ## Phase 2: now (stopped 2026-12-15 20:28; nothing runs until it is started again)

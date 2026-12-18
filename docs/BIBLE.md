@@ -302,6 +302,12 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-271 | 21:32–21:34 | The scripts on Linux | WSL Ubuntu 24.04 (8 GB of RAM), throwaway folder; Linux builds pinned for Basalt v0.8.0 / v0.7.3, llama.cpp b12977, its CUDA 13.5 libraries, Strata v0.2.32 | Dry runs, doctor, stop and queue work; all five downloads match their hashes and install; Basalt and `nvidia-smi` see the RTX 5080. Serving not tested; source builds stay Windows-only | FOUND | [journal](journal/2026-12-15.md#a-guide-presets-and-scripts-that-run-on-linux-too-20452200) | A Linux PC or dual boot with this card |
 | B-272 | 20:47, 21:40 | API key when other devices may connect | `LISTEN=` any address but this PC's own makes `<LOCALLM_HOME>/api-key.txt` and passes `--api-key-file`; tested on 127.0.0.2 | Requests without the key get 401, with it 200, on Basalt and Betelgeuse. Not set up for Strata. No second device tried | ADOPTED | [journal](journal/2026-12-15.md#a-guide-presets-and-scripts-that-run-on-linux-too-20452200) | The user connects a second device |
 
+## 2026-12-17
+
+| ID | Time | Item | What was done (conditions) | Result | Outcome | Evidence | Re-test when |
+|---|---|---|---|---|---|---|---|
+| B-273 | evening, checks 20:20–20:30 | The Makefile in categories (the user's request) | `make` / `make help` prints Servers, Everyday, Measure, Install and build, Upkeep and the settings from the Makefile's own `##@` / `##` lines (`scripts/make_help.py`); new targets `bench-read`, `evals`, `install-stable`, `build-basalt`, `selftest`, `scrub`, setting `DRY=1`; checked on Windows and WSL Ubuntu 24.04 | Help, dry runs, `selftest`, both install targets (nothing downloaded) and `scrub`'s refusal without `DIR` work on both; `bench-read` / `bench` / `evals` not run against a server (10.5 GiB available) | ADOPTED | [journal](journal/2026-12-17.md) | — |
+
 ## Index by subject
 
 IDs can appear under more than one subject.
@@ -391,7 +397,7 @@ IDs can appear under more than one subject.
 ### Tooling
 
 - Scripts: B-001 (doctor, install, serve, bench, common), B-028 (`matrix.py`), B-035 (qwen4_fast stack), B-044 (`doctor` VRAM), B-045 (`report.py`), B-060, B-061 (`sweep.py`), B-074, B-091, B-099 (`ballast.py`), B-104, B-115, B-122 (`vram_ballast.py`), B-129 (kernel pools recorded), B-140 (`longctx`), B-153, B-161, B-163, B-170, B-179, B-194 (`build_basalt.ps1`), B-207 (`save_reports.py`), B-256 (`awake.py`, atomic `matrix.json`).
-- Everyday use: B-267 (presets, GUIDE), B-268 (Claude Code), B-272 (API key). Python and Makefile instead of PowerShell: B-269, B-270; Linux: B-271.
+- Everyday use: B-267 (presets, GUIDE), B-268 (Claude Code), B-272 (API key), B-273 (Makefile categories). Python and Makefile instead of PowerShell: B-269, B-270; Linux: B-271.
 - Workloads: B-028 (3D Snake), B-046 (agent task), B-140 (longctx).
 - Tooling bugs fixed: B-024–B-026, B-029, B-066, B-067, B-068, B-104, B-114, B-179.
 - Open tooling work: B-218.

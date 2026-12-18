@@ -37,7 +37,7 @@ games it repeated itself until the length limit. If you see that, use `gmake sta
 
 | Type | What it does |
 |---|---|
-| `gmake` | lists everything below |
+| `gmake` | lists every command by category: servers, everyday, measure, install and build, upkeep |
 | `gmake check` | free RAM and video memory, and which programs hold them |
 | `gmake daily` | starts the server and opens the chat page |
 | Ctrl+C in that window, or `gmake stop` in another | stops it and gives the memory back |
@@ -61,8 +61,8 @@ Only one server runs at a time, always at port 8090.
 | `strata` / `strata-64k` | Strata on its own pack | 262,144 / 65,536 | 16 GiB |
 
 Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--vision off"`. Basalt's flags are described in
-`%LOCALAPPDATA%\locallm\runtime\basalt-v0.8.0\docs`. `python scripts/start.py daily --dry-run` prints the full command
-without starting anything, if you want to see what a preset does or run it yourself.
+`%LOCALAPPDATA%\locallm\runtime\basalt-v0.8.0\docs`. `gmake daily DRY=1` prints the full command without starting
+anything, if you want to see what a preset does or run it yourself.
 
 ## Use it
 
@@ -145,6 +145,20 @@ A pack has to be added to `config/pins.json` first (address, revision, SHA-256),
 downloads it. Anything that exists only as a GGUF file needs Betelgeuse or llama.cpp, and tuned settings of its own: the
 `betelgeuse` preset's are for this model.
 
+## Measure it
+
+With a server running, in a second terminal. The numbers depend on free RAM at the server's start (`gmake check`).
+
+| Type | What it measures |
+|---|---|
+| `gmake bench-read` | read tok/s and time to the first word at 32K and ~135K-token prompts, 3 of each (needs a 256K preset; on `daily` each 135K read takes ~7 s) |
+| `gmake bench` | read / write / total tok/s on short tasks: prose, code, JSON and an edit, 3 runs each, up to 768 tokens out |
+| `gmake evals` | accuracy with reasoning off: 50 problems each of GSM8K, HumanEval and MATH-500, plus AIME 2025's 30 |
+
+`ARGS` passes the script's own flags: `gmake bench ARGS="--thinking"` leaves reasoning on, `gmake evals ARGS="--limit 0"`
+runs every problem (hours). The benchmarks still to run for this repo are `gmake queue`: they start their own servers and need
+the PC to themselves for hours.
+
 ## When something is wrong
 
 | What you see | Why | What to do |
@@ -192,7 +206,8 @@ make install              # Basalt v0.8.0 and the model, about 35 GB, every file
 make daily
 ```
 
-`make install-strata` then `make strata-setup`, and `make install-betelgeuse` then `make build-betelgeuse`, add the other two.
+`make install-stable` adds Basalt v0.7.3 for `stable` (the model is shared). `make install-strata` then `make strata-setup`, and
+`make install-betelgeuse` then `make build-betelgeuse`, add the other two.
 Everything goes into `%LOCALAPPDATA%\locallm` (Linux: `~/.local/share/locallm`); set `LOCALLM_HOME` to put it on another
 drive.
 
