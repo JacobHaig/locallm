@@ -236,6 +236,12 @@ def main():
     p.add_argument("--eval-limit", type=int, default=0, help="first N problems of each set (0: all)")
     p.add_argument("--vram-ballast-mib", type=int, default=0,
                    help="once the server is ready, hold this much VRAM (scripts/vram_ballast.py) while it is benchmarked")
+    p.add_argument("--hold-vram-free-gib", type=float, default=0,
+                   help="before each server starts, hold VRAM until only this much is free, so the engine sizes itself as "
+                        "on a smaller card (10 GB card driving a desktop: ~8.5); released after its session")
+    p.add_argument("--hold-ram-avail-gib", type=float, default=0,
+                   help="before each server starts, hold RAM until only this much is available (scripts/ballast.py), as "
+                        "on a PC with less RAM; released after its session")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-matrix"))
     a = p.parse_args()
     os.makedirs(os.path.join(a.out, "games"), exist_ok=True)
@@ -269,12 +275,14 @@ def main():
             cmd += ["--engine-args=" + cfg["engine_args"]]
         if a.runtime:
             cmd += ["--runtime", a.runtime]
+        held = hold_memory(a.hold_vram_free_gib, a.hold_ram_avail_gib, log)
         eng0 = engine_log_sizes()
         t_start = time.time()
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
         session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
                    "load_only": a.load_only, "vram_used_before_mib": used0, **ram_free_mib(),
-                   "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", "")}
+                   "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", ""),
+                   **({"held": held["facts"]} if held["facts"] else {})}
         if a.runtime:  # a Basalt built from source (scripts/build_basalt.py): which commit, what was reverted
             session["runtime"] = a.runtime
             built = os.path.join(common.RUNTIME, a.runtime, "locallm-build.json")
@@ -308,6 +316,7 @@ def main():
             for ln in entry["placement"]:
                 log("  | " + ln)
             log(f"  placed: {session['placed']}")
+            io0, made = common.server_io(), 0  # from here on, a file read by the server comes off the SSD
             if a.vram_ballast_mib:  # another program takes VRAM after the server has sized itself
                 vb = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "vram_ballast.py"), "--mib",
                                        str(a.vram_ballast_mib)], stdout=subprocess.PIPE, text=True)
@@ -324,6 +333,7 @@ def main():
                                           os.path.join(a.out, "games"), f"-{slug}-reason-{rmode}", log, a.agent_context)
                     for w in res.values():
                         w["session"] = session["at"]
+                        made += sum(r.get("tokens") or 0 for r in w.get("runs", []))
                     entry.setdefault(f"reasoning_{rmode}", {}).update(res)
                     save_json(data, jpath)
                 for name in [e for e in a.evals.split(",") if e]:
@@ -357,9 +367,14 @@ def main():
             log("ERROR " + entry["error"])
             traceback.print_exc()
         finally:
-            if vb:
-                vb.terminate()  # through its own handle: never by image name (python.exe runs this too)
-                vb.wait()
+            if "io0" in locals():
+                session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made)
+                log(f"  disk in tests: {session['disk_in_tests']}")
+                del io0
+            for h in [vb] + held["procs"]:
+                if h:
+                    h.terminate()  # through its own handle: never by image name (python.exe runs this too)
+                    h.wait()
             session["standby_events"] = awake.standby_events(t_start)  # the display went off; clocks hold (BIBLE B-260)
             if session["standby_events"]:
                 log(f"  note: the display went off or on {session['standby_events']} times during this run")
@@ -371,6 +386,46 @@ def main():
     save_json(data, jpath)
     write_md(data, os.path.join(a.out, "matrix.md"))
     log(f"\nwrote {jpath} and matrix.md")
+
+
+# File reads per generated token during the tests. Basalt's n-gram table read with --ple-io direct measured 49-74 KiB
+# per token (2026-12-21); experts streamed from the SSD are megabytes per token (each NVFP4 expert is ~1.7 MB).
+NO_SSD_KIB, TABLE_KIB = 4, 512
+
+
+def hold_memory(vram_free_gib, ram_avail_gib, log):
+    """Hold VRAM and RAM before a server starts, so it sizes itself as on a machine with only this much free. Returns
+    {"procs": [...] to stop after the session, "facts": {...} for the session}."""
+    procs, facts = [], {}
+    if vram_free_gib:
+        hold = common.gpu_free_mib() - int(vram_free_gib * 1024)
+        facts["vram_free_target_gib"] = vram_free_gib
+        if hold > 0:
+            vb = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "vram_ballast.py"), "--mib", str(hold),
+                                   "--minutes", "720"], stdout=subprocess.PIPE, text=True)
+            facts["vram_line"] = vb.stdout.readline().rstrip() or "vram ballast: no output"
+            procs.append(vb)
+        facts["vram_free_mib"] = common.gpu_free_mib()
+        log(f"  holding VRAM: {facts.get('vram_line', 'nothing to hold')}; free now {facts['vram_free_mib']} MiB")
+    if ram_avail_gib:
+        rb = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "ballast.py"), "--target-avail-gib",
+                               str(ram_avail_gib), "--minutes", "720"], stdout=subprocess.PIPE, text=True)
+        facts["ram_line"] = rb.stdout.readline().rstrip() or "ballast: no output"
+        facts["ram_avail_target_gib"] = ram_avail_gib
+        procs.append(rb)
+        log(f"  holding RAM: {facts['ram_line']}")
+    return {"procs": procs, "facts": facts}
+
+
+def disk_in_tests(before, after, placed, tokens):
+    """What the server read and wrote from files between load and the end of its tests, per generated token, and what
+    came off the SSD: "none", "lookup table" (Basalt's n-gram rows), or "weights" (experts placed on the SSD at start,
+    or reads at expert size). The no-SSD rule passes only on "none"."""
+    read, written = (after[k] - before[k] for k in ("read_bytes", "write_bytes"))
+    per_token = read / 1024 / max(tokens, 1)
+    ssd = "weights" if placed.get("ssd_gib") or per_token >= TABLE_KIB else "lookup table" if per_token >= NO_SSD_KIB else "none"
+    return {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens,
+            "read_kib_per_token": round(per_token, 1), "ssd": ssd, "no_ssd": ssd == "none"}
 
 
 def save_json(data, path):
@@ -392,13 +447,18 @@ def write_md(data, path):
     f = bench.fmt
     lines = ["Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent) of each task's median write tok/s "
              "and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out.", "",
-             "| Config | Reasoning | average write tok/s | average total tok/s | tasks |", "|---|---|---:|---:|---:|"]
+             "| Config | Reasoning | average write tok/s | average total tok/s | tasks | no SSD (file reads per token in tests) |",
+             "|---|---|---:|---:|---:|---|"]
     for key, e in data["results"].items():
         for rmode in ("off", "on"):
             r = e.get(f"reasoning_{rmode}")
             av = bench.averages(r) if r else {"tasks": 0}
             if av["tasks"] == len(bench.ALL):
-                lines.append(f"| {key} | {rmode} | {f(av['write'], '.0f')} | {f(av['total'], '.0f')} | {av['tasks']}/6 |")
+                disk = [ss["disk_in_tests"] for ss in e.get("sessions", []) if "disk_in_tests" in ss]
+                worst = max(disk, key=lambda d: d["read_kib_per_token"]) if disk else None
+                ssd = ("yes" if worst["no_ssd"] else f"**no**: {worst['ssd']}") + \
+                    f" ({worst['read_kib_per_token']:.0f} KiB/token)" if worst else "not measured"
+                lines.append(f"| {key} | {rmode} | {f(av['write'], '.0f')} | {f(av['total'], '.0f')} | {av['tasks']}/6 | {ssd} |")
     lines += ["", "| Config | Reasoning | " + " | ".join(bench.SHORT) + " | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |",
              "|---|---|" + "---:|" * (len(bench.SHORT) + 5)]
     for key, e in data["results"].items():

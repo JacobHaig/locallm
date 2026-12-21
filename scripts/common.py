@@ -385,6 +385,38 @@ def kill_tree(pid):
             pass
 
 
+class _IoCounters(ctypes.Structure):
+    _fields_ = [(n, ctypes.c_ulonglong) for n in ("reads", "writes", "others", "read_bytes", "write_bytes", "other_bytes")]
+
+
+def server_io():
+    """Bytes this repo's servers (processes under <HOME>/runtime) have read and written so far, summed: their own file
+    reads, such as weights streamed from the SSD. Paging (mapped files, the page file) is not in it."""
+    root = os.path.normcase(os.path.abspath(RUNTIME)) + os.sep
+    out = {"read_bytes": 0, "write_bytes": 0}
+    for pid, path in processes().items():
+        if not os.path.normcase(path).startswith(root):
+            continue
+        if WIN:
+            k = ctypes.WinDLL("kernel32")
+            k.OpenProcess.restype = wintypes.HANDLE
+            h, io = k.OpenProcess(0x1000, False, pid), _IoCounters()
+            if h and k.GetProcessIoCounters(wintypes.HANDLE(h), ctypes.byref(io)):
+                out["read_bytes"] += io.read_bytes
+                out["write_bytes"] += io.write_bytes
+            if h:
+                k.CloseHandle(wintypes.HANDLE(h))
+            continue
+        try:
+            with open(f"/proc/{pid}/io") as f:
+                fields = dict(ln.split(":") for ln in f if ":" in ln)
+            out["read_bytes"] += int(fields["read_bytes"])
+            out["write_bytes"] += int(fields["write_bytes"])
+        except (OSError, KeyError, ValueError):
+            pass
+    return out
+
+
 def stop_servers():
     """Stop every process that runs from <HOME>/runtime, and nothing else: another program's llama-server stays. Returns
     the names of what was stopped."""
