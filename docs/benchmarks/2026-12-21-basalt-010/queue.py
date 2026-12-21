@@ -15,6 +15,9 @@ strict     Can Basalt's own settings make room for the table in RAM? STQ 4.0 and
            less pinned), and STQ 4.0 also with --ram-reserve-mib 1024 (its floor; 1024 with vision on fails to start).
 stq25      The STQ 2.5 v3 pack (KLD 0.166, top-1 90.15%; downloads 26.5 GB): its experts nearly all fit the card, so the table
            in RAM may pass. Load-only both ways, then two full runs each way, alternating, and MATH-500 (50) per run.
+chunks     STQ 2.5 with the table in RAM re-read experts from the SSD on every long prompt: a prompt chunk lends 2,257 GPU
+           expert slots (8K chunks) and only 1,059 had a RAM copy. Smaller chunks lend fewer: --prefill 4096 and 2048,
+           and 2048 with --vision off (0.8 GiB more RAM for copies). Is there a chunk that reads no weights?
 engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
            b13569, and Betelgeuse with the table in RAM (--lazy-mode off), all on the UD-IQ4_XS GGUF at 64K: the six tasks
            off and on, reads, MATH-500 (50), like the 2026-12-15 GGUF head-to-head.
@@ -112,6 +115,11 @@ def ple_ram():
     matrix("stq4-v0.10.0-pleram", "stq4:long", "v0.10.0", "-pleram", f"{STQ} --ple-io ram", *TASKS, *READS)
 
 
+def chunks():
+    for name, extra in (("c4096", "--prefill 4096"), ("c2048", "--prefill 2048"), ("c2048-novision", "--prefill 2048 --vision off")):
+        matrix(f"stq25-ram-{name}", "stq25:long", "v0.10.0", f"-ram-{name}", f"{extra} --ple-io ram", *TASKS, *READS)
+
+
 def stq4():
     for i in (1, 2):
         matrix(f"stq4-v0.10.0-{i}", "stq4:long", "v0.10.0", f"-{i}", STQ, *TASKS, *READS)
@@ -193,7 +201,7 @@ def evals():
            "humaneval,math500,aime25", "--no-prefill")
 
 
-STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
+STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
