@@ -189,6 +189,7 @@ python scripts/serve.py [--mode long|fast|mtp|max] [--engine-args="..."] [--runt
 python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp|flyx [--mode fast|long]
 python scripts/awake.py python <queue.py>              # keep the PC out of standby while a queue runs
 python scripts/scrub.py docs/benchmarks/<dir>          # user paths out of logs, before committing them
+python scripts/scrub.py --stage <file>                 # the same into git's index only, for a file a queue still writes
 python scripts/build_basalt.py [--revert <commit> --suffix <name>]   # Basalt main from source -> runtime/basalt-<sha>
 python scripts/bench.py --workloads all [--thinking] [--prefill 4096,32768] [--json out.json]
 python scripts/matrix.py --configs nvfp4:long,nvfp4:fast [--workloads agent --no-prefill --merge] [--engine-args "..." --tag @x]
