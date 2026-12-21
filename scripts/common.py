@@ -329,6 +329,23 @@ def gpu_free_mib():
     return int(r[0]) if r else -1
 
 
+def pagefile_used_mib():
+    """How much of the page file holds data (Windows: its size times "% Usage"; Linux: swap in use), or None. Data only
+    gets there by being written to the disk, so a rise during a run is a lower bound on what paging wrote."""
+    if not WIN:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            kb = {ln.split(":")[0]: int(ln.split()[1]) for ln in f}
+        return (kb["SwapTotal"] - kb["SwapFree"]) // 1024
+    m = memory_gib()
+    try:
+        out = subprocess.run(["typeperf", r"\Paging File(_Total)\% Usage", "-sc", "1"], capture_output=True, text=True,
+                             timeout=30).stdout
+        pct = float(out.splitlines()[2].split(",")[1].strip('"'))
+    except (OSError, IndexError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return int((m["commit_limit"] - m["total"]) * 1024 * pct / 100)
+
+
 def gpu_total_mib():
     r = nvidia_smi("memory.total")
     return int(r[0]) if r else -1

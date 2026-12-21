@@ -329,7 +329,8 @@ def averages(results):
 def ram_free_mib():
     """Available RAM and free commit."""
     m = common.memory_gib()
-    return {"ram_free_mib": int(m["avail"] * 1024), "commit_free_mib": int(m["commit_free"] * 1024), **kernel_pools_mib()}
+    return {"ram_free_mib": int(m["avail"] * 1024), "commit_free_mib": int(m["commit_free"] * 1024), **kernel_pools_mib(),
+            "pagefile_used_mib": common.pagefile_used_mib()}
 
 
 def kernel_pools_mib():

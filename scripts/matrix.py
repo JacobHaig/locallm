@@ -311,7 +311,7 @@ def main():
             entry["model"] = model
             entry["load_s"] = round(time.time() - t, 1)
             entry["vram_used_after_load_mib"] = gpu_used_mib()
-            entry["after_load"] = ram_free_mib()
+            entry["after_load"] = session["after_load"] = ram_free_mib()
             logf.flush()
             entry["placement"] = session["placement"] = placement_lines(logpath, 20, logstart)
             session["placed"] = placement_numbers(session["placement"])
@@ -382,6 +382,7 @@ def main():
             log("ERROR " + entry["error"])
             traceback.print_exc()
         finally:
+            session["at_end"] = ram_free_mib()  # before the server stops: what the run left (page file in use, RAM)
             if io0 is not None:  # the run failed during its tests
                 session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made)
                 log(f"  disk in tests: {session['disk_in_tests']}")
