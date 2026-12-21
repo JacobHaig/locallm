@@ -49,6 +49,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | llama.cpp b13569 · UD-IQ4_XS · 64K, no mmap, `-fitt 2048`, 22.6 GiB free; **no SSD reads** | 68 | 108 | 108 | 126 | 109 | 2,168 (23K); 2,216 (33K); 2,222 (61K) | 1.8 GB |
 | 2026-12-21 | Betelgeuse c4a4d2f · UD-IQ4_XS · 64K, n-gram table in RAM (`--lazy-mode off`), 22.6 GiB free; paged 287 MiB | 90 | 132 | 160 | 252 | 166 | 5,957 (23K); 5,613 (33K); 6,112 (61K) | 1.7 GB |
 | 2026-12-21 | FLYX v0.4.1 · UD-IQ4_XS · 64K, fp8 KV, table in RAM, 21.0 GiB free; paged 1,705 MiB, failed with reasoning on | 90 | 100 | 120 | 167 | 113 | 3,681 (23K) | 1.7 GB |
+| 2026-12-21 | Basalt v0.10.0 · **STQ 4.0** · long, 8K chunks, 22.1–22.4 GiB free (`@v0.10.0-1..2`, 2 starts, the faster shown) | 235 | 409 | 534 | 752 | 439 | 7,984 (33K); 8,200 (135K) | 1.8 GB |
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 30B STQ 3.0** (dense, `--spec 0`, int8 KV) · 160K, **7 GiB of RAM held**; no SSD reads | 70 | 70 | 70 | 69 | 69 | – (see 16:04) | 0.9 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
@@ -70,6 +71,53 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-21 (16:34): STQ 4.0 writes 2–9% slower than NVFP4 and reads 2.3–2.6× slower; the n-gram table in RAM costs NVFP4 half its writing and puts experts on the SSD
+
+**Question.** Basalt's STQ 4.0 pack is more faithful to the full model than NVFP4 (KLD 0.0628 against 0.0721, Basalt's
+precision page) with 1.7 GiB fewer bytes of experts. Is it as fast? And in full runs, what does keeping the n-gram table
+in RAM (`--ple-io ram`, so the SSD sees no table reads) cost each pack?
+
+**How to read the numbers.** As at 16:04: write tok/s = (output tokens − 1) ÷ seconds from the first to the last output
+token; total tok/s = output tokens ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the first output token,
+that wait beside it. Higher is better, except the wait. Averages are the mean over the six tasks of each task's median
+(3 runs).
+
+**Inputs.** Basalt v0.10.0, 256K context, nvfp4 KV, 8K prompt chunks for STQ 4.0 (16K for NVFP4 with the table in RAM,
+from `serve.py`'s rule), the user's apps open, 16:04–16:34. STQ 4.0 as `serve.py` starts it (the table read from the
+SSD): two starts, 22.1 and 22.4 GiB of RAM available, 1.6–1.8 GB of VRAM in use at start. With the table in RAM: one start
+each, NVFP4 at 21.5 GiB / 0.7 GB, STQ 4.0 at 22.8 GiB / 0.8 GB. NVFP4 with the table on the SSD is 09:50's three starts
+(20.2–20.7 GiB). Tasks as at 09:50; reads of 32,970 and 135,185 tokens; no accuracy sets in these steps.
+
+**Reading.**
+
+| Setup | 32,970 tokens | 135,185 tokens |
+|---|---:|---:|
+| NVFP4, table on the SSD (09:50, 3 starts) | 18,618–19,671 read tok/s (1.7–1.8 s) | 18,758–19,522 (6.9–7.2 s) |
+| STQ 4.0, table on the SSD (2 starts) | 7,487–7,984 (4.1–4.4 s) | 8,190–8,200 (16.5–16.6 s) |
+| NVFP4, table in RAM | 5,418 (6.2 s) | 7,705 (17.5 s) |
+| STQ 4.0, table in RAM | 5,362 (6.2 s) | stopped by Basalt's RAM guard ("2006 MiB free < 2048 MiB") |
+
+**Writing** (average write / total tok/s; per task, reasoning off, write tok/s: prose, code, JSON, edit, game, agent):
+
+| Setup | reasoning off | reasoning on | per task, off | SSD verdict |
+|---|---:|---:|---|---|
+| NVFP4, table on the SSD (09:50, median of 3) | **511 / 478** | **380 / 364** | 241, 448, 545, 786, 472, 535 | lookup table (~30 KiB a token) |
+| STQ 4.0, table on the SSD, start 1 | 487 / 442 | 378 / 368 | 235, 409, 534, 752, 439, 552 | lookup table (29.5 KiB) |
+| STQ 4.0, table on the SSD, start 2 | 470 / 432 | 369 / 340 | 226, 409, 487, 723, 445, 528 | lookup table (30.1 KiB) |
+| STQ 4.0, table in RAM | 399 / 367 | 308 / 294 | 230, 356, 458, 624, 337, 392 | **weights** (1,016 KiB a token; 1.0 GiB of experts on the SSD; page file +399 MiB) |
+| NVFP4, table in RAM | 272 / 258 | 160 / 156 | 195, 159, 395, 555, 164, 161 | **weights** (1,777 KiB a token; 6.8 GiB of experts on the SSD) |
+
+STQ 4.0 writes 2–9% slower than NVFP4 per start with reasoning off (470–487 against 498–516) and about the same with it on
+(369–378 against 372–386), and reads 32K to 135K prompts 2.3–2.6× slower (inferred, not measured: STQ unpacks its trellis
+codes while reading, NVFP4 is the card's own format). All six games parsed in each start. With the table in RAM, both packs lose RAM for
+experts and Basalt puts some on the SSD, as the load-only starts showed at 09:21 ([B-282](BIBLE.md)): NVFP4 writes 47%
+slower with reasoning off and 58% slower with it on, STQ 4.0 17% and 18%.
+
+**Decision.** NVFP4 stays the default: STQ 4.0's lower KLD has not been checked against accuracy sets here, and it costs
+reading speed the user's 135K-token work needs. The table in RAM is no way around the SSD for either pack on 32 GB of
+RAM. Raw data: [benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/) (`console-stq4-*.log`,
+`console-*-pleram.log`).
 
 ## 2026-12-21 (16:04): other machines' memory on this 5080: only Muse Glimmer STQ 3.0 passes, at 69 tok/s; no Qwen4 setup passes with 8.5 GiB of VRAM or 7 GiB of RAM
 

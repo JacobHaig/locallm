@@ -42,6 +42,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse3:long@f4f4a07-ram7 | on | 68 | 67 | 6/6 | yes (0 KiB/token) |
 | stq4:long@v0.10.0-vram8.5-ram7 | off | 60 | 57 | 6/6 | **no**: weights (4052 KiB/token) |
 | stq4:long@v0.10.0-vram8.5-ram7 | on | 59 | 55 | 6/6 | **no**: weights (4052 KiB/token) |
+| nvfp4:long@v0.10.0-pleram | off | 272 | 258 | 6/6 | **no**: weights (1776 KiB/token) |
+| nvfp4:long@v0.10.0-pleram | on | 160 | 156 | 6/6 | **no**: weights (1776 KiB/token) |
+| stq4:long@v0.10.0-pleram | off | 399 | 367 | 6/6 | **no**: weights (1016 KiB/token) |
+| stq4:long@v0.10.0-pleram | on | 308 | 294 | 6/6 | **no**: weights (1016 KiB/token) |
+| stq4:long@v0.10.0-1 | off | 487 | 442 | 6/6 | **no**: lookup table (30 KiB/token) |
+| stq4:long@v0.10.0-1 | on | 378 | 368 | 6/6 | **no**: lookup table (30 KiB/token) |
+| stq4:long@v0.10.0-2 | off | 470 | 432 | 6/6 | **no**: lookup table (30 KiB/token) |
+| stq4:long@v0.10.0-2 | on | 369 | 340 | 6/6 | **no**: lookup table (30 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -85,6 +93,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse3:long@f4f4a07-ram7 | on | 69 | 69 | 69 | 69 | 67 | 10048 (8520) | 148s | 3/3 | 99 / 339 |
 | stq4:long@v0.10.0-vram8.5-ram7 | off | 49 | 37 | 62 | 96 | 56 | 2310 (0) | 49s | 3/3 | 92 / 85 |
 | stq4:long@v0.10.0-vram8.5-ram7 | on | 69 | 53 | 54 | 76 | 48 | 2637 (1169) | 59s | 2/3 | 93 / 89 |
+| nvfp4:long@v0.10.0-pleram | off | 195 | 159 | 395 | 555 | 164 | 2333 (0) | 15s | 3/3 | 89 / 112 |
+| nvfp4:long@v0.10.0-pleram | on | 155 | 144 | 154 | 228 | 127 | 4017 (2319) | 33s | 3/3 | 89 / 113 |
+| stq4:long@v0.10.0-pleram | off | 230 | 356 | 458 | 624 | 337 | 2176 (0) | 6s | 3/3 | 92 / 186 |
+| stq4:long@v0.10.0-pleram | on | 220 | 264 | 335 | 450 | 274 | 3326 (1919) | 13s | 3/3 | 94 / 192 |
+| stq4:long@v0.10.0-1 | off | 235 | 409 | 534 | 752 | 439 | 2388 (0) | 5s | 3/3 | 93 / 216 |
+| stq4:long@v0.10.0-1 | on | 252 | 315 | 451 | 481 | 361 | 9252 (7820) | 26s | 3/3 | 97 / 241 |
+| stq4:long@v0.10.0-2 | off | 226 | 409 | 487 | 723 | 445 | 2234 (0) | 5s | 3/3 | 95 / 219 |
+| stq4:long@v0.10.0-2 | on | 217 | 299 | 431 | 541 | 338 | 5507 (3724) | 15s | 3/3 | 96 / 223 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -130,6 +146,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse3:long@f4f4a07-ram7 | on | 22,059 | 2,580 | 66 | 63 | 17 | 8.5s | 196s | 12393 (8947) | 3/3 |
 | stq4:long@v0.10.0-vram8.5-ram7 | off | 23,401 | 1,976 | 61 | 50 | 50 | 11.8s | 66s | 3479 (0) | 3/3 |
 | stq4:long@v0.10.0-vram8.5-ram7 | on | 23,397 | 1,908 | 54 | 51 | 20 | 12.3s | 207s | 10470 (5406) | 3/3 |
+| nvfp4:long@v0.10.0-pleram | off | 23,401 | 4,314 | 161 | 129 | 129 | 5.4s | 27s | 3532 (0) | 3/3 |
+| nvfp4:long@v0.10.0-pleram | on | 23,399 | 5,016 | 149 | 140 | 64 | 4.7s | 73s | 11113 (6447) | 3/3 |
+| stq4:long@v0.10.0-pleram | off | 23,399 | 5,011 | 392 | 244 | 244 | 4.7s | 14s | 3298 (0) | 3/3 |
+| stq4:long@v0.10.0-pleram | on | 23,398 | 5,431 | 302 | 264 | 87 | 4.3s | 46s | 11482 (7249) | 3/3 |
+| stq4:long@v0.10.0-1 | off | 23,401 | 7,566 | 552 | 365 | 365 | 3.1s | 9s | 3366 (0) | 3/3 |
+| stq4:long@v0.10.0-1 | on | 23,401 | 7,866 | 409 | 380 | 147 | 3.0s | 28s | 9959 (5851) | 3/3 |
+| stq4:long@v0.10.0-2 | off | 23,401 | 7,372 | 528 | 346 | 346 | 3.2s | 10s | 3395 (0) | 3/3 |
+| stq4:long@v0.10.0-2 | on | 23,399 | 7,421 | 389 | 346 | 148 | 3.2s | 28s | 9722 (5555) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -170,6 +194,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-vram8.5 | 32,972 | 6,211 | 6,311 | 5.4s |
 | stq4:long@v0.10.0-ram7 | 32,971 | 5,430 | 5,545 | 6.4s |
 | stq4:long@v0.10.0-vram8.5-ram7 | 32,970 | 1,944 | 1,992 | 17.0s |
+| nvfp4:long@v0.10.0-pleram | 32,971 | 5,418 | 5,616 | 6.2s |
+| nvfp4:long@v0.10.0-pleram | 135,185 | 7,705 | 7,893 | 17.5s |
+| stq4:long@v0.10.0-pleram | 32,972 | 5,362 | 5,438 | 6.2s |
+| stq4:long@v0.10.0-pleram | prefill_128k | failed: RuntimeError: server error: {'type': 'server_error', 'message': 'RAM low (2006 MiB free < 2048 MiB guard): request stopped; other programs took 93 MiB since the engine was ready'} | | |
+| stq4:long@v0.10.0-1 | 32,970 | 7,984 | 8,096 | 4.1s |
+| stq4:long@v0.10.0-1 | 135,185 | 8,200 | 8,269 | 16.6s |
+| stq4:long@v0.10.0-2 | 32,972 | 7,487 | 7,602 | 4.4s |
+| stq4:long@v0.10.0-2 | 135,186 | 8,190 | 8,247 | 16.5s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
