@@ -209,10 +209,13 @@ def install_model(name):
                     ok(f"linked {f} from {other}")
     missing = [f for f in [*m["files"], *m.get("extra_files", [])] if not os.path.exists(path(f))]
     if missing:
-        free, need = shutil.disk_usage(dest).free, m["bytes"] + 2 * 2**30
+        # On the Windows drive, leave room for the page file: a Basalt start grows it by up to ~20 GB (AGENTS.md)
+        system = WIN and os.path.splitdrive(dest)[0].upper() == os.environ.get("SystemDrive", "C:").upper()
+        free, need = shutil.disk_usage(dest).free, m["bytes"] + (20 if system else 2) * 2**30
         if free < need:
-            die(f"not enough disk on {dest}: {free / 2**30:.1f} GB free, {need / 2**30:.1f} GB needed for '{name}'. "
-                "Free space, or set LOCALLM_HOME to another drive.")
+            die(f"not enough disk on {dest}: {free / 2**30:.1f} GB free, {need / 2**30:.1f} GB needed for '{name}'"
+                + (" (its size plus 20 GB for the page file to grow)" if system else "") +
+                ". Free space, or set LOCALLM_HOME to another drive.")
         step(f"Downloading {name} ({m['bytes'] / 2**30:.1f} GB) from {m['repo']}@{m['revision'][:8]}")
         hf = [shutil.which("hf")] if shutil.which("hf") else \
             ["uvx", "--from", "huggingface_hub[cli]", "hf"] if shutil.which("uv") else \
