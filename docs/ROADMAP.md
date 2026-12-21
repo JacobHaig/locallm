@@ -95,11 +95,14 @@ gmake queue                  # all of it; gmake queue ONLY=versions runs one par
 | Order | Step | Why | State |
 |---:|---|---|---|
 | 1 | `placement`: NVFP4 and STQ 4.0, the n-gram table on the SSD and in RAM, load-only | does any full-size pack keep its weights off the SSD? | **done**: no, 4.9-6.7 GiB of experts go to the SSD (B-282) |
-| 2 | `versions`: v0.10.0 against v0.8.0, three starts each, reasoning off and on, 32K / 131K reads | the newest release (2026-12-19) | running |
-| 3 | `strict`: the table in RAM with `--vision off`, and `--ram-reserve-mib 1024` | can Basalt's own settings make room? | queued |
-| 4 | `stq25`: STQ 2.5 v3 (26.5 GB download), table on the SSD against in RAM, two starts each, MATH-500 (50) | its experts nearly all fit the card: the strict rule may pass, at KLD 0.166 | queued |
-| 5 | `engines`: FLYX v0.4.1 (`--ple host`), L0xRE v0.1.8.2, llama.cpp b13569, Betelgeuse `--lazy-mode off` | engines that keep the table in RAM; newer versions | queued |
-| 6 | `ple-ram`, `stq4`, `loops`, `evals` | the cost of the rule with the full packs; STQ 4.0 (best KLD); v0.10.0's 40 games and accuracy | queued |
+| 2 | `versions`: v0.10.0 against v0.8.0, three starts each, reasoning off and on, 32K / 131K reads | the newest release (2026-12-19) | **done**: 511 / 478 against 460 / 440 average write / total tok/s off, 380 / 364 against 348 / 333 on; reading level (B-284) |
+| 3 | `strict`: the table in RAM with `--vision off`, and `--ram-reserve-mib 1024` | can Basalt's own settings make room? | **done**: no (B-285) |
+| 4 | `stq25`: STQ 2.5 v3, table on the SSD against in RAM, two starts each, MATH-500 (50) | its experts all fit the card: the strict rule may pass, at KLD 0.166 | **done**: 590 / 538 off, 472 / 429 on; reads at half NVFP4's speed; with the table in RAM one start of two passed (B-289) |
+| 5 | `engines`: FLYX v0.4.1 (`--ple host`), L0xRE v0.1.8.2, llama.cpp b13569, Betelgeuse `--lazy-mode off` | engines that keep the table in RAM; newer versions | running (from 10:42) |
+| 6 | `build-main`, `small`: Basalt main `f4f4a07` with the Inkling and Muse families; Inkling 2 Mini, Muse Glimmer 1.5 STQ 3.0 / 2.5 (47.8 GB of downloads) | smaller models that fit the card whole | queued |
+| 7 | `tiers`: a 10 GB card, a 16 GB-RAM PC and both (memory held before each start), over NVFP4, STQ 4.0, STQ 2.5, FLYX and the small models | the tier table and `make fit` | queued |
+| 8 | `ple-ram`, `stq4`, `loops`, `evals` | the cost of the rule with the full packs; STQ 4.0 (best KLD); v0.10.0's 40 games and accuracy | queued |
+| 9 | `chunks`, `rstrata` (a waiting process starts them after the queue) | 4K / 2K prompt chunks to make STQ 2.5's pass hold; RustingStrata v1.8.7 against v1.8.5 | queued |
 
 The 2026-12-15 queue (`queue_rest.py`) is history: its Basalt items are superseded by v0.10.0; its Strata Compact and
 RAM-reserve items wait for the no-SSD answer.
