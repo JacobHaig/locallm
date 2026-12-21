@@ -32,7 +32,7 @@ DRYRUN = $(if $(DRY),--dry-run)
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
-.PHONY: help $(PRESETS) stop check claude bench bench-read evals queue install versions build-basalt build-betelgeuse \
+.PHONY: help $(PRESETS) stop check claude bench bench-read evals averages queue install versions build-basalt build-betelgeuse \
 	strata-setup selftest scrub
 
 help:
@@ -64,6 +64,9 @@ bench-read: ## read tok/s and time to first token at 32K and ~135K-token prompts
 
 evals: ## accuracy, reasoning off: 50 problems each of GSM8K, HumanEval, MATH-500, AIME 2025 (ARGS="--limit 0": all)
 	@$(PY) scripts/evals.py --limit 50 $(ARGS)
+
+averages: ## overall speed of every committed benchmark: mean write and total tok/s over the six tasks
+	@$(PY) scripts/averages.py
 
 queue: ## the benchmarks still to run: starts its own servers, hours, needs the PC to itself
 	@$(PY) docs/benchmarks/2026-12-15-strata-basalt/queue_rest.py $(ONLY) $(DRYRUN)

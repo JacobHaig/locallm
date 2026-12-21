@@ -390,7 +390,16 @@ def save_json(data, path):
 
 def write_md(data, path):
     f = bench.fmt
-    lines = ["| Config | Reasoning | " + " | ".join(bench.SHORT) + " | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |",
+    lines = ["Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent) of each task's median write tok/s "
+             "and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out.", "",
+             "| Config | Reasoning | average write tok/s | average total tok/s | tasks |", "|---|---|---:|---:|---:|"]
+    for key, e in data["results"].items():
+        for rmode in ("off", "on"):
+            r = e.get(f"reasoning_{rmode}")
+            av = bench.averages(r) if r else {"tasks": 0}
+            if av["tasks"] == len(bench.ALL):
+                lines.append(f"| {key} | {rmode} | {f(av['write'], '.0f')} | {f(av['total'], '.0f')} | {av['tasks']}/6 |")
+    lines += ["", "| Config | Reasoning | " + " | ".join(bench.SHORT) + " | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |",
              "|---|---|" + "---:|" * (len(bench.SHORT) + 5)]
     for key, e in data["results"].items():
         for rmode in ("off", "on"):

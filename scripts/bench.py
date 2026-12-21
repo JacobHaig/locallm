@@ -313,6 +313,17 @@ def fmt(v, spec=".1f"):
     return "-" if v is None else format(v, spec)
 
 
+def averages(results):
+    """The overall speed of one config and reasoning mode: the plain mean, over the six tasks (prose, code, JSON, edit,
+    game, agent), of each task's median write tok/s and total tok/s (output tokens / the whole request, reading
+    included). None when a task is missing or failed, so averages over different task sets never sit side by side."""
+    meds = [(results.get(w) or {}).get("median") or {} for w in ALL]
+    write, total = [m.get("decode_tps") for m in meds], [m.get("e2e_tps") for m in meds]
+    return {"write": statistics.mean(write) if None not in write else None,
+            "total": statistics.mean(total) if None not in total else None,
+            "tasks": sum(v is not None for v in write)}
+
+
 def ram_free_mib():
     """Available RAM and free commit."""
     m = common.memory_gib()
@@ -544,6 +555,9 @@ def main():
     results = run_suite(a.url, model, workloads, a.runs, a.max_tokens, gmt, a.thinking, prefill, a.timeout,
                         a.save_dir, "-think" if a.thinking else "", lambda s: print(s, flush=True), a.agent_context,
                         longctx)
+    av = averages(results)
+    if av["tasks"] == len(ALL):
+        print(f"\naverage over the six tasks: {fmt(av['write'], '.0f')} write tok/s, {fmt(av['total'], '.0f')} total tok/s")
     if a.json:
         with open(a.json, "w") as f:
             json.dump({"url": a.url, "model": model, "args": vars(a), "results": results}, f, indent=2)
