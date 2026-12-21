@@ -251,6 +251,8 @@ def main():
     p.add_argument("--hold-ram-avail-gib", type=float, default=0,
                    help="before each server starts, hold RAM until only this much is available (scripts/ballast.py), as "
                         "on a PC with less RAM; released after its session")
+    p.add_argument("--hold-any-engine", action="store_true",
+                   help="hold memory for engines that don't size themselves to it too (they page when it is short)")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-matrix"))
     a = p.parse_args()
     os.makedirs(os.path.join(a.out, "games"), exist_ok=True)
@@ -268,6 +270,11 @@ def main():
                  f"and {', '.join(evals.EVALS)}")
     for base in a.configs.split(","):
         cfg = dict(CONFIGS[base])
+        if (a.hold_vram_free_gib or a.hold_ram_avail_gib) and cfg["stack"] not in SIZES_ITSELF and not a.hold_any_engine:
+            log(f"\n=== {base + a.tag}: not run. {cfg['stack']} takes a fixed amount of memory instead of sizing itself to "
+                f"what it finds; with memory held it would make Windows page (SSD writes, the desktop slowed, and with RAM held "
+                f"the commit limit in reach). --hold-any-engine runs it anyway.")
+            continue
         ram_ok = wait_for_ram(a.min_free_ram_gib, a.max_wait_min, log)
         if a.engine_args:
             cfg["engine_args"] = (cfg.get("engine_args", "") + " " + a.engine_args).strip()
@@ -414,6 +421,7 @@ def main():
 # File reads per generated token during the tests. Basalt's n-gram table read with --ple-io direct measured 49-74 KiB
 # per token (2026-12-21); experts streamed from the SSD are megabytes per token (each NVFP4 expert is ~1.7 MB).
 NO_SSD_KIB, TABLE_KIB = 4, 512
+SIZES_ITSELF = {"basalt"}  # engines that place their weights by the free VRAM and RAM they find at start
 PAGED_MIB = 256  # page file data grown during a session's tests: paging wrote at least that to the SSD
 
 
