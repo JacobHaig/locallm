@@ -3,11 +3,17 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-15 22:00** (Eastern).
+plans change. Last updated: **2026-12-21 09:40** (Eastern).
 
-**Status: ready to use, benchmarks stopped at the user's request.** For everyday use: `gmake daily` (Basalt v0.8.0; `make` on
-Linux), explained in [GUIDE](GUIDE.md). No benchmark, queue or server of this repo is running. `serve.py` without options, and
-so every benchmark, still starts v0.7.3. What was still queued is in Phase 2, behind one command.
+**Status: ready to use; the 2026-12-21 queue is running** (Basalt v0.10.0, the no-SSD rule, new engines). For everyday use:
+`gmake daily` (Basalt v0.8.0; `make` on Linux), explained in [GUIDE](GUIDE.md). Any engine version installs with
+`make install-<engine> VERSION=...` ([DEPENDENCIES](../DEPENDENCIES.md) lists what a clone needs). `serve.py` without options
+still starts v0.7.3.
+
+**The user's rule since 2026-12-21: no weights read from the SSD while writing.** Measured: Basalt as started here reads
+its n-gram table from the SSD (31-74 KiB a generated token, no writes); with the table in RAM, NVFP4 and STQ 4.0 put 4.9-6.7
+GiB of experts on the SSD on this 32 GB PC (BIBLE B-278, B-282). Which of these the rule forbids is the user's call
+(Phase 4).
 
 ## The goal
 
@@ -80,26 +86,31 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
   ~135K-token read), install and build, upkeep (2026-12-17).
 - Record: journal per day, the Bible, LANDSCAPE, BENCHMARKS, reports 1–12 in `docs/reports/`, working files archived.
 
-## Phase 2: now (stopped 2026-12-15 20:28; nothing runs until it is started again)
-
-One command runs all of it, in this order, for several hours with the PC kept awake:
+## Phase 2: now (the 2026-12-21 queue)
 
 ```
-gmake queue                  # all of it; gmake queue ONLY=queue-6 runs one part
+gmake queue                  # all of it; gmake queue ONLY=versions runs one part (docs/benchmarks/2026-12-21-basalt-010/queue.py)
 ```
 
-| Order | Item | Why | State |
+| Order | Step | Why | State |
 |---:|---|---|---|
-| 1 | **Basalt v0.8.0 as the default** (`queue-6`): the 3D game 40 times, two more starts of each version, HumanEval / MATH-500 / AIME 2025, `mtp` mode | it wrote as fast or faster on five of six tasks in one start, but looped in 1 of 3 games | not run |
-| 2 | **The RAM-reserve rule** (`queue-7`): v0.8.0 with `serve.py`'s larger reserve against Basalt's 2,048 MiB | the rule made v0.7.3 refuse requests with 1.9–3.4 GB free; needs ≥20.5 GiB available at start | not run; the presets already use 2,048 |
-| 3 | **The coding task with a 137,600-token codebase** on v0.7.3 and v0.8.0 (`queue-8`) | v0.7.3's first run doesn't count (6.5 GiB of experts on the SSD) | not run |
-| 4 | **Strata's Compact pack** (`queue-5`) | the build Strata recommends for this PC; Balanced is too big for the card | not run; downloads 15.3 GB |
-| 5 | **The four GGUF engines again** (`gguf`) on driver 617.24, llama.cpp with 2 GiB of VRAM left free | the first pass ran on the old driver, three of the four with the display off | not run; the first numbers probably stand |
+| 1 | `placement`: NVFP4 and STQ 4.0, the n-gram table on the SSD and in RAM, load-only | does any full-size pack keep its weights off the SSD? | **done**: no, 4.9-6.7 GiB of experts go to the SSD (B-282) |
+| 2 | `versions`: v0.10.0 against v0.8.0, three starts each, reasoning off and on, 32K / 131K reads | the newest release (2026-12-19) | running |
+| 3 | `strict`: the table in RAM with `--vision off`, and `--ram-reserve-mib 1024` | can Basalt's own settings make room? | queued |
+| 4 | `stq25`: STQ 2.5 v3 (26.5 GB download), table on the SSD against in RAM, two starts each, MATH-500 (50) | its experts nearly all fit the card: the strict rule may pass, at KLD 0.166 | queued |
+| 5 | `engines`: FLYX v0.4.1 (`--ple host`), L0xRE v0.1.8.2, llama.cpp b13569, Betelgeuse `--lazy-mode off` | engines that keep the table in RAM; newer versions | queued |
+| 6 | `ple-ram`, `stq4`, `loops`, `evals` | the cost of the rule with the full packs; STQ 4.0 (best KLD); v0.10.0's 40 games and accuracy | queued |
 
-Dropped: Strata v0.2.31 at 64K (v0.2.32 replaced it the same day) and the Basalt main c2fe821 sweep (v0.8.0 contains it).
+The 2026-12-15 queue (`queue_rest.py`) is history: its Basalt items are superseded by v0.10.0; its Strata Compact and
+RAM-reserve items wait for the no-SSD answer.
 
 ## Phase 3: next, no decision needed (in this order)
 
+0. **Memory tiers**: the best model and engine per memory size, each passing the no-SSD check
+   ([research](archive/2026-12-21-research-models.md), computed). This PC as a 10 GB card (`matrix.py --hold-vram-free-gib`)
+   and with 16 GB of RAM (`--hold-ram-avail-gib`); a 5090 can't be imitated. Candidates to download, in order: Muse Glimmer
+   1.5 30B STQ 3.0 / 2.5 (fits a 16 GB card whole; needs Basalt main from `386cf02`), Inkling 2 Mini (Basalt NVFP4-MX8),
+   Qwen4 GSQ-RCO IQ3_XXS GGUF. Disk decides how many at once (127 GB free before STQ 4.0, ~95 after).
 1. **Basalt v0.8.0 as `serve.py`'s default too** (above), if it wins: `install.py`, `serve.py`, README, and a re-check of the
    prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
 2. **The pin-budget question on v0.8.0**: its 45% roof changes how much of the RAM copy Basalt page-locks. Re-check
@@ -126,6 +137,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | Decision | What it could buy | Cost / risk |
 |---|---|---|
+| **What the no-SSD rule forbids** (2026-12-21): only weights placed on the SSD, or also Basalt's n-gram table read from it (31-74 KiB a generated token, reads only) | allowing the table keeps NVFP4 / STQ 4.0 at full speed on 32 GB; forbidding it leaves STQ 2.5 / 2.0 (KLD 0.166 / 0.262 against 0.072) or slower GGUF engines | reads barely wear an SSD (wear comes from writes); the table reads come to ~15 MB/s at 500 write tok/s (31 KiB a token × 500, inferred) |
 | Switch `serve.py`'s default to Basalt v0.8.0 now, before its tests (the `daily` preset already uses it) | in one start each: +1–16% writing on five of six tasks, −3% on the game; the read tests came out 2–11% slower, from 4 GiB less free RAM | 1 of 3 games looped to the token limit (v0.7.3: 1 of 234); the 40-game test hasn't run |
 | Windows Update restarts at night (active hours or a pause) | a queue can run through the night: it restarted the PC at 02:31 on 2026-12-15 and changed the NVIDIA driver and BIOS | a system setting |
 | Delete what is no longer used | ~3.4 GB: qwen4_fast (1.7), old Basalt main builds (0.8), downloads (0.9), and 30 GB for the shared GGUF file or 41 GB for Strata's Balanced pack once their tests are closed | a later re-test downloads them again |

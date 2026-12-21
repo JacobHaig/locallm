@@ -45,6 +45,11 @@ CONFIGS = {
     "nvfp4:long": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "long", "prefill": [4096, 32768, 131072]},
     "stq4:long": {"stack": "basalt", "model": "basalt-stq-4.0", "mode": "long", "prefill": [4096, 32768, 131072]},
     "stq25:long": {"stack": "basalt", "model": "basalt-stq-2.5-v3", "mode": "long", "prefill": [4096, 32768, 131072]},
+    "inkling:long": {"stack": "basalt", "model": "inkling2-mini-nvfp4", "mode": "long", "prefill": [4096, 32768, 131072]},
+    "muse3:long": {"stack": "basalt", "model": "muse15-stq-3.0", "mode": "long", "engine_args": "--spec 0 --max-context 163840",
+                   "prefill": [4096, 32768, 131072]},  # dense 30B, whole on the card only without its drafter (research)
+    "muse25:long": {"stack": "basalt", "model": "muse15-stq-2.5", "mode": "long", "engine_args": "--max-context 163840",
+                    "prefill": [4096, 32768, 131072]},
     "nvfp4:max": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "max", "prefill": [4096, 131072, 524288, 950000]},  # the record generator overshoots ~7% at 1M
     "qwen4fast:fast": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "fast", "prefill": [4096, 16384, 32768, 60000]},
     "qwen4fast:long": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "long", "prefill": [4096, 32768, 131072, 250000]},

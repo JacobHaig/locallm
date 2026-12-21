@@ -253,7 +253,7 @@ python scripts/serve.py --runtime basalt-v0.8.0        # the same on v0.8.0
 python scripts/serve.py --mode fast                    # 64K context, int8 KV
 python scripts/serve.py --mode mtp                     # MTP drafter: ~0.5 GiB less VRAM, best free-prose speed (273 tok/s)
 python scripts/serve.py --mode max                     # the full 1M context; needs free RAM, see docs/TUNING.md
-python scripts/serve.py --stack betelgeuse             # or strata, llamacpp, rstrata, l0xre, qwen4fast
+python scripts/serve.py --stack betelgeuse             # or strata, llamacpp, rstrata, l0xre, flyx, qwen4fast
 python scripts/serve.py --engine-args="--expert-cache 3500 --vram-reserve-mib 1024"
 python scripts/serve.py --dry-run                      # print the command only
 

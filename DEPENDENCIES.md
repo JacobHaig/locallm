@@ -39,6 +39,7 @@ it needs, and for source builds the CUDA 13.0.2 compiler as NVIDIA's redistribut
 | `llamacpp` | the CUDA 13.5 build and the UD-IQ4_XS GGUF (32 GB) | CUDA 13 runtime libraries | any CUDA 13 card |
 | `betelgeuse` | the GGUF files; the engine is built from source (`make build-betelgeuse`) | git, Visual Studio 2022 Build Tools, CUDA 13.0.2 redistributables | built here for RTX 50 |
 | `rstrata` (RustingStrata), `l0xre` (L0xRE-Runtime) | one archive each, plus the GGUF | NVRTC from the CUDA 13.0.2 redistributables (RustingStrata) | as their releases say |
+| `flyx` (FLYX) | one zip (66 MB, `bin/flyx.exe` with the CUDA runtime linked in), plus the GGUF | none | RTX 30 / 40 / 50 (sm_80, sm_89, sm_120) |
 | `qwen4fast` | its binaries and the tag's source (for its server), plus its IQ3_XXS track | a Python 3.12 environment (tokenizers, jinja2) via uv | RTX 30 series and newer |
 
 `make versions` shows every engine's pinned versions against its newest release; `make pin-<engine> VERSION=latest` pins a

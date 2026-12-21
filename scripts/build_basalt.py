@@ -5,12 +5,13 @@ not needed to use Basalt: the releases are what `make daily` runs.
      checked) into <LOCALLM_HOME>/toolchain/cuda-13.0.2. Nothing is installed system-wide.
   2. Checks Basalt out at the pinned commit ("basalt-src") into <LOCALLM_HOME>/src/basalt, optionally reverting commits on
      top (an A/B of one change), and builds it with Visual Studio 2022 Build Tools and the release workflow's options, for
-     this model only (qwen4exp) and this GPU (sm_120).
+     this GPU (sm_120) and Qwen4 only (qwen4exp), or the model families --models names.
   3. Copies the release archive's file list (Basalt's tools/package_release.py) to
      <LOCALLM_HOME>/runtime/basalt-<short sha>[-<suffix>], beside the release runtimes.
 
   python scripts/build_basalt.py                                   # main at the pinned commit
   python scripts/build_basalt.py --revert 945cafc --suffix no945   # the same with one commit reverted
+  python scripts/build_basalt.py --commit f4f4a07 --models "qwen4exp;inkling2;museglimmer"   # main, three model families
   python scripts/serve.py --runtime basalt-<short sha>             # serve it
 """
 
@@ -46,6 +47,7 @@ def main():
     p.add_argument("--suffix", default="")
     p.add_argument("--jobs", type=int, default=12)
     p.add_argument("--reconfigure", action="store_true")
+    p.add_argument("--models", default="qwen4exp", help='model families, ";"-separated (Basalt\'s cmake/models.cmake), or all')
     a = p.parse_args()
 
     env = c.msvc_env(c.install_cuda13_toolkit())
@@ -61,7 +63,7 @@ def main():
     c.ok(f"source at {head}" + (f" with {', '.join(a.revert)} reverted" if a.revert else ""))
 
     c.cmake_build(d, os.path.join(c.HOME, "build", "basalt"),
-                  ["-DBUILD_TESTING=OFF", "-DBASALT_MODELS=qwen4exp", "-DBASALT_PYTHON_ENV=OFF", "-DBASALT_CUDA_RUNPATH=OFF",
+                  ["-DBUILD_TESTING=OFF", f"-DBASALT_MODELS={a.models}", "-DBASALT_PYTHON_ENV=OFF", "-DBASALT_CUDA_RUNPATH=OFF",
                    "-DCMAKE_CUDA_ARCHITECTURES=120"], a.jobs, env, a.reconfigure)
 
     dest = os.path.join(c.RUNTIME, name)

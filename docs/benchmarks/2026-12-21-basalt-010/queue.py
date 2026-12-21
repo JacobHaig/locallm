@@ -18,6 +18,14 @@ stq25      The STQ 2.5 v3 pack (KLD 0.166, top-1 90.15%; downloads 26.5 GB): its
 engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
            b13569, and Betelgeuse with the table in RAM (--lazy-mode off), all on the UD-IQ4_XS GGUF at 64K: the six tasks
            off and on, reads, MATH-500 (50), like the 2026-12-15 GGUF head-to-head.
+build-main Basalt main f4f4a07 (2026-12-21) from source with the Qwen4, Inkling 2 and Muse Glimmer families: Muse's dense STQ
+           packs need main from 386cf02; v0.10.0 can't read them. CPU-heavy for ~10 min, so it runs between benchmarks.
+small      Smaller models that fit this card whole or nearly (docs/archive/2026-12-21-research-models.md; downloads 47.8 GB):
+           Inkling 2 Mini NVFP4-MX8 (v0.10.0), Muse Glimmer 1.5 30B STQ 3.0 (--spec 0) and 2.5 (main). Load-only, then the
+           six tasks off and on, 32K / 131K reads, MATH-500 and HumanEval (50 each).
+tiers      Other machines' memory on this one, labelled as imitations (the chip stays a 5080): a 10 GB card driving a
+           desktop (8.5 GiB VRAM free), a 16 GB-RAM PC (7 GiB available), and both; every candidate that passes the no-SSD
+           check here: the six tasks off and on, 32K reads.
 ple-ram    One full run of each pack with --ple-io ram, whatever placement said: what the table in RAM costs or buys.
 stq4       The STQ 4.0 pack (KLD 0.0628 against NVFP4's 0.0721; 1.7 GiB fewer bytes of experts) on v0.10.0, two starts.
            serve.py's prompt-chunk rule is calibrated on NVFP4 only, so these pass --prefill 8192 (its choice below 19 GiB).
@@ -131,6 +139,50 @@ def engines():
            "--eval-limit", "50", gib=14, runtime="betelgeuse-c4a4d2f")
 
 
+MAIN = "basalt-f4f4a07"
+
+
+def build_main():
+    say("start build_basalt.py f4f4a07 (qwen4exp;inkling2;museglimmer)")
+    if not DRY:
+        with open(os.path.join(HERE, "build-main.log"), "w", encoding="utf-8") as f:
+            code = subprocess.call([sys.executable, "-u", os.path.join("scripts", "build_basalt.py"), "--commit",
+                                    "f4f4a075803372aa23522a6b54a913ac59bc3efb", "--models", "qwen4exp;inkling2;museglimmer"],
+                                   cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
+        say(f"exit {code}")
+
+
+SMALL = [("inkling", "inkling:long", "inkling2-mini-nvfp4", None), ("muse3", "muse3:long", "muse15-stq-3.0", MAIN),
+         ("muse25", "muse25:long", "muse15-stq-2.5", MAIN)]
+QUICK = ["--evals", "math500,humaneval", "--eval-limit", "50"]
+
+
+def small():
+    for _, _, model, _ in SMALL:
+        if install("--stack", "basalt", "--version", "v0.10.0", "--model", model):
+            say(f"install of {model} failed")
+    for name, config, _, runtime in SMALL:
+        matrix(f"place-{name}", config, "v0.10.0" if not runtime else "f4f4a07", "-place", "", "--load-only", gib=12,
+               runtime=runtime)
+        matrix(name, config, "v0.10.0" if not runtime else "f4f4a07", "", "", *TASKS, *READS, *QUICK, gib=12,
+               runtime=runtime)
+
+
+PROFILES = [("vram8.5", ["--hold-vram-free-gib", "8.5"]), ("ram7", ["--hold-ram-avail-gib", "7"]),
+            ("vram8.5-ram7", ["--hold-vram-free-gib", "8.5", "--hold-ram-avail-gib", "7"])]
+
+
+def tiers():
+    runs = [("nvfp4", "nvfp4:long", "v0.10.0", "", None), ("stq4", "stq4:long", "v0.10.0", STQ, None),
+            ("stq25-ram", "stq25:long", "v0.10.0", f"{STQ} --ple-io ram", None),
+            ("flyx", "flyx:h2h", "v0.4.1", "", "flyx")] + \
+           [(name, config, "v0.10.0" if not rt else "f4f4a07", "", rt) for name, config, _, rt in SMALL]
+    for prof, hold in PROFILES:
+        for name, config, version, extra, runtime in runs:
+            matrix(f"tier-{prof}-{name}", config, version, f"-{prof}", extra, *TASKS, "--prefill", "32768", *hold, gib=16,
+                   runtime=runtime)
+
+
 def loops():
     matrix("nvfp4-v0.10.0-loops", "nvfp4:long", "v0.10.0", "-loops", "", "--workloads", "game", "--runs", "40",
            "--reasoning", "off", "--no-prefill")
@@ -141,7 +193,8 @@ def evals():
            "humaneval,math500,aime25", "--no-prefill")
 
 
-STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "engines": engines, "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
+STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
+         "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv

@@ -185,7 +185,7 @@ python scripts/install.py --stack basalt --version v0.8.0 --skip-model   # a pin
 python scripts/pin.py --list | python scripts/pin.py <engine> latest      # make versions | make pin-<engine> VERSION=latest
 python scripts/strata_setup.py --build balanced|compact --mode fast|long [--runtime strata-v0.2.31]   # Strata's run config (needs the GPU)
 python scripts/serve.py [--mode long|fast|mtp|max] [--engine-args="..."] [--runtime basalt-<sha>] [--dry-run]
-python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp [--mode fast|long]
+python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp|flyx [--mode fast|long]
 python scripts/awake.py python <queue.py>              # keep the PC out of standby while a queue runs
 python scripts/scrub.py docs/benchmarks/<dir>          # user paths out of logs, before committing them
 python scripts/build_basalt.py [--revert <commit> --suffix <name>]   # Basalt main from source -> runtime/basalt-<sha>
