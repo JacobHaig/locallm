@@ -138,11 +138,14 @@ Qwen3.8-27B, Gemma 4, GLM-5.3-Flash and others; the list is in its README). This
 different pack is used like this:
 
 ```
-python scripts/serve.py --runtime basalt-v0.8.0 --model <name in config/pins.json>
+python scripts/serve.py --runtime basalt-v0.10.0 --model <name in config/pins.json>
 ```
 
-A pack has to be added to `config/pins.json` first (address, revision, SHA-256), and `python scripts/install.py --model <name>`
-downloads it. Anything that exists only as a GGUF file needs Betelgeuse or llama.cpp, and tuned settings of its own: the
+A pack has to be added to `config/pins.json` first: `make pin-model ARGS="--hf REPO --files FILE --name NAME"` takes the
+address, revision and SHA-256 from Hugging Face, and `make install-basalt MODEL=NAME` downloads it. Pinned beside
+Qwen4 on 2026-12-21: Inkling 2 Mini (`inkling2-mini-nvfp4`) and Muse Glimmer 1.5 30B (`muse15-stq-3.0`, `-2.5`; these
+need Basalt main built with that family: `python scripts/build_basalt.py --commit f4f4a07 --models "qwen4exp;museglimmer"`),
+being measured. Anything that exists only as a GGUF file needs Betelgeuse or llama.cpp, and tuned settings of its own: the
 `betelgeuse` preset's are for this model.
 
 ## Measure it
@@ -194,6 +197,26 @@ gmake strata-64k          # 64K context; short answers come up to 2 times faster
 It takes about a minute to start and leaves only about 1 GiB of RAM, so close other things first. It has its own chat page at
 the same address. Its settings are saved once per context size by `gmake strata-setup`; that's done here, and only needed again
 for a new version.
+
+## Which setup fits a machine (`make fit`)
+
+`make fit` lists the setups measured here that fit this PC as it is right now, best first, with the command to start the
+best one. "Fits" means a benchmark of that setup started with no more free VRAM and available RAM than you have, on a GPU
+generation its engine supports, and read **no model weights from the SSD** while writing (the files it read per generated
+token are measured in every run). For another machine, give its numbers:
+
+```
+make fit ARGS='--vram 8.5 --ram 7 --sm 86'   # free VRAM and available RAM in GiB; GPU: 86 = RTX 30, 89 = RTX 40, 120 = RTX 50
+make fit ARGS='--all'                         # everything measured, and why each one doesn't fit
+```
+
+Basalt (every preset above) reads its 10.7 GiB n-gram table from the SSD in small pieces while it writes, about 30 KiB per
+generated token and nothing written. That is not model weights, but it is the SSD: `make fit` counts it as a miss unless
+you add `--allow-table`. Keeping that table in RAM instead pushes part of the model onto the SSD on a 32 GB PC (measured
+2026-12-21, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
+
+Smaller machines are measured by holding memory on this one (a 10 GB card, a 16 GB-RAM PC); those rows say "(held)" and
+their speeds are still this RTX 5080's.
 
 ## Setting it up on another PC
 
