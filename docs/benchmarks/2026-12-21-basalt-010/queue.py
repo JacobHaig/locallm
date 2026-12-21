@@ -42,6 +42,8 @@ small-runs The same runs without the installs: the first pass stopped at start (
 tiers      Other machines' memory on this one, labelled as imitations (the chip stays a 5080): a 10 GB card driving a
            desktop (8.5 GiB VRAM free), a 16 GB-RAM PC (7 GiB available), and both; every candidate that passes the no-SSD
            check here: the six tasks off and on, 32K reads.
+tiers-small The small models on the 8.5 GiB-VRAM profiles at a context such a card holds: in `tiers` none loaded at its usual
+           one (Inkling 262,144 tokens, Muse 163,840). Inkling at 64K; Muse at 40K, STQ 2.5 also with --spec 0.
 ple-ram    One full run of each pack with --ple-io ram, whatever placement said: what the table in RAM costs or buys.
 stq4       The STQ 4.0 pack (KLD 0.0628 against NVFP4's 0.0721; 1.7 GiB fewer bytes of experts) on v0.10.0, two starts.
            serve.py's prompt-chunk rule is calibrated on NVFP4 only, so these pass --prefill 8192 (its choice below 19 GiB).
@@ -237,6 +239,19 @@ def tiers():
                    runtime=runtime)
 
 
+def tiers_small():
+    """The small models at 8.5 GiB of free VRAM did not load in `tiers` at their usual context. Basalt: Inkling fits up to
+    174,080 tokens (262,144 asked); Muse STQ 3.0 had 748 MiB for a 163,840-token cache and its buffers that need 3,288, STQ
+    2.5 none. Again at 64K for Inkling and 40K for Muse (the 32K read still fits), STQ 2.5 also without its drafter."""
+    runs = [("inkling", "inkling:long", "v0.10.0", "--max-context 65536", None),
+            ("muse3", "muse3:long", "f4f4a07", "--max-context 40960", MAIN),
+            ("muse25", "muse25:long", "f4f4a07", "--spec 0 --max-context 40960", MAIN)]
+    for prof, hold in (PROFILES[0], PROFILES[2]):
+        for name, config, version, extra, runtime in runs:
+            matrix(f"tier-{prof}-{name}-small-ctx", config, version, f"-{prof}-small-ctx", extra, *TASKS, "--prefill", "32768",
+                   *hold, gib=16, runtime=runtime)
+
+
 def loops():
     matrix("nvfp4-v0.10.0-loops", "nvfp4:long", "v0.10.0", "-loops", "", "--workloads", "game", "--runs", "40",
            "--reasoning", "off", "--no-prefill")
@@ -249,7 +264,7 @@ def evals():
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "tiers-gguf": tiers_gguf, "inkling-late": inkling_late,
-         "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers": tiers,
+         "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
