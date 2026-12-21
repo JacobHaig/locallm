@@ -22,6 +22,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-ram-2 | on | 523 | 460 | 6/6 | yes (2 KiB/token) |
 | stq25:long@v0.10.0-direct-2 | off | 626 | 559 | 6/6 | **no**: lookup table (26 KiB/token) |
 | stq25:long@v0.10.0-direct-2 | on | 490 | 446 | 6/6 | **no**: lookup table (26 KiB/token) |
+| flyx:h2h@v0.4.1 | off | 118 | 101 | 6/6 | **no**: paging (0 KiB/token) |
+| flyx:h2h@v0.4.1 | on | 90 | 76 | 6/6 | **no**: paging (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2 | off | 92 | 87 | 6/6 | yes (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2 | on | 79 | 77 | 6/6 | yes (0 KiB/token) |
+| llamacpp:h2h@b13569 | off | 108 | 99 | 6/6 | yes (0 KiB/token) |
+| llamacpp:h2h@b13569 | on | 103 | 99 | 6/6 | yes (0 KiB/token) |
+| betelgeuse:h2h@c4a4d2f-lazyoff | off | 163 | 155 | 6/6 | **no**: paging (0 KiB/token) |
+| betelgeuse:h2h@c4a4d2f-lazyoff | on | 123 | 120 | 6/6 | **no**: paging (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -45,6 +53,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-ram-2 | on | 303 | 432 | 541 | 884 | 474 | 4044 (2585) | 9s | 3/3 | 96 / 262 |
 | stq25:long@v0.10.0-direct-2 | off | 263 | 558 | 674 | 932 | 599 | 2157 (0) | 4s | 3/3 | 91 / 237 |
 | stq25:long@v0.10.0-direct-2 | on | 289 | 381 | 534 | 749 | 471 | 4380 (3032) | 10s | 3/3 | 94 / 252 |
+| flyx:h2h@v0.4.1 | off | 90 | 100 | 120 | 167 | 113 | 2161 (-) | 20s | 3/3 | 59 / 108 |
+| flyx:h2h@v0.4.1 | on | 57 | 76 | 92 | 114 | 106 | 4382 (-) | 47s | 3/3 | 58 / 108 |
+| l0xre:h2h@v0.1.8.2 | off | 44 | 95 | 86 | 121 | 99 | 2370 (0) | 24s | 3/3 | 30 / 101 |
+| l0xre:h2h@v0.1.8.2 | on | 48 | 67 | 95 | 101 | 75 | 3740 (1973) | 47s | 3/3 | 29 / 101 |
+| llamacpp:h2h@b13569 | off | 68 | 108 | 108 | 126 | 109 | 1960 (-) | 18s | 3/3 | 39 / 107 |
+| llamacpp:h2h@b13569 | on | 69 | 90 | 115 | 127 | 108 | 2784 (-) | 26s | 3/3 | 37 / 112 |
+| betelgeuse:h2h@c4a4d2f-lazyoff | off | 90 | 132 | 160 | 252 | 166 | 2287 (-) | 14s | 3/3 | 70 / 125 |
+| betelgeuse:h2h@c4a4d2f-lazyoff | on | 97 | 107 | 111 | 169 | 127 | 3492 (-) | 28s | 3/3 | 70 / 130 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -70,6 +86,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-ram-2 | on | 23,398 | 8,455 | 502 | 420 | 223 | 2.8s | 17s | 7074 (3179) | 3/3 |
 | stq25:long@v0.10.0-direct-2 | off | 23,400 | 8,506 | 731 | 475 | 475 | 2.8s | 8s | 3692 (0) | 3/3 |
 | stq25:long@v0.10.0-direct-2 | on | 23,399 | 8,560 | 519 | 424 | 197 | 2.7s | 19s | 8024 (4286) | 3/3 |
+| flyx:h2h@v0.4.1 | off | 23,401 | 3,681 | 118 | 97 | 97 | 6.4s | 38s | 4122 (-) | 3/3 |
+| flyx:h2h@v0.4.1 | on | 23,399 | 1,941 | 97 | 86 | 86 | 12.1s | 111s | 9604 (-) | 1/1 |
+| l0xre:h2h@v0.1.8.2 | off | 23,400 | 3,195 | 107 | 88 | 88 | 7.3s | 47s | 3627 (0) | 3/3 |
+| l0xre:h2h@v0.1.8.2 | on | 23,398 | 3,326 | 87 | 82 | 37 | 7.0s | 117s | 9608 (6005) | 3/3 |
+| llamacpp:h2h@b13569 | off | 23,401 | 2,168 | 131 | 92 | 92 | 10.8s | 36s | 3352 (-) | 3/3 |
+| llamacpp:h2h@b13569 | on | 23,398 | 2,100 | 109 | 94 | 94 | 11.1s | 86s | 8017 (-) | 3/3 |
+| betelgeuse:h2h@c4a4d2f-lazyoff | off | 23,399 | 5,957 | 176 | 141 | 141 | 3.9s | 22s | 3256 (-) | 3/3 |
+| betelgeuse:h2h@c4a4d2f-lazyoff | on | 23,400 | 5,939 | 127 | 121 | 121 | 3.9s | 106s | 12156 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -93,6 +117,18 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-ram-2 | 135,185 | 9,303 | 9,359 | 14.5s |
 | stq25:long@v0.10.0-direct-2 | 32,971 | 8,534 | 8,643 | 3.9s |
 | stq25:long@v0.10.0-direct-2 | 135,184 | 9,298 | 9,361 | 14.5s |
+| flyx:h2h@v0.4.1 | 3,990 | 1,117 | - | 3.6s |
+| flyx:h2h@v0.4.1 | prefill_32k | failed: RuntimeError: server returned no tokens | | |
+| flyx:h2h@v0.4.1 | prefill_58k | failed: RuntimeError: server returned no tokens | | |
+| l0xre:h2h@v0.1.8.2 | 3,991 | 2,762 | 2,787 | 1.4s |
+| l0xre:h2h@v0.1.8.2 | 32,969 | 3,047 | 3,051 | 10.8s |
+| l0xre:h2h@v0.1.8.2 | 61,296 | 2,983 | 2,987 | 20.5s |
+| llamacpp:h2h@b13569 | 3,991 | 2,030 | 2,094 | 2.0s |
+| llamacpp:h2h@b13569 | 32,970 | 2,216 | 2,235 | 14.9s |
+| llamacpp:h2h@b13569 | 61,298 | 2,222 | 2,242 | 27.6s |
+| betelgeuse:h2h@c4a4d2f-lazyoff | 3,991 | 5,098 | 5,499 | 0.8s |
+| betelgeuse:h2h@c4a4d2f-lazyoff | 32,971 | 5,613 | 5,775 | 5.9s |
+| betelgeuse:h2h@c4a4d2f-lazyoff | 61,298 | 6,112 | 6,154 | 10.0s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
@@ -106,3 +142,11 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | stq25:long@v0.10.0-ram-2 | on | math500 | 50/50 | 100.0% | 718 | 472 | 344 (132) | 0 | 0 |
 | stq25:long@v0.10.0-direct-2 | off | math500 | 45/50 | 90.0% | 640 | 398 | 301 (0) | 0 | 0 |
 | stq25:long@v0.10.0-direct-2 | on | math500 | 47/50 | 94.0% | 678 | 445 | 335 (120) | 0 | 0 |
+| flyx:h2h@v0.4.1 | off | math500 | 46/50 | 92.0% | 122 | 85 | 204 (-) | 3 | 0 |
+| flyx:h2h@v0.4.1 | on | math500 | 0/50 | 0.0% | - | 0 | - (-) | 0 | 5 |
+| l0xre:h2h@v0.1.8.2 | off | math500 | 48/50 | 96.0% | 98 | 92 | 240 (0) | 1 | 0 |
+| l0xre:h2h@v0.1.8.2 | on | math500 | 50/50 | 100.0% | 108 | 94 | 356 (118) | 0 | 0 |
+| llamacpp:h2h@b13569 | off | math500 | 49/50 | 98.0% | 130 | 114 | 203 (-) | 0 | 0 |
+| llamacpp:h2h@b13569 | on | math500 | 49/50 | 98.0% | 128 | 109 | 347 (-) | 0 | 0 |
+| betelgeuse:h2h@c4a4d2f-lazyoff | off | math500 | 45/50 | 90.0% | 186 | 151 | 233 (-) | 1 | 0 |
+| betelgeuse:h2h@c4a4d2f-lazyoff | on | math500 | 50/50 | 100.0% | 182 | 147 | 360 (-) | 0 | 0 |

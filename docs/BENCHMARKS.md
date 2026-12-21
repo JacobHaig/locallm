@@ -45,6 +45,10 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | **Basalt v0.10.0** · NVFP4 · long, 20.2–20.7 GiB free (`@v0.10.0-1..3`, median of 3 starts) | **241** | 448 | 545 | 786 | 472 | 18,435 (23K); 19,521 (135K) | 1.1 GB |
 | 2026-12-21 | Basalt v0.8.0 · NVFP4 · long, same session, alternating (`@v0.8.0-1..3`; RAM copy over the pin budget, kept pageable) | 205 | 413 | 506 | 723 | 419 | 18,618 (23K); 19,476 (135K) | 1.1 GB |
 | 2026-12-21 | Basalt v0.10.0 · **STQ 2.5 v3** (every expert on the card) · long, 8K chunks, 20.6–21.6 GiB free (`@v0.10.0-ram-1..2`, `-direct-1..2`, median of 4 starts) | **263** | **557** | **607** | **873** | **574** | 7,043–8,506 (23K); 8,317–9,379 (135K) | 1.6 GB |
+| 2026-12-21 | L0xRE v0.1.8.2 · UD-IQ4_XS · 64K, its `Low` preset, 22.3 GiB free; **no SSD reads** | 44 | 95 | 86 | 121 | 99 | 3,195 (23K); 3,047 (33K); 2,983 (61K) | 0.9 GB |
+| 2026-12-21 | llama.cpp b13569 · UD-IQ4_XS · 64K, no mmap, `-fitt 2048`, 22.6 GiB free; **no SSD reads** | 68 | 108 | 108 | 126 | 109 | 2,168 (23K); 2,216 (33K); 2,222 (61K) | 1.8 GB |
+| 2026-12-21 | Betelgeuse c4a4d2f · UD-IQ4_XS · 64K, n-gram table in RAM (`--lazy-mode off`), 22.6 GiB free; paged 287 MiB | 90 | 132 | 160 | 252 | 166 | 5,957 (23K); 5,613 (33K); 6,112 (61K) | 1.7 GB |
+| 2026-12-21 | FLYX v0.4.1 · UD-IQ4_XS · 64K, fp8 KV, table in RAM, 21.0 GiB free; paged 1,705 MiB, failed with reasoning on | 90 | 100 | 120 | 167 | 113 | 3,681 (23K) | 1.7 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -65,6 +69,85 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-21 (12:10): GGUF engines with the n-gram table in RAM: L0xRE and llama.cpp read nothing from the SSD at a fifth of Basalt's speed; Betelgeuse and FLYX page
+
+**Question.** Basalt reads its n-gram table from the SSD, and keeping it in RAM pushes experts there instead. Do the GGUF
+engines, which load the table into RAM, keep the SSD out of it entirely, and how fast are they? Newer versions of two of
+them (L0xRE v0.1.8.2, llama.cpp b13569) and a new engine (FLYX v0.4.1) came out since the last head-to-head.
+
+**How to read the numbers.** As in [09:50](#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading):
+write tok/s = (output tokens − 1) ÷ seconds from the first to the last output token; total tok/s = output tokens ÷ the
+whole request; read tok/s = prompt tokens ÷ seconds to the first output token, with that wait beside it. Higher is better,
+except the wait. The average is the plain mean over the six tasks of each task's median (3 runs each). "No SSD" needs
+under 4 KiB of file reads per generated token **and** under 256 MiB added to the page file during the tests (Windows
+writes there when RAM runs out).
+
+**Inputs.** One file for all: Unsloth's UD-IQ4_XS GGUF of Qwen4-35B-A3B (two shards, ~20 GB), context window 65,536
+tokens, one start each, 10:43–12:10, the user's apps open. FLYX v0.4.1: fp8 KV, the table in RAM (`--ple host`), its MTP
+drafter; 21.0 GiB available, 1.7 GB of VRAM in use at start. L0xRE v0.1.8.2: its `Low` preset; 22.3 GiB, 0.9 GB. llama.cpp
+b13569: `--load-mode none -fitt 2048`; 22.6 GiB, 1.8 GB. Betelgeuse c4a4d2f (built here for sm_120): q4_0 KV, DFlash2,
+the table in RAM (`--lazy-mode off`); 22.6 GiB, 1.7 GB. Tasks and prompts as at 09:50 (outputs capped at 768 tokens;
+game and agent run to their end); MATH-500 is its first 50 problems. Basalt's figures are 09:50's (v0.10.0, NVFP4,
+256K context, the table read from the SSD).
+
+**Reading.**
+
+| Prompt size | L0xRE | llama.cpp | Betelgeuse | FLYX | Basalt NVFP4 |
+|---|---:|---:|---:|---:|---:|
+| 23,400 tokens (agent task) | 3,195 read tok/s (7.3 s) | 2,168 (10.8 s) | 5,957 (3.9 s) | 3,681 (6.4 s) | 18,435 (1.3 s) |
+| 32,970 tokens | 3,047 (10.8 s) | 2,216 (14.9 s) | 5,613 (5.9 s) | failed | 19,259 (1.7 s) |
+| 61,300 tokens | 2,983 (20.6 s) | 2,222 (27.6 s) | **6,112 (10.0 s)** | failed | – |
+
+**Writing, reasoning off** (write tok/s, total tok/s in brackets):
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | **Average** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| L0xRE v0.1.8.2 | 44 (43) | 95 (91) | 86 (82) | 121 (120) | 99 (97) | 107 (88) | 92 (87) |
+| llama.cpp b13569 | 68 (68) | 108 (104) | 108 (106) | 126 (114) | 109 (108) | 131 (92) | 108 (99) |
+| Betelgeuse, table in RAM | 90 (89) | 132 (130) | 160 (157) | 252 (245) | 166 (165) | 176 (141) | **163 (155)** |
+| FLYX v0.4.1 | 90 (84) | 100 (88) | 120 (98) | 167 (133) | 113 (107) | 118 (97) | 118 (101) |
+| Basalt NVFP4 (09:50) | 241 (233) | 448 (438) | 545 (533) | 786 (759) | 472 (468) | 535 (447) | 511 (478) |
+
+**Writing, reasoning on:**
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | **Average** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| L0xRE v0.1.8.2 | 48 (47) | 67 (66) | 95 (94) | 101 (100) | 75 (75) | 87 (82) | 79 (77) |
+| llama.cpp b13569 | 69 (68) | 90 (88) | 115 (113) | 127 (122) | 108 (107) | 109 (94) | 103 (99) |
+| Betelgeuse, table in RAM | 97 (96) | 107 (105) | 111 (109) | 169 (163) | 127 (127) | 127 (121) | **123 (120)** |
+| FLYX v0.4.1 | 57 (51) | 76 (64) | 92 (73) | 114 (82) | 106 (101) | 97 (86) | 90 (76) |
+| Basalt NVFP4 (09:50) | 231 (229) | 334 (329) | 449 (439) | 484 (430) | 352 (348) | 406 (377) | 380 (364) |
+
+llama.cpp b13569 writes 6–66% faster than b12977 did on 2026-12-14 at 15.8 GiB free and the older driver (prose 41 → 68,
+code 67 → 108, JSON 102 → 108, edit 89 → 126, game 81 → 109 write tok/s): its drafts are now accepted 80–99% of the time
+on code, JSON and edits (the Qwen4 DFlash2 fix in its notes). Every game parsed (24 of 24; FLYX's reasoning-on games included).
+
+**Accuracy** (MATH-500, first 50; one start, so a problem or two is noise): reasoning off, L0xRE **48**, llama.cpp **49**,
+Betelgeuse 45, FLYX 46 (Basalt NVFP4 46–48 in 13 earlier runs). Reasoning on: L0xRE 50, llama.cpp 49, Betelgeuse 50; FLYX
+none (every reply after its second reasoning-on agent request came back empty, so its MATH-500 and its 32K / 61K reads
+did not run).
+
+**SSD and memory.**
+
+| Engine | RAM available at start | RAM free after load | file reads per generated token | page file during the tests | verdict |
+|---|---:|---:|---:|---:|---|
+| L0xRE v0.1.8.2 | 22.3 GiB | 13.9 GiB | 0.0 KiB | −423 MiB | **none: passes** |
+| llama.cpp b13569 | 22.6 GiB | 12.6 GiB | 0.0 KiB | −115 MiB | **none: passes** |
+| Betelgeuse, table in RAM | 22.6 GiB | 2.3 GiB | 0.4 KiB | +287 MiB | paging |
+| FLYX v0.4.1 | 21.0 GiB | 2.5 GiB | 0.1 KiB | +1,705 MiB | paging |
+
+None of them reads the model or the table from the SSD while writing. Betelgeuse and FLYX leave ~2.4 GiB of RAM, and
+Windows then pages: 287 MiB is just over the line, 1,705 MiB is not. The other two take ~8–10 GiB of RAM and leave the
+desktop room. Why FLYX's replies stopped is not known (the client didn't keep the server's error then, and FLYX wasn't
+logging requests); a guess is host memory, since it had the least. Both are fixed for its re-run (`flyx2`).
+
+**Decision.** Under the strict rule, the setups that pass on this PC so far are L0xRE (92 / 87 average write / total tok/s)
+and llama.cpp b13569 (108 / 99): a fifth of Basalt's writing and a sixth to a ninth of its reading. Basalt's own pass
+(STQ 2.5 with the table in RAM, 590 / 538) held in one start of two ([10:42](#2026-12-21-1042-stq-25-v3-writes-15-faster-than-nvfp4-reads-half-as-fast-and-keeps-the-table-in-ram-without-the-ssd-only-by-luck)).
+Allowing Basalt's table reads (~30 KiB a token, reads only) keeps 511 / 478. That choice is the user's (open, ROADMAP
+phase 4). Queued: llama.cpp and L0xRE as on a 10 GB card (`tiers-gguf`), FLYX again (`flyx2`). Raw data:
+[benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/).
 
 ## 2026-12-21 (10:42): STQ 2.5 v3 writes 15% faster than NVFP4, reads half as fast, and keeps the table in RAM without the SSD only by luck
 
