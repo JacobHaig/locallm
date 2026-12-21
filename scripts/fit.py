@@ -83,7 +83,8 @@ def points():
                        "ram_need_gib": round(ram_need / 1024, 1),
                        "imitated": bool(held), "ssd": matrix.session_ssd(s, cfg)["ssd"],
                        "kib": s["disk_in_tests"]["read_kib_per_token"], "write": av["write"], "total": av["total"],
-                       "read_32k": reads.get("prefill_32k"), "read_128k": reads.get("prefill_128k")}
+                       "read_32k": reads.get("prefill_32k"), "read_128k": reads.get("prefill_128k"),
+                       "long_prompt": ((e.get("prefill") or {}).get("prefill_128k", {}).get("median") or {}).get("prompt_tokens")}
 
 
 def median_point(group):
@@ -148,6 +149,11 @@ def best(pts, vram, ram, sm, allowed):
                   key=lambda p: (p["reasoning"] == "off", p["write"] or 0), reverse=True)
 
 
+def read_long(p):
+    """The long read: Qwen4 reads the 131,072-token target as ~135K tokens, other models' tokenizers make it ~106K."""
+    return bench.fmt(p["read_128k"], ",.0f") + (f" ({round(p['long_prompt'] / 1000)}K)" if p.get("long_prompt") else "")
+
+
 def aa(model):
     return c.PINS["models"].get(model, {}).get("quality", {}).get("aa")
 
@@ -156,7 +162,7 @@ def tier_table(pts, allowed):
     """Per machine, the fastest fitting setup of each model (reasoning off decides; the same setup's reasoning-on row)."""
     f = bench.fmt
     print("| Machine | VRAM free / RAM available (GiB) | Model (AA index) | Setup | avg write / total tok/s, reasoning off "
-          "| reasoning on | read tok/s 135K |\n|---|---|---|---|---|---|---:|")
+          "| reasoning on | read tok/s, long prompt (its size in that model's tokens) |\n|---|---|---|---|---|---|---:|")
     for name, vram, ram, sm in MACHINES:
         rows = best(pts, vram, ram, sm, allowed)
         first = {}
@@ -170,7 +176,7 @@ def tier_table(pts, allowed):
             print(f"| {name} | {vram} / {ram} | {r['model']}" + (f" ({aa(r['model'])})" if aa(r["model"]) else "") +
                   f" | {r['runtime']}" + (f" `{r['args']}`" if r["args"] else "") +
                   f", {r['starts']} of {r['starts_total']} starts | {f(r['write'], '.0f')} / {f(r['total'], '.0f')} | " +
-                  (f"{f(on['write'], '.0f')} / {f(on['total'], '.0f')}" if on else "-") + f" | {f(r['read_128k'], ',.0f')} |")
+                  (f"{f(on['write'], '.0f')} / {f(on['total'], '.0f')}" if on else "-") + f" | {read_long(r)} |")
     print("\nA row lists setups measured on this PC with no more memory than that machine has, so a bigger card (the 5090) "
           "only gets what fit this 5080: with twice the VRAM it may also run setups that read the SSD here (not measured). "
           "AA index: Artificial Analysis Intelligence Index of the full-precision model (config/pins.json), higher is better.")
@@ -195,13 +201,13 @@ def main():
     rows = best(pts, vram, ram, sm, allowed) if not a.all else \
         sorted(ranked(pts, vram, ram, sm, allowed), key=lambda p: (bool(p["why"]), p["reasoning"], -(p["write"] or 0)))
     f = bench.fmt
-    print("\n| Engine | Pack | Flags | Reasoning | avg write tok/s | avg total tok/s | read tok/s 32K / 135K | VRAM free "
+    print("\n| Engine | Pack | Flags | Reasoning | avg write tok/s | avg total tok/s | read tok/s 32K / long | VRAM free "
           "at start / RAM needed (GiB) | SSD | " + ("why not" if a.all else "evidence") + " |\n|---|---|---|---|---:|---:|---|---|---|---|")
     for p in rows:
         mem = f"{p['vram_gib']} / {p['ram_need_gib']}" + (f" of {p['ram_gib']}" if p["ram_need_gib"] < p["ram_gib"] else "") + \
             (" (held)" if p["imitated"] else "")
         print(f"| {p['runtime']} | {p['model']} | {p['args'] or '-'} | {p['reasoning']} | {f(p['write'], '.0f')} | "
-              f"{f(p['total'], '.0f')} | {f(p['read_32k'], ',.0f')} / {f(p['read_128k'], ',.0f')} | {mem} | {p['ssd']} | "
+              f"{f(p['total'], '.0f')} | {f(p['read_32k'], ',.0f')} / {read_long(p)} | {mem} | {p['ssd']} | "
               + ("; ".join(p["why"]) or "fits" if a.all else f"{p['bench']}, {p['starts']} of {p['starts_total']} starts") + " |")
     if not rows:
         print("\nNothing measured fits. Try --allow-table, or --all to see what was measured and why each misses.")
