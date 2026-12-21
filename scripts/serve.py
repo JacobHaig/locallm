@@ -117,7 +117,7 @@ def flyx(a, model):
     # experts itself (VRAM, then RAM); KV fp8; MTP / DFlash2 / prompt lookup are on by default.
     d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("flyx"))
     return d, [c.flyx_exe(d), "serve", model, "--host", a.listen, "--port", str(a.port), "--name", "qwen4",
-               "--ctx", "262144" if a.mode == "long" else "65536", "--kv", "fp8", "--ple", "host", "--no-browser", "--no-monitor"]
+               "--ctx", "262144" if a.mode == "long" else "65536", "--kv", "fp8", "--ple", "host", "--no-browser", "--no-monitor", "-v"]
 
 
 def strata(a, model):

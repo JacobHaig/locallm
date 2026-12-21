@@ -20,6 +20,9 @@ chunks     STQ 2.5 with the table in RAM re-read experts from the SSD on every l
            and 2048 with --vision off (0.8 GiB more RAM for copies). Is there a chunk that reads no weights?
 rstrata    RustingStrata v1.8.7 (2026-12-20; its notes name nothing for Qwen4) against the installed v1.8.5, same GGUF and
            64K context, one start each. Where it keeps the n-gram table isn't documented: the disk check says.
+flyx2      FLYX again: its first run (engines) returned empty replies from the second reasoning-on agent request on, with
+           2.5 GiB of RAM free after load. Now the benchmark keeps the server's error and FLYX logs every request (-v);
+           once as serve.py starts it, once with --host-cache 0 (no host memory kept for parked conversations).
 engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
            b13569, and Betelgeuse with the table in RAM (--lazy-mode off), all on the UD-IQ4_XS GGUF at 64K: the six tasks
            off and on, reads, MATH-500 (50), like the 2026-12-15 GGUF head-to-head.
@@ -130,6 +133,12 @@ def rstrata():
                gib=14, runtime=runtime)
 
 
+def flyx2():
+    for tag, extra in (("-2", ""), ("-hc0", "--host-cache 0")):
+        matrix(f"flyx-v0.4.1{tag}", "flyx:h2h", "v0.4.1", tag, extra, *TASKS, "--evals", "math500", "--eval-limit", "50",
+               gib=14, runtime="flyx")
+
+
 def stq4():
     for i in (1, 2):
         matrix(f"stq4-v0.10.0-{i}", "stq4:long", "v0.10.0", f"-{i}", STQ, *TASKS, *READS)
@@ -211,7 +220,8 @@ def evals():
            "humaneval,math500,aime25", "--no-prefill")
 
 
-STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
+STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
+         "flyx2": flyx2, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":

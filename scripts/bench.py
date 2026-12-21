@@ -98,8 +98,12 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
     t_first = t_last = None
     chunks = 0
     usage = timings = finish = None
-    content = []
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    content, last = [], ""
+    try:
+        resp = urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:  # keep the server's reason (a RAM guard's 503, a context overflow's 400)
+        raise RuntimeError(f"HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}") from None
+    with resp:
         for raw in resp:
             line = raw.decode("utf-8", "replace").strip()
             if not line.startswith("data:"):
@@ -107,7 +111,9 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
             data = line[5:].strip()
             if data == "[DONE]":
                 break
-            obj = json.loads(data)
+            obj, last = json.loads(data), data
+            if obj.get("error"):  # an error sent inside the stream (FLYX, llama.cpp): keep the server's own words
+                raise RuntimeError(f"server error: {str(obj['error'])[:300]}")
             usage = obj.get("usage") or usage
             timings = obj.get("timings") or timings
             for ch in obj.get("choices") or []:
@@ -122,7 +128,7 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
                     t_last = now
                     chunks += 1
     if t_first is None:
-        raise RuntimeError("server returned no tokens")
+        raise RuntimeError(f"server returned no tokens (finish {finish}; last event {last[:200]})")
     usage = usage or {}
     n = usage.get("completion_tokens") or chunks
     decode_s = max(t_last - t_first, 1e-9)
