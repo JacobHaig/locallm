@@ -192,8 +192,48 @@ def model_file(name):
     return os.path.join(MODELS, name, *next(iter(PINS["models"][name]["files"])).split("/"))
 
 
+STALL_S = 300  # a model download that writes nothing for this long is stopped (`hf` hung twice on 2026-12-21)
+
+
+def folder_bytes(*dirs):
+    n = 0
+    for d in dirs:
+        for r, _, fs in os.walk(d):
+            for f in fs:
+                try:
+                    n += os.path.getsize(os.path.join(r, f))
+                except OSError:  # a part file renamed under us
+                    pass
+    return n
+
+
+def hf_download(hf, m, files, dest, path):
+    """`hf download`, watched: when nothing it writes grows for STALL_S seconds, stop it and fetch what is still missing
+    with curl (resumes, retries; the SHA-256 check after it covers both)."""
+    proc = subprocess.Popen([*hf, "download", m["repo"], *files, "--revision", m["revision"], "--local-dir", dest])
+    watched = [dest, os.path.join(os.path.expanduser("~"), ".cache", "huggingface", "xet")]
+    size, since = -1, time.time()
+    while proc.poll() is None:
+        time.sleep(10)
+        now = folder_bytes(*watched)
+        if now != size:
+            size, since = now, time.time()
+        elif time.time() - since > STALL_S:
+            warn(f"hf wrote nothing for {STALL_S // 60} minutes: stopping it and fetching with curl")
+            proc.kill()
+            proc.wait()
+    if proc.returncode == 0:
+        return
+    for f in [f for f in files if not os.path.exists(path(f))]:
+        part = path(f) + ".part"
+        os.makedirs(os.path.dirname(part), exist_ok=True)
+        run(["curl", "-fL", "-C", "-", "--retry", "20", "--retry-delay", "10", "--retry-all-errors", "--speed-limit",
+             "100000", "--speed-time", "120", "-o", part, f"https://huggingface.co/{m['repo']}/resolve/{m['revision']}/{f}"])
+        os.replace(part, path(f))
+
+
 def install_model(name):
-    """Download a pinned model with the Hugging Face CLI (resumable), then check every file's SHA-256."""
+    """Download a pinned model with the Hugging Face CLI (curl if it stalls), then check every file's SHA-256."""
     m = PINS["models"].get(name) or die(f"unknown model '{name}'. Known: {', '.join(PINS['models'])}")
     dest = os.path.join(MODELS, name)
     os.makedirs(dest, exist_ok=True)
@@ -220,7 +260,7 @@ def install_model(name):
         hf = [shutil.which("hf")] if shutil.which("hf") else \
             ["uvx", "--from", "huggingface_hub[cli]", "hf"] if shutil.which("uv") else \
             die("need the Hugging Face CLI: 'pip install -U huggingface_hub' or install uv (https://docs.astral.sh/uv/)")
-        run([*hf, "download", m["repo"], *missing, "--revision", m["revision"], "--local-dir", dest])
+        hf_download(hf, m, missing, dest, path)
     step(f"Verifying SHA-256 of {name} (takes a minute on 30 GB)")
     for f, want in m["files"].items():
         check_sha256(path(f), want)
