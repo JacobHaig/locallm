@@ -5,6 +5,8 @@ config/pins.json) so `make install-<engine> VERSION=...` can install it. Guide: 
   python scripts/pin.py basalt latest             # make pin-basalt VERSION=latest
   python scripts/pin.py llamacpp b13400           # a given release tag
   python scripts/pin.py basalt v0.8.1 --asset basalt-v0.8.1-windows-x64.zip   # when the file name changed
+  python scripts/pin.py --hf florian862-art/Qwen4-35B-A3B-STQ-Basalt --files Qwen4-35B-A3B-STQ-4.000bpw-24GB.basalt \
+      --name basalt-stq-4.0     # a model: repo, revision and each file's SHA-256 from Hugging Face (make pin-model ARGS=...)
 
 Only engines that ship as one archive per platform (pins.json "engines" how: archive / basalt) are pinned here; Strata,
 Betelgeuse (built from source) and qwen4_fast are pinned by hand. The SHA-256 comes from GitHub's release API when it
@@ -119,6 +121,36 @@ def pin(stack, version, asset_name, linux_asset_name):
     return 0
 
 
+def pin_model(repo, files, name, revision):
+    """Pin model files from Hugging Face: the revision now at `revision`, and each file's SHA-256 and size as its API
+    publishes them (LFS files), so install.py can download and check them."""
+    req = urllib.request.Request(f"https://huggingface.co/api/models/{repo}/revision/{revision}?blobs=true",
+                                 headers={"User-Agent": "locallm-pin"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        info = json.load(r)
+    sibs = {s["rfilename"]: s for s in info["siblings"]}
+    missing = [f for f in files if f not in sibs or not (sibs[f].get("lfs") or {}).get("sha256")]
+    if missing:
+        c.die(f"not LFS files in {repo}@{info['sha'][:10]}: {', '.join(missing)}. Files: {', '.join(sibs)}")
+    entry = {"_comment": f"Pinned {datetime.date.today()} by scripts/pin.py from https://huggingface.co/{repo} "
+                         f"(changed {info.get('lastModified', '')[:10]}).", "repo": repo, "revision": info["sha"],
+             "files": {f: sibs[f]["lfs"]["sha256"] for f in files}, "bytes": sum(sibs[f]["size"] for f in files)}
+    with open(PINS_FILE, encoding="utf-8") as f:
+        data = json.load(f)
+    old = data["models"].get(name)
+    if old and old.get("files") == entry["files"]:
+        c.ok(f"model {name} is already pinned with these files")
+        return 0
+    if old:
+        c.die(f"a different model is pinned as {name}; pick another --name")
+    data["models"][name] = entry
+    with open(PINS_FILE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    c.ok(f"pinned model {name}: {len(files)} file(s), {entry['bytes'] / 1e9:.2f} GB, {repo}@{info['sha'][:10]}")
+    print(f"\nNext: python scripts/install.py --stack <engine> --model {name}")
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("engine", nargs="?")
@@ -126,7 +158,15 @@ def main():
     p.add_argument("--list", action="store_true", help="pinned versions against the newest upstream release")
     p.add_argument("--asset", help="the Windows file, when its name doesn't follow the pinned one")
     p.add_argument("--linux-asset", help="the Linux file, likewise")
+    p.add_argument("--hf", metavar="REPO", help="pin a model from this Hugging Face repo instead of an engine")
+    p.add_argument("--files", help="--hf: comma list of the model's files")
+    p.add_argument("--name", help="--hf: the pin's name in config/pins.json")
+    p.add_argument("--revision", default="main", help="--hf: branch or commit (default main)")
     a = p.parse_args()
+    if a.hf:
+        if not (a.files and a.name):
+            c.die("--hf needs --files and --name")
+        return pin_model(a.hf, a.files.split(","), a.name, a.revision)
     if a.list or not a.engine:
         list_versions()
         return 0

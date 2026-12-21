@@ -32,7 +32,7 @@ DRYRUN = $(if $(DRY),--dry-run)
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
-.PHONY: help $(PRESETS) stop check claude bench bench-read evals averages queue install versions build-basalt build-betelgeuse \
+.PHONY: help $(PRESETS) stop check claude bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
 	strata-setup selftest scrub
 
 help:
@@ -81,6 +81,9 @@ install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, q
 
 versions: ## every engine's pinned versions against its newest upstream release
 	@$(PY) scripts/pin.py --list
+
+pin-model: ## pin model files from Hugging Face: ARGS="--hf REPO --files FILE --name NAME"
+	@$(PY) scripts/pin.py $(ARGS)
 
 pin-%: ## pin an engine release (URL and SHA-256 into config/pins.json) so install can fetch it: VERSION=latest
 	@$(PY) scripts/pin.py $* $(VERSION) $(ARGS)
