@@ -50,8 +50,10 @@ CONFIGS = {
     # advises for the STQ packs ("to preserve STQ fidelity")
     "muse3:long": {"stack": "basalt", "model": "muse15-stq-3.0", "mode": "long",
                    "engine_args": "--kv int8 --spec 0 --max-context 163840", "prefill": [4096, 32768, 131072]},
-    "muse25:long": {"stack": "basalt", "model": "muse15-stq-2.5", "mode": "long", "engine_args": "--kv int8 --max-context 163840",
-                    "prefill": [4096, 32768, 131072]},
+    # STQ 2.5 keeps its drafter: at 163,840 tokens it needed 3,352 MiB with 3,215 left after Muse's 1 GiB spare (2026-12-21);
+    # 135,168 still takes the 131K read, and 700 MiB is the spare Basalt keeps for Qwen4 on Windows
+    "muse25:long": {"stack": "basalt", "model": "muse15-stq-2.5", "mode": "long",
+                    "engine_args": "--kv int8 --max-context 135168 --vram-reserve-mib 700", "prefill": [4096, 32768, 131072]},
     "nvfp4:max": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "max", "prefill": [4096, 131072, 524288, 950000]},  # the record generator overshoots ~7% at 1M
     "qwen4fast:fast": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "fast", "prefill": [4096, 16384, 32768, 60000]},
     "qwen4fast:long": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "long", "prefill": [4096, 32768, 131072, 250000]},
