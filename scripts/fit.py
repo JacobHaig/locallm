@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench  # noqa: E402
 import common as c  # noqa: E402
+import matrix  # noqa: E402
 
 MEASURED_ON_MIB = 16303  # total VRAM of the RTX 5080 the sessions before vram_total_mib was recorded ran on
 ALLOWED = {"none"}
@@ -51,7 +52,7 @@ def points():
                        "model": cfg.get("model"), "mode": cfg.get("mode", "fast"), "reasoning": rmode,
                        "args": s.get("engine_args", "").replace(cfg.get("engine_args", ""), "").strip(),
                        "vram_gib": round(vram / 1024, 1), "ram_gib": round(s["ram_free_mib"] / 1024, 1),
-                       "imitated": bool(held), "ssd": s["disk_in_tests"]["ssd"],
+                       "imitated": bool(held), "ssd": matrix.session_ssd(s, cfg)["ssd"],
                        "kib": s["disk_in_tests"]["read_kib_per_token"], "write": av["write"], "total": av["total"],
                        "read_32k": reads.get("prefill_32k"), "read_128k": reads.get("prefill_128k")}
 

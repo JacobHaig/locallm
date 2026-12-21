@@ -354,7 +354,8 @@ def main():
                     entry.setdefault(f"evals_{rmode}", {})[name] = res
                     save_json(data, jpath)
             # before the prompt-only tests: their reads would count against no generated tokens
-            session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made)
+            session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made, session.get("engine"),
+                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", "")))
             log(f"  disk in tests: {session['disk_in_tests']}")
             io0 = None
             if not a.no_prefill and not a.load_only:
@@ -384,7 +385,8 @@ def main():
         finally:
             session["at_end"] = ram_free_mib()  # before the server stops: what the run left (page file in use, RAM)
             if io0 is not None:  # the run failed during its tests
-                session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made)
+                session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made, session.get("engine"),
+                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", "")))
                 log(f"  disk in tests: {session['disk_in_tests']}")
             for h in [vb] + held["procs"]:
                 if h:
@@ -432,18 +434,53 @@ def hold_memory(vram_free_gib, ram_avail_gib, log):
     return {"procs": procs, "facts": facts}
 
 
-def disk_in_tests(before, after, placed, tokens):
-    """What the server read and wrote from files between load and the end of its tests, per generated token, and what
-    came off the SSD: "none", "lookup table" (Basalt's n-gram rows), or "weights" (experts placed on the SSD at start,
-    or reads at expert size). The no-SSD rule passes only on "none"."""
+def table_on_ssd(stack, args):
+    """Where the engine keeps Qwen4's n-gram table as started here: True (read from the SSD per token), False (in RAM), or
+    None (not known for this engine)."""
+    if stack == "basalt":
+        return not re.search(r"--ple-io\s+ram\b", args)  # serve.py passes direct; the last flag wins
+    if stack == "betelgeuse":
+        return not re.search(r"--lazy-mode\s+off\b", args)  # serve.py passes --lazy-mode on
+    if stack == "flyx":
+        return bool(re.search(r"--ple\s+(disk|auto)\b", args))  # serve.py passes --ple host
+    if stack == "llamacpp":
+        return bool(re.search(r"--lazy-mode\s+on\b", args))  # --load-mode none, no lazy mode: in RAM
+    return None
+
+
+def ssd_class(disk, placed, engine, on_ssd):
+    """What came off the SSD in a run: "none" (passes the no-SSD rule), "lookup table" (only Basalt's or Betelgeuse's
+    n-gram rows, the table known to be on the SSD), "weights" (experts placed on the SSD; prompt reads that lend more
+    expert slots than have a RAM copy, so the rest are re-read from the file; any reads with the table in RAM; or reads
+    at expert size), or "unexplained reads" (an engine whose table placement isn't known)."""
+    kib, lend, borrow = disk.get("read_kib_per_token") or 0, engine.get("lend_ram_copies"), engine.get("prompt_borrow_slots")
+    if placed.get("ssd_gib") or kib >= TABLE_KIB or (kib >= NO_SSD_KIB and (on_ssd is False or (lend is not None and borrow and lend < borrow))):
+        return "weights"
+    if kib < NO_SSD_KIB:
+        return "none"
+    return "lookup table" if on_ssd else "unexplained reads"
+
+
+def session_ssd(session, cfg):
+    """A session's disk check with its class worked out again from the stored numbers (sessions recorded before the
+    classes changed keep their figures)."""
+    d = dict(session["disk_in_tests"])
+    d["ssd"] = ssd_class(d, session.get("placed", {}), session.get("engine", {}),
+                         table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", "")))
+    return d
+
+
+def disk_in_tests(before, after, placed, tokens, engine=None, on_ssd=None):
+    """What the server read and wrote from files between load and the end of its generation tests, per generated token,
+    and what that was (ssd_class). The no-SSD rule passes only on "none"."""
     read, written = (after[k] - before[k] for k in ("read_bytes", "write_bytes"))
-    out = {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens}
+    out = {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens, "table_on_ssd": on_ssd}
     if not tokens:  # a load-only start: only the placement can say
         return {**out, "ssd": "weights" if placed.get("ssd_gib") else "not measured",
                 "no_ssd": False if placed.get("ssd_gib") else None}
-    per_token = read / 1024 / tokens
-    ssd = "weights" if placed.get("ssd_gib") or per_token >= TABLE_KIB else "lookup table" if per_token >= NO_SSD_KIB else "none"
-    return {**out, "read_kib_per_token": round(per_token, 1), "ssd": ssd, "no_ssd": ssd == "none"}
+    out["read_kib_per_token"] = round(read / 1024 / tokens, 1)
+    out["ssd"] = ssd_class(out, placed, engine or {}, on_ssd)
+    return {**out, "no_ssd": out["ssd"] == "none"}
 
 
 def save_json(data, path):
@@ -472,9 +509,10 @@ def write_md(data, path):
             r = e.get(f"reasoning_{rmode}")
             av = bench.averages(r) if r else {"tasks": 0}
             if av["tasks"] == len(bench.ALL):
-                disk = [ss["disk_in_tests"] for ss in e.get("sessions", []) if "read_kib_per_token" in ss.get("disk_in_tests", {})]
+                disk = [session_ssd(ss, e.get("config", {})) for ss in e.get("sessions", [])
+                        if "read_kib_per_token" in ss.get("disk_in_tests", {})]
                 worst = max(disk, key=lambda d: (d["ssd"] == "weights", d["read_kib_per_token"])) if disk else None
-                ssd = ("yes" if worst["no_ssd"] else f"**no**: {worst['ssd']}") + \
+                ssd = ("yes" if worst["ssd"] == "none" else f"**no**: {worst['ssd']}") + \
                     f" ({worst['read_kib_per_token']:.0f} KiB/token)" if worst else "not measured"
                 lines.append(f"| {key} | {rmode} | {f(av['write'], '.0f')} | {f(av['total'], '.0f')} | {av['tasks']}/6 | {ssd} |")
     lines += ["", "| Config | Reasoning | " + " | ".join(bench.SHORT) + " | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |",
