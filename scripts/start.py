@@ -1,6 +1,6 @@
 """Start a ready-made server by name. No name = daily. Guide: docs/GUIDE.md. The Makefile wraps this (`make daily`).
 
-  python scripts/start.py                                  # daily: Basalt v0.8.0, 256K context, opens its web page
+  python scripts/start.py                                  # daily: Basalt v0.10.0, 256K context, opens its web page
   python scripts/start.py --list                           # every preset and what it is for
   python scripts/start.py --stop                           # stop a server this repo started
   python scripts/start.py betelgeuse
@@ -24,9 +24,12 @@ import serve  # noqa: E402
 # beside other programs it stays at the default here.
 SAFE = "--ram-reserve-mib 2048"
 V8 = ["--runtime", "basalt-v0.8.0"]
+# v0.10.0 since 2026-12-21: 11% / 9% faster writing than v0.8.0, 40 of 40 games without a loop, the same accuracy
+# (docs/BENCHMARKS.md 2026-12-21 09:50 and 17:14). `million` stays on v0.8.0 until v0.10.0 has run at 1M here.
+V10 = ["--runtime", "basalt-v0.10.0"]
 PRESETS = {  # name: (what it is for, serve.py options, engine flags)
-    "daily": ("Basalt v0.8.0, 256K context: the one to use", V8 + ["--mode", "long"], SAFE + " --open"),
-    "low-ram": ("daily without image input: for 15-16 GiB of free RAM", V8 + ["--mode", "long"],
+    "daily": ("Basalt v0.10.0, 256K context: the one to use", V10 + ["--mode", "long"], SAFE + " --open"),
+    "low-ram": ("daily without image input: for 15-16 GiB of free RAM", V10 + ["--mode", "long"],
                 SAFE + " --vision off --open"),
     "million": ("Basalt v0.8.0, 1M context: only for prompts past 256K tokens", V8 + ["--mode", "max"],
                 SAFE + " --conversation-cache-min-free-mib 8192 --open"),

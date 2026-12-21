@@ -6,7 +6,7 @@ user, and what is only being watched. The day-to-day queue lives at the end of t
 plans change. Last updated: **2026-12-21 09:40** (Eastern).
 
 **Status: ready to use; the 2026-12-21 queue is running** (Basalt v0.10.0, the no-SSD rule, new engines). For everyday use:
-`gmake daily` (Basalt v0.8.0; `make` on Linux), explained in [GUIDE](GUIDE.md). Any engine version installs with
+`gmake daily` (Basalt v0.10.0 since 2026-12-21; `make` on Linux), explained in [GUIDE](GUIDE.md). Any engine version installs with
 `make install-<engine> VERSION=...` ([DEPENDENCIES](../DEPENDENCIES.md) lists what a clone needs). `serve.py` without options
 still starts v0.7.3.
 
@@ -27,7 +27,7 @@ measures better at equal accuracy.
 
 | | Now | How we know |
 |---|---|---|
-| For everyday use | `make daily`: Basalt v0.8.0 · stock NVFP4 pack · 256K context, with its chat page | [GUIDE](GUIDE.md) |
+| For everyday use | `make daily`: Basalt v0.10.0 · stock NVFP4 pack · 256K context, with its chat page (since 2026-12-21) | [GUIDE](GUIDE.md) |
 | Benchmark default | Basalt v0.7.3 · stock NVFP4 pack · `long` (256K context, DFlash2 drafter) via `scripts/serve.py` | [BENCHMARKS](BENCHMARKS.md) |
 | Writing, reasoning off (tok/s, median of starts) | prose 210 · code 419 · JSON 491 · edit 732 · 3D game 428 (v0.7.3, apps open, 16–17 GiB free) | 2026-12-14 10:25 |
 | The same on 2026-12-15 (NVIDIA driver 617.24, 22.5 GiB free, one start) | prose 215 · code 431 · JSON 573 · edit 818 · game 494 write tok/s; a 135,185-token prompt at 20,415 read tok/s (6.6 s) | 2026-12-15 19:35 |
@@ -98,11 +98,11 @@ gmake queue                  # all of it; gmake queue ONLY=versions runs one par
 | 2 | `versions`: v0.10.0 against v0.8.0, three starts each, reasoning off and on, 32K / 131K reads | the newest release (2026-12-19) | **done**: 511 / 478 against 460 / 440 average write / total tok/s off, 380 / 364 against 348 / 333 on; reading level (B-284) |
 | 3 | `strict`: the table in RAM with `--vision off`, and `--ram-reserve-mib 1024` | can Basalt's own settings make room? | **done**: no (B-285) |
 | 4 | `stq25`: STQ 2.5 v3, table on the SSD against in RAM, two starts each, MATH-500 (50) | its experts all fit the card: the strict rule may pass, at KLD 0.166 | **done**: 590 / 538 off, 472 / 429 on; reads at half NVFP4's speed; with the table in RAM one start of two passed (B-289) |
-| 5 | `engines`: FLYX v0.4.1 (`--ple host`), L0xRE v0.1.8.2, llama.cpp b13569, Betelgeuse `--lazy-mode off` | engines that keep the table in RAM; newer versions | running (from 10:42) |
-| 6 | `build-main`, `small`: Basalt main `f4f4a07` with the Inkling and Muse families; Inkling 2 Mini, Muse Glimmer 1.5 STQ 3.0 / 2.5 (47.8 GB of downloads) | smaller models that fit the card whole | queued |
-| 7 | `tiers`: a 10 GB card, a 16 GB-RAM PC and both (memory held before each start), over NVFP4, STQ 4.0, STQ 2.5, FLYX and the small models | the tier table and `make fit` | queued |
-| 8 | `ple-ram`, `stq4`, `loops`, `evals` | the cost of the rule with the full packs; STQ 4.0 (best KLD); v0.10.0's 40 games and accuracy | queued |
-| 9 | `chunks`, `rstrata` (a waiting process starts them after the queue) | 4K / 2K prompt chunks to make STQ 2.5's pass hold; RustingStrata v1.8.7 against v1.8.5 | queued |
+| 5 | `engines`: FLYX v0.4.1 (`--ple host`), L0xRE v0.1.8.2, llama.cpp b13569, Betelgeuse `--lazy-mode off` | engines that keep the table in RAM; newer versions | **done**: L0xRE 92 and llama.cpp 108 write tok/s pass; Betelgeuse and FLYX page (B-290–B-293) |
+| 6 | `build-main`, `small`: Basalt main `f4f4a07` with the Inkling and Muse families; Inkling 2 Mini, Muse Glimmer 1.5 STQ 3.0 / 2.5 (47.8 GB of downloads) | smaller models that fit the card whole | **failed at start** (a Qwen4-only flag, fixed, B-297); re-run as `small-runs` |
+| 7 | `tiers`: a 10 GB card, a 16 GB-RAM PC and both (memory held before each start), over NVFP4, STQ 4.0, STQ 2.5, FLYX and the small models | the tier table and `make fit` | **done**: no Qwen4 setup passes with 8.5 GiB VRAM or 7 GiB RAM; Muse STQ 3.0 passes with 7 GiB RAM at 69 write tok/s (B-298, B-299) |
+| 8 | `ple-ram`, `stq4`, `loops`, `evals` | the cost of the rule with the full packs; STQ 4.0 (best KLD); v0.10.0's 40 games and accuracy | **done**: the table in RAM costs NVFP4 47%; STQ 4.0 2–9% slower writing, 2.3–2.6× slower reading; 40 of 40 games; accuracy level: **v0.10.0 is `daily`** (B-302–B-305) |
+| 9 | `small-runs`, `tiers-small`, `chunks`, `tiers-gguf`, `rstrata`, `flyx2`, `aime-on` (two waiting processes start them) | the small models again; them at a context a 10 GB card holds; 4K / 2K prompt chunks for STQ 2.5; llama.cpp and L0xRE with 8.5 GiB VRAM; RustingStrata v1.8.7; FLYX with its errors logged; AIME with reasoning on again | running (from 17:14) |
 
 The 2026-12-15 queue (`queue_rest.py`) is history: its Basalt items are superseded by v0.10.0; its Strata Compact and
 RAM-reserve items wait for the no-SSD answer.

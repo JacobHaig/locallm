@@ -76,7 +76,7 @@ queue: ## the benchmarks still to run: starts its own servers, hours, needs the 
 
 ##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
 
-install: ## everything `make daily` runs: Basalt v0.8.0, its CUDA libraries and the NVFP4 pack (about 35 GB)
+install: ## everything `make daily` runs: Basalt v0.10.0, its CUDA libraries and the NVFP4 pack (about 35 GB)
 	@$(PY) scripts/install.py --preset daily
 
 install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast, flyx) and its model; VERSION=, MODEL=none

@@ -120,8 +120,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   12.9) and VS 2022 Build Tools, in ~3 min; `--revert <sha> --suffix x` A/Bs one commit. Main 8a71034 wrote faster
   than v0.7.3 on nearly every task (`long` +1–10%, `mtp` +0–12%) with the same answers (BENCHMARKS 2026-12-14 10:25,
   11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.8.0 (2026-12-15) is the release after it:
-  installed beside the default (`serve.py --runtime basalt-v0.8.0`; the `daily` preset), one start measured (BENCHMARKS 2026-12-15 19:35). v0.7.3
-  stays `serve.py`'s default until `queue-6` has run (40 games, more starts, accuracy sets).
+  installed beside the default (`serve.py --runtime basalt-v0.8.0`; the `million` preset), one start measured (BENCHMARKS 2026-12-15 19:35).
+  v0.10.0 (2026-12-19) is the `daily` / `low-ram` preset since 2026-12-21 (BENCHMARKS 09:50, 17:14: +11% / +9% writing
+  on v0.8.0, 40 of 40 games without a loop, the same accuracy). v0.7.3 stays `serve.py`'s default.
   Main's server needs `uv sync` in its runtime folder (pyproject + uv.lock); the build script does it.
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. With reasoning on (BENCHMARKS 2026-12-14 08:48),

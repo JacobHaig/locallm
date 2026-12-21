@@ -42,6 +42,9 @@ small-runs The same runs without the installs: the first pass stopped at start (
 tiers      Other machines' memory on this one, labelled as imitations (the chip stays a 5080): a 10 GB card driving a
            desktop (8.5 GiB VRAM free), a 16 GB-RAM PC (7 GiB available), and both; every candidate that passes the no-SSD
            check here: the six tasks off and on, 32K reads.
+aime-on    AIME 2025 with reasoning on, again with the presets' --ram-reserve-mib 2048: in `evals` the raised reserve
+           (serve.py's, 5,376 MiB) stopped it at problem 13 when other programs took 1.5 GiB. Then HumanEval with reasoning
+           on a second time (153 of 164 against v0.7.3's 157-159).
 tiers-small The small models on the 8.5 GiB-VRAM profiles at a context such a card holds: in `tiers` none loaded at its usual
            one (Inkling 262,144 tokens, Muse 163,840). Inkling at 64K; Muse at 40K, STQ 2.5 also with --spec 0.
 ple-ram    One full run of each pack with --ple-io ram, whatever placement said: what the table in RAM costs or buys.
@@ -257,6 +260,15 @@ def loops():
            "--reasoning", "off", "--no-prefill")
 
 
+def aime_on():
+    """AIME 2025 with reasoning on again: in `evals` Basalt's RAM guard stopped it at problem 13 (5,123 MiB free against
+    serve.py's raised 5,376 MiB reserve, after other programs took 1.5 GiB). With the presets' 2,048, as `make daily` runs.
+    HumanEval with reasoning on a second time: 153 of 164 in `evals` against v0.7.3's 159 and 157 (2026-12-14), misses
+    that differ from run to run."""
+    matrix("nvfp4-v0.10.0-aime-on", "nvfp4:long", "v0.10.0", "-evals-aime-on", "--ram-reserve-mib 2048", "--workloads=",
+           "--evals", "aime25,humaneval", "--reasoning", "on", "--no-prefill")
+
+
 def evals():
     matrix("nvfp4-v0.10.0-evals", "nvfp4:long", "v0.10.0", "-evals", "", "--workloads=", "--evals",
            "humaneval,math500,aime25", "--no-prefill")
@@ -264,7 +276,7 @@ def evals():
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "tiers-gguf": tiers_gguf, "inkling-late": inkling_late,
-         "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "tiers": tiers,
+         "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":

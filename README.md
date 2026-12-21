@@ -20,7 +20,7 @@ prompt at **20,415 read tok/s** (6.6 s) and wrote code at **431 write tok/s** ([
 **Newest, 2026-12-21: Basalt v0.10.0** (median of 3 starts, 20.2–20.7 GiB of RAM free, `long`, 262,144-token context) reads a
 135,184-token prompt at **19,521 read tok/s** (6.9 s to the first token). It writes code at **448 write tok/s**, and over the six tasks
 (prose, code, JSON, edit, game, agent) it averages **511 write tok/s / 478 total tok/s** with reasoning off and **380 / 364** with it
-on. That is 11% and 9% faster than v0.8.0 (the `daily` preset's) in the same session, and reading is level
+on. That is 11% and 9% faster than v0.8.0 in the same session, and reading is level; since 17:14 it is what `make daily` starts
 ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading)).
 It still reads its n-gram table from the SSD (~30 KiB a generated token, no writes); keeping the table in RAM puts
 experts on the SSD instead on 32 GB ([2026-12-21 09:21](docs/BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
@@ -122,9 +122,9 @@ writes faster than free text would, [02:25](docs/BENCHMARKS.md#2026-12-14-0225-l
 | 1.02M tokens | 115–158 write tok/s |
 
 - Main is Basalt's unreleased branch, built here (`scripts/build_basalt.py`): 1–10% faster on most tasks (code with
-  reasoning on: −1%), same answers. Basalt v0.8.0 (2026-12-15) is the release after it; it is installed here and
-  is what `make daily` starts. v0.7.3 stays `serve.py`'s default, and the one in these tables, until v0.8.0 has had more than one
-  start (one of its three test games looped to the token limit).
+  reasoning on: −1%), same answers. Basalt v0.8.0 (2026-12-15) is the release after it, and v0.10.0
+  (2026-12-19) the one after that: `make daily` starts v0.10.0 since 2026-12-21. v0.7.3 stays `serve.py`'s default, and the
+  one in these tables.
 - With reasoning on, edit and game thought for very different lengths per start, so they aren't compared.
 - **A whole coding task with a 137,600-token codebase** (Basalt v0.8.0, 256K context window, reasoning off, 2026-12-15): read at
   **20,950 read tok/s** (6.6 s to the first token), 3,286 tokens written at **529 write tok/s**, 12.9 s in all. With
@@ -140,6 +140,7 @@ writes faster than free text would, [02:25](docs/BENCHMARKS.md#2026-12-14-0225-l
 | HumanEval (164 Python functions, unit tests) | 152 right (92.7%) | 159 and 157 right |
 | MATH-500 (500 competition problems) | 467 right (93.4%) | **495 right (99.0%)** |
 | AIME 2025 (30 hard problems) | 12 right | **29 right** |
+| *Basalt v0.10.0 (`make daily` since 2026-12-21):* HumanEval / MATH-500 / AIME | 152 / **472 (94.4%)** / 12 | 153 / **498 (99.6%)** / 13 of the first 13 ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-21-1714-basalt-v0100-becomes-daily-40-of-40-games-without-a-loop-same-accuracy)) |
 
 Every mode scores the same within noise, and Basalt main matched v0.7.3 on the 50-problem MATH-500 check. The NVFP4
 pack keeps 93.7% of the full-precision model's top-1 choices (KLD 0.072 on Basalt's suite). These sets are public and
@@ -172,7 +173,8 @@ Write speeds use the tests above (prompt 48–1,050 tokens, 768 written). Read s
 | **Basalt main 8a71034 · NVFP4** · `long` | 2026-12-14 | 214 | 423 | 538 | 758 | 16,816 (135K) | built here; waits for a release |
 | **Basalt v0.7.3 · NVFP4** · `long` | 2026-12-13, less VRAM in use (0.9 GB) | 212 | **447** | 531 | **819** | 14,878 (135K) | **default** |
 | Basalt v0.7.3 · NVFP4 · `long` | 2026-12-14, apps open | 210 | 419 | 491 | 732 | 16,725 (135K) | default, today's desktop |
-| Basalt v0.8.0 · NVFP4 · `long` | 2026-12-15, driver 617.24, one start | 227 | 459 | 581 | 830 | 20,010 (135K) | installed; may become the default after more starts |
+| **Basalt v0.10.0 · NVFP4** · `long` | 2026-12-21, median of 3 starts | **241** | 448 | 545 | 786 | 19,521 (135K) | **`make daily`** since 2026-12-21 |
+| Basalt v0.8.0 · NVFP4 · `long` | 2026-12-15, driver 617.24, one start | 227 | 459 | 581 | 830 | 20,010 (135K) | installed; `make million` |
 | Basalt v0.7.3 · NVFP4 · `long` | 2026-12-15, driver 617.24, one start | 215 | 431 | 573 | 818 | 20,415 (135K) | default, newest driver |
 | Strata v0.2.32 · its Balanced-v3 pack · 256K context | 2026-12-15 | 59 | 59 | 67 | 55 | 4,602 (135K) | tested; same accuracy, 4–15× slower to write |
 | Strata v0.2.32 · its Balanced-v3 pack · 64K context | 2026-12-15 | 83 | 82 | 111 | 107 | 4,870 (23K) | tested; faster than at 256K, still far behind Basalt |
@@ -200,7 +202,7 @@ this folder (`gmake` is GNU make's name on this PC; on Linux type `make`):
 
 ```
 gmake check        # free RAM and video memory, and what holds them; changes nothing
-gmake daily        # Basalt v0.8.0, 256K context; opens its chat page at http://127.0.0.1:8090
+gmake daily        # Basalt v0.10.0, 256K context; opens its chat page at http://127.0.0.1:8090
 gmake stop         # or Ctrl+C in its window
 gmake              # every command, by category: servers, everyday, measure, install and build, upkeep
 ```
@@ -258,7 +260,7 @@ the benchmarks above use:
 
 ```
 python scripts/serve.py                                # long: 256K context, NVFP4 KV
-python scripts/serve.py --runtime basalt-v0.8.0        # the same on v0.8.0
+python scripts/serve.py --runtime basalt-v0.10.0       # the same on v0.10.0 (what `make daily` runs)
 python scripts/serve.py --mode fast                    # 64K context, int8 KV
 python scripts/serve.py --mode mtp                     # MTP drafter: ~0.5 GiB less VRAM, best free-prose speed (273 tok/s)
 python scripts/serve.py --mode max                     # the full 1M context; needs free RAM, see docs/TUNING.md

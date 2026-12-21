@@ -223,3 +223,9 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | llamacpp:h2h@b13569 | on | math500 | 49/50 | 98.0% | 128 | 109 | 347 (-) | 0 | 0 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | off | math500 | 45/50 | 90.0% | 186 | 151 | 233 (-) | 1 | 0 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | on | math500 | 50/50 | 100.0% | 182 | 147 | 360 (-) | 0 | 0 |
+| nvfp4:long@v0.10.0-evals | off | humaneval | 152/164 | 92.7% | 752 | 354 | 161 (0) | 0 | 0 |
+| nvfp4:long@v0.10.0-evals | off | math500 | 472/500 | 94.4% | 595 | 478 | 333 (0) | 9 | 0 |
+| nvfp4:long@v0.10.0-evals | off | aime25 | 12/30 | 40.0% | 568 | 536 | 1506 (0) | 2 | 0 |
+| nvfp4:long@v0.10.0-evals | on | humaneval | 153/164 | 93.3% | 611 | 402 | 301 (57) | 0 | 0 |
+| nvfp4:long@v0.10.0-evals | on | math500 | 498/500 | 99.6% | 629 | 491 | 396 (152) | 0 | 0 |
+| nvfp4:long@v0.10.0-evals | on | aime25 | 13/30 | 43.3% | 509 | 397 | 5287 (4624) | 0 | 5 |

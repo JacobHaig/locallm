@@ -1,9 +1,9 @@
 # Guide: using a local model on this PC
 
 How to start Qwen4-35B-A3B on this machine, connect things to it, and stop it. Everything below is already installed
-here. Last checked: 2026-12-15.
+here. Last checked: 2026-12-21.
 
-**The short version.** Use **Basalt v0.8.0**. Open a terminal in this repo's folder and type:
+**The short version.** Use **Basalt v0.10.0**. Open a terminal in this repo's folder and type:
 
 ```
 gmake daily
@@ -20,7 +20,7 @@ An *engine* is the program that runs a model. The model itself is a file, in the
 
 | | Use it when | First word after a ~121,500-token prompt | Writing code |
 |---|---|---:|---:|
-| **Basalt v0.8.0** | always, unless a row below applies | **6.2 s** (19,653 read tok/s) | 459 write tok/s |
+| **Basalt v0.10.0** | always, unless a row below applies | **6.9 s** (19,521 read tok/s, a 135,184-token prompt) | 448 write tok/s |
 | **Betelgeuse v0.10.0** | the model you want exists only as a GGUF file | 82.5 s (1,474 read tok/s)* | 137 write tok/s |
 | **Strata v0.2.32** | you want to compare it, or a later version catches up | 55.1 s (2,207 read tok/s)* | 59 write tok/s |
 
@@ -29,9 +29,11 @@ Same model, same accuracy within noise, all with room for the whole prompt (Basa
 reading column is one request each while trying out this guide; * other programs kept the CPU busy for those two. In
 benchmarks on a quieter PC Strata read a 135K-token prompt at 4,602 read tok/s and Betelgeuse a 61K-token one at 5,907.
 
-Basalt v0.7.3 and v0.8.0 read equally fast here (20,415 and 20,010 read tok/s at 135K tokens, one start each). v0.8.0 is the
-one to use because it writes faster on five of six tests and has the better web page. Its weak spot: in 1 of 3 test
-games it repeated itself until the length limit. If you see that, use `gmake stable` (v0.7.3).
+Basalt v0.10.0 (2026-12-21) writes 11% faster than v0.8.0 with reasoning off and 9% faster with it on, and reads as
+fast (three starts each, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading)).
+It wrote the test game 40 times without repeating itself (v0.8.0 looped in 1 of 3) and scores as the older versions do
+on the accuracy sets ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1714-basalt-v0100-becomes-daily-40-of-40-games-without-a-loop-same-accuracy)).
+`gmake stable` (v0.7.3) remains the fallback.
 
 ## Start, check, stop
 
@@ -53,15 +55,15 @@ Only one server runs at a time, always at port 8090.
 
 | Preset | What it is | Context window | RAM to have free |
 |---|---|---:|---:|
-| **`daily`** | Basalt v0.8.0, with image input | 262,144 tokens | 16 GiB |
+| **`daily`** | Basalt v0.10.0, with image input | 262,144 tokens | 16 GiB |
 | `low-ram` | the same without image input | 262,144 | 15 GiB |
-| `million` | Basalt v0.8.0 for prompts past 256K tokens; it forgets details past ~550K | 1,048,576 | 16 GiB, 19 for prompts past 500K |
+| `million` | Basalt v0.8.0 (v0.10.0 not yet run at 1M here) for prompts past 256K tokens; it forgets details past ~550K | 1,048,576 | 16 GiB, 19 for prompts past 500K |
 | `stable` | Basalt v0.7.3, the version with the most tests here | 262,144 | 16 GiB |
 | `betelgeuse` / `betelgeuse-long` | Betelgeuse on the GGUF file | 65,536 / 147,456 | 16 GiB |
 | `strata` / `strata-64k` | Strata on its own pack | 262,144 / 65,536 | 16 GiB |
 
 Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--vision off"`. Basalt's flags are described in
-`%LOCALAPPDATA%\locallm\runtime\basalt-v0.8.0\docs`. `gmake daily DRY=1` prints the full command without starting
+`%LOCALAPPDATA%\locallm\runtime\basalt-v0.10.0\docs`. `gmake daily DRY=1` prints the full command without starting
 anything, if you want to see what a preset does or run it yourself.
 
 ## Use it
@@ -237,7 +239,7 @@ Every program the repo needs, and what it downloads by itself, is in [DEPENDENCI
 
 ```
 make check
-make install              # Basalt v0.8.0 and the model, about 35 GB, every file checked
+make install              # Basalt v0.10.0 and the model, about 35 GB, every file checked
 make daily
 ```
 

@@ -72,6 +72,50 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-21 (17:14): Basalt v0.10.0 becomes `daily`: 40 of 40 games without a loop, same accuracy
+
+**Question.** v0.10.0 writes 11% faster than v0.8.0 (09:50). Before `make daily` starts it: does it loop on the game
+(v0.8.0 repeated itself to the token limit in 1 game of 3, 2026-12-15), and does it answer as many problems right as the
+versions before it?
+
+**How to read the numbers.** Right answers out of each set (higher is better); write tok/s as at 09:50. With reasoning off
+the model answers greedily (the same every time); with it on it samples, so one run of HumanEval or AIME moves by a few
+problems between runs. The sets are public and likely in the training data: they compare setups, not models.
+
+**Inputs.** Basalt v0.10.0, NVFP4, `long` (256K context, nvfp4 KV, 16K prompt chunks), the user's apps open. Loops: the 3D
+Snake game 40 times, reasoning off, 16:34–16:38, 22.5 GiB of RAM available, 1.6 GB of VRAM in use. Accuracy:
+HumanEval (164), MATH-500 (500), AIME 2025 (30), reasoning off then on, 16:38–17:14, 22.7 GiB available, 1.5 GB of VRAM
+in use, `serve.py`'s raised RAM reserve (5,376 MiB at that much free RAM). Compared with v0.7.3's full sets on 2026-12-14
+04:40–08:05 (same pack and mode, older driver).
+
+**Loops.** All 40 games ended on their own and parsed: 1,918–2,872 tokens each, none at the cap, 439–528 write tok/s
+(median 492).
+
+**Accuracy.**
+
+| Set | v0.10.0, reasoning off | v0.7.3, off (2026-12-14) | v0.10.0, reasoning on | v0.7.3, on (2026-12-14) |
+|---|---:|---:|---:|---:|
+| HumanEval | 152 / 164 (92.7%) | 152 / 164 | 153 / 164 (93.3%) | 159, 157 (two runs) |
+| MATH-500 | **472 / 500 (94.4%)** | 467 / 500 (93.4%) | **498 / 500 (99.6%)** | 495 / 500 |
+| AIME 2025 | 12 / 30 | 12 / 30 | 13 of the first 13; then Basalt's RAM guard stopped it | 29 / 30 |
+
+Write speeds while answering (median per problem, write tok/s): HumanEval 752 off / 611 on, MATH-500 595 / 629, AIME
+568 / 509. Reasoning off, 9 MATH-500 and 2 AIME answers hit the length cap; none with it on.
+
+HumanEval with reasoning on is the one set below v0.7.3: 11 misses against 5 and 7. The six v0.10.0 alone missed are the
+model's own errors, read one by one (#120 returns the top k unsorted, #91 counts sentences starting with the letter "I"
+rather than the word, #118 indexes past the end, #103 floors where the task rounds, #108 and #62 misread the task); v0.7.3's
+two runs shared only one miss besides #145, so the set moves a lot between runs. A second run is queued (`aime-on`).
+
+AIME with reasoning on stopped at problem 13: "RAM low (5123 MiB free < 5376 MiB guard) ... other programs took 1567 MiB
+since the engine was ready". That is `serve.py`'s benchmark setting (it raises Basalt's RAM reserve, which is also its
+guard, when much RAM is free; [B-263](BIBLE.md)); the presets keep Basalt's 2,048. `aime-on` runs the 30 again that way.
+
+**Decision.** `make daily` and `make low-ram` start v0.10.0 (`scripts/start.py`, `make install`); `million` stays on
+v0.8.0 until v0.10.0 has run at 1M tokens here; `stable` stays v0.7.3; `serve.py`'s default stays v0.7.3 so the
+benchmark baseline doesn't move. Raw data: [benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/)
+(`console-nvfp4-v0.10.0-loops.log`, `console-nvfp4-v0.10.0-evals.log`, `evals/`).
+
 ## 2026-12-21 (16:34): STQ 4.0 writes 2–9% slower than NVFP4 and reads 2.3–2.6× slower; the n-gram table in RAM costs NVFP4 half its writing and puts experts on the SSD
 
 **Question.** Basalt's STQ 4.0 pack is more faithful to the full model than NVFP4 (KLD 0.0628 against 0.0721, Basalt's
