@@ -170,6 +170,11 @@ def main():
         else:
             c.warn(f"{t} missing" + ("; install.py falls back to uvx" if t == "hf" else ""))
     c.ok(f"python {sys.version.split()[0]} -> {sys.executable}")
+    make = next((shutil.which(m) for m in ("make", "gmake", "mingw32-make") if shutil.which(m)), None)
+    (c.ok if make else c.warn)(f"GNU make -> {make}" if make else "GNU make missing: the scripts run without it (see DEPENDENCIES.md)")
+    for t, what in (("claude", "make claude"), ("gh", "scripts/save_reports.py")):  # optional
+        if not shutil.which(t):
+            print(f"  -    {t} not found (only for {what})")
 
     c.step(f"Installed ({c.HOME})")
     for r in ("cuda13", "basalt-v0.8.0", "basalt", "llamacpp"):

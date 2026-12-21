@@ -311,6 +311,7 @@ tokens on novel prose than on JSON or repetitive edits.
 
 ```
 Makefile                  everyday commands: `make` lists them by category (scripts/make_help.py)
+DEPENDENCIES.md           every program the repo needs, and what it downloads itself
 scripts/start.py          the presets behind `make daily` and the others
 scripts/claude_local.py   Claude Code on the local server
 scripts/doctor.py         read-only machine check

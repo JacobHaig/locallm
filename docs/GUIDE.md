@@ -197,7 +197,7 @@ for a new version.
 
 ## Setting it up on another PC
 
-You need an NVIDIA RTX 50-series card with 16 GB, 32 GB of RAM, driver 580 or newer, Python 3.12 or newer,
+Every program the repo needs, and what it downloads by itself, is in [DEPENDENCIES.md](../DEPENDENCIES.md). In short: you need an NVIDIA RTX 50-series card with 16 GB, 32 GB of RAM, driver 580 or newer, Python 3.12 or newer,
 [uv](https://docs.astral.sh/uv/getting-started/installation/), git, GNU make, and an SSD with 40 GB free. Then:
 
 ```
