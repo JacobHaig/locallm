@@ -24,6 +24,7 @@ on. That is 11% and 9% faster than v0.8.0 (the `daily` preset's) in the same ses
 ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading)).
 It still reads its n-gram table from the SSD (~30 KiB a generated token, no writes); keeping the table in RAM puts
 experts on the SSD instead on 32 GB ([2026-12-21 09:21](docs/BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
+**STQ 2.5 v3 pack, 2026-12-21** (Basalt v0.10.0, 4 starts, every expert on the card): averages **590 write / 538 total tok/s** with reasoning off and **472 / 429** on, the fastest writing measured here, but it reads a 135,184-token prompt at only ~9,300 read tok/s (14.5 s to the first token) and scores a little lower on maths (MATH-500 first 50: 45 against NVFP4's 46–48). With the n-gram table in RAM it passed the no-SSD check in one start of two ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-21-1042-stq-25-v3-writes-15-faster-than-nvfp4-reads-half-as-fast-and-keeps-the-table-in-ram-without-the-ssd-only-by-luck)).
 The tables below are the 2026-12-14 medians of 3 starts until they have been repeated.
 
 Every figure below links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); every work item, kept or

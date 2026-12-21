@@ -327,6 +327,7 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-286 | 10:00–10:15 | `make fit`: which measured setup fits a machine without weights on the SSD (the user's request: "know for certain" per machine) | `scripts/fit.py` reads every `matrix.json`; a point is a session with the six tasks and an SSD verdict; a machine fits it when the point passed with no more free VRAM and available RAM, on a GPU the engine supports (`min_sm` per engine in pins); ranked reasoning off first, then pack quality (AA index, KLD from the research), then write speed; the median over the starts that fit; `--vram/--ram/--sm` for another machine, `--allow-table`, `--all` | On this PC's own numbers with `--allow-table --vram 16 --ram 24`: v0.10.0 NVFP4, 511 / 478 off and 380 / 364 on (average write / total tok/s), reads 19,259 / 19,521 read tok/s (32K / 135K). Without `--allow-table` nothing measured so far passes | ADOPTED | [journal](journal/2026-12-21.md), [GUIDE](GUIDE.md) | Every new run (it reads them all) |
 | B-287 | 10:15–10:25 | The page file and the disk | Sessions record the page file's data in use at start, after load and at the end; `install.py` keeps 20 GiB free on the Windows drive after a model download | STQ 2.5 server running: 488 MiB of a 22 GiB page file in use, 0 pages written a second. The guard leaves room for a Basalt start's page-file growth (18 → 31–39 GB, AGENTS) | ADOPTED | [journal](journal/2026-12-21.md) | – |
 | B-288 | 10:20 | Correction: STQ 2.5 with the table in RAM was labelled "lookup table" | The no-SSD classifier now knows where each engine keeps the n-gram table and compares Basalt's slot lending (`lend_ram_copies` against `prompt_borrow_slots`); verdicts are recomputed from stored sessions | `stq25:long@v0.10.0-ram-1` (table in RAM, 18.79 GiB read, 118.6 KiB per generated token) is now **weights**: a prompt chunk borrowed 2,257 GPU expert slots and only 1,059 had a RAM copy, so the rest were re-read from the model file. NVFP4 runs (table on the SSD, ~30 KiB per token) stay "lookup table" | CORRECTED | [journal](journal/2026-12-21.md), `scripts/matrix.py` `ssd_class` | – |
+| B-289 | 10:12–10:42 | STQ 2.5 v3 under the no-SSD rule | Basalt v0.10.0, `basalt-stq-2.5-v3`, `long` (256K, NVFP4 KV, 8K chunks), four starts alternating the n-gram table in RAM and on the SSD; six tasks reasoning off and on, MATH-500 first 50, 32K / 135K reads; 20.6–21.6 GiB available, ~1.6 GB VRAM held by apps | Every expert on the card (0.0 GiB on the SSD). Average **590 write / 538 total tok/s** off, **472 / 429** on (NVFP4 511 / 478, 380 / 364): 9–25% faster on every task. Reads at half NVFP4's speed (135K: ~9,300 read tok/s, 14.5 s, against 19,521, 6.9 s). MATH-500: 45 / 50 off every start (NVFP4 46–48), 47–50 on. Table in RAM: start 1 re-read experts during prompt reads (118.6 KiB per generated token; RAM copy 1,059 experts against 2,257 slots an 8K chunk borrows), start 2 **passed** (2.3 KiB; 2,204 copies). Table on the SSD: 26.5–27.9 KiB a token (the table) | FOUND | [BENCHMARKS](BENCHMARKS.md#2026-12-21-1042-stq-25-v3-writes-15-faster-than-nvfp4-reads-half-as-fast-and-keeps-the-table-in-ram-without-the-ssd-only-by-luck) | Queue step `chunks` (4K / 2K chunks, reads during long prompts recorded) |
 
 ## Index by subject
 
@@ -349,7 +350,7 @@ IDs can appear under more than one subject.
 ### Model packs
 
 - Basalt stock NVFP4 (default): B-039 (all modes), B-040, B-042, B-063 (sections, no `dmtp`).
-- STQ-Trellis v3 packs (4.0 / 3.0 / 2.5 / 2.0 bpw): B-279 (fit computed), B-280 (4.0 pinned).
+- STQ-Trellis v3 packs (4.0 / 3.0 / 2.5 / 2.0 bpw): B-279 (fit computed), B-280 (4.0 pinned), B-289 (2.5 measured: faster writing, half the reading, the table fits in RAM by a hair).
 - STQ-Trellis 3.0 bpw: B-005, B-006, B-030, B-031, B-042, B-065 (deleted).
 - Unsloth UD-IQ4_XS GGUF: B-007, B-008, B-013, B-065 (shard 1 deleted, shard 2 kept), B-244 (shard 1 downloaded again).
 - qwen4_fast IQ3_XXS (GSQ-RCO repack): B-036, B-065 (deleted).
@@ -400,7 +401,7 @@ IDs can appear under more than one subject.
 - Desktop RAM drift and kernel pools: B-116, B-129, B-130, B-164, B-165, B-209, B-213, B-220.
 - VRAM held by apps and VRAM pressure: B-044, B-122, B-123, B-124, B-125.
 - Page file, commit charge, disk: B-064, B-073, B-159, B-227, B-228.
-- Reading the SSD while writing (the no-SSD rule): B-277 (the check), B-278 (n-gram table 49-74 KiB a token), B-282 (table in RAM: experts go to the SSD), B-285 (settings don't help), B-288 (slot lending re-reads weights).
+- Reading the SSD while writing (the no-SSD rule): B-289 (STQ 2.5 v3: one start passes), B-277 (the check), B-278 (n-gram table 49-74 KiB a token), B-282 (table in RAM: experts go to the SSD), B-285 (settings don't help), B-288 (slot lending re-reads weights).
 - Noise and conditions: B-095, B-166, B-197, B-255, B-260 (Modern Standby: no slowdown), B-257 (driver and BIOS update).
 - Hardware and OS proposals: B-022, B-049, B-223–B-227, B-230, B-231.
 

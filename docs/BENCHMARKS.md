@@ -44,6 +44,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 64K, MTP, 19.6 GiB free | 83 | 82 | 111 | 107 | 84 | 4,870 (23K) | 0.8 GB |
 | 2026-12-21 | **Basalt v0.10.0** · NVFP4 · long, 20.2–20.7 GiB free (`@v0.10.0-1..3`, median of 3 starts) | **241** | 448 | 545 | 786 | 472 | 18,435 (23K); 19,521 (135K) | 1.1 GB |
 | 2026-12-21 | Basalt v0.8.0 · NVFP4 · long, same session, alternating (`@v0.8.0-1..3`; RAM copy over the pin budget, kept pageable) | 205 | 413 | 506 | 723 | 419 | 18,618 (23K); 19,476 (135K) | 1.1 GB |
+| 2026-12-21 | Basalt v0.10.0 · **STQ 2.5 v3** (every expert on the card) · long, 8K chunks, 20.6–21.6 GiB free (`@v0.10.0-ram-1..2`, `-direct-1..2`, median of 4 starts) | **263** | **557** | **607** | **873** | **574** | 7,043–8,506 (23K); 8,317–9,379 (135K) | 1.6 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -64,6 +65,88 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-21 (10:42): STQ 2.5 v3 writes 15% faster than NVFP4, reads half as fast, and keeps the table in RAM without the SSD only by luck
+
+**Question.** Under the no-SSD rule the 10.73 GiB n-gram table has to sit in RAM, and the full-size packs then put experts
+on the SSD ([09:21](#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)). The research named a pack whose
+experts nearly all fit the card: STQ 2.5 v3. Does it pass, and what does it cost against NVFP4?
+
+**How to read the numbers.** As in [09:50](#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading):
+write tok/s = (output tokens − 1) ÷ seconds from the first to the last output token; total tok/s = output tokens ÷ the
+whole request; read tok/s = prompt tokens ÷ seconds to the first output token, with that wait beside it. Higher is better,
+except the wait. The average is the plain mean over the six tasks of each task's median. "Read per generated token" is
+what the server process read from files between load and the end of its generation tests, divided by the tokens it
+wrote; under 4 KiB passes.
+
+**Inputs.** Basalt v0.10.0; pack `basalt-stq-2.5-v3` (26.50 GB, 2.5 bits per weight; KLD 0.166 against NVFP4's 0.072 in
+the research); mode `long`: context window 262,144 tokens, NVFP4 KV, DFlash2 drafts of 8, 8,192-token prompt chunks
+(fixed). Four starts, 10:12–10:42, alternating the table in RAM (`--ple-io ram`) and read from the SSD (`direct`,
+serve.py's); 20.6–21.6 GiB available in Windows at each start, ~1.6 GB of VRAM held by the user's apps, the page file
+holding 488 MiB in the three starts that recorded it. Every expert sat on the card in every start (`cuda0=11.8GiB`, 10,240 of 10,240 expert slots,
+0.0 GiB on the SSD); RAM holds only a copy of some of them. Tasks as at 09:50; MATH-500 is its first 50 problems. The
+NVFP4 figures are 09:50's (same version, same morning, three starts).
+
+**Reading.**
+
+| Prompt size | STQ 2.5, table on the SSD (2 starts) | table in RAM, start 1 | table in RAM, start 2 | NVFP4 (09:50) |
+|---|---:|---:|---:|---:|
+| 23,400 tokens (agent task) | 7,679 / 8,506 read tok/s | 7,043 | 7,658 | 18,435 (1.27 s) |
+| 32,970 tokens | 8,544 (3.86 s) / 8,534 (3.86 s) | 7,693 (4.29 s) | 8,618 (3.83 s) | 19,259 (1.71 s) |
+| 135,184 tokens | 9,379 (14.41 s) / 9,298 (14.54 s) | 8,317 (16.26 s) | 9,303 (14.53 s) | **19,521 (6.93 s)** |
+
+STQ 2.5 reads at less than half NVFP4's speed: a 135K prompt waits 14.5 s for its first token instead of 6.9 s. Why is
+not measured; a guess is that NVFP4's prompt kernels run on the card's FP4 tensor cores and STQ's mixed 2–3-bit rows
+don't.
+
+**Writing, reasoning off** (write tok/s, total tok/s in brackets; median of the four starts):
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | **Average** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| STQ 2.5 v3 | 263 (260) | 557 (547) | 607 (592) | 873 (844) | 574 (563) | 670 (422) | **590 (538)** |
+| NVFP4 (09:50) | 241 (233) | 448 (438) | 545 (533) | 786 (759) | 472 (468) | 535 (447) | 511 (478) |
+
+**Writing, reasoning on:**
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | **Average** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| STQ 2.5 v3 | 275 (270) | 386 (370) | 522 (504) | 757 (601) | 433 (423) | 483 (407) | **472 (429)** |
+| NVFP4 (09:50) | 231 (229) | 334 (329) | 449 (439) | 484 (430) | 352 (348) | 406 (377) | 380 (364) |
+
+Per start the averages were 587, 585, 592 and 626 write tok/s with reasoning off, and 443–523 with it on (the games with
+reasoning on thought for 3,821 to 23,790 tokens; sampling). Writing is 9–25% faster than NVFP4 on every task with
+reasoning off (16–56% with it on). Inferred from where the time goes: with every expert on the card no step waits for the
+CPU, and a 2.5-bit expert is a little over half the bytes of an NVFP4 one (4.5 bits with its scales). The agent task's total is lower (422 against 447) because its 23,400-token read takes 3 s instead
+of 1.3 s. Every game parsed (24 of 24).
+
+**Accuracy** (MATH-500, first 50): 45 / 50 with reasoning off in all four starts (greedy); NVFP4 scored 46–48 on the same
+50 in 13 earlier runs. All five misses are wrong final answers, read by hand (problems 9, 11, 18, 26, 43; NVFP4 also
+misses 18 and 43). Reasoning on: 47–50 / 50 (NVFP4 49–50). One answer printed a literal `<|im_end|>` before its end.
+
+**SSD.**
+
+| Start | n-gram table | RAM available at start | Basalt's free / its RAM copy of experts | experts with a RAM copy / slots an 8K chunk borrows | read per generated token | verdict |
+|---|---|---:|---:|---:|---:|---|
+| ram-1 | RAM | 21.6 GiB | 5.4 / 1.36 GiB | 1,059 / 2,257 | 118.6 KiB (18.79 GiB in all) | **weights** |
+| direct-1 | SSD | 21.6 GiB | 18.1 / 4.2 GiB | 4,174 / 2,257 | 27.9 KiB (4.62 GiB) | lookup table |
+| ram-2 | RAM | 20.6 GiB | 6.5 / 2.41 GiB | 2,204 / 2,257 | **2.3 KiB** (0.29 GiB) | **none: passes** |
+| direct-2 | SSD | 21.1 GiB | 17.7 / 4.2 GiB | 4,174 / 2,257 | 26.5 KiB (3.13 GiB) | lookup table |
+
+**Why.** Basalt reads a prompt in chunks. Each 8K chunk borrows 2.06 GiB of GPU expert slots for its buffers (2,257 STQ
+2.5 experts) and afterwards restores those experts from its RAM copy, or from the model file when it has none. With the
+table in RAM, the copy gets what is left: 1.36 GiB in start 1, so ~1,200 experts per chunk came back off the SSD (and its
+reads were 11% slower); 2.41 GiB in start 2, ~50 short, and generation read 2.3 KiB a token. Start 2 had less RAM
+available in Windows yet Basalt saw 1.1 GiB more free; that isn't explained (a guess: start 1 began the moment a load-only
+start ended). The check stopped before the 32K and 135K reads, so their file reads are not in it; `matrix.py` now records
+them separately (`disk_in_reads`, per prompt token). Start 2's 135K read was as fast as the starts with the table on the
+SSD, so inferred: it re-read little.
+
+**Decision.** STQ 2.5 v3 with the table in RAM is the first setup that passed the no-SSD check on this PC, but by ~50
+expert slots, and the other start failed. It writes faster than NVFP4 (590 against 511 average write tok/s with reasoning
+off, 472 against 380 on), reads long prompts at half the speed, and missed one to three more MATH-500 problems in 50 with
+reasoning off. Not adopted. Smaller prompt chunks borrow fewer slots: the `chunks` step runs 4K, 2K, and 2K with vision
+off, table in RAM, and records the reads during long prompts. Raw data:
+[benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/).
 
 ## 2026-12-21 (09:50): Basalt v0.10.0 against v0.8.0: 11% faster writing with reasoning off, 9% on, same reading
 

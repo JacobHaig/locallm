@@ -1,10 +1,12 @@
 """Replace this PC's user paths in committed logs and data with <LOCALLM_HOME> / <repo> / <user> (AGENTS.md: "Nothing only in scratch").
 
   python scripts/scrub.py docs/benchmarks/2026-12-14-gguf-h2h      # every text file under it; prints what changed
-Never run it on a folder a queue is still writing to.
+Never run it on a folder a queue is still writing to; for a file still being written,
+  python scripts/scrub.py --stage docs/benchmarks/<run>/matrix.json   # stages a scrubbed copy, leaves the file
 """
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,26 +26,44 @@ def pattern(path):
 RULES = [(pattern(HOME), "<LOCALLM_HOME>"), (pattern(REPO), "<repo>"), (pattern(PROFILE), "<user>")]
 
 
-def scrub(path):
-    with open(path, "rb") as f:
-        raw = f.read()
+def scrubbed(raw):
+    """The file's bytes with the paths replaced, and how many were."""
     enc = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
-    text = raw.decode(enc, "surrogateescape" if enc == "utf-8" else "strict")
-    n = 0
+    errors = "surrogateescape" if enc == "utf-8" else "strict"
+    text, n = raw.decode(enc, errors), 0
     for rx, to in RULES:
         text, k = rx.subn(to, text)
         n += k
+    return text.encode(enc, errors), n
+
+
+def scrub(path):
+    with open(path, "rb") as f:
+        out, n = scrubbed(f.read())
     if n:
         with open(path, "wb") as f:
-            f.write(text.encode(enc, "surrogateescape" if enc == "utf-8" else "strict"))
+            f.write(out)
+    return n
+
+
+def stage(path):
+    """Put a scrubbed copy in git's index and leave the file alone: for files a running queue still writes."""
+    with open(path, "rb") as f:
+        out, n = scrubbed(f.read())
+    sha = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=out, capture_output=True, check=True, cwd=REPO).stdout
+    rel = os.path.relpath(os.path.abspath(path), REPO).replace(os.sep, "/")
+    subprocess.run(["git", "update-index", "--add", "--cacheinfo", f"100644,{sha.decode().strip()},{rel}"], check=True, cwd=REPO)
     return n
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    args = sys.argv[1:]
+    fix = stage if "--stage" in args else scrub
+    args = [a for a in args if a != "--stage"]
+    if not args:
         sys.exit(__doc__)
-    for root in sys.argv[1:]:
+    for root in args:
         files = [root] if os.path.isfile(root) else [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs]
         for p in files:
-            if p.endswith(EXT) and (n := scrub(p)):
-                print(f"{n:5} {os.path.relpath(p, REPO)}")
+            if p.endswith(EXT) and ((n := fix(p)) or fix is stage):
+                print(f"{n:5} {os.path.relpath(p, REPO)}" + (" (staged)" if fix is stage else ""))
