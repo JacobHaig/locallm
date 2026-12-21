@@ -23,6 +23,10 @@ rstrata    RustingStrata v1.8.7 (2026-12-20; its notes name nothing for Qwen4) a
 flyx2      FLYX again: its first run (engines) returned empty replies from the second reasoning-on agent request on, with
            2.5 GiB of RAM free after load. Now the benchmark keeps the server's error and FLYX logs every request (-v);
            once as serve.py starts it, once with --host-cache 0 (no host memory kept for parked conversations).
+tiers-gguf The GGUF engines that passed the no-SSD check, as on a 10 GB card with 32 GB of RAM (VRAM held at 8.5 GiB
+           free, RAM left alone; --hold-any-engine). They take a fixed amount of RAM; by what they took at full memory
+           plus the experts a 10 GB card can't hold they fit 21 GiB (llama.cpp ~16, L0xRE ~13: computed). With 16 GB of
+           RAM they need more than there is: not run (it would page).
 engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
            b13569, and Betelgeuse with the table in RAM (--lazy-mode off), all on the UD-IQ4_XS GGUF at 64K: the six tasks
            off and on, reads, MATH-500 (50), like the 2026-12-15 GGUF head-to-head.
@@ -139,6 +143,13 @@ def flyx2():
                gib=14, runtime="flyx")
 
 
+def tiers_gguf():
+    hold = ["--prefill", "32768", "--hold-vram-free-gib", "8.5", "--hold-any-engine"]
+    matrix("tier-vram8.5-llamacpp", "llamacpp:h2h", "b13569", "-vram8.5", "-fitt 2048", *TASKS, *hold,
+           runtime="llamacpp-b13569")
+    matrix("tier-vram8.5-l0xre", "l0xre:h2h", "v0.1.8.2", "-vram8.5", "", *TASKS, *hold, runtime="l0xre-v0.1.8.2")
+
+
 def stq4():
     for i in (1, 2):
         matrix(f"stq4-v0.10.0-{i}", "stq4:long", "v0.10.0", f"-{i}", STQ, *TASKS, *READS)
@@ -221,7 +232,7 @@ def evals():
 
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
-         "flyx2": flyx2, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
+         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
