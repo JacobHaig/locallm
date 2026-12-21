@@ -50,7 +50,8 @@ def points():
                 reads = {w: (r.get("median") or {}).get("prefill_tps") for w, r in (e.get("prefill") or {}).items()}
                 yield {"key": key, "bench": os.path.basename(os.path.dirname(path)), "stack": stack, "runtime": runtime,
                        "model": cfg.get("model"), "mode": cfg.get("mode", "fast"), "reasoning": rmode,
-                       "args": s.get("engine_args", "").replace(cfg.get("engine_args", ""), "").strip(),
+                       "args": s.get("engine_args", "").replace(
+                           matrix.CONFIGS.get(key.split("@")[0], {}).get("engine_args", ""), "").strip(),
                        "vram_gib": round(vram / 1024, 1), "ram_gib": round(s["ram_free_mib"] / 1024, 1),
                        "imitated": bool(held), "ssd": matrix.session_ssd(s, cfg)["ssd"],
                        "kib": s["disk_in_tests"]["read_kib_per_token"], "write": av["write"], "total": av["total"],
