@@ -46,9 +46,11 @@ CONFIGS = {
     "stq4:long": {"stack": "basalt", "model": "basalt-stq-4.0", "mode": "long", "prefill": [4096, 32768, 131072]},
     "stq25:long": {"stack": "basalt", "model": "basalt-stq-2.5-v3", "mode": "long", "prefill": [4096, 32768, 131072]},
     "inkling:long": {"stack": "basalt", "model": "inkling2-mini-nvfp4", "mode": "long", "prefill": [4096, 32768, 131072]},
-    "muse3:long": {"stack": "basalt", "model": "muse15-stq-3.0", "mode": "long", "engine_args": "--spec 0 --max-context 163840",
-                   "prefill": [4096, 32768, 131072]},  # dense 30B, whole on the card only without its drafter (research)
-    "muse25:long": {"stack": "basalt", "model": "muse15-stq-2.5", "mode": "long", "engine_args": "--max-context 163840",
+    # Muse: dense 30B, the 3.0 pack whole on the card only without its drafter (research); int8 KV, as Basalt's Muse guide
+    # advises for the STQ packs ("to preserve STQ fidelity")
+    "muse3:long": {"stack": "basalt", "model": "muse15-stq-3.0", "mode": "long",
+                   "engine_args": "--kv int8 --spec 0 --max-context 163840", "prefill": [4096, 32768, 131072]},
+    "muse25:long": {"stack": "basalt", "model": "muse15-stq-2.5", "mode": "long", "engine_args": "--kv int8 --max-context 163840",
                     "prefill": [4096, 32768, 131072]},
     "nvfp4:max": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "max", "prefill": [4096, 131072, 524288, 950000]},  # the record generator overshoots ~7% at 1M
     "qwen4fast:fast": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "fast", "prefill": [4096, 16384, 32768, 60000]},
@@ -362,7 +364,7 @@ def main():
                     save_json(data, jpath)
             # before the prompt-only tests: their reads would count against no generated tokens
             session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made, session.get("engine"),
-                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", "")))
+                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", ""), cfg.get("model")))
             log(f"  disk in tests: {session['disk_in_tests']}")
             io0 = None
             io1, read = common.server_io(), 0
@@ -399,7 +401,7 @@ def main():
             session["at_end"] = ram_free_mib()  # before the server stops: what the run left (page file in use, RAM)
             if io0 is not None:  # the run failed during its tests
                 session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made, session.get("engine"),
-                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", "")))
+                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", ""), cfg.get("model")))
                 log(f"  disk in tests: {session['disk_in_tests']}")
             for h in [vb] + held["procs"]:
                 if h:
@@ -449,9 +451,11 @@ def hold_memory(vram_free_gib, ram_avail_gib, log):
     return {"procs": procs, "facts": facts}
 
 
-def table_on_ssd(stack, args):
-    """Where the engine keeps Qwen4's n-gram table as started here: True (read from the SSD per token), False (in RAM), or
-    None (not known for this engine)."""
+def table_on_ssd(stack, args, model=None):
+    """Where the engine keeps Qwen4's n-gram table as started here: True (read from the SSD per token), False (in RAM, or
+    a model with no table), or None (not known for this engine)."""
+    if model and not common.has_ngram_table(model):
+        return False
     if stack == "basalt":
         return not re.search(r"--ple-io\s+ram\b", args)  # serve.py passes direct; the last flag wins
     if stack == "betelgeuse":
@@ -484,7 +488,7 @@ def session_ssd(session, cfg):
     d = dict(session.get("disk_in_tests") or {})
     if "read_kib_per_token" in d:
         d["ssd"] = ssd_class(d, session.get("placed", {}), session.get("engine", {}),
-                             table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", "")))
+                             table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", ""), cfg.get("model")))
         start, end = ((session.get(k) or {}).get("pagefile_used_mib") for k in ("after_load", "at_end"))
         if start is not None and end is not None:
             d["page_file_grew_mib"] = end - start

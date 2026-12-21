@@ -187,6 +187,13 @@ def install_archive(name, dest):
     ok(f"installed {pin['version']} -> {dest}")
 
 
+def has_ngram_table(name):
+    """Whether a pinned model is Qwen4-35B-A3B, the one model here with an n-gram (PLE) table beside its weights. Engines
+    refuse their table flags (Basalt's --ple-io) on the others."""
+    m = PINS["models"].get(name)
+    return m is None or any("qwen4" in f.rsplit("/", 1)[-1].lower() for f in m["files"])
+
+
 def model_file(name):
     """Path of a pinned model's main file."""
     return os.path.join(MODELS, name, *next(iter(PINS["models"][name]["files"])).split("/"))

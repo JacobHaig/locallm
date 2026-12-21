@@ -81,9 +81,10 @@ def basalt(a, model):
     if os.path.exists(built):
         with open(built, encoding="utf-8-sig") as f:
             print(f"  runtime {a.runtime}: built from source, {json.load(f)['commit']}")
-    # --ple-io direct streams the 10.7 GiB n-gram table from disk: ~12-14 GiB process RAM, safe with 32 GB.
     cmd = [os.path.join(d, "bin", c.exe("basalt")), "serve", "--model", model, "--gpu", "0", "--host", a.listen,
-           "--port", str(a.port), "--ple-io", "direct", "--vision", "dynamic"]
+           "--port", str(a.port), "--vision", "dynamic"]
+    if c.has_ngram_table(a.model):  # Qwen4 only: other packs refuse the flag and the server stops
+        cmd += ["--ple-io", "direct"]  # streams the 10.7 GiB n-gram table from disk: ~12-14 GiB process RAM
     cmd += {"fast": ["--kv", "int8", "--max-context", "65536"],
             "long": ["--kv", "nvfp4", "--max-context", "262144"],
             "mtp": ["--kv", "int8", "--max-context", "65536", "--drafter", "mtp"],

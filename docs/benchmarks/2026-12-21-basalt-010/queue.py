@@ -37,6 +37,8 @@ build-main Basalt main f4f4a07 (2026-12-21) from source with the Qwen4, Inkling 
 small      Smaller models that fit this card whole or nearly (docs/archive/2026-12-21-research-models.md; downloads 47.8 GB):
            Inkling 2 Mini NVFP4-MX8 (v0.10.0), Muse Glimmer 1.5 30B STQ 3.0 (--spec 0) and 2.5 (main). Load-only, then the
            six tasks off and on, 32K / 131K reads, MATH-500 and HumanEval (50 each).
+small-runs The same runs without the installs: the first pass stopped at start (serve.py passed Qwen4's --ple-io to these
+           packs, which refuse it). Muse now with int8 KV (Basalt's Muse guide).
 tiers      Other machines' memory on this one, labelled as imitations (the chip stays a 5080): a 10 GB card driving a
            desktop (8.5 GiB VRAM free), a 16 GB-RAM PC (7 GiB available), and both; every candidate that passes the no-SSD
            check here: the six tasks off and on, 32K reads.
@@ -209,6 +211,10 @@ def small():
     for _, _, model, _ in SMALL:
         if install("--stack", "basalt", "--version", "v0.10.0", "--model", model):
             say(f"install of {model} failed")
+    small_runs()
+
+
+def small_runs():
     for name, config, _, runtime in SMALL:
         matrix(f"place-{name}", config, "v0.10.0" if not runtime else "f4f4a07", "-place", "", "--load-only", gib=12,
                runtime=runtime)
@@ -243,7 +249,7 @@ def evals():
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "tiers-gguf": tiers_gguf, "inkling-late": inkling_late,
-         "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
+         "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
