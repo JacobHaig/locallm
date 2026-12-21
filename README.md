@@ -8,7 +8,7 @@ numbers into pinned, hash-checked install and serve scripts, plus a benchmark su
 
 **Want to use it? → [docs/GUIDE.md](docs/GUIDE.md)**: `gmake daily`, then chat at <http://127.0.0.1:8090>.
 
-## Speed on this PC (best measured, as of 2026-12-15)
+## Speed on this PC (best measured, as of 2026-12-21)
 
 **In one line:** the default setup reads a **135,186-token prompt at 16,725 read tok/s** (the first word arrives after
 about **8.1 s**) and then writes code at **419 write tok/s**. For scale, llama.cpp, the common engine most people run,
@@ -17,7 +17,14 @@ read a 27K-token prompt at ~870 read tok/s (31 s to the first token) and wrote c
 
 **Newest, 2026-12-15** (one start, newer NVIDIA driver 617.24, 22.5 GiB of RAM free): the same default read a 135,185-token
 prompt at **20,415 read tok/s** (6.6 s) and wrote code at **431 write tok/s** ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster)).
-The tables below are the 2026-12-14 medians of 3 starts until that has been repeated.
+**Newest, 2026-12-21: Basalt v0.10.0** (median of 3 starts, 20.2–20.7 GiB of RAM free, `long`, 262,144-token context) reads a
+135,184-token prompt at **19,521 read tok/s** (6.9 s to the first token). It writes code at **448 write tok/s**, and over the six tasks
+(prose, code, JSON, edit, game, agent) it averages **511 write tok/s / 478 total tok/s** with reasoning off and **380 / 364** with it
+on. That is 11% and 9% faster than v0.8.0 (the `daily` preset's) in the same session, and reading is level
+([BENCHMARKS](docs/BENCHMARKS.md#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading)).
+It still reads its n-gram table from the SSD (~30 KiB a generated token, no writes); keeping the table in RAM puts
+experts on the SSD instead on 32 GB ([2026-12-21 09:21](docs/BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
+The tables below are the 2026-12-14 medians of 3 starts until they have been repeated.
 
 Every figure below links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); every work item, kept or
 dropped, is in [docs/BIBLE.md](docs/BIBLE.md).

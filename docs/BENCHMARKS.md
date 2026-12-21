@@ -42,6 +42,8 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-15 | Basalt v0.7.3 · NVFP4 · long, driver 617.24, 22.5 GiB free (one start, RAM guard hit) | 215 | 431 | 573 | 818 | **494** | **21,391** (33K); **20,415** (135K) | 0.8 GB |
 | 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 256K, int8 KV, MTP, 21.6 GiB free | 59 | 59 | 67 | 55 | 62 | 4,795 (23K); 4,602 (135K) | 1.6 GB |
 | 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 64K, MTP, 19.6 GiB free | 83 | 82 | 111 | 107 | 84 | 4,870 (23K) | 0.8 GB |
+| 2026-12-21 | **Basalt v0.10.0** · NVFP4 · long, 20.2–20.7 GiB free (`@v0.10.0-1..3`, median of 3 starts) | **241** | 448 | 545 | 786 | 472 | 18,435 (23K); 19,521 (135K) | 1.1 GB |
+| 2026-12-21 | Basalt v0.8.0 · NVFP4 · long, same session, alternating (`@v0.8.0-1..3`; RAM copy over the pin budget, kept pageable) | 205 | 413 | 506 | 723 | 419 | 18,618 (23K); 19,476 (135K) | 1.1 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -62,6 +64,72 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-21 (09:50): Basalt v0.10.0 against v0.8.0: 11% faster writing with reasoning off, 9% on, same reading
+
+**Question.** Basalt v0.10.0 (2026-12-19) is the newest release; the `daily` preset runs v0.8.0. Is it faster on this PC, and
+does it still keep every weight off the SSD?
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last output token; total
+tok/s = output tokens ÷ the whole request, reading included; read tok/s = prompt tokens ÷ seconds to the first output
+token, with that wait beside it. Higher is better, except the wait. The **average** is the plain mean over the six tasks
+of each task's median (`make averages`). Each figure is the median of the three starts' medians (3 runs per task, 2 per
+read); the starts alternated v0.10.0, v0.8.0, three times, 09:22–09:49.
+
+**Inputs.** NVFP4 pack, mode `long`: context window 262,144 tokens, NVFP4 KV, DFlash2 drafts of 8, 16,384-token prompt
+chunks (serve.py's rule from 19 GiB). 20.2–20.9 GiB available in Windows at each start, ~1.1 GB of VRAM held by other apps
+(the user's Orca, Discord, Brave), NVIDIA driver 617.24. Prompts: prose 48 tokens, code 55, JSON 82, edit 1,050, game
+144, agent 23,400; outputs capped at 768 tokens (game and agent run to their end). Reasoning off is greedy; on samples
+(temperature 1.0, top-p 0.95, top-k 20) and its write speed counts the thinking tokens.
+
+**Reading.**
+
+| Prompt size | v0.10.0 read tok/s | first token | v0.8.0 read tok/s | first token |
+|---|---:|---:|---:|---:|
+| 23,400 tokens (agent task) | 18,435 | 1.27 s | 18,618 | 1.26 s |
+| 32,970 tokens | 19,259 | 1.71 s | 19,001 | 1.74 s |
+| 135,184 tokens | **19,521** | **6.93 s** | 19,476 | 6.94 s |
+
+**Writing, reasoning off** (write tok/s; total tok/s in brackets):
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | **Average** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v0.10.0 | 241 (233) | 448 (438) | 545 (533) | 786 (759) | 472 (468) | 535 (447) | **511 (478)** |
+| v0.8.0 | 205 (204) | 413 (404) | 506 (493) | 723 (699) | 419 (415) | 506 (425) | 460 (440) |
+
+**Writing, reasoning on:**
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | **Average** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v0.10.0 | 231 (229) | 334 (329) | 449 (439) | 484 (430) | 352 (348) | 406 (377) | **380 (364)** |
+| v0.8.0 | 215 (212) | 288 (283) | 402 (397) | 477 (434) | 334 (331) | 356 (342) | 348 (333) |
+
+Per start, the averages were 516 / 511 / 498 write tok/s (v0.10.0) against 476 / 460 / 458 (v0.8.0) with reasoning off.
+Every game parsed (18 of 18); one v0.10.0 game with reasoning on thought for 23,493 tokens before its code.
+
+**Why.** v0.8.0 kept its RAM copy of the experts pageable in all three starts: "registered 11274 MiB in 11 ranges ... CUDA
+registration refused (over the pin budget); none (kept pageable)". With 20+ GiB available its copy grows to 11.8 GiB,
+past the 15.1 GiB DXGI budget less what is in use. On 2026-12-15 at 18.9 GiB it was pinned and averaged 526 write tok/s
+([19:35](#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster)).
+v0.10.0 page-locked its copy every time ("page-locked and mapped", 2.1 GiB of the budget used): its release notes name a
+WDDM pin-budget fix. So most of the gap is v0.8.0 failing to pin above ~19 GiB available; below that the two may be
+closer (not measured today). serve.py's larger `--ram-reserve-mib` above 19.6 GiB didn't keep v0.8.0's copy under the
+budget.
+
+**SSD.** Both read ~30 KiB from files per generated token during the tests (30.2–31.4 v0.10.0, 29.8–30.3 v0.8.0) and wrote
+2–6 MB in all: the n-gram table rows (`--ple-io direct`), no experts on the SSD (`ssd_gib` 0.0 every start). Under the
+strict no-SSD rule both fail on the table ([placement](#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
+
+**Decision.** v0.10.0 is faster at equal reading on this PC. It becomes the default once its accuracy and the 40-game
+loop check have run (queue steps `evals`, `loops`). Raw data:
+[benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/).
+
+## 2026-12-21 (09:21): the n-gram table in RAM puts experts on the SSD
+
+Load-only starts on v0.10.0 at 20.2–20.3 GiB available, ~1.1 GB of VRAM held by other apps. With `--ple-io ram` (the
+whole 10.73 GiB table locked in RAM) Basalt saw 5.4–5.9 GiB free and kept a 4.3–4.8 GiB floor: NVFP4 put **6.7 GiB** and
+STQ 4.0 **4.9 GiB** of experts on the SSD. With `direct` (serve.py's) both kept every expert on the card or in RAM
+(NVFP4 `cuda0=12.4 ram=10.8`, STQ 4.0 `12.4 / 9.4`). Table in the [journal](journal/2026-12-21.md).
 
 ## 2026-12-15 (20:28): Strata v0.2.32 with a 64K context window: up to 2× faster than at 256K, still 3–9× slower than Basalt
 
