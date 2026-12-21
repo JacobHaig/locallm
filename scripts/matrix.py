@@ -55,6 +55,8 @@ CONFIGS = {
     "llamacpp:h2h": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536 --load-mode none", "prefill": [4096, 32768, 60000]},
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
+    "flyx:h2h": {"stack": "flyx", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
+    "flyx:long": {"stack": "flyx", "model": "gguf-iq4xs", "mode": "long", "prefill": [4096, 32768, 131072]},
     "betelgeuse:h2h": {"stack": "betelgeuse", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     # Strata on its own packs (scripts/strata_setup.py first): 64K like the head-to-head, 256K like nvfp4:long. Compact
     # (15.3 GB) is the build its setup recommends for this PC; Balanced (24.9 GB) is nearer the NVFP4 pack's accuracy.

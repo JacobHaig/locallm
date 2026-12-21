@@ -17,6 +17,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -60,9 +61,24 @@ def list_versions():
             mark = {True: "installed", False: "", None: "see make check"}[installed(stack, name)]
             dflt = "default" if name == e["default"] else ""
             print(f"  {pin['version']:<12} {name:<18} {dflt:<8} {mark}")
-        if pins and upstream.split()[0].lstrip("v") not in {p["version"].lstrip("v") for p in pins.values()} \
+        if pins and tag_version(upstream.split()[0]).lstrip("v") not in {p["version"].lstrip("v") for p in pins.values()} \
                 and e["how"] in ("archive", "basalt") and not upstream.startswith("unknown"):
             print(f"  newer upstream: make pin-{stack} VERSION={upstream.split()[0]}")
+
+
+def tag_version(tag):
+    """The version in a release tag: "l0xre-v0.1.8.2" -> "v0.1.8.2" (the name its files carry); "b13569" stays."""
+    return re.sub(r"^[A-Za-z][A-Za-z0-9]*-(?=v?\d)", "", tag)
+
+
+def find_release(repo, version):
+    """The latest release, or the one whose tag or tag version is this version ("v0.1.8.2" finds "l0xre-v0.1.8.2")."""
+    if version in ("", "latest"):
+        return api(repo, "releases/latest")
+    for rel in api(repo, "releases?per_page=100"):
+        if version.lstrip("v") in (rel["tag_name"].lstrip("v"), tag_version(rel["tag_name"]).lstrip("v")):
+            return rel
+    c.die(f"no release {version} among the last 100 of {repo}")
 
 
 def asset_for(release, template_url, old, new, given):
@@ -92,8 +108,8 @@ def pin(stack, version, asset_name, linux_asset_name):
         c.die(f"{stack} is pinned by hand (how: {e['how']}); see its pin's _comment in config/pins.json")
     pins = c.engine_pins(stack)
     template_name, template = list(pins.items())[-1]
-    release = api(e["repo"], "releases/latest" if version in ("", "latest") else f"releases/tags/{version}")
-    tag = release["tag_name"]
+    release = find_release(e["repo"], version)
+    tag = tag_version(release["tag_name"])
     for name, p in pins.items():
         if p["version"].lstrip("v") == tag.lstrip("v"):
             c.ok(f"{stack} {tag} is already pinned as {name}")

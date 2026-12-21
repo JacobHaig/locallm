@@ -15,6 +15,9 @@ strict     Can Basalt's own settings make room for the table in RAM? STQ 4.0 and
            less pinned), and STQ 4.0 also with --ram-reserve-mib 1024 (its floor; 1024 with vision on fails to start).
 stq25      The STQ 2.5 v3 pack (KLD 0.166, top-1 90.15%; downloads 26.5 GB): its experts nearly all fit the card, so the table
            in RAM may pass. Load-only both ways, then two full runs each way, alternating, and MATH-500 (50) per run.
+engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
+           b13569, and Betelgeuse with the table in RAM (--lazy-mode off), all on the UD-IQ4_XS GGUF at 64K: the six tasks
+           off and on, reads, MATH-500 (50), like the 2026-12-15 GGUF head-to-head.
 ple-ram    One full run of each pack with --ple-io ram, whatever placement said: what the table in RAM costs or buys.
 stq4       The STQ 4.0 pack (KLD 0.0628 against NVFP4's 0.0721; 1.7 GiB fewer bytes of experts) on v0.10.0, two starts.
            serve.py's prompt-chunk rule is calibrated on NVFP4 only, so these pass --prefill 8192 (its choice below 19 GiB).
@@ -47,9 +50,10 @@ def say(msg):
             f.write(line + "\n")
 
 
-def matrix(console, config, version, tag, engine_args, *args, gib=16, wait=60):
-    """One matrix.py session into this folder, its console in console-<name>.log; returns its exit code."""
-    cmd = ["--configs", config, "--runtime", f"basalt-{version}", "--tag", f"@{version}{tag}",
+def matrix(console, config, version, tag, engine_args, *args, gib=16, wait=60, runtime=None):
+    """One matrix.py session into this folder, its console in console-<name>.log; returns its exit code. `version` is a
+    Basalt version unless `runtime` names another engine's pin."""
+    cmd = ["--configs", config, "--runtime", runtime or f"basalt-{version}", "--tag", f"@{version}{tag}",
            *([f"--engine-args={engine_args}"] if engine_args else []), *args,
            "--min-free-ram-gib", str(gib), "--max-wait-min", str(wait), "--merge", "--out", HERE]
     say(f"start matrix.py {' '.join(cmd)}; RAM available {common.ram_available_gib()} GiB")
@@ -105,6 +109,28 @@ def stq4():
         matrix(f"stq4-v0.10.0-{i}", "stq4:long", "v0.10.0", f"-{i}", STQ, *TASKS, *READS)
 
 
+def install(*args):
+    say(f"start install.py {' '.join(args)}")
+    return 0 if DRY else subprocess.call([sys.executable, "-u", os.path.join("scripts", "install.py"), *args], cwd=REPO)
+
+
+def engines():
+    """The GGUF engines on the same Unsloth UD-IQ4_XS file, 64K context: FLYX with the n-gram table in RAM (--ple host),
+    L0xRE v0.1.8.2 and llama.cpp b13569 (the Qwen4 DFlash2 fix; --load-mode none keeps its files out of the working set)."""
+    for pin, stack, version in (("l0xre-v0.1.8.2", "l0xre", "v0.1.8.2"), ("llamacpp-b13569", "llamacpp", "b13569")):
+        if install("--stack", stack, "--version", version, "--skip-model"):
+            say(f"install of {pin} failed")
+    matrix("flyx-v0.4.1", "flyx:h2h", "v0.4.1", "", "", *TASKS, "--evals", "math500",
+           "--eval-limit", "50", gib=14, runtime="flyx")
+    matrix("l0xre-v0.1.8.2", "l0xre:h2h", "v0.1.8.2", "", "", *TASKS, "--evals", "math500", "--eval-limit", "50", gib=14,
+           runtime="l0xre-v0.1.8.2")
+    matrix("llamacpp-b13569", "llamacpp:h2h", "b13569", "", "-fitt 2048", *TASKS, "--evals", "math500", "--eval-limit",
+           "50", gib=14, runtime="llamacpp-b13569")
+    # Betelgeuse as serve.py starts it reads the n-gram table on demand (--lazy-mode on); off loads it into RAM (~11.5 GB)
+    matrix("betelgeuse-lazyoff", "betelgeuse:h2h", "c4a4d2f", "-lazyoff", "--lazy-mode off", *TASKS, "--evals", "math500",
+           "--eval-limit", "50", gib=14, runtime="betelgeuse-c4a4d2f")
+
+
 def loops():
     matrix("nvfp4-v0.10.0-loops", "nvfp4:long", "v0.10.0", "-loops", "", "--workloads", "game", "--runs", "40",
            "--reasoning", "off", "--no-prefill")
@@ -115,7 +141,7 @@ def evals():
            "humaneval,math500,aime25", "--no-prefill")
 
 
-STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
+STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "engines": engines, "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv

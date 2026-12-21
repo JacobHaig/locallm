@@ -115,6 +115,12 @@ def default_pin(stack):
     return PINS["engines"][stack]["default"]
 
 
+def flyx_exe(d):
+    """FLYX's bin/flyx.exe, at the top of its archive or one folder down."""
+    hits = glob.glob(os.path.join(d, "bin", exe("flyx"))) + glob.glob(os.path.join(d, "*", "bin", exe("flyx")))
+    return hits[0] if hits else os.path.join(d, "bin", exe("flyx"))
+
+
 def resolve_pin(stack, version="latest"):
     """The pin name for an engine's version ("latest": the newest pinned), or stop with the versions there are."""
     pins = engine_pins(stack)

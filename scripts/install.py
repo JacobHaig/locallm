@@ -98,6 +98,11 @@ def llamacpp(pin):
 rstrata = l0xre = archive
 
 
+def flyx(pin):
+    archive(pin)
+    c.run([c.flyx_exe(os.path.join(c.RUNTIME, pin)), "--version"])
+
+
 def strata(name):
     # The control archive carries its own Python; `strata launch` (strata_setup.py) fetches the engine for this card from
     # the release's signed feed.

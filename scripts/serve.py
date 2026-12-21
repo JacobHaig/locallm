@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as c  # noqa: E402
 
 MODEL = {"basalt": "basalt-nvfp4", "qwen4fast": "qwen4fast-iq3xxs", "strata": "strata-balanced-v3"}  # others: gguf-iq4xs
-STACKS = ("basalt", "llamacpp", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata")
+STACKS = ("basalt", "llamacpp", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata", "flyx")
 
 
 def basalt_memory_flags(mode, extra):
@@ -109,6 +109,15 @@ def rstrata(a, model):
     return d, [os.path.join(d, c.exe("rustingstrata")), "serve", "--model", model, "--gpu", "--backend", "cuda", "--addr",
                f"{a.listen}:{a.port}", "--alias", "qwen4", "--no-webui", "--parallel", "1",
                "--ctx", "163840" if a.mode == "long" else "65536", "--kv", "q8", "--mtp", "1"]
+
+
+def flyx(a, model):
+    # FLYX v0.4.1 (enwove/flyx, one program). Shard 1 of the split GGUF; shard 2 (the n-gram table) is read from beside it.
+    # --ple host keeps the whole table in RAM (auto falls back to reading it from the SSD when it doesn't fit). It places
+    # experts itself (VRAM, then RAM); KV fp8; MTP / DFlash2 / prompt lookup are on by default.
+    d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("flyx"))
+    return d, [c.flyx_exe(d), "serve", model, "--host", a.listen, "--port", str(a.port), "--name", "qwen4",
+               "--ctx", "262144" if a.mode == "long" else "65536", "--kv", "fp8", "--ple", "host"]
 
 
 def strata(a, model):
