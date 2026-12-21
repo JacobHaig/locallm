@@ -43,6 +43,7 @@ CONFIGS = {
     "nvfp4:fast": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "fast", "prefill": [4096, 16384, 32768, 60000]},
     "nvfp4:mtp": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "mtp", "prefill": [4096, 16384, 32768, 60000]},
     "nvfp4:long": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "long", "prefill": [4096, 32768, 131072]},
+    "stq4:long": {"stack": "basalt", "model": "basalt-stq-4.0", "mode": "long", "prefill": [4096, 32768, 131072]},
     "nvfp4:max": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "max", "prefill": [4096, 131072, 524288, 950000]},  # the record generator overshoots ~7% at 1M
     "qwen4fast:fast": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "fast", "prefill": [4096, 16384, 32768, 60000]},
     "qwen4fast:long": {"stack": "qwen4fast", "model": "qwen4fast-iq3xxs", "mode": "long", "prefill": [4096, 32768, 131072, 250000]},
@@ -289,7 +290,7 @@ def main():
             if os.path.exists(built):
                 with open(built, encoding="utf-8-sig") as f:
                     session["runtime_build"] = json.load(f)
-        vb = None
+        vb = io0 = None
         old = data["results"].get(key) if a.merge else None
         entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
         entry["config"] = cfg
@@ -340,8 +341,13 @@ def main():
                     res = evals.run_eval(name, URL, model, think, a.eval_limit, 3600, os.path.join(a.out, "evals"),
                                          f"-{slug}-reason-{rmode}", log)
                     res["session"] = session["at"]
+                    made += res.get("tokens_total") or 0
                     entry.setdefault(f"evals_{rmode}", {})[name] = res
                     save_json(data, jpath)
+            # before the prompt-only tests: their reads would count against no generated tokens
+            session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made)
+            log(f"  disk in tests: {session['disk_in_tests']}")
+            io0 = None
             if not a.no_prefill and not a.load_only:
                 log("--- prefill")
                 sizes = [int(x) for x in a.prefill.split(",") if x] or cfg["prefill"]
@@ -367,10 +373,9 @@ def main():
             log("ERROR " + entry["error"])
             traceback.print_exc()
         finally:
-            if "io0" in locals():
+            if io0 is not None:  # the run failed during its tests
                 session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made)
                 log(f"  disk in tests: {session['disk_in_tests']}")
-                del io0
             for h in [vb] + held["procs"]:
                 if h:
                     h.terminate()  # through its own handle: never by image name (python.exe runs this too)
@@ -422,10 +427,13 @@ def disk_in_tests(before, after, placed, tokens):
     came off the SSD: "none", "lookup table" (Basalt's n-gram rows), or "weights" (experts placed on the SSD at start,
     or reads at expert size). The no-SSD rule passes only on "none"."""
     read, written = (after[k] - before[k] for k in ("read_bytes", "write_bytes"))
-    per_token = read / 1024 / max(tokens, 1)
+    out = {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens}
+    if not tokens:  # a load-only start: only the placement can say
+        return {**out, "ssd": "weights" if placed.get("ssd_gib") else "not measured",
+                "no_ssd": False if placed.get("ssd_gib") else None}
+    per_token = read / 1024 / tokens
     ssd = "weights" if placed.get("ssd_gib") or per_token >= TABLE_KIB else "lookup table" if per_token >= NO_SSD_KIB else "none"
-    return {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens,
-            "read_kib_per_token": round(per_token, 1), "ssd": ssd, "no_ssd": ssd == "none"}
+    return {**out, "read_kib_per_token": round(per_token, 1), "ssd": ssd, "no_ssd": ssd == "none"}
 
 
 def save_json(data, path):
@@ -454,8 +462,8 @@ def write_md(data, path):
             r = e.get(f"reasoning_{rmode}")
             av = bench.averages(r) if r else {"tasks": 0}
             if av["tasks"] == len(bench.ALL):
-                disk = [ss["disk_in_tests"] for ss in e.get("sessions", []) if "disk_in_tests" in ss]
-                worst = max(disk, key=lambda d: d["read_kib_per_token"]) if disk else None
+                disk = [ss["disk_in_tests"] for ss in e.get("sessions", []) if "read_kib_per_token" in ss.get("disk_in_tests", {})]
+                worst = max(disk, key=lambda d: (d["ssd"] == "weights", d["read_kib_per_token"])) if disk else None
                 ssd = ("yes" if worst["no_ssd"] else f"**no**: {worst['ssd']}") + \
                     f" ({worst['read_kib_per_token']:.0f} KiB/token)" if worst else "not measured"
                 lines.append(f"| {key} | {rmode} | {f(av['write'], '.0f')} | {f(av['total'], '.0f')} | {av['tasks']}/6 | {ssd} |")

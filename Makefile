@@ -69,7 +69,7 @@ averages: ## overall speed of every committed benchmark: mean write and total to
 	@$(PY) scripts/averages.py
 
 queue: ## the benchmarks still to run: starts its own servers, hours, needs the PC to itself
-	@$(PY) docs/benchmarks/2026-12-15-strata-basalt/queue_rest.py $(ONLY) $(DRYRUN)
+	@$(PY) docs/benchmarks/2026-12-21-basalt-010/queue.py $(ONLY) $(DRYRUN)
 
 ##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
 

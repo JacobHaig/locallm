@@ -1,0 +1,105 @@
+"""Basalt v0.10.0, the STQ 4.0 pack, and the no-SSD question (2026-12-21). Each step waits for free RAM before every start,
+keeps the PC awake, and needs the GPU to itself. Every session records its average write / total tok/s over the six tasks
+(reasoning off and on) and what it read from files per generated token (matrix.py's no-SSD verdict).
+
+  make queue                         # all of it, in this order
+  make queue ONLY=placement          # one part (or several: ONLY="placement versions")
+  make queue ONLY="versions --dry-run"
+
+placement  Where does Basalt put the experts with its n-gram table in RAM (--ple-io ram, +10.73 GiB) instead of read from
+           the SSD per token (direct, serve.py's default)? Load-only starts of NVFP4 and STQ 4.0, both ways. The research
+           (docs/archive/2026-12-21-research-models.md) computes "experts on the SSD" for both packs; a start settles it.
+versions   v0.10.0 against v0.8.0 (the `daily` preset's), NVFP4 `long`, three starts each, alternating: the six tasks
+           reasoning off and on, then 32K / 131K-token reads.
+ple-ram    One full run of each pack with --ple-io ram, whatever placement said: what the table in RAM costs or buys.
+stq4       The STQ 4.0 pack (KLD 0.0628 against NVFP4's 0.0721; 1.7 GiB fewer bytes of experts) on v0.10.0, two starts.
+           serve.py's prompt-chunk rule is calibrated on NVFP4 only, so these pass --prefill 8192 (its choice below 19 GiB).
+loops      v0.10.0's 3D game 40 times, reasoning off: v0.8.0 looped to the 16,384-token limit in 1 of 3 (v0.7.3: 1 of 234).
+evals      Accuracy on v0.10.0: HumanEval, MATH-500, AIME 2025, reasoning off and on (hours).
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.join(REPO, "scripts"))
+import awake  # noqa: E402
+import common  # noqa: E402
+
+TASKS = ["--workloads", "prose,code,struct,edit,game,agent"]
+READS = ["--prefill", "32768,131072"]
+STQ = "--prefill 8192"
+DRY = False
+
+
+def say(msg):
+    line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}"
+    print(line, flush=True)
+    if not DRY:
+        with open(os.path.join(HERE, "queue.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+
+def matrix(console, config, version, tag, engine_args, *args, gib=16, wait=60):
+    """One matrix.py session into this folder, its console in console-<name>.log; returns its exit code."""
+    cmd = ["--configs", config, "--runtime", f"basalt-{version}", "--tag", f"@{version}{tag}",
+           *([f"--engine-args={engine_args}"] if engine_args else []), *args,
+           "--min-free-ram-gib", str(gib), "--max-wait-min", str(wait), "--merge", "--out", HERE]
+    say(f"start matrix.py {' '.join(cmd)}; RAM available {common.ram_available_gib()} GiB")
+    if DRY:
+        return 0
+    with open(os.path.join(HERE, f"console-{console}.log"), "w", encoding="utf-8") as f:
+        code = subprocess.call([sys.executable, "-u", os.path.join("scripts", "matrix.py"), *cmd], cwd=REPO, stdout=f,
+                               stderr=subprocess.STDOUT)
+    say(f"exit {code}")
+    return code
+
+
+def placement():
+    for config in ("nvfp4:long", "stq4:long"):
+        for ple in ("direct", "ram"):
+            extra = " ".join(x for x in (STQ if config.startswith("stq4") else "", f"--ple-io {ple}") if x)
+            matrix(f"place-{config.split(':')[0]}-{ple}", config, "v0.10.0", f"-place-{ple}", extra, "--load-only")
+
+
+def versions():
+    for i in (1, 2, 3):
+        for v in ("v0.10.0", "v0.8.0"):
+            matrix(f"nvfp4-{v}-{i}", "nvfp4:long", v, f"-{i}", "", *TASKS, *READS)
+
+
+def ple_ram():
+    matrix("nvfp4-v0.10.0-pleram", "nvfp4:long", "v0.10.0", "-pleram", "--ple-io ram", *TASKS, *READS)
+    matrix("stq4-v0.10.0-pleram", "stq4:long", "v0.10.0", "-pleram", f"{STQ} --ple-io ram", *TASKS, *READS)
+
+
+def stq4():
+    for i in (1, 2):
+        matrix(f"stq4-v0.10.0-{i}", "stq4:long", "v0.10.0", f"-{i}", STQ, *TASKS, *READS)
+
+
+def loops():
+    matrix("nvfp4-v0.10.0-loops", "nvfp4:long", "v0.10.0", "-loops", "", "--workloads", "game", "--runs", "40",
+           "--reasoning", "off", "--no-prefill")
+
+
+def evals():
+    matrix("nvfp4-v0.10.0-evals", "nvfp4:long", "v0.10.0", "-evals", "", "--workloads=", "--evals",
+           "humaneval,math500,aime25", "--no-prefill")
+
+
+STEPS = {"placement": placement, "versions": versions, "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
+
+if __name__ == "__main__":
+    DRY = "--dry-run" in sys.argv
+    names = [a for a in sys.argv[1:] if a != "--dry-run"] or list(STEPS)
+    if unknown := [n for n in names if n not in STEPS]:
+        sys.exit(f"unknown: {', '.join(unknown)}; choose from {', '.join(STEPS)}\n\n{__doc__}")
+    with awake.keep_awake("locallm benchmark queue"):
+        for n in names:
+            say(f"{n} start")
+            STEPS[n]()
+            say(f"{n} done")

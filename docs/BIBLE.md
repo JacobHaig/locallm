@@ -309,6 +309,18 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-273 | evening, checks 20:20–20:30 | The Makefile in categories (the user's request) | `make` / `make help` prints Servers, Everyday, Measure, Install and build, Upkeep and the settings from the Makefile's own `##@` / `##` lines (`scripts/make_help.py`); new targets `bench-read`, `evals`, `install-stable`, `build-basalt`, `selftest`, `scrub`, setting `DRY=1`; checked on Windows and WSL Ubuntu 24.04 | Help, dry runs, `selftest`, both install targets (nothing downloaded) and `scrub`'s refusal without `DIR` work on both; `bench-read` / `bench` / `evals` not run against a server (10.5 GiB available) | ADOPTED | [journal](journal/2026-12-17.md) | — |
 | B-274 | 20:31–20:50 | The user's `daily` wrote at only 158 write tok/s | One chat request each (39-token prompt, free text, 2,080 / 2,579 tokens out, reasoning off, 256K); first start with <19 GiB available (10.5 at 20:20), second at 19.4 GiB, 13,561 MiB VRAM free | First start: 2,920 of 10,240 experts (5.2 GB) on the SSD, as many expert reads from the SSD as from RAM, 158 write tok/s. After closing apps: none on the SSD, 203.3 write tok/s (+29%), drafts accepted 51%. Prose benchmark on v0.8.0: 227 (B-262) | FOUND | [journal](journal/2026-12-17.md) | — |
 
+## 2026-12-21
+
+| ID | Time | Item | What was done (conditions) | Result | Outcome | Evidence | Re-test when |
+|---|---|---|---|---|---|---|---|
+| B-275 | 08:10–08:45 | Install any engine version (the user's request) | `pins.json` `engines` block and per-pin `stack`; `make install-<engine> VERSION=...|latest [MODEL=none]`, `make versions`, `make pin-<engine> VERSION=...` (`scripts/pin.py`, SHA-256 from GitHub's asset digest) | `make versions` lists newer releases for Basalt (v0.10.0), Strata (v0.2.36), llama.cpp (b13569), RustingStrata (v1.8.7), L0xRE (v0.1.8.2); `make pin-basalt VERSION=latest` pins v0.10.0, a rerun does nothing; `make install-basalt VERSION=v0.10.0 MODEL=none` installs it, smoke test sees the RTX 5080. Linux paths not yet checked in WSL | ADOPTED | [journal](journal/2026-12-21.md), commits `151a29f` | A new engine joins the repo |
+| B-276 | 08:45 | Overall speed (the user's request) | `bench.averages()`: the mean over the six tasks of each task's median write tok/s and total tok/s, only when all six ran; in `matrix.md`, `bench.py` and `make averages` | 92 rows over every `matrix.json`; e.g. 2026-12-15 `nvfp4:long` v0.8.0: average 526 write / 499 total tok/s reasoning off, 377 / 359 on (6/6 tasks each; prompts 300-700 tokens, 256K context) | ADOPTED | [journal](journal/2026-12-21.md), commit `3366286` | — |
+| B-277 | 08:50–09:20 | A no-SSD check per server start (the user's rule) | `matrix.py` records the server's file reads and writes per generated token during the generation tests (process I/O counters): "none" <4 KiB a token passes, "lookup table" <512, "weights" otherwise or experts placed on the SSD; `--hold-vram-free-gib` / `--hold-ram-avail-gib` for smaller-machine profiles | Checked on synthetic cases and the 2026-12-15 results (no sessions measured yet); load-only starts give the placement verdict only; prompt-only tests are left out of the per-token figure | ADOPTED | [journal](journal/2026-12-21.md), commit `9f6a9f0` | — |
+| B-278 | 08:30 | Does Basalt's default read the SSD while writing? | The user's running `daily` server (v0.8.0, NVFP4, `--ple-io direct`, 0.0 GiB of experts on the SSD, started 2026-12-17 at 21.0 GiB available); two 300-token requests, process I/O counters | **49-74 KiB read from files per generated token** (21.6 and 14.3 MiB per 300 tokens), ~0 written: the 10.73 GiB n-gram table, read in 4 KiB rows. Experts on the SSD would be megabytes a token. 400- and 1,500-token requests got HTTP 503 at 3.4 GiB available (likely the RAM guard) | FOUND | [journal](journal/2026-12-21.md) | `--ple-io ram` measured (queue `placement`, `ple-ram`) |
+| B-279 | 08:40–09:30 | Research: engines like Basalt, new versions; smaller models per memory size | Two research reports from the web and the repo's own records | Test: Basalt v0.10.0 (+ `--ple-io ram`), STQ 4.0, llama.cpp b13569, L0xRE v0.1.8.2, FLYX v0.4.1. Computed: NVFP4 / STQ 4.0 with the table in RAM need 25.6 / 23.9 GiB of RAM (~21.7 here): experts would go to the SSD; STQ 3.0 / 2.5 v3 fit at 18-20 GiB available; Muse Glimmer 1.5 30B fits a 16 GB card whole; a 3080 10 GB + 16 GB can't hold Qwen4 under the rule | FOUND | [engines](archive/2026-12-21-research-engines.md), [models](archive/2026-12-21-research-models.md) | Each finding measured or rejected |
+| B-280 | 09:00 | Model pins from Hugging Face; the STQ 4.0 pack | `make pin-model ARGS="--hf REPO --files ... --name ..."` (SHA-256 from the Hub's API); `basalt-stq-4.0` (florian862-art @ `91bb6f10`, 32.5 GB) pinned and downloading | A rerun does nothing. The old `basalt-stq-3.0` pin is a superseded v2 file (the v3 file's SHA-256 is `14b16ffb…`) | ADOPTED | [journal](journal/2026-12-21.md), commit `91fca90` | — |
+| B-281 | 09:05 | DEPENDENCIES.md (the user's request) | Every program to install (driver, Python 3.12+, curl, uv; make optional) and what the repo downloads per engine; `make check` reports GNU make and the optional `claude`, `gh` | Written; linked from GUIDE and README | ADOPTED | [DEPENDENCIES](../DEPENDENCIES.md), commit `01a562b` | A new dependency |
+
 ## Index by subject
 
 IDs can appear under more than one subject.
@@ -317,17 +329,19 @@ IDs can appear under more than one subject.
 
 - Basalt v0.7.3 (release, the default engine): B-005, B-006 (STQ `fast`), B-021 (Windows caveats), B-023, B-042 (default), B-203 (stays default).
 - Basalt v0.8.0: B-259 (installed), B-262 (one start against v0.7.3), B-264 (137,600-token coding task), B-215, B-266 (what is left to run).
+- Basalt v0.10.0: B-275 (pinned and installed), B-279 (research); measured by the 2026-12-21 queue.
 - Basalt main (built here): B-160 / B-171 / B-183 / B-193 / B-208 (upstream checks), B-194 (build script), B-195 (smoke start), B-196 (corrected RAM-copy claim), B-197–B-202 (main vs v0.7.3, `long`), B-205 (`945cafc` refuted), B-206 (`mtp`), B-211, B-214, B-215, B-222.
 - llama.cpp: B-007, B-008, B-009–B-012 (placement), B-013, B-020, B-032 (dropped, paging), B-105 (fallback), B-233 (watch), B-245 (no mmap), B-246 (b13304), B-247 (RAM pressure, mlock fails), B-249 (head-to-head run; 32K read out of VRAM).
 - qwen4_fast: B-035, B-036, B-037, B-056 (653 tok/s claim), B-065 (weights deleted), B-105, B-160 / B-171 / B-183 (main), B-212, B-233.
 - TensorFold FITQ: B-014, B-022, B-233.
 - QEngine 2.3.0: B-051, B-053, B-136 (blocked on disk), B-228.
-- Strata, RustingStrata, Betelgeuse (re-opened), L0xRE: B-242 (posts), B-243 (installed), B-244 (head-to-head on this 5080), B-250, B-254 (RustingStrata), B-251, B-253 (L0xRE), B-252 (Betelgeuse), B-258, B-259, B-261, B-264, B-265 (Strata v0.2.31 / v0.2.32 against Basalt); Betelgeuse's first check B-016.
+- Strata, RustingStrata, Betelgeuse (re-opened), L0xRE: B-242 (posts), B-243 (installed), B-244 (head-to-head on this 5080), B-250, B-254 (RustingStrata), B-251, B-253 (L0xRE), B-252 (Betelgeuse), B-258, B-259, B-261, B-264, B-265 (Strata v0.2.31 / v0.2.32 against Basalt); Betelgeuse's first check B-016, B-275 (newer releases listed), B-279 (research 2026-12-21).
 - Rejected or parked after research: B-015 LookAtMyQuant, B-016 Betelgeuse, B-017 gpu-unlock, B-018 vLLM / SGLang, B-019 aktor-lab fork, B-052 (Gizlang, qwengine, TensorRT-LLM, KTransformers, PowerInfer, MLC-LLM, Ollama, LM Studio), B-053 (Strata, ExLlamaV3, ik_llama.cpp, strata-nvfp4).
 
 ### Model packs
 
 - Basalt stock NVFP4 (default): B-039 (all modes), B-040, B-042, B-063 (sections, no `dmtp`).
+- STQ-Trellis v3 packs (4.0 / 3.0 / 2.5 / 2.0 bpw): B-279 (fit computed), B-280 (4.0 pinned).
 - STQ-Trellis 3.0 bpw: B-005, B-006, B-030, B-031, B-042, B-065 (deleted).
 - Unsloth UD-IQ4_XS GGUF: B-007, B-008, B-013, B-065 (shard 1 deleted, shard 2 kept), B-244 (shard 1 downloaded again).
 - qwen4_fast IQ3_XXS (GSQ-RCO repack): B-036, B-065 (deleted).
@@ -378,6 +392,7 @@ IDs can appear under more than one subject.
 - Desktop RAM drift and kernel pools: B-116, B-129, B-130, B-164, B-165, B-209, B-213, B-220.
 - VRAM held by apps and VRAM pressure: B-044, B-122, B-123, B-124, B-125.
 - Page file, commit charge, disk: B-064, B-073, B-159, B-227, B-228.
+- Reading the SSD while writing (the no-SSD rule): B-277 (the check), B-278 (n-gram table 49-74 KiB a token).
 - Noise and conditions: B-095, B-166, B-197, B-255, B-260 (Modern Standby: no slowdown), B-257 (driver and BIOS update).
 - Hardware and OS proposals: B-022, B-049, B-223–B-227, B-230, B-231.
 
