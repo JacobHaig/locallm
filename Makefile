@@ -23,12 +23,17 @@ DIR ?= .
 ONLY ?=
 ## DRY=1 prints the command instead of running it (servers, queue)
 DRY ?=
+## an engine version for install-<engine> / pin-<engine>: v0.8.0, or latest (`make versions` lists them)
+VERSION ?= latest
+## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
+MODEL ?=
 PRESETS := daily low-ram million stable betelgeuse betelgeuse-long strata strata-64k
 DRYRUN = $(if $(DRY),--dry-run)
+MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
-.PHONY: help $(PRESETS) stop check claude bench bench-read evals queue install install-stable build-basalt \
-	install-betelgeuse build-betelgeuse install-strata strata-setup selftest scrub
+.PHONY: help $(PRESETS) stop check claude bench bench-read evals queue install versions build-basalt build-betelgeuse \
+	strata-setup selftest scrub
 
 help:
 	@$(PY) scripts/make_help.py '$(MAKE)'
@@ -65,23 +70,23 @@ queue: ## the benchmarks still to run: starts its own servers, hours, needs the 
 
 ##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
 
-install: ## Basalt v0.8.0, its CUDA libraries and the NVFP4 pack (about 35 GB): for daily, low-ram, million
-	@$(PY) scripts/install.py --runtime-pin basalt-v0.8.0
+install: ## everything `make daily` runs: Basalt v0.8.0, its CUDA libraries and the NVFP4 pack (about 35 GB)
+	@$(PY) scripts/install.py --preset daily
 
-install-stable: ## Basalt v0.7.3 beside it (the pack is shared): for stable
-	@$(PY) scripts/install.py --skip-model
+install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast) and its model; VERSION=, MODEL=none
+	@$(PY) scripts/install.py --stack $* --version $(VERSION) $(MODELARG)
+
+versions: ## every engine's pinned versions against its newest upstream release
+	@$(PY) scripts/pin.py --list
+
+pin-%: ## pin an engine release (URL and SHA-256 into config/pins.json) so install can fetch it: VERSION=latest
+	@$(PY) scripts/pin.py $* $(VERSION) $(ARGS)
 
 build-basalt: ## Basalt main from source at the pinned commit, ~3 min (Windows; testing only)
 	@$(PY) scripts/build_basalt.py $(ARGS)
 
-install-betelgeuse: ## Betelgeuse's GGUF files (30 GB); then build-betelgeuse
-	@$(PY) scripts/install.py --stack betelgeuse
-
 build-betelgeuse: ## the Betelgeuse engine, built from source (Windows)
 	@$(PY) scripts/build_betelgeuse.py
-
-install-strata: ## Strata and its Balanced pack (34 GB); then strata-setup
-	@$(PY) scripts/install.py --stack strata
 
 strata-setup: ## Strata's run configs for strata and strata-64k (needs the GPU, once)
 	@$(PY) scripts/strata_setup.py --mode long

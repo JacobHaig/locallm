@@ -7,6 +7,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -96,6 +97,36 @@ def platform_pin(pin, name):
     if "linux" not in pin:
         die(f"{name}: no Linux build pinned in config/pins.json (add \"linux\": {{\"url\", \"sha256\"}})")
     return {**pin, **pin["linux"]}
+
+
+def version_key(version):
+    """v0.8.0 -> (0, 8, 0), b12977 -> (12977,): the numbers in a version, for "latest"."""
+    return tuple(int(n) for n in re.findall(r"\d+", version))
+
+
+def engine_pins(stack):
+    """{pin name: pin} of the runtime pins whose "stack" is this engine, oldest version first."""
+    pins = {k: v for k, v in PINS["runtimes"].items() if v.get("stack") == stack}
+    return dict(sorted(pins.items(), key=lambda kv: version_key(kv[1]["version"])))
+
+
+def default_pin(stack):
+    """The pin serve.py runs for an engine when no --runtime is given (pins.json "engines")."""
+    return PINS["engines"][stack]["default"]
+
+
+def resolve_pin(stack, version="latest"):
+    """The pin name for an engine's version ("latest": the newest pinned), or stop with the versions there are."""
+    pins = engine_pins(stack)
+    if not pins:
+        die(f"no pinned versions of {stack}. Engines: {', '.join(k for k in PINS['engines'] if not k.startswith('_'))}")
+    if version in ("", "latest"):
+        return list(pins)[-1]
+    for name, pin in pins.items():
+        if pin["version"].lstrip("v") == version.lstrip("v"):
+            return name
+    die(f"{stack} {version} is not pinned. Pinned: {', '.join(p['version'] for p in pins.values())}. "
+        f"Add it with: make pin-{stack} VERSION={version}")
 
 
 def download(pin):

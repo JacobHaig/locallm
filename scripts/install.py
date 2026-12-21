@@ -1,13 +1,15 @@
 """Install an engine and its model, pinned in config/pins.json and hash-checked. Run again any time: finished work is skipped.
 
-  python scripts/install.py --runtime-pin basalt-v0.8.0    # what `make install` does: the daily presets' engine + model
-  python scripts/install.py                                # Basalt v0.7.3 + stock NVFP4 pack, 34.4 GB
+  python scripts/install.py --preset daily                 # what `make install` does: everything `make daily` runs
+  python scripts/install.py --stack basalt                 # the newest pinned Basalt + stock NVFP4 pack, 34.4 GB
+  python scripts/install.py --stack basalt --version v0.7.3 --skip-model     # another pinned version, engine only
   python scripts/install.py --model basalt-stq-3.0         # STQ 3.0 bpw pack, 28.5 GB: less disk, slower, less accurate
   python scripts/install.py --stack llamacpp               # llama.cpp + Unsloth UD-IQ4_XS GGUF
   python scripts/install.py --stack betelgeuse             # its two GGUF files; the engine comes from build_betelgeuse.py
   python scripts/install.py --stack strata                 # Strata + its Balanced pack; then strata_setup.py
-  python scripts/install.py --stack qwen4fast              # chenwainuo/qwen4_fast + IQ3_XXS track
-  python scripts/install.py --skip-model                   # engine only (about 1 GB)
+  python scripts/install.py --stack rstrata | l0xre | qwen4fast
+
+Versions are the runtime pins whose "stack" names the engine (`make versions`); scripts/pin.py adds one.
 """
 
 import argparse
@@ -20,9 +22,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as c  # noqa: E402
 
-MODELS = {"basalt": ["basalt-nvfp4"], "llamacpp": ["gguf-iq4xs"], "qwen4fast": ["qwen4fast-iq3xxs"],
-          "betelgeuse": ["gguf-iq4xs", "gguf-dflash2-sagittarius"], "strata": ["strata-balanced-v3"],
-          "rstrata": ["gguf-iq4xs"], "l0xre": ["gguf-iq4xs", "gguf-dflash2-l0xre"]}
+import start  # noqa: E402
+
+ENGINES = {k: v for k, v in c.PINS["engines"].items() if not k.startswith("_")}
 
 
 def need_uv(what):
@@ -63,7 +65,7 @@ def basalt(pin):
     c.ok("Basalt sees: " + ", ".join(card["name"] for card in plan["cards"]))
 
 
-def qwen4fast(_):
+def qwen4fast(_pin):
     # Engine binaries (CUDA 12 libraries inside) go next to tools/serve.py from the same tag, where serve.py looks for them.
     binaries, d = os.path.join(c.RUNTIME, "qwen4fast-bin"), os.path.join(c.RUNTIME, "qwen4fast")
     c.step(f"qwen4_fast {c.PINS['runtimes']['qwen4fast']['version']}")
@@ -81,51 +83,74 @@ def qwen4fast(_):
     print("\n".join(ln for ln in (r.stdout + r.stderr).splitlines() if "GPU:" in ln))  # it prints to stderr
 
 
-def llamacpp(_):
-    d = os.path.join(c.RUNTIME, "llamacpp")
-    c.step(f"llama.cpp {c.PINS['runtimes']['llamacpp']['version']} (CUDA 13.5, native sm_120)")
-    c.install_archive("llamacpp", d)
+def archive(pin):
+    """An engine that is one archive: unpacked to runtime/<pin>, which serve.py --runtime <pin> runs."""
+    c.step(f"{pin} {c.PINS['runtimes'][pin]['version']}")
+    c.install_archive(pin, os.path.join(c.RUNTIME, pin))
+
+
+def llamacpp(pin):
+    archive(pin)
     c.add_cuda13_to_path()
-    c.run([os.path.join(d, c.exe("llama-server")), "--version"])
+    c.run([os.path.join(c.RUNTIME, pin, c.exe("llama-server")), "--version"])
 
 
-def strata(_):
+rstrata = l0xre = archive
+
+
+def strata(name):
     # The control archive carries its own Python; `strata launch` (strata_setup.py) fetches the engine for this card from
     # the release's signed feed.
-    pin = c.PINS["runtimes"]["strata"]
+    pin = c.PINS["runtimes"][name]
     d = os.path.join(c.RUNTIME, "strata", "terminal", pin["terminal"])
     c.step(f"Strata {pin['version']}")
     if os.path.exists(os.path.join(d, "strata.py")):
         c.ok(f"{d} already there")
     else:
-        c.install_archive("strata", d)
+        c.install_archive(name, d)
+
+
+def preset_target(name):
+    """(engine, pin) a start.py preset runs."""
+    opts = start.PRESETS[name][1]
+    stack = opts[opts.index("--stack") + 1] if "--stack" in opts else "basalt"
+    return stack, opts[opts.index("--runtime") + 1] if "--runtime" in opts else c.default_pin(stack)
+
+
+def next_step(stack, pin):
+    """What to run after installing this engine version."""
+    presets = [n for n in start.PRESETS if preset_target(n) == (stack, pin)]
+    run = (f"make {presets[0]}" + (f" (or {', '.join(presets[1:])})" if presets[1:] else "") if presets
+           else f"python scripts/serve.py --stack {stack} --runtime {pin}")
+    setup = "make strata-setup" if pin == c.default_pin("strata") else \
+        f"python scripts/strata_setup.py --mode long --runtime {pin}"
+    before = {"betelgeuse": "make build-betelgeuse (once), then ", "strata": f"{setup} (once per context size), then "}
+    return before.get(stack, "") + run
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--stack", choices=MODELS, default="basalt")
-    p.add_argument("--model", help="a model in config/pins.json instead of the stack's own")
+    p.add_argument("--stack", choices=ENGINES, default="basalt", help="the engine")
+    p.add_argument("--version", default="latest", help="a pinned version of it (default: the newest pinned)")
+    p.add_argument("--preset", choices=start.PRESETS, help="install what this start.py preset runs (engine and model)")
+    p.add_argument("--model", help="a model in config/pins.json instead of the engine's own")
     p.add_argument("--skip-model", action="store_true")
-    p.add_argument("--runtime-pin", default="basalt", help='Basalt only: a "basalt*" release pin -> runtime/<pin>')
     a = p.parse_args()
     if a.model and a.model not in c.PINS["models"]:
         c.die(f"unknown model '{a.model}'. Known: {', '.join(c.PINS['models'])}")
+    stack, pin = preset_target(a.preset) if a.preset else (a.stack, c.resolve_pin(a.stack, a.version))
 
     c.step(f"LOCALLM_HOME = {c.HOME}")
     for d in (c.RUNTIME, c.MODELS):
         os.makedirs(d, exist_ok=True)
-    if a.stack != "strata":
+    if stack != "strata":
         c.step("CUDA 13 runtime libraries")  # a system-wide CUDA toolkit is not used
         c.install_archive("cuda13", c.CUDA13)
-    if a.stack in globals():
-        globals()[a.stack](a.runtime_pin)
-    for m in [] if a.skip_model else [a.model] if a.model else MODELS[a.stack]:
+    if ENGINES[stack]["how"] != "build":
+        globals()[stack](pin)
+    for m in [] if a.skip_model else [a.model] if a.model else ENGINES[stack]["models"]:
         c.ok(f"model ready: {c.install_model(m)}")
-    basalt_next = {"basalt": "make stable", "basalt-v0.8.0": "make daily"}.get(
-        a.runtime_pin, f"python scripts/serve.py --runtime {a.runtime_pin}")
-    print({"betelgeuse": "\nNext: make build-betelgeuse (once), then make betelgeuse",
-           "strata": "\nNext: make strata-setup (once per context size), then make strata",
-           "basalt": f"\nNext: {basalt_next}"}.get(a.stack, f"\nNext: python scripts/serve.py --stack {a.stack}"))
+    print(f"\nNext: {next_step(stack, pin)}")
 
 
 if __name__ == "__main__":

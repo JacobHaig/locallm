@@ -206,8 +206,11 @@ make install              # Basalt v0.8.0 and the model, about 35 GB, every file
 make daily
 ```
 
-`make install-stable` adds Basalt v0.7.3 for `stable` (the model is shared). `make install-strata` then `make strata-setup`, and
-`make install-betelgeuse` then `make build-betelgeuse`, add the other two.
+Any engine, any pinned version: `make install-<engine> VERSION=...` (`latest` when left out; `MODEL=none` for the engine only).
+`make install-basalt VERSION=v0.7.3 MODEL=none` adds the version `stable` runs (the model is shared); `make install-strata` then
+`make strata-setup`, and `make install-betelgeuse` then `make build-betelgeuse`, add the other two. `make versions` lists every
+engine's pinned versions against its newest release upstream, and `make pin-<engine> VERSION=latest` pins a new one (URL and
+SHA-256) so it can be installed.
 Everything goes into `%LOCALAPPDATA%\locallm` (Linux: `~/.local/share/locallm`); set `LOCALLM_HOME` to put it on another
 drive.
 

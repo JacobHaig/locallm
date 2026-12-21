@@ -181,7 +181,8 @@ gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
 python scripts/doctor.py
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
-python scripts/install.py --runtime-pin basalt-v0.8.0 --skip-model      # another pinned Basalt release beside v0.7.3
+python scripts/install.py --stack basalt --version v0.8.0 --skip-model   # a pinned version (make install-basalt VERSION=v0.8.0 MODEL=none)
+python scripts/pin.py --list | python scripts/pin.py <engine> latest      # make versions | make pin-<engine> VERSION=latest
 python scripts/strata_setup.py --build balanced|compact --mode fast|long [--runtime strata-v0.2.31]   # Strata's run config (needs the GPU)
 python scripts/serve.py [--mode long|fast|mtp|max] [--engine-args="..."] [--runtime basalt-<sha>] [--dry-run]
 python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp [--mode fast|long]

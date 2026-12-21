@@ -76,7 +76,7 @@ def basalt_memory_flags(mode, extra):
 
 
 def basalt(a, model):
-    d = os.path.join(c.RUNTIME, a.runtime or "basalt")
+    d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("basalt"))
     built = os.path.join(d, "locallm-build.json")
     if os.path.exists(built):
         with open(built, encoding="utf-8-sig") as f:
@@ -98,7 +98,7 @@ def rstrata(a, model):
     # The context default is 4096, so always set --ctx. MTP is off unless --mtp N (or a calibration file) says otherwise;
     # --mtp 1 is its own best on Qwen4. --pin / --arena do nothing on Windows with 32 GB RAM. NVRTC 13.0.2 from the Basalt
     # build toolchain, so it never picks up the system's CUDA 12.9 one.
-    d = os.path.join(c.RUNTIME, "rustingstrata")
+    d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("rstrata"))
     for sub, var in (("cache", "XDG_CACHE_HOME"), ("data", "XDG_DATA_HOME")):  # cubins, calibration, expert profile; usage
         os.environ[var] = os.path.join(d, sub)
         if not a.dry_run:
@@ -115,7 +115,7 @@ def strata(a, model):
     # Strata on its own packs; the version is the pin --runtime names (default "strata", the newest). `strata launch` builds
     # the run config and serves in the background; scripts/strata_setup.py saved that config per mode and version, and
     # `strata serve --profile` serves it here in the foreground (its Python front end, the engine as a child).
-    name = a.runtime or "strata"
+    name = a.runtime or c.default_pin("strata")
     rt = c.PINS["runtimes"].get(name, {})
     if not rt.get("terminal"):
         c.die(f"no Strata pin '{name}' in config/pins.json")
@@ -138,12 +138,13 @@ def l0xre(a, model):
     # flags. On this desktop (2026-12-14 23:59) the profile's mmap load and host-RAM KV left 1.2 GB of RAM available and
     # wrote prose at 19.9 write tok/s with the GPU 15% busy (BIBLE B-251), so `--load-mode none` (as for llama.cpp, B-245)
     # and `-kvo` (KV back on the GPU: q4_0 at 64K fits in the VRAM the profile leaves free) come after the profile's flags.
-    d = os.path.join(c.RUNTIME, "l0xre", "L0xRE-v0.1.8.1-windows-sm120")
+    root = os.path.join(c.RUNTIME, a.runtime or c.default_pin("l0xre"))
+    d = (glob.glob(os.path.join(root, "L0xRE-*")) or [root])[0]  # the archive unpacks to one versioned folder
     draft = os.path.join(c.MODELS, "gguf-dflash2-l0xre")
     extra = ["-c", "147456" if a.mode == "long" else "65536", "--n-cpu-moe", "20", "--load-mode", "none", "-kvo",
              "--reasoning-budget", "-1", "--alias", "qwen4", *a.engine_args.split()]
     a.engine_args = ""
-    settings = os.path.join(c.RUNTIME, "l0xre", "settings-locallm.json")
+    settings = os.path.join(root, "settings-locallm.json")
     if not a.dry_run:
         with open(settings, "w", encoding="ascii") as f:
             json.dump({"profile": "qwen4-512k", "host": a.listen, "port": a.port, "models_dir": draft, "model": model,
@@ -197,7 +198,7 @@ def llamacpp(a, model):
     # --fit (default on) sizes GPU layers / CPU experts to free VRAM. Don't add -ot: any tensor override makes --fit abort,
     # and on Windows the weights then overflow into shared memory (measured: 7 tok/s instead of 50-110). MTP is grafted into
     # every Unsloth quant; draft-mtp uses it. Sampling = Qwen's thinking-mode defaults.
-    d = os.path.join(c.RUNTIME, "llamacpp")
+    d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("llamacpp"))
     return d, [os.path.join(d, c.exe("llama-server")), "-m", model, "--host", a.listen, "--port", str(a.port),
                "-c", "131072" if a.mode == "long" else "32768", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
                "--spec-type", "draft-mtp", "--spec-draft-n-max", "3",
@@ -212,8 +213,9 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=8090)
     p.add_argument("--listen", default="127.0.0.1", help="address to listen on (default: this PC only)")
     p.add_argument("--api-key-file", default="", help="file with the key every request must carry (not for Strata)")
-    p.add_argument("--runtime", default="", help="Basalt: a runtime folder (basalt-v0.8.0, basalt-8a71034); "
-                                                 "Strata: a pin (strata-v0.2.31)")
+    p.add_argument("--runtime", default="", help="an installed version: its pin (basalt-v0.8.0, strata-v0.2.31; "
+                                                 "`make versions`) or, for Basalt, a source build (basalt-8a71034). "
+                                                 "Default: the engine's \"default\" in config/pins.json")
     p.add_argument("--engine-args", default="", help='extra engine flags: --engine-args="--vision off"')
     p.add_argument("--dry-run", action="store_true", help="print the command only")
     a = p.parse_args(argv)

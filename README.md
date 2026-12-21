@@ -259,7 +259,7 @@ python scripts/serve.py --dry-run                      # print the command only
 
 python scripts/install.py                              # Basalt v0.7.3 and its model
 python scripts/install.py --model basalt-stq-3.0       # 28.5 GB pack: less disk, slower, 91.2% top-1
-python scripts/install.py --stack llamacpp             # fallback stack; also qwen4fast, betelgeuse, strata
+python scripts/install.py --stack llamacpp             # fallback stack; also qwen4fast, betelgeuse, strata (make install-<engine>)
 python scripts/install.py --skip-model                 # engine only (~1 GB)
 
 python scripts/bench.py --runs 5 --json bench-mine.json
