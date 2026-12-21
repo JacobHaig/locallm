@@ -9,8 +9,11 @@ with no more free VRAM and available RAM than the machine has, on a GPU the engi
   make fit ARGS="--vram 8.5 --ram 7 --sm 86"   # another machine: free VRAM and available RAM in GiB, GPU generation
   make fit ARGS="--allow-table"                # also count Basalt's n-gram table read from the SSD (no weights there)
   make fit ARGS="--all"                        # every measured point, passing or not
+  make fit ARGS="--machines"                   # the best setup for each machine in MACHINES: the tier table
 
-Imitated machines (memory held by matrix.py --hold-*) keep this PC's RTX 5080 chip: their speeds are this chip's.
+A pass has to hold: a setup does not fit when another start of it failed the check with at least as much free VRAM and
+available RAM. Imitated machines (memory held by matrix.py --hold-*) keep this PC's RTX 5080 chip: their speeds are this
+chip's, and a bigger card (a 5090) can only be credited with what was measured here.
 """
 
 import argparse
@@ -27,6 +30,14 @@ import matrix  # noqa: E402
 
 MEASURED_ON_MIB = 16303  # total VRAM of the RTX 5080 the sessions before vram_total_mib was recorded ran on
 ALLOWED = {"none"}
+MACHINES = [  # name, free VRAM GiB (the card less ~1.5 GiB for a desktop), available RAM GiB, GPU generation
+    ("RTX 5090 32 GB, 64 GB RAM", 30.0, 52.0, 120),
+    ("RTX 5080 16 GB, 32 GB RAM, light desktop (this PC)", 14.8, 21.6, 120),
+    ("RTX 5080 16 GB, 32 GB RAM, busy desktop", 13.4, 16.7, 120),
+    ("RTX 5080 16 GB, 16 GB RAM", 14.8, 7.0, 120),
+    ("RTX 3080 10 GB, 32 GB RAM", 8.5, 21.6, 86),
+    ("RTX 3080 10 GB, 16 GB RAM", 8.5, 7.0, 86),
+]
 
 
 def points():
@@ -98,6 +109,50 @@ def fits(p, vram, ram, sm, allowed):
     return why
 
 
+def setup(p):
+    return p["runtime"], p["model"], p["mode"], p["args"], p["reasoning"]
+
+
+def ranked(pts, vram, ram, sm, allowed):
+    """Every point with why it doesn't fit this machine (empty: it fits), and the fitting setups best first."""
+    failed = [q for q in pts if q["ssd"] not in allowed]
+    for p in pts:
+        p = dict(p, why=fits(p, vram, ram, sm, allowed))
+        worse = [q for q in failed if setup(q) == setup(p) and q is not p and q["vram_gib"] >= p["vram_gib"]
+                 and q["ram_gib"] >= p["ram_gib"]]
+        if not p["why"] and worse:
+            p["why"] = [f"another start with as much memory failed ({worse[0]['ssd']}, {worse[0]['bench']})"]
+        p["starts_total"] = sum(1 for q in pts if setup(q) == setup(p))
+        yield p
+
+
+def best(pts, vram, ram, sm, allowed):
+    groups = {}
+    for p in ranked(pts, vram, ram, sm, allowed):
+        if not p["why"]:
+            groups.setdefault(setup(p), []).append(p)
+    return sorted((median_point(g) for g in groups.values()),
+                  key=lambda p: (p["reasoning"] == "off", quality(p["model"]), p["write"] or 0), reverse=True)
+
+
+def tier_table(pts, allowed):
+    f = bench.fmt
+    print("| Machine | VRAM free / RAM available (GiB) | Reasoning off: best setup | avg write / total tok/s | read tok/s 135K "
+          "| Reasoning on: best setup | avg write / total tok/s |\n|---|---|---|---|---:|---|---|")
+    for name, vram, ram, sm in MACHINES:
+        rows = best(pts, vram, ram, sm, allowed)
+        cell = {}
+        for rmode in ("off", "on"):
+            r = next((p for p in rows if p["reasoning"] == rmode), None)
+            cell[rmode] = ("nothing measured fits", "-", "-") if not r else (
+                f"{r['runtime']} · {r['model']}" + (f" (`{r['args']}`)" if r["args"] else "") + f", {r['starts']} of {r['starts_total']} starts",
+                f"{f(r['write'], '.0f')} / {f(r['total'], '.0f')}", f(r["read_128k"], ",.0f"))
+        print(f"| {name} | {vram} / {ram} | {cell['off'][0]} | {cell['off'][1]} | {cell['off'][2]} | {cell['on'][0]} | "
+              f"{cell['on'][1]} |")
+    print("\nA row lists setups measured on this PC with no more memory than that machine has, so a bigger card (the 5090) "
+          "only gets what fit this 5080: with twice the VRAM it may also run setups that read the SSD here (not measured).")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vram", type=float, help="free VRAM in GiB (default: this PC now)")
@@ -105,19 +160,17 @@ def main():
     ap.add_argument("--sm", type=int, default=0, help="GPU generation: 86 = RTX 30, 89 = RTX 40, 120 = RTX 50")
     ap.add_argument("--allow-table", action="store_true", help="also pass Basalt's n-gram table read from the SSD")
     ap.add_argument("--all", action="store_true", help="list every measured point, with why it doesn't fit")
+    ap.add_argument("--machines", action="store_true", help="the best setup for each machine in MACHINES (the tier table)")
     a = ap.parse_args()
-    vram, ram, sm = machine(a)
     allowed = ALLOWED | ({"lookup table"} if a.allow_table else set())
-    print(f"Machine: {vram} GiB VRAM free, {ram} GiB RAM available, sm_{sm}. Passing SSD classes: {', '.join(sorted(allowed))}.")
     pts = list(points())
-    groups = {}
-    for p in pts:
-        p["why"] = fits(p, vram, ram, sm, allowed)
-        if not p["why"]:
-            groups.setdefault((p["runtime"], p["model"], p["mode"], p["args"], p["reasoning"]), []).append(p)
-    rows = sorted((median_point(g) for g in groups.values()),
-                  key=lambda p: (p["reasoning"] == "off", quality(p["model"]), p["write"] or 0), reverse=True) \
-        if not a.all else sorted(pts, key=lambda p: (bool(p["why"]), p["reasoning"], -(p["write"] or 0)))
+    if a.machines:
+        print(f"Passing SSD classes: {', '.join(sorted(allowed))}. Speeds are this PC's RTX 5080 with the memory held.\n")
+        return tier_table(pts, allowed) or 0
+    vram, ram, sm = machine(a)
+    print(f"Machine: {vram} GiB VRAM free, {ram} GiB RAM available, sm_{sm}. Passing SSD classes: {', '.join(sorted(allowed))}.")
+    rows = best(pts, vram, ram, sm, allowed) if not a.all else \
+        sorted(ranked(pts, vram, ram, sm, allowed), key=lambda p: (bool(p["why"]), p["reasoning"], -(p["write"] or 0)))
     f = bench.fmt
     print("\n| Engine | Pack | Flags | Reasoning | avg write tok/s | avg total tok/s | read tok/s 32K / 135K | measured with "
           "VRAM / RAM (GiB) | SSD | " + ("why not" if a.all else "evidence") + " |\n|---|---|---|---|---:|---:|---|---|---|---|")
@@ -125,7 +178,7 @@ def main():
         mem = f"{p['vram_gib']} / {p['ram_gib']}" + (" (held)" if p["imitated"] else "")
         print(f"| {p['runtime']} | {p['model']} | {p['args'] or '-'} | {p['reasoning']} | {f(p['write'], '.0f')} | "
               f"{f(p['total'], '.0f')} | {f(p['read_32k'], ',.0f')} / {f(p['read_128k'], ',.0f')} | {mem} | {p['ssd']} | "
-              + ("; ".join(p["why"]) or "fits" if a.all else f"{p['bench']}, {p['starts']} start(s)") + " |")
+              + ("; ".join(p["why"]) or "fits" if a.all else f"{p['bench']}, {p['starts']} of {p['starts_total']} starts") + " |")
     if not rows:
         print("\nNothing measured fits. Try --allow-table, or --all to see what was measured and why each misses.")
     elif not a.all:

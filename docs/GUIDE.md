@@ -208,7 +208,12 @@ token are measured in every run). For another machine, give its numbers:
 ```
 make fit ARGS='--vram 8.5 --ram 7 --sm 86'   # free VRAM and available RAM in GiB; GPU: 86 = RTX 30, 89 = RTX 40, 120 = RTX 50
 make fit ARGS='--all'                         # everything measured, and why each one doesn't fit
+make fit ARGS='--machines'                    # the best setup for a 5090, a 5080 with 32 or 16 GB of RAM, a 3080 10 GB
 ```
+
+A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
+doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD
+taking writes because RAM ran out.
 
 Basalt (every preset above) reads its 10.7 GiB n-gram table from the SSD in small pieces while it writes, about 30 KiB per
 generated token and nothing written. That is not model weights, but it is the SSD: `make fit` counts it as a miss unless
@@ -216,7 +221,8 @@ you add `--allow-table`. Keeping that table in RAM instead pushes part of the mo
 2026-12-21, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
 
 Smaller machines are measured by holding memory on this one (a 10 GB card, a 16 GB-RAM PC); those rows say "(held)" and
-their speeds are still this RTX 5080's.
+their speeds are still this RTX 5080's. A card bigger than this one (a 5090) can't be imitated, so its row only lists
+what fit here.
 
 ## Setting it up on another PC
 
