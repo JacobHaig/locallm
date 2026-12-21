@@ -414,6 +414,7 @@ def main():
 # File reads per generated token during the tests. Basalt's n-gram table read with --ple-io direct measured 49-74 KiB
 # per token (2026-12-21); experts streamed from the SSD are megabytes per token (each NVFP4 expert is ~1.7 MB).
 NO_SSD_KIB, TABLE_KIB = 4, 512
+PAGED_MIB = 256  # page file data grown during a session's tests: paging wrote at least that to the SSD
 
 
 def hold_memory(vram_free_gib, ram_avail_gib, log):
@@ -469,11 +470,19 @@ def ssd_class(disk, placed, engine, on_ssd):
 
 def session_ssd(session, cfg):
     """A session's disk check with its class worked out again from the stored numbers (sessions recorded before the
-    classes changed keep their figures). A start that generated nothing keeps its stored verdict."""
+    classes changed keep their figures). A start that generated nothing keeps its stored verdict. "paging": the run
+    passed on file reads, but the page file gained PAGED_MIB or more of data between load and the end (Windows, or swap
+    on Linux, wrote it to the SSD because RAM ran out)."""
     d = dict(session.get("disk_in_tests") or {})
     if "read_kib_per_token" in d:
         d["ssd"] = ssd_class(d, session.get("placed", {}), session.get("engine", {}),
                              table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", "")))
+        start, end = ((session.get(k) or {}).get("pagefile_used_mib") for k in ("after_load", "at_end"))
+        if start is not None and end is not None:
+            d["page_file_grew_mib"] = end - start
+            if end - start >= PAGED_MIB and d["ssd"] in ("none", "lookup table"):
+                d["ssd"] = "paging"
+        d["no_ssd"] = d["ssd"] == "none"
     return d
 
 
@@ -530,7 +539,8 @@ def write_md(data, path):
             if av["tasks"] == len(bench.ALL):
                 disk = [session_ssd(ss, e.get("config", {})) for ss in e.get("sessions", [])
                         if "read_kib_per_token" in ss.get("disk_in_tests", {})]
-                worst = max(disk, key=lambda d: (d["ssd"] == "weights", d["read_kib_per_token"])) if disk else None
+                rank = {"weights": 3, "paging": 2, "unexplained reads": 1}
+                worst = max(disk, key=lambda d: (rank.get(d["ssd"], 0), d["read_kib_per_token"])) if disk else None
                 ssd = ("yes" if worst["ssd"] == "none" else f"**no**: {worst['ssd']}") + \
                     f" ({worst['read_kib_per_token']:.0f} KiB/token)" if worst else "not measured"
                 lines.append(f"| {key} | {rmode} | {f(av['write'], '.0f')} | {f(av['total'], '.0f')} | {av['tasks']}/6 | {ssd} |")
