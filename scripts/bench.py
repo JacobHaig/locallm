@@ -292,13 +292,15 @@ def pick_model(base_url, timeout):
         return "default"
 
 
-def wait_ready(base_url, model, timeout, thinking=False):
-    """Warm-up request; also blocks until a server that is still loading answers."""
+def wait_ready(base_url, model, timeout, thinking=False, alive=None):
+    """Warm-up request; also blocks until a server that is still loading answers (or `alive()` says it has exited)."""
     deadline = time.time() + timeout
     while True:
         try:
             return stream_chat(base_url, model, "Say hi.", 16, thinking, timeout)
         except (urllib.error.URLError, ConnectionError, RuntimeError):
+            if alive and not alive():
+                raise RuntimeError("the server exited before it answered")
             if time.time() > deadline:
                 raise
             time.sleep(3)

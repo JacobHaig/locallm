@@ -305,7 +305,7 @@ def main():
         entry.setdefault("sessions", []).append(session)
         try:
             t = time.time()
-            bench.wait_ready(URL, "default", 600)
+            bench.wait_ready(URL, "default", 600, alive=lambda: proc.poll() is None)
             model = bench.pick_model(URL, 30)
             entry["model"] = model
             entry["load_s"] = round(time.time() - t, 1)
