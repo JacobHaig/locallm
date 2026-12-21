@@ -79,7 +79,7 @@ queue: ## the benchmarks still to run: starts its own servers, hours, needs the 
 install: ## everything `make daily` runs: Basalt v0.8.0, its CUDA libraries and the NVFP4 pack (about 35 GB)
 	@$(PY) scripts/install.py --preset daily
 
-install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast) and its model; VERSION=, MODEL=none
+install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast, flyx) and its model; VERSION=, MODEL=none
 	@$(PY) scripts/install.py --stack $* --version $(VERSION) $(MODELARG)
 
 versions: ## every engine's pinned versions against its newest upstream release
