@@ -358,6 +358,7 @@ def main():
                                                      table_on_ssd(cfg["stack"], cfg.get("engine_args", "")))
             log(f"  disk in tests: {session['disk_in_tests']}")
             io0 = None
+            io1, read = common.server_io(), 0
             if not a.no_prefill and not a.load_only:
                 log("--- prefill")
                 sizes = [int(x) for x in a.prefill.split(",") if x] or cfg["prefill"]
@@ -365,6 +366,7 @@ def main():
                 for w in res.values():
                     w["session"] = session["at"]
                 entry.setdefault("prefill", {}).update(res)
+                read += prompt_tokens(res)
             longctx = [int(x) for x in a.longctx.split(",") if x]
             if longctx and not a.load_only:
                 log("--- long context: read, then copy out 60 records")
@@ -373,6 +375,10 @@ def main():
                 for w in res.values():
                     w["session"] = session["at"]
                 entry.setdefault("longctx", {}).update(res)
+                read += prompt_tokens(res)
+            if read:
+                session["disk_in_reads"] = disk_in_reads(io1, common.server_io(), read)
+                log(f"  disk in reads: {session['disk_in_reads']}")
             try:  # again at the end: some facts (the pool count Basalt main keeps) come after the first requests
                 session["engine"] = engine_facts(engine_log_delta(eng0))
             except Exception as e:
@@ -482,6 +488,18 @@ def disk_in_tests(before, after, placed, tokens, engine=None, on_ssd=None):
     out["read_kib_per_token"] = round(read / 1024 / tokens, 1)
     out["ssd"] = ssd_class(out, placed, engine or {}, on_ssd)
     return {**out, "no_ssd": out["ssd"] == "none"}
+
+
+def prompt_tokens(res):
+    return sum(r.get("prompt_tokens") or 0 for w in res.values() for r in w.get("runs", []))
+
+
+def disk_in_reads(before, after, tokens):
+    """What the server read from files during the prompt-only tests, per prompt token: the n-gram table's rows when the
+    engine keeps it on the SSD, otherwise weights (Basalt re-reads the experts it lent to a prompt chunk and has no RAM
+    copy of)."""
+    read = after["read_bytes"] - before["read_bytes"]
+    return {"read_gib": round(read / 2**30, 2), "prompt_tokens": tokens, "read_kib_per_prompt_token": round(read / 1024 / tokens, 2)}
 
 
 def save_json(data, path):
