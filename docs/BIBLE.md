@@ -324,6 +324,9 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-283 | 09:20–09:30 | FLYX v0.4.1 (new engine), llama.cpp b13569, L0xRE v0.1.8.2 | FLYX added as an engine (pins, `make install-flyx`, `serve.py --stack flyx` with `--ple host`, configs `flyx:h2h` / `flyx:long`); the other two pinned by `make pin-*` (tag versions read from `l0xre-v0.1.8.2` style tags) | FLYX installs and prints `flyx 0.4.1`; not yet run. Queued with Betelgeuse `--lazy-mode off` in the `engines` step | ADOPTED | [journal](journal/2026-12-21.md), [LANDSCAPE](LANDSCAPE.md) | Queue step `engines` |
 | B-284 | 09:22–09:49 | Basalt v0.10.0 against v0.8.0 | NVFP4 `long` (256K, NVFP4 KV, 16K chunks), three starts each alternating, six tasks reasoning off and on, 32K / 135K reads; 20.2–20.9 GiB available, ~1.1 GB VRAM held by apps | Average over the six tasks: **511 write / 478 total tok/s** off, **380 / 364** on, against 460 / 440 and 348 / 333 (+11% / +9% writing); faster on every task; reading level (135K: 19,521 against 19,476 read tok/s, 6.9 s). v0.8.0's RAM copy stayed pageable (over the pin budget) in all three starts, v0.10.0 pinned it: most of the gap. Both ~30 KiB file reads per token (the n-gram table), 0.0 GiB experts on the SSD; 18 / 18 games parse | BETTER, NOT ADOPTED (yet) | [BENCHMARKS](BENCHMARKS.md#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading) | After `evals` and `loops` on v0.10.0: then the default |
 | B-285 | 09:50–10:02 | Basalt settings to fit the table in RAM | v0.10.0, load-only, table in RAM, 20–21 GiB available: STQ 4.0 `--vision off`; STQ 4.0 `--vision off --ram-reserve-mib 1024`; NVFP4 `--vision off` | STQ 4.0: 2.8 GiB of experts on the SSD; with reserve 1024 the load failed (RAM ran out, 1,001 MiB free); NVFP4: 7.2 GiB on the SSD | FAILED | [journal](journal/2026-12-21.md) | More RAM |
+| B-286 | 10:00–10:15 | `make fit`: which measured setup fits a machine without weights on the SSD (the user's request: "know for certain" per machine) | `scripts/fit.py` reads every `matrix.json`; a point is a session with the six tasks and an SSD verdict; a machine fits it when the point passed with no more free VRAM and available RAM, on a GPU the engine supports (`min_sm` per engine in pins); ranked reasoning off first, then pack quality (AA index, KLD from the research), then write speed; the median over the starts that fit; `--vram/--ram/--sm` for another machine, `--allow-table`, `--all` | On this PC's own numbers with `--allow-table --vram 16 --ram 24`: v0.10.0 NVFP4, 511 / 478 off and 380 / 364 on (average write / total tok/s), reads 19,259 / 19,521 read tok/s (32K / 135K). Without `--allow-table` nothing measured so far passes | ADOPTED | [journal](journal/2026-12-21.md), [GUIDE](GUIDE.md) | Every new run (it reads them all) |
+| B-287 | 10:15–10:25 | The page file and the disk | Sessions record the page file's data in use at start, after load and at the end; `install.py` keeps 20 GiB free on the Windows drive after a model download | STQ 2.5 server running: 488 MiB of a 22 GiB page file in use, 0 pages written a second. The guard leaves room for a Basalt start's page-file growth (18 → 31–39 GB, AGENTS) | ADOPTED | [journal](journal/2026-12-21.md) | – |
+| B-288 | 10:20 | Correction: STQ 2.5 with the table in RAM was labelled "lookup table" | The no-SSD classifier now knows where each engine keeps the n-gram table and compares Basalt's slot lending (`lend_ram_copies` against `prompt_borrow_slots`); verdicts are recomputed from stored sessions | `stq25:long@v0.10.0-ram-1` (table in RAM, 18.79 GiB read, 118.6 KiB per generated token) is now **weights**: a prompt chunk borrowed 2,257 GPU expert slots and only 1,059 had a RAM copy, so the rest were re-read from the model file. NVFP4 runs (table on the SSD, ~30 KiB per token) stay "lookup table" | CORRECTED | [journal](journal/2026-12-21.md), `scripts/matrix.py` `ssd_class` | – |
 
 ## Index by subject
 
@@ -397,7 +400,7 @@ IDs can appear under more than one subject.
 - Desktop RAM drift and kernel pools: B-116, B-129, B-130, B-164, B-165, B-209, B-213, B-220.
 - VRAM held by apps and VRAM pressure: B-044, B-122, B-123, B-124, B-125.
 - Page file, commit charge, disk: B-064, B-073, B-159, B-227, B-228.
-- Reading the SSD while writing (the no-SSD rule): B-277 (the check), B-278 (n-gram table 49-74 KiB a token), B-282 (table in RAM: experts go to the SSD), B-285 (settings don't help).
+- Reading the SSD while writing (the no-SSD rule): B-277 (the check), B-278 (n-gram table 49-74 KiB a token), B-282 (table in RAM: experts go to the SSD), B-285 (settings don't help), B-288 (slot lending re-reads weights).
 - Noise and conditions: B-095, B-166, B-197, B-255, B-260 (Modern Standby: no slowdown), B-257 (driver and BIOS update).
 - Hardware and OS proposals: B-022, B-049, B-223–B-227, B-230, B-231.
 
@@ -418,7 +421,7 @@ IDs can appear under more than one subject.
 ### Tooling
 
 - Scripts: B-001 (doctor, install, serve, bench, common), B-028 (`matrix.py`), B-035 (qwen4_fast stack), B-044 (`doctor` VRAM), B-045 (`report.py`), B-060, B-061 (`sweep.py`), B-074, B-091, B-099 (`ballast.py`), B-104, B-115, B-122 (`vram_ballast.py`), B-129 (kernel pools recorded), B-140 (`longctx`), B-153, B-161, B-163, B-170, B-179, B-194 (`build_basalt.ps1`), B-207 (`save_reports.py`), B-256 (`awake.py`, atomic `matrix.json`).
-- Everyday use: B-267 (presets, GUIDE), B-268 (Claude Code), B-272 (API key), B-273 (Makefile categories). Python and Makefile instead of PowerShell: B-269, B-270; Linux: B-271.
+- Everyday use: B-267 (presets, GUIDE), B-268 (Claude Code), B-272 (API key), B-273 (Makefile categories), B-286 (`make fit`), B-287 (page file, disk guard). Python and Makefile instead of PowerShell: B-269, B-270; Linux: B-271.
 - Workloads: B-028 (3D Snake), B-046 (agent task), B-140 (longctx).
 - Tooling bugs fixed: B-024–B-026, B-029, B-066, B-067, B-068, B-104, B-114, B-179.
 - Open tooling work: B-218.
@@ -438,7 +441,7 @@ IDs can appear under more than one subject.
 
 ### Corrections (every CORRECTED entry)
 
-B-027 (12-12 numbers were prefill), B-070 (`--vision off` win), B-083 (pin limit 11.73 → ~12.0), B-092 (two report claims), B-096 (VRAM figure), B-104 (`bd-c16k-3`), B-121 (`--spec 12`), B-142 (recall full stops), B-144 (MiB slip), B-147 (one-line answers), B-173 / B-177 / B-187 (graders), B-175 (`long`'s accuracy lead), B-182 (coverage idea), B-185 (community table), B-196 (main's RAM copy), B-202 (two-read "median"), B-205 (`945cafc`). Also corrected inside their own rows: B-076 (RAM-guard theory of slow reading), B-078 (`pcs0` 3.1× read).
+B-027 (12-12 numbers were prefill), B-070 (`--vision off` win), B-083 (pin limit 11.73 → ~12.0), B-092 (two report claims), B-096 (VRAM figure), B-104 (`bd-c16k-3`), B-121 (`--spec 12`), B-142 (recall full stops), B-144 (MiB slip), B-147 (one-line answers), B-173 / B-177 / B-187 (graders), B-175 (`long`'s accuracy lead), B-182 (coverage idea), B-185 (community table), B-196 (main's RAM copy), B-202 (two-read "median"), B-205 (`945cafc`), B-288 (STQ 2.5's SSD verdict). Also corrected inside their own rows: B-076 (RAM-guard theory of slow reading), B-078 (`pcs0` 3.1× read).
 
 ## Open and queued
 

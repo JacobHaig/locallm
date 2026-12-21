@@ -463,10 +463,11 @@ def ssd_class(disk, placed, engine, on_ssd):
 
 def session_ssd(session, cfg):
     """A session's disk check with its class worked out again from the stored numbers (sessions recorded before the
-    classes changed keep their figures)."""
-    d = dict(session["disk_in_tests"])
-    d["ssd"] = ssd_class(d, session.get("placed", {}), session.get("engine", {}),
-                         table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", "")))
+    classes changed keep their figures). A start that generated nothing keeps its stored verdict."""
+    d = dict(session.get("disk_in_tests") or {})
+    if "read_kib_per_token" in d:
+        d["ssd"] = ssd_class(d, session.get("placed", {}), session.get("engine", {}),
+                             table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", "")))
     return d
 
 
