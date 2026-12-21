@@ -11,6 +11,10 @@ placement  Where does Basalt put the experts with its n-gram table in RAM (--ple
            (docs/archive/2026-12-21-research-models.md) computes "experts on the SSD" for both packs; a start settles it.
 versions   v0.10.0 against v0.8.0 (the `daily` preset's), NVFP4 `long`, three starts each, alternating: the six tasks
            reasoning off and on, then 32K / 131K-token reads.
+strict     Can Basalt's own settings make room for the table in RAM? STQ 4.0 and NVFP4 load-only with --vision off (0.8 GiB
+           less pinned), and STQ 4.0 also with --ram-reserve-mib 1024 (its floor; 1024 with vision on fails to start).
+stq25      The STQ 2.5 v3 pack (KLD 0.166, top-1 90.15%; downloads 26.5 GB): its experts nearly all fit the card, so the table
+           in RAM may pass. Load-only both ways, then two full runs each way, alternating, and MATH-500 (50) per run.
 ple-ram    One full run of each pack with --ple-io ram, whatever placement said: what the table in RAM costs or buys.
 stq4       The STQ 4.0 pack (KLD 0.0628 against NVFP4's 0.0721; 1.7 GiB fewer bytes of experts) on v0.10.0, two starts.
            serve.py's prompt-chunk rule is calibrated on NVFP4 only, so these pass --prefill 8192 (its choice below 19 GiB).
@@ -71,6 +75,26 @@ def versions():
             matrix(f"nvfp4-{v}-{i}", "nvfp4:long", v, f"-{i}", "", *TASKS, *READS)
 
 
+def strict():
+    for console, config, extra in (("stq4-ram-novision", "stq4:long", f"{STQ} --ple-io ram --vision off"),
+                                   ("stq4-ram-novision-res1024", "stq4:long", f"{STQ} --ple-io ram --vision off --ram-reserve-mib 1024"),
+                                   ("nvfp4-ram-novision", "nvfp4:long", "--ple-io ram --vision off")):
+        matrix(f"place-{console}", config, "v0.10.0", f"-place-{console.split('-', 1)[1]}", extra, "--load-only")
+
+
+def stq25():
+    say(f"start install.py basalt-stq-2.5-v3; RAM available {common.ram_available_gib()} GiB")
+    if not DRY and subprocess.call([sys.executable, "-u", os.path.join("scripts", "install.py"), "--stack", "basalt",
+                                    "--version", "v0.10.0", "--model", "basalt-stq-2.5-v3"], cwd=REPO):
+        return say("install failed")
+    for ple in ("direct", "ram"):
+        matrix(f"place-stq25-{ple}", "stq25:long", "v0.10.0", f"-place-{ple}", f"{STQ} --ple-io {ple}", "--load-only")
+    for i in (1, 2):
+        for ple in ("ram", "direct"):
+            matrix(f"stq25-{ple}-{i}", "stq25:long", "v0.10.0", f"-{ple}-{i}", f"{STQ} --ple-io {ple}", *TASKS, *READS,
+                   "--evals", "math500", "--eval-limit", "50")
+
+
 def ple_ram():
     matrix("nvfp4-v0.10.0-pleram", "nvfp4:long", "v0.10.0", "-pleram", "--ple-io ram", *TASKS, *READS)
     matrix("stq4-v0.10.0-pleram", "stq4:long", "v0.10.0", "-pleram", f"{STQ} --ple-io ram", *TASKS, *READS)
@@ -91,7 +115,7 @@ def evals():
            "humaneval,math500,aime25", "--no-prefill")
 
 
-STEPS = {"placement": placement, "versions": versions, "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
+STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv

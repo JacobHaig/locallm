@@ -320,6 +320,7 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-279 | 08:40–09:30 | Research: engines like Basalt, new versions; smaller models per memory size | Two research reports from the web and the repo's own records | Test: Basalt v0.10.0 (+ `--ple-io ram`), STQ 4.0, llama.cpp b13569, L0xRE v0.1.8.2, FLYX v0.4.1. Computed: NVFP4 / STQ 4.0 with the table in RAM need 25.6 / 23.9 GiB of RAM (~21.7 here): experts would go to the SSD; STQ 3.0 / 2.5 v3 fit at 18-20 GiB available; Muse Glimmer 1.5 30B fits a 16 GB card whole; a 3080 10 GB + 16 GB can't hold Qwen4 under the rule | FOUND | [engines](archive/2026-12-21-research-engines.md), [models](archive/2026-12-21-research-models.md) | Each finding measured or rejected |
 | B-280 | 09:00 | Model pins from Hugging Face; the STQ 4.0 pack | `make pin-model ARGS="--hf REPO --files ... --name ..."` (SHA-256 from the Hub's API); `basalt-stq-4.0` (florian862-art @ `91bb6f10`, 32.5 GB) pinned and downloading | A rerun does nothing. The old `basalt-stq-3.0` pin is a superseded v2 file (the v3 file's SHA-256 is `14b16ffb…`) | ADOPTED | [journal](journal/2026-12-21.md), commit `91fca90` | — |
 | B-281 | 09:05 | DEPENDENCIES.md (the user's request) | Every program to install (driver, Python 3.12+, curl, uv; make optional) and what the repo downloads per engine; `make check` reports GNU make and the optional `claude`, `gh` | Written; linked from GUIDE and README | ADOPTED | [DEPENDENCIES](../DEPENDENCIES.md), commit `01a562b` | A new dependency |
+| B-282 | 09:18–09:21 | The no-SSD rule with Basalt: the n-gram table in RAM (`--ple-io ram`) | v0.10.0, `long`, load-only starts of NVFP4 and STQ 4.0, table on the SSD (`direct`) and in RAM; 20.2–20.3 GiB available, ~1.1 GiB VRAM in use before each | Table on the SSD: 0.0 GiB of experts on the SSD for both (NVFP4 `cuda0=12.4 ram=10.8`, STQ 4.0 `12.4 / 9.4`). Table in RAM: **NVFP4 6.7 GiB and STQ 4.0 4.9 GiB of experts on the SSD**; Basalt saw 5.4–5.9 GiB free after the table and keeps a 4.3–4.8 GiB floor. Inferred: only packs whose experts nearly all fit the card (STQ 2.5 / 2.0 v3, KLD 0.166 / 0.262 against NVFP4's 0.072) can pass with Basalt on 32 GB | FOUND | [journal](journal/2026-12-21.md), [matrix.md](benchmarks/2026-12-21-basalt-010/matrix.md) | More RAM, or a smaller pack measured |
 
 ## Index by subject
 
@@ -392,7 +393,7 @@ IDs can appear under more than one subject.
 - Desktop RAM drift and kernel pools: B-116, B-129, B-130, B-164, B-165, B-209, B-213, B-220.
 - VRAM held by apps and VRAM pressure: B-044, B-122, B-123, B-124, B-125.
 - Page file, commit charge, disk: B-064, B-073, B-159, B-227, B-228.
-- Reading the SSD while writing (the no-SSD rule): B-277 (the check), B-278 (n-gram table 49-74 KiB a token).
+- Reading the SSD while writing (the no-SSD rule): B-277 (the check), B-278 (n-gram table 49-74 KiB a token), B-282 (table in RAM: experts go to the SSD).
 - Noise and conditions: B-095, B-166, B-197, B-255, B-260 (Modern Standby: no slowdown), B-257 (driver and BIOS update).
 - Hardware and OS proposals: B-022, B-049, B-223–B-227, B-230, B-231.
 
