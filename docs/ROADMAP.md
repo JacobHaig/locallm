@@ -154,6 +154,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 | Post the three upstream drafts ([pin budget](upstream/basalt-pin-budget.md), [VRAM pressure](upstream/basalt-vram-pressure.md), [long-context RAM](upstream/basalt-long-context-ram.md)) and our community row | upstream fixes that help this PC | outward-facing; the pin-budget draft needs the re-check above first |
 | RAM: 2×32 GB DDR5 | every expert in RAM with margin, 16K chunks always, a larger pinned copy, long-context writing (556K: 506 tok/s from 19.3 GiB free against 360 at 17.75) | purchase; the community table can't say how much speed it adds |
 | Linux (dual boot) | no WDDM; the fastest community 5080 rows are Linux | a second OS; the community table doesn't separate OS from RAM. The scripts and pinned downloads are ready for it, serving is untested there |
+| Mac (Apple silicon) (the user, 2026-12-21: "eventually", after Windows) | the same repo on a Mac: unified memory has no VRAM / RAM split, so the no-SSD rule becomes one memory budget | no engine here supports Metal yet (Basalt, Betelgeuse, FLYX are CUDA); llama.cpp has Metal builds and Strata's recent releases add Mac support (LANDSCAPE, unmeasured for Qwen4). Needs a Mac to measure; nothing to do on this PC beyond keeping the scripts portable |
 
 ## Phase 5: watching (re-check each session or when news appears)
 
