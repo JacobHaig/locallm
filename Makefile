@@ -32,7 +32,7 @@ DRYRUN = $(if $(DRY),--dry-run)
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
-.PHONY: help $(PRESETS) stop check claude bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
+.PHONY: help $(PRESETS) stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
 	strata-setup selftest scrub
 
 help:
@@ -53,6 +53,9 @@ check: ## free VRAM, RAM and disk, which apps hold them, what is installed
 
 claude: ## Claude Code on the running server: make claude DIR=path
 	@$(PY) scripts/claude_local.py --dir '$(DIR)' $(ARGS)
+
+fit: ## which measured setup fits this PC without weights on the SSD; another PC: ARGS='--vram 8.5 --ram 7 --sm 86'
+	@$(PY) scripts/fit.py $(ARGS)
 
 ##@ Measure -- against the running server; numbers depend on free RAM, see `make check`
 

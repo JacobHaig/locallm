@@ -289,7 +289,8 @@ def main():
         t_start = time.time()
         proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
         session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
-                   "load_only": a.load_only, "vram_used_before_mib": used0, **ram_free_mib(),
+                   "load_only": a.load_only, "vram_used_before_mib": used0, "vram_total_mib": common.gpu_total_mib(),
+                   **ram_free_mib(),
                    "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", ""),
                    **({"held": held["facts"]} if held["facts"] else {})}
         if a.runtime:  # a Basalt built from source (scripts/build_basalt.py): which commit, what was reverted

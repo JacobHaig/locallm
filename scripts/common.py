@@ -329,6 +329,11 @@ def gpu_free_mib():
     return int(r[0]) if r else -1
 
 
+def gpu_total_mib():
+    r = nvidia_smi("memory.total")
+    return int(r[0]) if r else -1
+
+
 def memory_gib():
     """RAM and commit in GiB: total, avail (free + what the system gives back at once: the figure Basalt's expert placement
     follows at start), commit_limit, commit_free."""

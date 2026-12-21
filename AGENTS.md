@@ -180,6 +180,7 @@ gmake | gmake daily [DRY=1] | gmake stop | gmake check | gmake claude DIR=path |
 gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=docs/benchmarks/<run>   # ARGS="..." adds the script's flags
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
 python scripts/doctor.py
+python scripts/fit.py [--vram 8.5 --ram 7 --sm 86] [--allow-table] [--all]   # make fit: the measured setup that fits a machine, no weights on the SSD
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
 python scripts/install.py --stack basalt --version v0.8.0 --skip-model   # a pinned version (make install-basalt VERSION=v0.8.0 MODEL=none)
 python scripts/pin.py --list | python scripts/pin.py <engine> latest      # make versions | make pin-<engine> VERSION=latest
