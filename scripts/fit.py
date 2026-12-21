@@ -3,7 +3,10 @@
 Every benchmark session that ran the six tasks and checked the SSD (matrix.py's `disk_in_tests`, from 2026-12-21) is a
 measured point: the engine, version and pack, the free VRAM and available RAM it started with, what it read from files
 per generated token, and its average write / total tok/s. A machine fits a setup when some point of it passed the check
-with no more free VRAM and available RAM than the machine has, on a GPU the engine supports. Speeds are that point's.
+with no more free VRAM than the machine has (VRAM_SLACK_GIB) and the machine has the RAM the point needed, on a GPU the engine supports.
+Speeds are that point's. A run that sized itself to the RAM it found (Basalt placing experts in RAM) needed all it started
+with; any other run needed what it took (available RAM at start less the lowest seen after load or at the end) plus
+RAM_GUARD_MIB, since it takes the same on any machine.
 
   make fit                                     # this PC as it is now
   make fit ARGS="--vram 8.5 --ram 7 --sm 86"   # another machine: free VRAM and available RAM in GiB, GPU generation
@@ -30,6 +33,14 @@ import matrix  # noqa: E402
 
 MEASURED_ON_MIB = 16303  # total VRAM of the RTX 5080 the sessions before vram_total_mib was recorded ran on
 ALLOWED = {"none"}
+# Available RAM a run that takes a fixed amount must keep: Basalt's own RAM guard default. On this PC llama.cpp b13569
+# ended its run with 2.9 GiB available and its page file did not grow (2026-12-21 11:29).
+RAM_GUARD_MIB = 2048
+# A start can't choose its free VRAM: the desktop held 967-1,823 MiB before load over 29 starts on 2026-12-20/21 (median
+# 1,112, i.e. 14.83 GiB free: the light-desktop row). A point counts for a machine with up to this much less free VRAM.
+# Basalt's dense packs refuse to load rather than spill, and its MoE packs keep every expert in RAM with VRAM as a cache,
+# so this moves speed a little, not the SSD verdict.
+VRAM_SLACK_GIB = 0.25
 MACHINES = [  # name, free VRAM GiB (the card less ~1.5 GiB for a desktop), available RAM GiB, GPU generation
     ("RTX 5090 32 GB, 64 GB RAM", 30.0, 52.0, 120),
     ("RTX 5080 16 GB, 32 GB RAM, light desktop (this PC)", 14.8, 21.6, 120),
@@ -52,6 +63,11 @@ def points():
             s = sessions[-1]
             cfg, held = e.get("config", {}), s.get("held", {})
             vram = held.get("vram_free_mib") or s.get("vram_total_mib", MEASURED_ON_MIB) - s["vram_used_before_mib"]
+            lows = [x["ram_free_mib"] for x in (s.get("after_load"), s.get("at_end")) if x and "ram_free_mib" in x]
+            placed = s.get("placed") or {}
+            sized = cfg.get("stack", "basalt") in matrix.SIZES_ITSELF and bool(placed.get("ram_gib") or placed.get("ssd_gib"))
+            ram_need = s["ram_free_mib"] if sized or not lows else \
+                min(s["ram_free_mib"], s["ram_free_mib"] - min(lows) + RAM_GUARD_MIB)
             stack = cfg.get("stack", "basalt")
             runtime = s.get("runtime") or c.default_pin(stack)
             for rmode in ("off", "on"):
@@ -64,6 +80,7 @@ def points():
                        "args": s.get("engine_args", "").replace(
                            matrix.CONFIGS.get(key.split("@")[0], {}).get("engine_args", ""), "").strip(),
                        "vram_gib": round(vram / 1024, 1), "ram_gib": round(s["ram_free_mib"] / 1024, 1),
+                       "ram_need_gib": round(ram_need / 1024, 1),
                        "imitated": bool(held), "ssd": matrix.session_ssd(s, cfg)["ssd"],
                        "kib": s["disk_in_tests"]["read_kib_per_token"], "write": av["write"], "total": av["total"],
                        "read_32k": reads.get("prefill_32k"), "read_128k": reads.get("prefill_128k")}
@@ -75,17 +92,13 @@ def median_point(group):
     for k in ("write", "total", "read_32k", "read_128k"):
         vals = [p[k] for p in group if p[k] is not None]
         out[k] = statistics.median(vals) if vals else None
-    out["vram_gib"], out["ram_gib"] = max(p["vram_gib"] for p in group), max(p["ram_gib"] for p in group)
+    for k in ("vram_gib", "ram_gib", "ram_need_gib"):
+        out[k] = max(p[k] for p in group)
     return out
 
 
 def min_sm(stack):
     return c.PINS["engines"].get(stack, {}).get("min_sm", 0)
-
-
-def quality(model):
-    q = c.PINS["models"].get(model, {}).get("quality", {})
-    return (q.get("aa", 0), -q.get("kld", 1))
 
 
 def machine(a):
@@ -102,10 +115,10 @@ def fits(p, vram, ram, sm, allowed):
         why.append(f"SSD: {p['ssd']} ({p['kib']:.0f} KiB a token)")
     if sm < min_sm(p["stack"]):
         why.append(f"needs sm_{min_sm(p['stack'])}+")
-    if p["vram_gib"] > vram:
+    if p["vram_gib"] > vram + VRAM_SLACK_GIB:
         why.append(f"measured with {p['vram_gib']} GiB VRAM free")
-    if p["ram_gib"] > ram:
-        why.append(f"measured with {p['ram_gib']} GiB RAM available")
+    if p["ram_need_gib"] > ram:
+        why.append(f"needs {p['ram_need_gib']} GiB RAM available")
     return why
 
 
@@ -132,25 +145,35 @@ def best(pts, vram, ram, sm, allowed):
         if not p["why"]:
             groups.setdefault(setup(p), []).append(p)
     return sorted((median_point(g) for g in groups.values()),
-                  key=lambda p: (p["reasoning"] == "off", quality(p["model"]), p["write"] or 0), reverse=True)
+                  key=lambda p: (p["reasoning"] == "off", p["write"] or 0), reverse=True)
+
+
+def aa(model):
+    return c.PINS["models"].get(model, {}).get("quality", {}).get("aa")
 
 
 def tier_table(pts, allowed):
+    """Per machine, the fastest fitting setup of each model (reasoning off decides; the same setup's reasoning-on row)."""
     f = bench.fmt
-    print("| Machine | VRAM free / RAM available (GiB) | Reasoning off: best setup | avg write / total tok/s | read tok/s 135K "
-          "| Reasoning on: best setup | avg write / total tok/s |\n|---|---|---|---|---:|---|---|")
+    print("| Machine | VRAM free / RAM available (GiB) | Model (AA index) | Setup | avg write / total tok/s, reasoning off "
+          "| reasoning on | read tok/s 135K |\n|---|---|---|---|---|---|---:|")
     for name, vram, ram, sm in MACHINES:
         rows = best(pts, vram, ram, sm, allowed)
-        cell = {}
-        for rmode in ("off", "on"):
-            r = next((p for p in rows if p["reasoning"] == rmode), None)
-            cell[rmode] = ("nothing measured fits", "-", "-") if not r else (
-                f"{r['runtime']} · {r['model']}" + (f" (`{r['args']}`)" if r["args"] else "") + f", {r['starts']} of {r['starts_total']} starts",
-                f"{f(r['write'], '.0f')} / {f(r['total'], '.0f')}", f(r["read_128k"], ",.0f"))
-        print(f"| {name} | {vram} / {ram} | {cell['off'][0]} | {cell['off'][1]} | {cell['off'][2]} | {cell['on'][0]} | "
-              f"{cell['on'][1]} |")
+        first = {}
+        for r in rows:
+            if r["reasoning"] == "off":
+                first.setdefault(r["model"], r)  # rows come fastest first
+        if not first:
+            print(f"| {name} | {vram} / {ram} | nothing measured fits | | | | |")
+        for r in first.values():
+            on = next((q for q in rows if q["reasoning"] == "on" and setup(q)[:4] == setup(r)[:4]), None)
+            print(f"| {name} | {vram} / {ram} | {r['model']}" + (f" ({aa(r['model'])})" if aa(r["model"]) else "") +
+                  f" | {r['runtime']}" + (f" `{r['args']}`" if r["args"] else "") +
+                  f", {r['starts']} of {r['starts_total']} starts | {f(r['write'], '.0f')} / {f(r['total'], '.0f')} | " +
+                  (f"{f(on['write'], '.0f')} / {f(on['total'], '.0f')}" if on else "-") + f" | {f(r['read_128k'], ',.0f')} |")
     print("\nA row lists setups measured on this PC with no more memory than that machine has, so a bigger card (the 5090) "
-          "only gets what fit this 5080: with twice the VRAM it may also run setups that read the SSD here (not measured).")
+          "only gets what fit this 5080: with twice the VRAM it may also run setups that read the SSD here (not measured). "
+          "AA index: Artificial Analysis Intelligence Index of the full-precision model (config/pins.json), higher is better.")
 
 
 def main():
@@ -172,10 +195,11 @@ def main():
     rows = best(pts, vram, ram, sm, allowed) if not a.all else \
         sorted(ranked(pts, vram, ram, sm, allowed), key=lambda p: (bool(p["why"]), p["reasoning"], -(p["write"] or 0)))
     f = bench.fmt
-    print("\n| Engine | Pack | Flags | Reasoning | avg write tok/s | avg total tok/s | read tok/s 32K / 135K | measured with "
-          "VRAM / RAM (GiB) | SSD | " + ("why not" if a.all else "evidence") + " |\n|---|---|---|---|---:|---:|---|---|---|---|")
+    print("\n| Engine | Pack | Flags | Reasoning | avg write tok/s | avg total tok/s | read tok/s 32K / 135K | VRAM free "
+          "at start / RAM needed (GiB) | SSD | " + ("why not" if a.all else "evidence") + " |\n|---|---|---|---|---:|---:|---|---|---|---|")
     for p in rows:
-        mem = f"{p['vram_gib']} / {p['ram_gib']}" + (" (held)" if p["imitated"] else "")
+        mem = f"{p['vram_gib']} / {p['ram_need_gib']}" + (f" of {p['ram_gib']}" if p["ram_need_gib"] < p["ram_gib"] else "") + \
+            (" (held)" if p["imitated"] else "")
         print(f"| {p['runtime']} | {p['model']} | {p['args'] or '-'} | {p['reasoning']} | {f(p['write'], '.0f')} | "
               f"{f(p['total'], '.0f')} | {f(p['read_32k'], ',.0f')} / {f(p['read_128k'], ',.0f')} | {mem} | {p['ssd']} | "
               + ("; ".join(p["why"]) or "fits" if a.all else f"{p['bench']}, {p['starts']} of {p['starts_total']} starts") + " |")

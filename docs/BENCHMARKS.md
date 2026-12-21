@@ -49,6 +49,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | llama.cpp b13569 · UD-IQ4_XS · 64K, no mmap, `-fitt 2048`, 22.6 GiB free; **no SSD reads** | 68 | 108 | 108 | 126 | 109 | 2,168 (23K); 2,216 (33K); 2,222 (61K) | 1.8 GB |
 | 2026-12-21 | Betelgeuse c4a4d2f · UD-IQ4_XS · 64K, n-gram table in RAM (`--lazy-mode off`), 22.6 GiB free; paged 287 MiB | 90 | 132 | 160 | 252 | 166 | 5,957 (23K); 5,613 (33K); 6,112 (61K) | 1.7 GB |
 | 2026-12-21 | FLYX v0.4.1 · UD-IQ4_XS · 64K, fp8 KV, table in RAM, 21.0 GiB free; paged 1,705 MiB, failed with reasoning on | 90 | 100 | 120 | 167 | 113 | 3,681 (23K) | 1.7 GB |
+| 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 30B STQ 3.0** (dense, `--spec 0`, int8 KV) · 160K, **7 GiB of RAM held**; no SSD reads | 70 | 70 | 70 | 69 | 69 | – (see 16:04) | 0.9 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -69,6 +70,98 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-21 (16:04): other machines' memory on this 5080: only Muse Glimmer STQ 3.0 passes, at 69 tok/s; no Qwen4 setup passes with 8.5 GiB of VRAM or 7 GiB of RAM
+
+**Question.** The user wants to know for certain what runs without the SSD on a 5080, a 5090 and a 3080 with 10 GB. This
+PC can imitate smaller memory (not a slower or bigger chip): `matrix.py --hold-vram-free-gib` takes VRAM until 8.5 GiB is
+free (a 10 GB card driving a desktop), `--hold-ram-avail-gib` takes RAM until 7 GiB is available (a 16 GB-RAM PC). Which
+setups load, how fast do they write, and does any read weights from the SSD?
+
+**How to read the numbers.** As at [12:10](#2026-12-21-1210-gguf-engines-with-the-n-gram-table-in-ram-l0xre-and-llamacpp-read-nothing-from-the-ssd-at-a-fifth-of-basalts-speed-betelgeuse-and-flyx-page):
+write tok/s = (output tokens − 1) ÷ seconds from the first to the last output token, total tok/s = output tokens ÷ the
+whole request, read tok/s = prompt tokens ÷ seconds to the first output token (that wait beside it). Higher is better,
+except the wait. The average is the mean over the six tasks of each task's median (3 runs). "No SSD" needs under 4 KiB of
+file reads per generated token and under 256 MiB added to the page file during the tests. Every speed here is this
+5080's chip: a 3080 computes slower (and Basalt doesn't run on it at all, it needs an RTX 50), a 5090 faster.
+
+**Inputs.** One start per setup and profile, 14:27–16:04, the user's apps open, Basalt v0.10.0 (Qwen4 packs, Inkling)
+and main f4f4a07 (Muse). Profiles: **8.5 GiB VRAM** (8,476 MiB free after the hold; RAM not held, 18.3–22.2 GiB
+available); **7 GiB RAM** (7.3 GiB available after the hold; VRAM not held, 15.0–15.3 GiB free); **both** (8,476 MiB / 6.9 GiB). Qwen4
+packs at 256K context (NVFP4 with the n-gram table read from the SSD as `serve.py` starts it; STQ 4.0; STQ 2.5 v3 with the
+table in RAM), Inkling 2 Mini at 256K, Muse STQ 3.0 at 160K without its drafter, Muse STQ 2.5 at 160K with it. Tasks:
+the six of 09:50, reasoning off and on, then a 32,970-token read. FLYX was not run: `matrix.py` holds memory only for
+engines that size themselves to what they find (Basalt); FLYX would make Windows page.
+
+**What loaded.**
+
+| Setup | 8.5 GiB VRAM | 7 GiB RAM | both |
+|---|---|---|---|
+| Basalt NVFP4, table on the SSD | ran; **0.3 GiB of experts on the SSD** | did not load: "RAM ran out loading (914 MiB free)" | did not load (1,012 MiB free) |
+| Basalt STQ 4.0 | ran | ran; **4.4 GiB of experts on the SSD** | ran; **11.2 GiB on the SSD** |
+| Basalt STQ 2.5 v3, table in RAM | ran; **3.2 GiB on the SSD** | did not load (537 MiB free) | did not load (813 MiB free) |
+| Inkling 2 Mini | did not load at 262,144 tokens: "the card is 1179 MiB short ... --max-context 176128 fits" | did not load: "RAM ran out loading (872 MiB free); use --resident-experts or --mmap-experts" | did not load (card 1,161 MiB short) |
+| Muse STQ 3.0, `--spec 0` | did not load: 748 MiB left for a 163,840-token cache and buffers that need 3,288 | **ran, nothing from the SSD** | did not load: RAM ran out (533 MiB free) |
+| Muse STQ 2.5, drafter on | did not load: 0 MiB left for the cache | did not load: the card, not RAM: 3,352 MiB needed, 3,215 left | did not load: RAM ran out (436 MiB free) |
+
+Basalt's suggestion for Inkling, a file mapping of the experts (`--mmap-experts`), reads them from the SSD, so it was not
+tried. Muse STQ 2.5's miss was the config: it now runs at 135,168 tokens with a 700 MiB spare (Basalt's own for Qwen4 on
+Windows, against Muse's 1 GiB) in `small-runs`. `tiers-small` runs Inkling at 64K and Muse at 40K (STQ 2.5 also without
+its drafter) on the two 8.5 GiB-VRAM profiles.
+
+**Reading** (32,970-token prompt):
+
+| Setup and profile | read tok/s | wait |
+|---|---:|---:|
+| NVFP4, 8.5 GiB VRAM | 12,814 | 2.6 s |
+| STQ 4.0, 8.5 GiB VRAM | 7,658 | 4.3 s |
+| STQ 2.5, table in RAM, 8.5 GiB VRAM | 6,211 | 5.4 s |
+| STQ 4.0, 7 GiB RAM | 5,430 | 6.4 s |
+| STQ 4.0, both | 1,944 | 17.0 s |
+| Muse STQ 3.0, 7 GiB RAM | not measured: the test asked for 2 output tokens and Muse spent both on tokens the server doesn't stream, so there was no first token to time (now 8) | |
+
+With every memory free, NVFP4 reads 32K at 19,259 read tok/s (1.7 s) and STQ 4.0 / STQ 2.5 at ~8,500 (09:50, 10:42).
+
+**Writing** (average write / total tok/s over the six tasks):
+
+| Setup and profile | reasoning off | reasoning on | per task, reasoning off (write tok/s: prose, code, JSON, edit, game, agent) | SSD verdict |
+|---|---:|---:|---|---|
+| NVFP4, 8.5 GiB VRAM | 258 / 241 | 210 / 197 | 185, 218, 265, 418, 220, 245 | weights (788 KiB a token) |
+| STQ 4.0, 8.5 GiB VRAM | 294 / 279 | 216 / 205 | 186, 230, 328, 462, 266, 292 | weights (77 KiB a token: prompt chunks borrowed more expert slots than had a RAM copy) |
+| STQ 2.5, table in RAM, 8.5 GiB VRAM | 242 / 227 | 180 / 171 | 197, 177, 280, 408, 174, 218 | weights (1,238 KiB a token) |
+| STQ 4.0, 7 GiB RAM | 355 / 327 | 270 / 257 | 228, 278, 452, 670, 234, 267 | weights (2,078 KiB a token; page file +597 MiB) |
+| STQ 4.0, both | 60 / 57 | 59 / 55 | 49, 37, 62, 96, 56, 61 | weights (4,052 KiB a token; page file +1,276 MiB) |
+| **Muse STQ 3.0, 7 GiB RAM** | **69 / 66** | **68 / 67** | 70, 70, 70, 69, 69, 66 | **none: passes** (0.0 KiB; page file −208 MiB) |
+
+With every memory free, NVFP4 averages 511 / 478 (09:50). Muse writes the same ~69 tok/s on every task at 98% GPU and
+335 W: a dense 30B with no drafter reads all its 10.5 GiB of weights per token, 69 × 10.5 GiB ≈ 780 GB/s against the
+card's 960 GB/s (inferred: memory-bound). STQ 4.0 with 7 GiB of RAM wrote faster than with 8.5 GiB of VRAM because the
+card still held 12.9 GiB of its experts.
+
+**Accuracy.** Not run in this step (the six tasks only); Muse's MATH-500 and HumanEval come with `small-runs`.
+
+**The tier table** (`make fit ARGS='--machines'`, strict rule). Two changes to `fit.py` came from these runs. A run that
+takes a fixed amount of RAM (anything but Basalt placing experts in RAM) now needs what it took plus 2 GiB, not all that
+was free at its start: Muse took 3.4 GiB, L0xRE 13.0, llama.cpp 19.7. A start can't choose its free VRAM (the desktop
+held 967–1,823 MiB before load over 29 starts), so a point counts for a machine with up to 0.25 GiB less. And each
+machine lists the fastest setup of each model, not one setup ranked by the model's quality score first.
+
+| Machine | Fits, with no SSD reads (average write / total tok/s, reasoning off; on) |
+|---|---|
+| RTX 5090 32 GB, 64 GB RAM | llama.cpp b13569 · Qwen4 UD-IQ4_XS: 108 / 99; 103 / 99. Muse STQ 3.0: 69 / 66; 68 / 67 (only what fit this 5080) |
+| RTX 5080 16 GB, 32 GB RAM (this PC, 14.8 GiB VRAM / 21.6 GiB RAM) | L0xRE v0.1.8.2 · Qwen4 UD-IQ4_XS: 92 / 87; 79 / 77. Muse STQ 3.0: 69 / 66; 68 / 67 |
+| RTX 5080, busy desktop (13.4 / 16.7) | nothing measured |
+| RTX 5080 16 GB, 16 GB RAM (14.8 / 7.0) | Muse STQ 3.0: 69 / 66; 68 / 67 |
+| RTX 3080 10 GB, 32 or 16 GB RAM (8.5 / 21.6 or 7.0) | nothing measured (Basalt needs an RTX 50; the GGUF engines at 8.5 GiB VRAM run in `tiers-gguf`) |
+
+llama.cpp misses this PC's row by 0.1 GiB: it ended its run with 2.9 GiB available. Allowing Basalt's n-gram table
+reads (`--allow-table`) adds Basalt STQ 2.5 v3 (606 / 547) and NVFP4 (511 / 478) to this PC's row and the 5090's, and
+nothing to the others.
+
+**Decision.** On a 16 GB-RAM PC or a 10 GB card, no Qwen4 setup measured so far keeps the SSD out: Basalt either doesn't
+load or puts 0.3–11.2 GiB of experts on the SSD. The one pass is Muse Glimmer STQ 3.0 on a 16 GB card with 7 GiB of RAM,
+at a seventh of Basalt NVFP4's writing. Raw data: [benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/)
+(`console-tier-*.log`, `server-*-vram8.5*.log`, `server-*-ram7.log`).
 
 ## 2026-12-21 (12:10): GGUF engines with the n-gram table in RAM: L0xRE and llama.cpp read nothing from the SSD at a fifth of Basalt's speed; Betelgeuse and FLYX page
 
@@ -138,8 +231,10 @@ did not run).
 | FLYX v0.4.1 | 21.0 GiB | 2.5 GiB | 0.1 KiB | +1,705 MiB | paging |
 
 None of them reads the model or the table from the SSD while writing. Betelgeuse and FLYX leave ~2.4 GiB of RAM, and
-Windows then pages: 287 MiB is just over the line, 1,705 MiB is not. The other two take ~8–10 GiB of RAM and leave the
-desktop room. Why FLYX's replies stopped is not known (the client didn't keep the server's error then, and FLYX wasn't
+Windows then pages: 287 MiB is just over the line, 1,705 MiB is not. The other two take ~8–10 GiB of RAM at load and leave the
+desktop room then. *Corrected 16:04:* by the end of their runs they had taken more, L0xRE 13.0 GiB (9.3 GiB available at
+the end) and llama.cpp 19.7 GiB (2.9 GiB available; its page file still shrank), so llama.cpp needs nearly all of this
+PC's RAM. Why FLYX's replies stopped is not known (the client didn't keep the server's error then, and FLYX wasn't
 logging requests); a guess is host memory, since it had the least. Both are fixed for its re-run (`flyx2`).
 
 **Decision.** Under the strict rule, the setups that pass on this PC so far are L0xRE (92 / 87 average write / total tok/s)

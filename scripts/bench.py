@@ -75,6 +75,12 @@ FIELDS = [("name", "str", '""'), ("status", "str", '"active"'), ("amount_cents",
           ("currency", "str", '"EUR"'), ("quantity", "int", "1"), ("archived", "bool", "False"), ("score", "float", "0.0")]
 
 
+# Output tokens a prompt-read test asks for: read tok/s is prompt tokens / time to the first streamed token, so a few more
+# change nothing, but Muse Glimmer spent 2 on tokens the server doesn't stream (2026-12-21: "tg=2 ... end=length", no
+# content), leaving no first token to time.
+PREFILL_MAX_TOKENS = 8
+
+
 def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
     body = {
         "model": model,
@@ -472,7 +478,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
 
     if prefill:
         # The first long prompt after start-up pays one-off costs (measured: 4K took 17.5 s cold, 0.9 s warm).
-        stream_chat(url, model, prefill_prompt(min(prefill)), 2, False, timeout)
+        stream_chat(url, model, prefill_prompt(min(prefill)), PREFILL_MAX_TOKENS, False, timeout)
     for size in prefill:
         name = f"prefill_{size // 1024}k"
         rs = []
@@ -480,7 +486,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
         try:
             with gpu:
                 for _ in range(runs):
-                    r, _ = stream_chat(url, model, prefill_prompt(size), 2, False, timeout)
+                    r, _ = stream_chat(url, model, prefill_prompt(size), PREFILL_MAX_TOKENS, False, timeout)
                     r["prefill_tps"] = r["prompt_tokens"] / r["ttft_s"] if r["prompt_tokens"] else None
                     rs.append(r)
         except (RuntimeError, urllib.error.URLError, ConnectionError) as e:
@@ -497,7 +503,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
             f"{fmt(g.get('util_avg'), '.0f'):>4} {fmt(g.get('power_avg_w'), '.0f'):>4} {fmt(g.get('mem_max_mib'), '.0f'):>6}  prompt tok/s")
 
     if longctx and not prefill:
-        stream_chat(url, model, prefill_prompt(4096), 2, False, timeout)  # the same one-off warm-up as above
+        stream_chat(url, model, prefill_prompt(4096), PREFILL_MAX_TOKENS, False, timeout)  # the same one-off warm-up as above
     for size in longctx:
         # Reasoning off: one long prompt read, then ~1,500 tokens copied out of it (write speed with the context full,
         # and how much of it the model recalls word for word).

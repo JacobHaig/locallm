@@ -200,16 +200,22 @@ for a new version.
 
 ## Which setup fits a machine (`make fit`)
 
-`make fit` lists the setups measured here that fit this PC as it is right now, best first, with the command to start the
-best one. "Fits" means a benchmark of that setup started with no more free VRAM and available RAM than you have, on a GPU
-generation its engine supports, and read **no model weights from the SSD** while writing (the files it read per generated
-token are measured in every run). For another machine, give its numbers:
+`make fit` lists the setups measured here that fit this PC as it is right now, fastest first, with the command to start
+the fastest. "Fits" means a benchmark of that setup started with no more free VRAM than you have (0.25 GiB of slack: a
+start can't choose what the desktop holds), you have the RAM it needed, your GPU generation is one its engine supports,
+and it read **no model weights from the SSD** while writing (the files it read per generated token are measured in every
+run). The RAM a run needed is all it started with when it sized itself to what it found (Basalt placing experts in RAM),
+and otherwise what it took plus 2 GiB. For another machine, give its numbers:
 
 ```
 make fit ARGS='--vram 8.5 --ram 7 --sm 86'   # free VRAM and available RAM in GiB; GPU: 86 = RTX 30, 89 = RTX 40, 120 = RTX 50
 make fit ARGS='--all'                         # everything measured, and why each one doesn't fit
-make fit ARGS='--machines'                    # the best setup for a 5090, a 5080 with 32 or 16 GB of RAM, a 3080 10 GB
+make fit ARGS='--machines'                    # per machine (a 5090, a 5080 with 32 or 16 GB of RAM, a 3080 10 GB), the fastest setup of each model
 ```
+
+On 2026-12-21 the strict table ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1604-other-machines-memory-on-this-5080-only-muse-glimmer-stq-30-passes-at-69-toks-no-qwen4-setup-passes-with-85-gib-of-vram-or-7-gib-of-ram))
+had L0xRE (Qwen4, 92 write tok/s) and Muse Glimmer STQ 3.0 (69) for this PC, only Muse for a 5080 with 16 GB of RAM, and
+nothing yet for a 3080 10 GB or a busy desktop.
 
 A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
 doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD
