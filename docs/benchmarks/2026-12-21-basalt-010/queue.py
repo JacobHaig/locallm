@@ -27,6 +27,8 @@ tiers-gguf The GGUF engines that passed the no-SSD check, as on a 10 GB card wit
            free, RAM left alone; --hold-any-engine). They take a fixed amount of RAM; by what they took at full memory
            plus the experts a 10 GB card can't hold they fit 21 GiB (llama.cpp ~16, L0xRE ~13: computed). With 16 GB of
            RAM they need more than there is: not run (it would page).
+inkling-late  Inkling 2 Mini's runs from `small` and `tiers`: its download hung in `hf` (0 bytes in 69 minutes) and was
+           fetched again with curl while the queue went on.
 engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
            b13569, and Betelgeuse with the table in RAM (--lazy-mode off), all on the UD-IQ4_XS GGUF at 64K: the six tasks
            off and on, reads, MATH-500 (50), like the 2026-12-15 GGUF head-to-head.
@@ -150,6 +152,14 @@ def tiers_gguf():
     matrix("tier-vram8.5-l0xre", "l0xre:h2h", "v0.1.8.2", "-vram8.5", "", *TASKS, *hold, runtime="l0xre-v0.1.8.2")
 
 
+def inkling_late():
+    name, config, model, runtime = SMALL[0]
+    matrix(f"place-{name}", config, "v0.10.0", "-place", "", "--load-only", gib=12)
+    matrix(name, config, "v0.10.0", "", "", *TASKS, *READS, *QUICK, gib=12)
+    for prof, hold in PROFILES:
+        matrix(f"tier-{prof}-{name}", config, "v0.10.0", f"-{prof}", "", *TASKS, "--prefill", "32768", *hold, gib=16)
+
+
 def stq4():
     for i in (1, 2):
         matrix(f"stq4-v0.10.0-{i}", "stq4:long", "v0.10.0", f"-{i}", STQ, *TASKS, *READS)
@@ -232,7 +242,8 @@ def evals():
 
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
-         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
+         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "inkling-late": inkling_late,
+         "engines": engines, "build-main": build_main, "small": small, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
 if __name__ == "__main__":
