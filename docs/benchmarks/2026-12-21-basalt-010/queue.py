@@ -259,15 +259,20 @@ def evict_cache(dirs):
 
 def gguf_cold():
     """`gguf-faults` ran L0xRE (03:28) with the GGUF out of Windows' file cache: 28 KiB of hard faults per generated token.
-    llama.cpp ran next (03:47) on the same file: no file reads, no hard faults, and its free RAM fell 10 GiB in the tests,
-    most likely the n-gram table's pages taken from the cache L0xRE left (inferred). Here llama.cpp after evicting the cache
-    (cold), then L0xRE right after it (warm), at full memory as in `gguf-faults`."""
+    llama.cpp ran next (03:47) on the same file: no file reads, no hard faults, and its free RAM fell 9.8 GiB in the tests,
+    most likely the n-gram table's pages taken from the cache L0xRE left (inferred). Both servers' `--lazy-mode` defaults to
+    `auto`: tensors over 4 GiB (the 10.7 GiB table) are read from the file on demand through a mapping (their --help).
+    Here llama.cpp as before after evicting the cache (cold), then llama.cpp and L0xRE with `--lazy-mode off` (the table
+    read at load and kept), at full memory as in `gguf-faults`."""
     if not DRY:
         evict_cache([os.path.join(common.MODELS, "basalt-nvfp4")])
     matrix("llamacpp-b13569-cold", "llamacpp:h2h", "b13569", "-cold", "-fitt 2048", *TASKS, "--prefill", "32768,61000",
            gib=14, runtime="llamacpp-b13569")
-    matrix("l0xre-v0.1.8.2-warm", "l0xre:h2h", "v0.1.8.2", "-warm", "", *TASKS, "--prefill", "32768,61000",
-           gib=14, runtime="l0xre-v0.1.8.2")
+    matrix("llamacpp-b13569-lazyoff", "llamacpp:h2h", "b13569", "-lazyoff", "-fitt 2048 --lazy-mode off", *TASKS,
+           "--prefill", "32768,61000", gib=20, runtime="llamacpp-b13569")
+    matrix("l0xre-v0.1.8.2-lazyoff", "l0xre:h2h", "v0.1.8.2", "-lazyoff", "--lazy-mode off", *TASKS,
+           "--prefill", "32768,61000", gib=20, runtime="l0xre-v0.1.8.2")
+
 
 # start.py's strict preset without Basalt's --open (a browser tab on the user's desktop); everything else as `make strict`
 STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
