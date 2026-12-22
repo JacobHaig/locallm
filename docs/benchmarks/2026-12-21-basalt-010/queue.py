@@ -274,6 +274,19 @@ def gguf_cold():
            "--prefill", "32768,61000", gib=20, runtime="l0xre-v0.1.8.2")
 
 
+def gguf_probe():
+    """llama.cpp ran "cold" at 04:30 with no reads and no hard faults, yet without `--lazy-mode off` it holds 10.8 GiB less
+    RAM after load, so its n-gram table shard is not resident. Was the eviction real? Evict, time random reads of the
+    shard (cache_probe.py: cached pages answer in microseconds), then llama.cpp as at 04:30."""
+    shard = os.path.join(common.MODELS, "gguf-iq4xs", "UD-IQ4_XS", "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf")
+    if not DRY:
+        evict_cache([os.path.join(common.MODELS, "basalt-nvfp4")])
+        out = subprocess.run([sys.executable, os.path.join(HERE, "cache_probe.py"), shard], capture_output=True, text=True)
+        say(f"cache probe after the eviction: {out.stdout.strip() or out.stderr.strip()}")
+    matrix("llamacpp-b13569-cold2", "llamacpp:h2h", "b13569", "-cold2", "-fitt 2048", *TASKS, "--prefill", "32768,61000",
+           gib=14, runtime="llamacpp-b13569")
+
+
 # start.py's strict preset without Basalt's --open (a browser tab on the user's desktop); everything else as `make strict`
 STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
           "start.PRESETS['strict'] = (w, o, f.replace(' --open', '')); sys.argv = ['start.py', 'strict', *sys.argv[1:]]; "
@@ -487,7 +500,7 @@ def evals():
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
          "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-auto-2": strict_auto2, "strict-retry": strict_retry,
-         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
+         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "gguf-probe": gguf_probe, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
