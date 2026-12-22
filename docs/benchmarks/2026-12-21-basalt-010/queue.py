@@ -243,6 +243,32 @@ def gguf_faults():
            "--prefill", "32768", "--hold-vram-free-gib", "8.5", "--hold-any-engine", runtime="l0xre-v0.1.8.2")
 
 
+
+def evict_cache(dirs):
+    """Read files larger in total than this PC's RAM through Windows' file cache, so older cached pages (the GGUF's) leave
+    the standby list: a cold start without admin rights. Reads only: the user's programs keep their working sets."""
+    total, t0 = 0, time.time()
+    for d in dirs:
+        for root, _, fs in os.walk(d):
+            for f in sorted(fs):
+                with open(os.path.join(root, f), "rb", buffering=0) as fh:
+                    while chunk := fh.read(8 << 20):
+                        total += len(chunk)
+    say(f"cache eviction: read {total / 2**30:.1f} GiB in {time.time() - t0:.0f} s")
+
+
+def gguf_cold():
+    """`gguf-faults` ran L0xRE (03:28) with the GGUF out of Windows' file cache: 28 KiB of hard faults per generated token.
+    llama.cpp ran next (03:47) on the same file: no file reads, no hard faults, and its free RAM fell 10 GiB in the tests,
+    most likely the n-gram table's pages taken from the cache L0xRE left (inferred). Here llama.cpp after evicting the cache
+    (cold), then L0xRE right after it (warm), at full memory as in `gguf-faults`."""
+    if not DRY:
+        evict_cache([os.path.join(common.MODELS, "basalt-nvfp4")])
+    matrix("llamacpp-b13569-cold", "llamacpp:h2h", "b13569", "-cold", "-fitt 2048", *TASKS, "--prefill", "32768,61000",
+           gib=14, runtime="llamacpp-b13569")
+    matrix("l0xre-v0.1.8.2-warm", "l0xre:h2h", "v0.1.8.2", "-warm", "", *TASKS, "--prefill", "32768,61000",
+           gib=14, runtime="l0xre-v0.1.8.2")
+
 # start.py's strict preset without Basalt's --open (a browser tab on the user's desktop); everything else as `make strict`
 STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
           "start.PRESETS['strict'] = (w, o, f.replace(' --open', '')); sys.argv = ['start.py', 'strict', *sys.argv[1:]]; "
@@ -456,7 +482,7 @@ def evals():
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
          "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-auto-2": strict_auto2, "strict-retry": strict_retry,
-         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
+         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
