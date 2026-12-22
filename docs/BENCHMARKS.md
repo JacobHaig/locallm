@@ -78,6 +78,60 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (15:05): Basalt main 431e079 writes 2–3% faster than v0.10.0 on `make strict`'s setup, reads the same and scores the same
+
+**In short.** Basalt's unreleased main (431e079, 584 commits after v0.10.0) averages **678 write / 604 total tok/s** with reasoning
+off against v0.10.0's 665 / 590 (+2.0% / +2.3%), and **512 / 468** against 482 / 448 with it on. Most of the reasoning-on gain is one
+task: without the code edit it is +2.7%. A ~135K-token prompt takes 20.3 s on both. Neither read anything from the SSD.
+`make strict` stays on v0.10.0 for now; the same comparison on `daily` is running.
+
+**How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token. Write tok/s = (output tokens − 1) ÷
+seconds from the first to the last. Total tok/s = output ÷ the whole request. Higher is better. Each task is the median of 3 runs,
+each read of 2; an average is the mean of the six tasks' medians, then of the two starts.
+
+**Inputs.** Queue step `strict` ([queue.py](benchmarks/2026-12-22-basalt-main/queue.py)), two starts each, alternating, main first. Qwen4
+STQ 2.5 v3 pack, 262,144-token context, NVFP4 KV, DFlash2 drafts of 8, `--ple-io ram --vision off --ram-reserve-mib 2048 --prefill 4096`.
+RAM available at start 19.9 / 20.2 GiB (main) and 20.3 / 21.2 (v0.10.0); 1.1 GB of VRAM in use before load. Prompts: prose 48
+tokens, code 55, JSON 82, edit 1,050 (768 output tokens each), game 144 (2,157 written), agent 23,400 (3,228–3,734 written), reads of
+~32,971 and ~135,185. A disk-usage scan of mine overlapped the end of v0.10.0's first start and the beginning of main's second; both
+agree with their pair within 1% there.
+
+**Reading.**
+
+| Prompt | main, read tok/s (wait) | v0.10.0, read tok/s (wait) |
+|---|---:|---:|
+| ~135,185 tokens | 6,657, 6,685 (20.3 s, 20.2 s) | 6,629, 6,630 (20.4 s, 20.4 s) |
+| ~32,971 tokens | 6,240, 6,193 (5.3 s) | 6,201, 6,256 (5.3 s) |
+
+**Writing** (write tok/s, mean of the two starts).
+
+| Task | main, off | v0.10.0, off | | main, on | v0.10.0, on | |
+|---|---:|---:|---:|---:|---:|---:|
+| Prose | 306 | 298 | +2.7% | 296 | 297 | −0.4% |
+| Code | 648 | 631 | +2.8% | 417 | 412 | +1.2% |
+| JSON | 701 | 686 | +2.1% | 606 | 576 | +5.3% |
+| Edit | 985 | 984 | +0.1% | 772 | 658 | +17.4% |
+| 3D game | 664 | 649 | +2.3% | 454 | 437 | +3.8% |
+| Agent | 764 | 740 | +3.3% | 525 | 514 | +2.0% |
+| **Average write tok/s** (each start) | **678** (679, 677) | **665** (663, 666) | **+2.0%** | **512** (509, 515) | **482** (484, 481) | **+6.1%** |
+| **Average total tok/s** | **604** | **590** | +2.3% | **468** | **448** | +4.4% |
+
+The edit's +17.4% isn't engine speed. With reasoning on the answers are sampled, and main thought for 21–178 tokens there against
+v0.10.0's 127–384. Thinking text writes slower than copied code: v0.10.0's own three runs fell from 723 to 597 write tok/s as thinking
+went from 127 to 300 tokens. The other five tasks average +2.7%.
+
+**Accuracy** (first starts, first 50 problems each).
+
+| Set | main, off | v0.10.0, off | main, on | v0.10.0, on |
+|---|---:|---:|---:|---:|
+| MATH-500 | 45 | 45 | 49 | 47 |
+| HumanEval | 48 | 48 | 49 | 49 |
+
+Two problems more or less is within the start-to-start noise. Every game parsed; 2 of 3 agent answers did in main's first start
+with reasoning off, 3 of 3 in every other.
+
+**No-SSD check.** All four starts pass: 0.0 KiB per generated token in files and page faults.
+
 ## 2026-12-22 (07:02): RustingStrata maps its n-gram table and reads it from the SSD, ~20 KiB of faults per generated token: it fails like L0xRE
 
 **Question.** RustingStrata v1.8.7 and v1.8.5 wrote ~150 write tok/s at 01:31 / 01:55 (B-329) with their own file reads at

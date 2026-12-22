@@ -94,10 +94,11 @@ gmake queue                  # all of it; gmake queue ONLY=strict runs one part 
 
 | Order | Step | Why | State |
 |---:|---|---|---|
-| 1 | `build`: Basalt main 431e079 (2026-12-22, 584 commits after v0.10.0), Qwen4 only | NVFP4 decode kernels, DFlash2 on WDDM, STQ CPU tasks (B-345) | running from 14:30 |
-| 2 | `strict`: main against v0.10.0 on `make strict`'s setup (STQ 2.5, table in RAM, 4K chunks), two starts each | is main faster without the SSD? | queued |
-| 3 | `daily`: the same on `make daily`'s setup (NVFP4) | is main faster for everyday use? | queued |
+| 1 | `build`: Basalt main 431e079 (2026-12-22, 584 commits after v0.10.0), Qwen4 only | NVFP4 decode kernels, DFlash2 on WDDM, STQ CPU tasks (B-345) | **done** in 2.9 min |
+| 2 | `strict`: main against v0.10.0 on `make strict`'s setup (STQ 2.5, table in RAM, 4K chunks), two starts each | is main faster without the SSD? | **done**: +2–3% writing, same reading and accuracy (B-348) |
+| 3 | `daily`: the same on `make daily`'s setup (NVFP4) | is main faster for everyday use? | running from 15:05 |
 | 4 | `llamacpp`: b13633 against b13569, the table in RAM at 21.5 GiB available | the GGUF setup that passes the no-SSD check, and the 3080's engine | queued; skipped below 22 GiB available |
+| 5 | `million`: v0.10.0 against v0.8.0 at 1M context | the last preset on v0.8.0; if v0.10.0 holds up, v0.8.0 goes (B-347) | queued behind the others |
 
 The 2026-12-21 queue (`docs/benchmarks/2026-12-21-basalt-010/queue.py`, all done):
 
