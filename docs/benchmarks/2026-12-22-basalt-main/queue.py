@@ -30,7 +30,7 @@ budget   `--resident-budget-gib N` caps Basalt's RAM copy and leaves the guard a
          kept the whole 11.82 GiB copy). v0.10.0 on `daily`'s setup capped at 11.5 GiB, two starts: does it page-lock, and what is
          that worth? Then on `million`'s capped at 10: in `million` v0.10.0 filled 13.0 GiB (v0.8.0 7.2), and the guard refused its
          1M-token prompt with 1.6 GiB free, where v0.8.0 finished at 11,488 read tok/s. The first capped start (15:58) ran
-         while Discord was in use, so all of it runs again on a quiet card, alternating with uncapped starts.
+         when everything from 15:47 on was slow, cause unknown, so capped and uncapped starts alternate.
 loops    Main's 3D game 40 times on `daily`'s setup, reasoning off, as v0.10.0 ran on 2026-12-21 (0 of 40 looped): in main's first
          `daily` start one game of three repeated three lines 268 times, to the 16,384-token limit.
 """
@@ -44,7 +44,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 import common  # noqa: E402
-import doctor  # noqa: E402
 
 MAIN = "431e079"
 TASKS = ["--workloads", "prose,code,struct,edit,game,agent"]
@@ -53,7 +52,6 @@ QUICK = ["--evals", "math500,humaneval", "--eval-limit", "50"]
 SAFE = "--ram-reserve-mib 2048"
 STRICT = f"{SAFE} --ple-io ram --vision off --prefill 4096"
 DRY = False
-QUIET = True  # since 16:03
 
 
 def say(msg):
@@ -64,29 +62,11 @@ def say(msg):
             f.write(line + "\n")
 
 
-def quiet():
-    """Wait until Discord holds under 300 MiB of VRAM for 3 minutes. From ~15:46 it was in use (835 MiB, audio playing): starts
-    from 15:54 on wrote 7-25% slower with a low-VRAM warning, and a benchmark filling the card is no help to a call."""
-    calm, told = 0, False
-    while not DRY and calm < 3:
-        mib = sum(v for k, v in doctor.vram_by_app().items() if k.lower().startswith("discord"))
-        calm = calm + 1 if mib < 300 else 0
-        if calm == 0 and not told:
-            say(f"waiting: Discord holds {mib:.0f} MiB of VRAM")
-            told = True
-        if calm < 3:
-            time.sleep(60)
-    if told:
-        say("the card is quiet again")
-
-
 def matrix(console, config, version, tag, engine_args, *args, gib=16, wait=60, runtime=None):
     """One matrix.py session into this folder, its console in console-<name>.log; returns its exit code."""
     cmd = ["--configs", config, "--runtime", runtime or f"basalt-{version}", "--tag", f"@{version}{tag}",
            *([f"--engine-args={engine_args}"] if engine_args else []), *args,
            "--min-free-ram-gib", str(gib), "--max-wait-min", str(wait), "--merge", "--out", HERE]
-    if QUIET:
-        quiet()
     say(f"start matrix.py {' '.join(cmd)}; RAM available {common.ram_available_gib()} GiB")
     if DRY:
         return 0

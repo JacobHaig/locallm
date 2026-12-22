@@ -78,12 +78,13 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
-## 2026-12-22 (16:03): main looped in 1 of 40 games; at 1M context v0.8.0 finishes a 1,015,621-token prompt and v0.10.0 is refused (to repeat on a quiet card)
+## 2026-12-22 (16:03): main looped in 1 of 40 games; at 1M context v0.8.0 finishes a 1,015,621-token prompt and v0.10.0 is refused (to repeat)
 
 **In short.** Basalt main 431e079 wrote `make daily`'s 3D game 40 times and repeated itself to the 16,384-token limit once; v0.10.0 did in 0 of
 40 (2026-12-21). `daily` stays on v0.10.0. On `make million`'s setup v0.10.0 reads ~135K and ~556K-token prompts faster than v0.8.0, but its RAM
 guard refused the 1M one. **v0.8.0 finished it in 88 s, and over the read tests the drive read 375 GiB**: at these sizes `million` reads
-experts from the SSD. Discord was in use from about 15:46, so the speeds from 15:54 on and v0.10.0's refusal are to be repeated.
+experts from the SSD. Starts from 15:47 on ran slower than the afternoon's others for a reason not found, so these speeds and
+v0.10.0's refusal are to be repeated.
 
 **How to read the numbers.** As in the 15:05 section. Recall is the share of 60 records copied back exactly from a long prompt.
 
@@ -110,7 +111,9 @@ v0.10.0's copy test was refused too.
 **The 40 games.** Main: 1 of 40 hit the limit and didn't parse, 39 parsed. With the `daily` starts, 2 loops in 46 games with reasoning off
 against v0.10.0's 0 in 55. That few can be chance (one-sided p = 0.20, Fisher). Main wrote them at a median 449 write tok/s against 572–623 in its
 `daily` starts, with the same draft acceptance (0.72) and expert-cache hits (97%). Its log warns of 228 MiB of VRAM free after loading, as only
-the 15:58 start's does; Discord held 835 MiB of VRAM at 16:03 (inferred cause).
+the 15:58 start's does, and Basalt's own CPU speed test at load took 17–22 ms/GB from 15:47 on against 15–17 before. Something else was using the PC;
+what isn't known. Not Discord's VRAM, my first explanation: it held 906 MiB at 16:03, but the whole card had 1,158 MiB in use then, as
+before the fast starts (1,024–1,175).
 
 **No-SSD check.** `million` fails twice over: the n-gram table (47 KiB per generated token) and, on v0.8.0, experts re-read while prompts
 load (375 GiB by the drive's counter for 4.5M prompt tokens; the server's own counter says 855, part of it from the file cache).
