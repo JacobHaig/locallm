@@ -35,6 +35,11 @@ tiers-gguf2 tiers-gguf again with each engine's GPU share set by hand: llama.cpp
 strict-live `make strict` as a person runs it (start.py, the SSD guard on; Basalt's --open dropped so no browser opens):
            the six tasks off and on and 32K / 135K reads through bench.py. Then with 16K prompt chunks (more borrowed
            slots than the RAM copy covers), where the guard must stop the server.
+strict-chunks `make strict` with 8K and 16K prompt chunks (guard on, arming fixed): whether a chunk is safe depends on
+           the RAM copies Basalt makes at load, and those follow free RAM (4K start, 6.7 GiB free in Basalt: 2,426
+           copies; 16K start, 7.6 GiB: 3,303). 8K chunks borrow 2,257 slots, 16K 4,210. Where the guard lets it run:
+           32K / 135K reads and the six tasks, reasoning off. Larger chunks read faster (16K: 10,413 read tok/s at 32K
+           against 4K's 5,694).
 inkling-late  Inkling 2 Mini's runs from `small` and `tiers`: its download hung in `hf` (0 bytes in 69 minutes) and was
            fetched again with curl while the queue went on.
 engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
@@ -196,10 +201,20 @@ STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = st
 
 
 def strict_live():
+    strict_runs([("strict-live", "", True), ("strict-live-c16384", "--prefill 16384", False)])
+
+
+def strict_chunks():
+    strict_runs([("strict-c8192", "--prefill 8192", "reads-off"), ("strict-c16384", "--prefill 16384", "reads-off")])
+
+
+def strict_runs(runs_):
+    """Each: (console name, extra engine flags, tests: True = off, on and reads; "reads-off" = reads, then off; False = one
+    32K read, which the guard should stop)."""
     import urllib.request
-    for name, extra, tests in (("strict-live", "", True), ("strict-live-c16384", "--prefill 16384", False)):
+    for name, extra, tests in runs_:
         t = time.time()
-        while common.ram_available_gib() < 19.0 and time.time() - t < 3600:
+        while not DRY and common.ram_available_gib() < 19.0 and time.time() - t < 3600:
             time.sleep(30)
         io0 = common.server_io()
         say(f"start {name}: start.py strict {extra}; RAM available {common.ram_available_gib()} GiB")
@@ -217,8 +232,9 @@ def strict_live():
                 time.sleep(5)
         say(f"{name}: {'answering' if up else 'not answering'} after {time.time() - t:.0f}s; start.py "
             f"{'running' if proc.poll() is None else f'exited {proc.returncode}'}")
-        runs = ([("off", []), ("on", ["--thinking"]), ("reads", ["--workloads=", "--prefill", "32768,131072", "--runs", "2"])]
-                if tests else [("reads", ["--workloads=", "--prefill", "32768", "--runs", "1"])])
+        reads = ("reads", ["--workloads=", "--prefill", "32768,131072", "--runs", "2"])
+        runs = ([("off", []), ("on", ["--thinking"]), reads] if tests is True else [reads, ("off", [])] if tests else
+                [("reads", ["--workloads=", "--prefill", "32768", "--runs", "1"])])
         for part, args in runs if up else ():
             if proc.poll() is not None:
                 break
@@ -357,7 +373,8 @@ def evals():
 
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
-         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live, "inkling-late": inkling_late,
+         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
+         "strict-chunks": strict_chunks, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
