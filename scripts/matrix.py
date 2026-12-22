@@ -332,6 +332,11 @@ def main():
             except Exception as e:  # never lose a run over a log parse
                 log(f"  engine facts unavailable: {e}")
             session["vram_used_after_load_mib"] = entry["vram_used_after_load_mib"]
+            session["server_gpu_mib"] = common.gpu_mib()
+            if held["facts"].get("vram_free_mib") and (over := vram_over_hold(held["facts"])):
+                session["vram_over_hold"] = over
+                raise RuntimeError(f"{over}: Windows pages memory between them, so this run measures no such card. Give "
+                                   "the engine a smaller GPU share (--n-cpu-moe, -fitt).")
             log(f"ready in {entry['load_s']}s: {model}  VRAM used {entry['vram_used_after_load_mib']} MiB, "
                 f"RAM free {entry['after_load']['ram_free_mib']} MiB")
             for ln in entry["placement"]:
@@ -429,6 +434,23 @@ SIZES_ITSELF = {"basalt"}  # engines that place their weights by the free VRAM a
 PAGED_MIB = 256  # page file data grown during a session's tests: paging wrote at least that to the SSD
 
 
+def vram_over_hold(facts):
+    """Why a server under a VRAM hold is no measure of a card with that much free ("" if it is): it took more dedicated
+    VRAM than was free, or Windows evicted part of the hold to make room for it. llama.cpp's --fit doesn't see the
+    hold's allocation and wrote 3-6 tok/s that way (BIBLE B-316); Basalt sizes itself under it."""
+    free, ballast = facts.get("vram_free_mib"), facts.get("ballast_gpu_mib")
+    server = common.gpu_mib()
+    if not free or not server:
+        return ""
+    if server["dedicated"] > free:
+        return f"the server holds {server['dedicated']} MiB of dedicated VRAM with {free} MiB free under the hold"
+    now = common.gpu_mib([facts["ballast_pid"]]) if ballast else None
+    if now and now["dedicated"] < ballast["dedicated"] - 256:
+        return (f"Windows evicted {ballast['dedicated'] - now['dedicated']} MiB of the VRAM hold to make room for the server "
+                f"({server['dedicated']} MiB dedicated, {free} MiB was free)")
+    return ""
+
+
 def hold_memory(vram_free_gib, ram_avail_gib, log):
     """Hold VRAM and RAM before a server starts, so it sizes itself as on a machine with only this much free. Returns
     {"procs": [...] to stop after the session, "facts": {...} for the session}."""
@@ -441,6 +463,7 @@ def hold_memory(vram_free_gib, ram_avail_gib, log):
                                    "--minutes", "720"], stdout=subprocess.PIPE, text=True)
             facts["vram_line"] = vb.stdout.readline().rstrip() or "vram ballast: no output"
             procs.append(vb)
+            facts["ballast_pid"], facts["ballast_gpu_mib"] = vb.pid, common.gpu_mib([vb.pid])
         facts["vram_free_mib"] = common.gpu_free_mib()
         log(f"  holding VRAM: {facts.get('vram_line', 'nothing to hold')}; free now {facts['vram_free_mib']} MiB")
     if ram_avail_gib:
@@ -475,6 +498,8 @@ def ssd_class(disk, placed, engine, on_ssd):
     expert slots than have a RAM copy, so the rest are re-read from the file; any reads with the table in RAM; or reads
     at expert size), or "unexplained reads" (an engine whose table placement isn't known)."""
     kib, lend, borrow = disk.get("read_kib_per_token") or 0, engine.get("lend_ram_copies"), engine.get("prompt_borrow_slots")
+    if kib < 0:  # stored before disk_in_tests checked for a restart: the server's counters reset mid-run
+        return "not measured"
     if placed.get("ssd_gib") or kib >= TABLE_KIB or (kib >= NO_SSD_KIB and (on_ssd is False or (lend is not None and borrow and lend < borrow))):
         return "weights"
     if kib < NO_SSD_KIB:
@@ -496,7 +521,7 @@ def session_ssd(session, cfg):
             d["page_file_grew_mib"] = end - start
             if end - start >= PAGED_MIB and d["ssd"] in ("none", "lookup table"):
                 d["ssd"] = "paging"
-        d["no_ssd"] = d["ssd"] == "none"
+        d["no_ssd"] = None if d["ssd"] == "not measured" else d["ssd"] == "none"
     return d
 
 
@@ -505,6 +530,9 @@ def disk_in_tests(before, after, placed, tokens, engine=None, on_ssd=None):
     and what that was (ssd_class). The no-SSD rule passes only on "none"."""
     read, written = (after[k] - before[k] for k in ("read_bytes", "write_bytes"))
     out = {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens, "table_on_ssd": on_ssd}
+    gone = sorted(set(before.get("pids", [])) - set(after.get("pids", [])))
+    if gone or read < 0:  # a server process ended (a restart): its reads left the count, so this is no measure
+        return {**out, "ssd": "not measured", "no_ssd": None, "ended_pids": gone}
     if not tokens:  # a load-only start: only the placement can say
         return {**out, "ssd": "weights" if placed.get("ssd_gib") else "not measured",
                 "no_ssd": False if placed.get("ssd_gib") else None}
@@ -522,7 +550,11 @@ def disk_in_reads(before, after, tokens):
     engine keeps it on the SSD, otherwise weights (Basalt re-reads the experts it lent to a prompt chunk and has no RAM
     copy of)."""
     read = after["read_bytes"] - before["read_bytes"]
-    return {"read_gib": round(read / 2**30, 2), "prompt_tokens": tokens, "read_kib_per_prompt_token": round(read / 1024 / tokens, 2)}
+    out = {"read_gib": round(read / 2**30, 2), "prompt_tokens": tokens}
+    gone = sorted(set(before.get("pids", [])) - set(after.get("pids", [])))
+    if gone or read < 0:  # a server process ended: as in disk_in_tests
+        return {**out, "ended_pids": gone}
+    return {**out, "read_kib_per_prompt_token": round(read / 1024 / tokens, 2)}
 
 
 def save_json(data, path):
@@ -551,8 +583,8 @@ def write_md(data, path):
             r = e.get(f"reasoning_{rmode}")
             av = bench.averages(r) if r else {"tasks": 0}
             if av["tasks"] == len(bench.ALL):
-                disk = [session_ssd(ss, e.get("config", {})) for ss in e.get("sessions", [])
-                        if "read_kib_per_token" in ss.get("disk_in_tests", {})]
+                disk = [d for d in (session_ssd(ss, e.get("config", {})) for ss in e.get("sessions", [])
+                                    if "read_kib_per_token" in ss.get("disk_in_tests", {})) if d["ssd"] != "not measured"]
                 rank = {"weights": 3, "paging": 2, "unexplained reads": 1}
                 worst = max(disk, key=lambda d: (rank.get(d["ssd"], 0), d["read_kib_per_token"])) if disk else None
                 ssd = ("yes" if worst["ssd"] == "none" else f"**no**: {worst['ssd']}") + \

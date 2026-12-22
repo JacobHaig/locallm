@@ -58,7 +58,8 @@ def points():
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         for key, e in data.get("results", {}).items():
-            sessions = [s for s in e.get("sessions", []) if "read_kib_per_token" in s.get("disk_in_tests", {})]
+            sessions = [s for s in e.get("sessions", []) if "read_kib_per_token" in s.get("disk_in_tests", {})
+                        and matrix.session_ssd(s, e.get("config", {}))["ssd"] != "not measured"]
             if not sessions:
                 continue
             s = sessions[-1]

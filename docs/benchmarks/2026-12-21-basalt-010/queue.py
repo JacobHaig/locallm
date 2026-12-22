@@ -27,6 +27,14 @@ tiers-gguf The GGUF engines that passed the no-SSD check, as on a 10 GB card wit
            free, RAM left alone; --hold-any-engine). They take a fixed amount of RAM; by what they took at full memory
            plus the experts a 10 GB card can't hold they fit 21 GiB (llama.cpp ~16, L0xRE ~13: computed). With 16 GB of
            RAM they need more than there is: not run (it would page).
+tiers-gguf2 tiers-gguf again with each engine's GPU share set by hand: llama.cpp's --fit didn't see the VRAM hold and took
+           8,965 MiB with 8,476 free (3-6 write tok/s, BIBLE B-316). gguf_layers.py reads the file's tensor table: 16.77 GiB
+           of experts in 41 layers (419 MiB each); with --n-cpu-moe 32 the GPU keeps 6.10 GiB of weights (+ ~1.6 GiB KV,
+           drafter and buffers: L0xRE took ~12.6 GiB at 20, i.e. 10.97 of weights). matrix.py now stops a held run whose
+           server takes more dedicated VRAM than was free, or makes Windows evict the hold; then 34, then 36.
+strict-live `make strict` as a person runs it (start.py, the SSD guard on; Basalt's --open dropped so no browser opens):
+           the six tasks off and on and 32K / 135K reads through bench.py. Then with 16K prompt chunks (more borrowed
+           slots than the RAM copy covers), where the guard must stop the server.
 inkling-late  Inkling 2 Mini's runs from `small` and `tiers`: its download hung in `hf` (0 bytes in 69 minutes) and was
            fetched again with curl while the queue went on.
 engines    FLYX v0.4.1 (new: one Windows program, the n-gram table in RAM with --ple host), L0xRE v0.1.8.2 and llama.cpp
@@ -159,6 +167,80 @@ def tiers_gguf():
     matrix("tier-vram8.5-l0xre", "l0xre:h2h", "v0.1.8.2", "-vram8.5", "", *TASKS, *hold, runtime="l0xre-v0.1.8.2")
 
 
+def over_hold(key):
+    """The VRAM-hold verdict matrix.py stored for the last session of `key` ("" if it fit)."""
+    import json
+    with open(os.path.join(HERE, "matrix.json"), encoding="utf-8") as f:
+        sessions = json.load(f)["results"].get(key, {}).get("sessions") or [{}]
+    return sessions[-1].get("vram_over_hold", "")
+
+
+def tiers_gguf2():
+    hold = ["--prefill", "32768", "--hold-vram-free-gib", "8.5", "--hold-any-engine"]
+    for stack, config, version, runtime, base in (("llamacpp", "llamacpp:h2h", "b13569", "llamacpp-b13569", "--fit off -ngl all"),
+                                                  ("l0xre", "l0xre:h2h", "v0.1.8.2", "l0xre-v0.1.8.2", "")):
+        for n in (32, 34, 36):
+            tag = f"-vram8.5-ncm{n}"
+            matrix(f"tier-vram8.5-{stack}-ncm{n}", config, version, tag, f"{base} --n-cpu-moe {n}".strip(), *TASKS, *hold,
+                   runtime=runtime)
+            why = "" if DRY else over_hold(f"{config}@{version}{tag}")
+            if not why:
+                break
+            say(f"--n-cpu-moe {n} is over the hold ({why}); next: more layers' experts in RAM")
+
+
+# start.py's strict preset without Basalt's --open (a browser tab on the user's desktop); everything else as `make strict`
+STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
+          "start.PRESETS['strict'] = (w, o, f.replace(' --open', '')); sys.argv = ['start.py', 'strict', *sys.argv[1:]]; "
+          "sys.exit(start.main())")
+
+
+def strict_live():
+    import urllib.request
+    for name, extra, tests in (("strict-live", "", True), ("strict-live-c16384", "--prefill 16384", False)):
+        t = time.time()
+        while common.ram_available_gib() < 19.0 and time.time() - t < 3600:
+            time.sleep(30)
+        io0 = common.server_io()
+        say(f"start {name}: start.py strict {extra}; RAM available {common.ram_available_gib()} GiB")
+        if DRY:
+            continue
+        log = open(os.path.join(HERE, f"console-{name}.log"), "w", encoding="utf-8")
+        proc = subprocess.Popen([sys.executable, "-u", "-c", STRICT, *([f"--engine-args={extra}"] if extra else [])], cwd=REPO,
+                                stdout=log, stderr=subprocess.STDOUT)
+        up, t = False, time.time()
+        while proc.poll() is None and time.time() - t < 900 and not up:
+            try:
+                urllib.request.urlopen("http://127.0.0.1:8090/v1/models", timeout=5)
+                up = True
+            except Exception:
+                time.sleep(5)
+        say(f"{name}: {'answering' if up else 'not answering'} after {time.time() - t:.0f}s; start.py "
+            f"{'running' if proc.poll() is None else f'exited {proc.returncode}'}")
+        runs = ([("off", []), ("on", ["--thinking"]), ("reads", ["--workloads=", "--prefill", "32768,131072", "--runs", "2"])]
+                if tests else [("reads", ["--workloads=", "--prefill", "32768", "--runs", "1"])])
+        for part, args in runs if up else ():
+            if proc.poll() is not None:
+                break
+            say(f"{name}: bench.py {part}")
+            subprocess.call([sys.executable, "-u", os.path.join("scripts", "bench.py"), *(["--workloads", "all"] if part != "reads" else []),
+                             *args, "--save-dir", os.path.join(HERE, "games"), "--json", os.path.join(HERE, f"{name}-{part}.json")],
+                            cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
+        time.sleep(15)  # the guard polls every 2 s
+        io1 = common.server_io()
+        log.flush()
+        with open(os.path.join(HERE, f"console-{name}.log"), encoding="utf-8", errors="replace") as f:
+            guard = [ln.strip() for ln in f if ln.startswith("SSD guard")]
+        say(f"{name}: start.py {'running' if proc.poll() is None else f'exited {proc.returncode}'}; server file reads "
+            f"{(io1['read_bytes'] - io0['read_bytes']) / 2**20:.0f} MiB since start (load included); guard: {' | '.join(guard) or 'nothing'}")
+        common.stop_servers()
+        try:
+            proc.wait(120)
+        except subprocess.TimeoutExpired:
+            common.kill_tree(proc.pid)
+        log.close()
+
+
 def inkling_late():
     name, config, model, runtime = SMALL[0]
     matrix(f"place-{name}", config, "v0.10.0", "-place", "", "--load-only", gib=12)
@@ -275,7 +357,7 @@ def evals():
 
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
-         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "inkling-late": inkling_late,
+         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 

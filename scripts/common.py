@@ -2,6 +2,7 @@
 Windows and Linux (the Linux side has only been dry-run: no Linux PC with this card here yet).
 """
 
+import csv
 import ctypes
 import glob
 import hashlib
@@ -463,18 +464,39 @@ def kill_tree(pid):
             pass
 
 
+def server_pids():
+    """This repo's servers: processes whose program file is under <HOME>/runtime."""
+    root = os.path.normcase(os.path.abspath(RUNTIME)) + os.sep
+    return sorted(pid for pid, path in processes().items() if os.path.normcase(path).startswith(root))
+
+
+def gpu_mib(pids=None):
+    """Dedicated and shared GPU memory in MiB of these processes (default: this repo's servers), summed, from Windows'
+    GPU Process Memory counters (nvidia-smi shows N/A per process under WDDM); None elsewhere."""
+    if not WIN:
+        return None
+    pids = set(server_pids() if pids is None else pids)
+    out = subprocess.run(["typeperf", r"\GPU Process Memory(*)\Dedicated Usage", r"\GPU Process Memory(*)\Shared Usage",
+                          "-sc", "1"], capture_output=True, text=True).stdout
+    rows = [r for r in csv.reader(out.splitlines()) if len(r) > 1]
+    total = {"dedicated": 0.0, "shared": 0.0}
+    for head, value in zip(rows[0][1:], rows[1][1:]) if len(rows) > 1 else ():
+        m = re.search(r"pid_(\d+)_.*\\(Dedicated|Shared) Usage$", head)
+        if m and int(m[1]) in pids and value.strip():
+            total[m[2].lower()] += float(value) / 2**20
+    return {k: round(v) for k, v in total.items()}
+
+
 class _IoCounters(ctypes.Structure):
     _fields_ = [(n, ctypes.c_ulonglong) for n in ("reads", "writes", "others", "read_bytes", "write_bytes", "other_bytes")]
 
 
 def server_io():
     """Bytes this repo's servers (processes under <HOME>/runtime) have read and written so far, summed: their own file
-    reads, such as weights streamed from the SSD. Paging (mapped files, the page file) is not in it."""
-    root = os.path.normcase(os.path.abspath(RUNTIME)) + os.sep
-    out = {"read_bytes": 0, "write_bytes": 0}
-    for pid, path in processes().items():
-        if not os.path.normcase(path).startswith(root):
-            continue
+    reads, such as weights streamed from the SSD. Paging (mapped files, the page file) is not in it. "pids": the processes
+    counted; one that is gone by a later call took its counts with it (a restart), so a difference is not a delta."""
+    out = {"read_bytes": 0, "write_bytes": 0, "pids": server_pids()}
+    for pid in out["pids"]:
         if WIN:
             k = ctypes.WinDLL("kernel32")
             k.OpenProcess.restype = wintypes.HANDLE
