@@ -30,6 +30,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | llamacpp:h2h@b13569 | on | 103 | 99 | 6/6 | yes (0 KiB/token) |
 | betelgeuse:h2h@c4a4d2f-lazyoff | off | 163 | 155 | 6/6 | **no**: paging (0 KiB/token) |
 | betelgeuse:h2h@c4a4d2f-lazyoff | on | 123 | 120 | 6/6 | **no**: paging (0 KiB/token) |
+| inkling:long@v0.10.0 | off | 236 | 227 | 6/6 | yes (0 KiB/token) |
+| inkling:long@v0.10.0 | on | 239 | 234 | 6/6 | yes (0 KiB/token) |
+| muse3:long@f4f4a07 | off | 69 | 65 | 6/6 | yes (0 KiB/token) |
+| muse3:long@f4f4a07 | on | 68 | 66 | 6/6 | yes (0 KiB/token) |
+| muse25:long@f4f4a07 | off | 297 | 258 | 6/6 | yes (0 KiB/token) |
+| muse25:long@f4f4a07 | on | 209 | 201 | 6/6 | yes (0 KiB/token) |
 | nvfp4:long@v0.10.0-vram8.5 | off | 258 | 241 | 6/6 | **no**: weights (788 KiB/token) |
 | nvfp4:long@v0.10.0-vram8.5 | on | 210 | 197 | 6/6 | **no**: weights (788 KiB/token) |
 | stq4:long@v0.10.0-vram8.5 | off | 294 | 279 | 6/6 | **no**: weights (77 KiB/token) |
@@ -81,6 +87,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | llamacpp:h2h@b13569 | on | 69 | 90 | 115 | 127 | 108 | 2784 (-) | 26s | 3/3 | 37 / 112 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | off | 90 | 132 | 160 | 252 | 166 | 2287 (-) | 14s | 3/3 | 70 / 125 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | on | 97 | 107 | 111 | 169 | 127 | 3492 (-) | 28s | 3/3 | 70 / 130 |
+| inkling:long@v0.10.0 | off | 166 | 233 | 266 | 252 | 239 | 5804 (4100) | 23s | 2/3 | 96 / 211 |
+| inkling:long@v0.10.0 | on | 152 | 239 | 243 | 279 | 233 | 11521 (9913) | 50s | 3/3 | 97 / 225 |
+| muse3:long@f4f4a07 | off | 70 | 69 | 69 | 69 | 68 | 2175 (178) | 32s | 3/3 | 98 / 337 |
+| muse3:long@f4f4a07 | on | 69 | 68 | 69 | 68 | 67 | 9647 (8302) | 144s | 3/3 | 99 / 340 |
+| muse25:long@f4f4a07 | off | 124 | 275 | 353 | 428 | 293 | 1898 (343) | 7s | 3/3 | 97 / 323 |
+| muse25:long@f4f4a07 | on | 127 | 188 | 258 | 277 | 199 | 13452 (11718) | 64s | 3/3 | 98 / 337 |
 | nvfp4:long@v0.10.0-vram8.5 | off | 185 | 218 | 265 | 418 | 220 | 2307 (0) | 11s | 3/3 | 92 / 123 |
 | nvfp4:long@v0.10.0-vram8.5 | on | 155 | 200 | 198 | 281 | 194 | 5282 (3647) | 27s | 3/3 | 93 / 136 |
 | stq4:long@v0.10.0-vram8.5 | off | 186 | 230 | 328 | 462 | 266 | 2010 (0) | 8s | 2/3 | 94 / 148 |
@@ -134,6 +146,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | llamacpp:h2h@b13569 | on | 23,398 | 2,100 | 109 | 94 | 94 | 11.1s | 86s | 8017 (-) | 3/3 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | off | 23,399 | 5,957 | 176 | 141 | 141 | 3.9s | 22s | 3256 (-) | 3/3 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | on | 23,400 | 5,939 | 127 | 121 | 121 | 3.9s | 106s | 12156 (-) | 3/3 |
+| inkling:long@v0.10.0 | off | 30,204 | 7,964 | 262 | 224 | 56 | 3.8s | 27s | 6144 (4608) | 2/3 |
+| inkling:long@v0.10.0 | on | 30,205 | 7,938 | 291 | 276 | 42 | 3.8s | 76s | 21142 (18000) | 3/3 |
+| muse3:long@f4f4a07 | off | 22,058 | 2,621 | 66 | 53 | 41 | 8.4s | 44s | 2311 (506) | 3/3 |
+| muse3:long@f4f4a07 | on | 22,061 | 2,617 | 65 | 63 | 18 | 8.4s | 204s | 12774 (9199) | 3/3 |
+| muse25:long@f4f4a07 | off | 22,059 | 2,584 | 307 | 146 | 118 | 8.5s | 16s | 2285 (491) | 3/3 |
+| muse25:long@f4f4a07 | on | 22,058 | 2,586 | 208 | 185 | 46 | 8.5s | 84s | 16951 (12766) | 3/3 |
 | nvfp4:long@v0.10.0-vram8.5 | off | 23,399 | 10,426 | 245 | 217 | 217 | 2.2s | 16s | 3295 (0) | 3/3 |
 | nvfp4:long@v0.10.0-vram8.5 | on | 23,399 | 10,913 | 232 | 217 | 109 | 2.1s | 34s | 7288 (3639) | 3/3 |
 | stq4:long@v0.10.0-vram8.5 | off | 23,401 | 7,726 | 292 | 233 | 233 | 3.0s | 15s | 3519 (0) | 3/3 |
@@ -189,6 +207,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | betelgeuse:h2h@c4a4d2f-lazyoff | 3,991 | 5,098 | 5,499 | 0.8s |
 | betelgeuse:h2h@c4a4d2f-lazyoff | 32,971 | 5,613 | 5,775 | 5.9s |
 | betelgeuse:h2h@c4a4d2f-lazyoff | 61,298 | 6,112 | 6,154 | 10.0s |
+| inkling:long@v0.10.0 | 25,876 | 8,041 | 8,217 | 3.2s |
+| inkling:long@v0.10.0 | 106,455 | 6,617 | 6,680 | 16.1s |
+| muse3:long@f4f4a07 | 26,014 | 2,595 | 2,617 | 10.0s |
+| muse3:long@f4f4a07 | 106,593 | 2,122 | 2,125 | 50.2s |
+| muse25:long@f4f4a07 | 26,012 | 2,562 | 2,577 | 10.2s |
+| muse25:long@f4f4a07 | 106,595 | 2,097 | 2,100 | 50.8s |
 | nvfp4:long@v0.10.0-vram8.5 | 32,971 | 12,814 | 13,157 | 2.6s |
 | stq4:long@v0.10.0-vram8.5 | 32,972 | 7,658 | 7,775 | 4.3s |
 | stq25:long@v0.10.0-vram8.5 | 32,972 | 6,211 | 6,311 | 5.4s |
@@ -223,6 +247,18 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | llamacpp:h2h@b13569 | on | math500 | 49/50 | 98.0% | 128 | 109 | 347 (-) | 0 | 0 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | off | math500 | 45/50 | 90.0% | 186 | 151 | 233 (-) | 1 | 0 |
 | betelgeuse:h2h@c4a4d2f-lazyoff | on | math500 | 50/50 | 100.0% | 182 | 147 | 360 (-) | 0 | 0 |
+| inkling:long@v0.10.0 | off | math500 | 49/50 | 98.0% | 270 | 243 | 454 (363) | 0 | 0 |
+| inkling:long@v0.10.0 | off | humaneval | 48/50 | 96.0% | 310 | 236 | 470 (306) | 1 | 0 |
+| inkling:long@v0.10.0 | on | math500 | 50/50 | 100.0% | 275 | 255 | 608 (512) | 0 | 0 |
+| inkling:long@v0.10.0 | on | humaneval | 50/50 | 100.0% | 271 | 235 | 640 (454) | 0 | 0 |
+| muse3:long@f4f4a07 | off | math500 | 48/50 | 96.0% | 70 | 65 | 243 (132) | 0 | 0 |
+| muse3:long@f4f4a07 | off | humaneval | 50/50 | 100.0% | 70 | 64 | 238 (71) | 0 | 0 |
+| muse3:long@f4f4a07 | on | math500 | 49/50 | 98.0% | 69 | 67 | 798 (720) | 0 | 0 |
+| muse3:long@f4f4a07 | on | humaneval | 50/50 | 100.0% | 69 | 67 | 900 (762) | 0 | 0 |
+| muse25:long@f4f4a07 | off | math500 | 49/50 | 98.0% | 396 | 250 | 226 (136) | 0 | 0 |
+| muse25:long@f4f4a07 | off | humaneval | 49/50 | 98.0% | 416 | 252 | 241 (72) | 0 | 0 |
+| muse25:long@f4f4a07 | on | math500 | 49/50 | 98.0% | 276 | 228 | 804 (729) | 0 | 0 |
+| muse25:long@f4f4a07 | on | humaneval | 49/50 | 98.0% | 292 | 210 | 817 (685) | 0 | 0 |
 | nvfp4:long@v0.10.0-evals | off | humaneval | 152/164 | 92.7% | 752 | 354 | 161 (0) | 0 | 0 |
 | nvfp4:long@v0.10.0-evals | off | math500 | 472/500 | 94.4% | 595 | 478 | 333 (0) | 9 | 0 |
 | nvfp4:long@v0.10.0-evals | off | aime25 | 12/30 | 40.0% | 568 | 536 | 1506 (0) | 2 | 0 |

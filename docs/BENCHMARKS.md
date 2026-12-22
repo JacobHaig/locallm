@@ -50,6 +50,8 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | Betelgeuse c4a4d2f · UD-IQ4_XS · 64K, n-gram table in RAM (`--lazy-mode off`), 22.6 GiB free; paged 287 MiB | 90 | 132 | 160 | 252 | 166 | 5,957 (23K); 5,613 (33K); 6,112 (61K) | 1.7 GB |
 | 2026-12-21 | FLYX v0.4.1 · UD-IQ4_XS · 64K, fp8 KV, table in RAM, 21.0 GiB free; paged 1,705 MiB, failed with reasoning on | 90 | 100 | 120 | 167 | 113 | 3,681 (23K) | 1.7 GB |
 | 2026-12-21 | Basalt v0.10.0 · **STQ 4.0** · long, 8K chunks, 22.1–22.4 GiB free (`@v0.10.0-1..2`, 2 starts, the faster shown) | 235 | 409 | 534 | 752 | 439 | 7,984 (33K); 8,200 (135K) | 1.8 GB |
+| 2026-12-21 | Basalt v0.10.0 · **Inkling 2 Mini** NVFP4-MX8 · 256K, 19.9 GiB free; **no SSD reads** | 166 | 233 | 266 | 252 | 239 | 8,041 (26K); 6,617 (106K) | 1.1 GB |
+| 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 STQ 2.5** (dense, DFlash 2, int8 KV) · 135,168-token context, 19.1 GiB free; **no SSD reads** | 124 | 275 | 353 | **428** | 293 | 2,562 (26K); 2,097 (107K) | 1.1 GB |
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 30B STQ 3.0** (dense, `--spec 0`, int8 KV) · 160K, **7 GiB of RAM held**; no SSD reads | 70 | 70 | 70 | 69 | 69 | – (see 16:04) | 0.9 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
@@ -71,6 +73,79 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-21 (19:20): smaller models keep the SSD out on this PC: Muse Glimmer STQ 2.5 writes 297 tok/s, Inkling 2 Mini 236 (Qwen4 under the same rule: 92)
+
+**Question.** No Qwen4 setup has passed the strict no-SSD rule faster than L0xRE's 92 write tok/s. Do smaller models
+that fit this card whole or nearly do better, and do they answer as well? (The first attempt at 14:25 stopped at start:
+`serve.py` passed them Qwen4's `--ple-io`, [B-297](BIBLE.md).)
+
+**How to read the numbers.** As at 16:04: write tok/s = (output tokens − 1) ÷ seconds from the first to the last output
+token, total tok/s = output tokens ÷ the whole request, read tok/s = prompt tokens ÷ seconds to the first output token,
+that wait beside it; higher is better except the wait. Averages are the mean over the six tasks of each task's median (3
+runs). "No SSD": under 4 KiB of file reads per generated token and under 256 MiB added to the page file. Each model
+counts tokens its own way: the 32,970- and 135,185-token Qwen4 prompts are 25,877 and 106,455 tokens for Inkling, 26,014
+and 106,593 for Muse.
+
+**Inputs.** One start each, the user's apps open, 17:15–19:20.
+- **Inkling 2 Mini** (Thinking Machines; Basalt's NVFP4-MX8 pack, 19.6 GB, KLD 0.00297): Basalt v0.10.0, 262,144-token
+  context, nvfp4 KV, its drafter; 19.9 GiB of RAM available, 1.1 GB of VRAM in use. Basalt placed 6.6 GiB on the card and
+  10.4 GiB of experts in RAM (6.7 GiB available after load).
+- **Muse Glimmer 1.5 30B STQ 3.0** (Meta, dense; 14.9 GB, KLD 0.0638): Basalt main f4f4a07, 163,840 tokens, int8 KV,
+  `--spec 0` (no drafter: with it the pack doesn't fit); 19.7 GiB, 1.0 GB. All 10.5 GiB of weights on the card.
+- **Muse Glimmer 1.5 30B STQ 2.5** (13.3 GB, KLD 0.1201): Basalt main f4f4a07, 135,168 tokens, int8 KV, its DFlash 2
+  drafter, `--vram-reserve-mib 700`; 19.1 GiB, 1.1 GB. All 10.7 GiB on the card; it took 3.0 GiB of RAM at load, 4.6 by the end.
+
+Tasks as at 09:50; MATH-500 and HumanEval are their first 50 problems. Qwen4 NVFP4's figures are 09:50's and 17:14's.
+
+**Reading.**
+
+| Model | ~26K-token prompt | ~106K-token prompt |
+|---|---:|---:|
+| Inkling 2 Mini | 8,041 read tok/s (3.2 s) | 6,617 (16.1 s) |
+| Muse STQ 3.0 | 2,595 (10.0 s) | 2,122 (50.2 s) |
+| Muse STQ 2.5 | 2,562 (10.2 s) | 2,097 (50.8 s) |
+| *Qwen4 NVFP4, table on the SSD (32,970 / 135,185 tokens)* | *19,259 (1.7 s)* | *19,521 (6.9 s)* |
+
+**Writing** (average write / total tok/s; per task write tok/s: prose, code, JSON, edit, game, agent):
+
+| Model | reasoning off | per task, off | reasoning on | per task, on | drafts accepted, off |
+|---|---:|---|---:|---|---|
+| Muse STQ 2.5 | **297 / 258** | 124, 275, 353, 428, 293, 307 | 209 / 201 | 127, 188, 258, 277, 199, 208 | 11–59% |
+| Inkling 2 Mini | 236 / 227 | 166, 233, 266, 252, 239, 262 | **239 / 234** | 152, 239, 243, 279, 233, 291 | 38–90% |
+| Muse STQ 3.0 | 69 / 65 | 70, 69, 69, 69, 68, 66 | 68 / 66 | 69, 68, 69, 68, 67, 65 | no drafter |
+| *Qwen4 NVFP4 (table on the SSD)* | *511 / 478* | *241, 448, 545, 786, 472, 535* | *380 / 364* | | |
+| *Qwen4, best with no SSD at all: L0xRE* | *92 / 87* | | *79 / 77* | | |
+
+Every game parsed except one of Inkling's three with reasoning off. Muse STQ 3.0 writes the same ~69 tok/s on every task:
+a dense 30B with no drafter reads all its weights for each token (inferred: memory-bound, 16:04). Its drafter takes STQ 2.5 to 124–428.
+
+**Accuracy** (first 50 problems; one start, so a problem or two is noise):
+
+| Model | MATH-500 off / on | HumanEval off / on |
+|---|---:|---:|
+| Inkling 2 Mini | 49 / 50 | 48 / 50 |
+| Muse STQ 3.0 | 48 / 49 | 50 / 50 |
+| Muse STQ 2.5 | 49 / 49 | 49 / 49 |
+| *Qwen4 NVFP4, v0.10.0 (17:14, the same 50 of the full runs)* | *47 / 50* | *49 / 50* |
+
+All four are at the ceiling of these 50 problems; they don't separate the models. Artificial Analysis rates the
+full-precision models Muse 31, Qwen4 24, Inkling 19 (config/pins.json), on harder sets than these.
+
+**SSD and memory.** All three read 0.0 KiB from files per generated token; the page file shrank (−42 to −147 MiB): **all
+pass**. Inkling leaves the desktop 6.7 GiB after load and 5.6 at the end; the Muse packs 14.5–15.6 GiB at the end.
+
+**The tier table** (`make fit ARGS='--machines'`, strict) now has, for this PC, Muse STQ 2.5 (297 / 258), Inkling 2
+Mini (236 / 227), L0xRE (92 / 87) and Muse STQ 3.0 (69 / 66); for a 5080 with 16 GB of RAM, Muse STQ 2.5 and 3.0. STQ
+3.0 was measured with 7 GiB of RAM held (16:04); STQ 2.5 is credited there by the RAM it took (4.6 GiB, plus 2 GiB: 6.6 needed), not
+by a held run. A busy desktop and the 3080 rows have nothing yet (`tiers-small`, `tiers-gguf` are running).
+
+**Decision.** For the strict rule on this PC, the fastest setups are now other models: Muse Glimmer STQ 2.5 writes
+3.2× and Inkling 2 Mini 2.6× as fast as the best strict Qwen4 setup, both read nothing from the SSD, and both score as
+Qwen4 does on these sets. Qwen4 NVFP4 with its table read from the SSD remains 1.7–2.2× faster again and reads long
+prompts 3–9× faster. Which way to go is the open no-SSD question (ROADMAP phase 4). Raw data:
+[benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/) (`console-inkling.log`, `console-muse3.log`,
+`console-muse25.log`, `evals/`).
 
 ## 2026-12-21 (17:14): Basalt v0.10.0 becomes `daily`: 40 of 40 games without a loop, same accuracy
 
