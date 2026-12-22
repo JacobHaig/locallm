@@ -557,7 +557,7 @@ chunks (serve.py's rule from 19 GiB). 19.7–20.4 GiB available in Windows at ea
 Per start, the averages were 516 / 511 / 498 write tok/s (v0.10.0) against 476 / 460 / 458 (v0.8.0) with reasoning off.
 Every game parsed (18 of 18); one v0.10.0 game with reasoning on thought for 23,493 tokens before its code.
 
-**Why.** Corrected 2026-12-21 20:10 (the first version said v0.8.0 never pinned and v0.10.0 always did; the engine facts
+**Why.** Corrected 2026-12-21 19:58 (the first version said v0.8.0 never pinned and v0.10.0 always did; the engine facts
 say otherwise). Whether Basalt page-locks its RAM copy of the experts followed the copy's size, not the version: copies of
 10.78–11.33 GiB were locked (v0.10.0 starts 1 and 2, v0.8.0 start 1), copies of 11.83–11.84 GiB were refused and kept
 pageable ("registered 11274 MiB in 11 ranges ... CUDA registration refused (over the pin budget)"; v0.10.0 start 3,
