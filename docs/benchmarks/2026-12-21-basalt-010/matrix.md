@@ -366,3 +366,5 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | betelgeuse:h2h@v0.10.1 | off | math500 | 0/50 | 0.0% | - | 0 | - (-) | 0 | 5 |
 | strata:long@v0.2.37 | off | math500 | 44/50 | 88.0% | 116 | 103 | 214 (0) | 3 | 0 |
 | strata:long@v0.2.37 | on | math500 | 50/50 | 100.0% | 118 | 103 | 372 (126) | 0 | 0 |
+| nvfp4:long@v0.10.0-evals-aime-on | on | aime25 | 29/30 | 96.7% | 546 | 508 | 3840 (3210) | 0 | 0 |
+| nvfp4:long@v0.10.0-evals-aime-on | on | humaneval | 156/164 | 95.1% | 661 | 422 | 266 (60) | 0 | 0 |

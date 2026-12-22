@@ -384,7 +384,9 @@ def humaneval_code(text, entry_point):
 def humaneval_check(problem, code, timeout=15):
     """Run the dataset's tests on the model's function in a fresh `python -I`. Returns (passed, last error line)."""
     # The prompt first (its imports and helpers; `pass` closes the stub), then the model's function replaces the stub.
-    program = (GUARD + "\n" + problem["prompt"] + "    pass\n\n" + code + "\n\n" + problem["test"] +
+    # `__name__` is not "__main__", as in the reference harness (an exec in fresh globals): a reply that ends in
+    # `if __name__ == "__main__": doctest.testmod()` would otherwise import doctest, which fails under GUARD.
+    program = (GUARD + "__name__ = 'candidate'\n" + problem["prompt"] + "    pass\n\n" + code + "\n\n" + problem["test"] +
                f"\n\ncheck({problem['entry_point']})\n")
     with tempfile.TemporaryDirectory(prefix="locallm-he-") as d:
         path = os.path.join(d, "check.py")
@@ -528,14 +530,16 @@ def selftest():
     wrong = humaneval_check(rows[0], rows[0]["prompt"] + "    return not " + rows[0]["entry_point"] + "\n")[0]
     # Deleting its own (existing) script file would succeed without GUARD; with it, os.remove is None and the check fails.
     guarded = humaneval_check(rows[0], "import os\nos.remove(__file__)\n" + rows[0]["prompt"] + rows[0]["canonical_solution"])[0]
+    main = humaneval_check(rows[0], rows[0]["prompt"] + rows[0]["canonical_solution"] +
+                           '\nif __name__ == "__main__":\n    import doctest\n    doctest.testmod()\n')[0]
     print(f"humaneval: {n}/{len(rows)} canonical solutions pass; a wrong one {'passes' if wrong else 'fails'}; "
-          f"os.remove {'runs' if guarded else 'is refused'}")
-    good &= n == len(rows) and not wrong and not guarded
+          f"os.remove {'runs' if guarded else 'is refused'}; a doctest main block {'is skipped' if main else 'fails the check'}")
+    good &= n == len(rows) and not wrong and not guarded and main
     print("self-test", "passed" if good else "FAILED")
     return good
 
 
-def regrade(matrix_path, sets=("math500", "aime25")):
+def regrade(matrix_path, sets=("math500", "aime25", "humaneval")):
     """Grade the saved answers again with this file's graders and update matrix.json (after a grader fix, so every
     run is graded the same way). Keeps the first grade as `correct_first`. Run it only when no matrix.py is writing."""
     data = json.load(open(matrix_path, encoding="utf-8"))
@@ -553,7 +557,13 @@ def regrade(matrix_path, sets=("math500", "aime25")):
                     a = answers.get(it["i"])
                     if a is None:  # a failed request: no answer saved
                         continue
-                    it["ok"], it["got"] = math_grade(a["answer"], rows[it["i"]]["answer"])
+                    row = rows[it["i"]]
+                    if name == "humaneval":
+                        it["ok"], err = humaneval_check(row, humaneval_code(a["answer"], row["entry_point"]))
+                        it.pop("err", None)
+                        it.update({"err": err} if not it["ok"] else {})
+                    else:
+                        it["ok"], it["got"] = math_grade(a["answer"], row["answer"])
                     a["ok"] = it["ok"]
                 v.setdefault("correct_first", v["correct"])
                 v["correct"] = sum(x["ok"] for x in v["items"])
@@ -576,8 +586,8 @@ def main():
     p.add_argument("--save-dir", default="bench-out", help="where each answer is written (one .jsonl per set)")
     p.add_argument("--timeout", type=float, default=1800)
     p.add_argument("--json", help="write the results here")
-    p.add_argument("--regrade", metavar="MATRIX_JSON", help="grade the saved MATH-500 / AIME answers of a matrix.py run "
-                   "again (after a grader fix) and update it; asks the server nothing")
+    p.add_argument("--regrade", metavar="MATRIX_JSON", help="grade the saved MATH-500 / AIME / HumanEval answers of a "
+                   "matrix.py run again (after a grader fix) and update it; asks the server nothing")
     p.add_argument("--selftest", action="store_true", help="check the graders against the datasets' own answers and "
                    "known cases; asks the server nothing")
     a = p.parse_args()

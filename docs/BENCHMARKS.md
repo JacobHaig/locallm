@@ -78,6 +78,52 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (03:28): Basalt v0.10.0 with reasoning on, run again: AIME 2025 29 of 30, HumanEval 158 of 164 by a fixed grader
+
+**Question.** On 2026-12-21 (17:14, B-305) v0.10.0's AIME run with reasoning on stopped after 13 problems at Basalt's
+RAM guard, and HumanEval with reasoning on scored 153 of 164 against v0.7.3's 159 and 157. With the presets' 2,048 MiB
+RAM reserve, does the AIME run finish, and is HumanEval really lower?
+
+**How to read the numbers.** Right answers out of the set (higher is better). Write tok/s is the median per problem,
+thinking tokens counted. Reasoning on samples (temperature 1.0, top-p 0.95, top-k 20), so one setup moves by a few
+problems between runs (B-175).
+
+**Inputs.** `aime-on`: `matrix.py --configs nvfp4:long --runtime basalt-v0.10.0 --engine-args "--ram-reserve-mib 2048"
+--evals aime25,humaneval --reasoning on`. NVFP4 pack, 262,144 tokens, nvfp4 KV, 16K prompt chunks, n-gram table on the
+SSD. One start at 03:16, 23.1 GiB available (22.5 GiB free), 959 MiB of VRAM in use by other apps, ready in 28 s. AIME
+2025 (30 problems, up to 40,960 output tokens), then HumanEval (164, up to 16,384).
+
+**Results.**
+
+| Set | Right | Write tok/s (median per problem) | Tokens; time | Requests refused |
+|---|---:|---:|---|---:|
+| AIME 2025 | **29 / 30** (v0.7.3 on 2026-12-14: 29) | 546 | 249,203 in 490 s (508 total tok/s) | 0 |
+| HumanEval | **158 / 164** by the fixed grader (156 as the run graded it) | 661 | 80,229 in 190 s (422 total tok/s) | 0 |
+
+Free RAM stayed at 6.4–6.5 GB for the whole run. With `serve.py`'s raised reserve (5,376 MiB) the 17:14 run had been
+refused at 5,123 MiB free; with 2,048 nothing was. AIME's one miss is problem 17.
+
+**The HumanEval grader failed correct code.** Two of the 8 misses (problems 55 `fib` and 63 `fibfib`) were right. Their
+replies end in `if __name__ == "__main__": doctest.testmod()`. The check ran the program as `__main__`, so doctest was
+imported, and doctest fails under the sandbox that disables file, process and socket calls ("TypeError: NoneType takes no
+arguments"). The reference harness runs the code in fresh globals, where `__name__` is not `"__main__"`. `evals.py` now sets
+`__name__` before the model's code, its self-test checks that a reply with that block passes, and `--regrade` re-runs
+saved HumanEval answers (B-337). Of every HumanEval miss saved in `docs/benchmarks/`, 3 had such a block and all 3 pass now:
+the two above and problem 48 in v0.7.3's second `long` run with reasoning on (2026-12-14, 157 → 158). The other 6 misses
+here are the model's own. Four fail a test assertion (91, 103, 120, 145; v0.7.3's runs missed 91, 103 and 145 too), 114
+keeps the wrong running minimum (read), and 95 names its parameter `dict` as the dataset's signature does, then calls
+`isinstance(x, dict)` on it (read).
+
+**HumanEval with reasoning on, every saved run** (fixed grader): v0.10.0 153 and 158; v0.7.3 `long` 159 and 158, `fast`
+155 and 160, `mtp` 157. v0.10.0 sits inside v0.7.3's spread. The 17:14 conclusion that v0.10.0 is lower on this set
+doesn't hold.
+
+**SSD.** 22.0 KiB of file reads per generated token, no faults: Basalt's n-gram table ("lookup table"), as in every
+NVFP4 run with the table on the SSD.
+
+Files: `console-nvfp4-v0.10.0-aime-on.log`, `server-nvfp4-long_v0.10.0-evals-aime-on.log`,
+`evals/*-nvfp4-long_v0.10.0-evals-aime-on-reason-on.jsonl` in [2026-12-21-basalt-010](benchmarks/2026-12-21-basalt-010/).
+
 ## 2026-12-22 (03:16): Strata v0.2.37 writes 1.8× and reads 1.6× faster than v0.2.32 at 256K, still a fifth of Basalt's writing, and reads ~29 KiB per generated token from the SSD
 
 **Question.** Strata v0.2.37 (2026-12-21) moved Qwen4 to its `strata-q4-lite` engine and claimed 2.36× writing on a

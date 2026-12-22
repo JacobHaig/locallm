@@ -126,8 +126,9 @@ RAM-reserve items wait for the no-SSD answer.
 0d. **Mapped-file reads (B-325)**: whole-disk bytes read and written per `matrix.py` session (`IOCTL_DISK_PERFORMANCE`;
    `/proc/diskstats` on Linux), then L0xRE and llama.cpp on the 10 GB-card profile again on a quiet machine. Until
    then their no-SSD passes (B-291, B-292, B-321) are open.
-0e. **New engine versions on the GPU**: Strata v0.2.37 and Betelgeuse v0.10.1 (pinned, B-326; Betelgeuse's Windows build
-   is sm_86 code plus PTX, so its first start compiles for sm_120), and `aime-on` again (dropped with the queue at 00:58).
+0e. **New engine versions on the GPU**: **done**. Strata v0.2.37 writes 107 tok/s at 256K and still reads the SSD
+   (B-334); Betelgeuse v0.10.1 runs through its PTX, then crashes on a 1,050-token prompt (B-333); `aime-on`: v0.10.0
+   scores AIME 29 of 30 and HumanEval 158 of 164 with reasoning on (B-336), after a HumanEval grader fix (B-337).
 1. **Basalt v0.8.0 as `serve.py`'s default too** (above), if it wins: `install.py`, `serve.py`, README, and a re-check of the
    prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
 2. **The pin-budget question on v0.8.0**: its 45% roof changes how much of the RAM copy Basalt page-locks. Re-check
