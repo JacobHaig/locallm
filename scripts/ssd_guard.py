@@ -30,6 +30,9 @@ POLL_S = 2
 SETTLE_S = 10  # load is over once the server answers and has read under SETTLE_MIB in this long (loading reads GB/s)
 SETTLE_MIB = 64
 ARM_AFTER_S = 120  # or this long after the API first answers, whatever it reads (a server that reads all the time)
+# Basalt answers before it loads, and its reads pause for 10 s and more while it plans (2026-12-22 02:35: the guard armed
+# there and stopped the load), so a Basalt start arms only on its end-of-load log line, or this long after answering.
+BASALT_ARM_AFTER_S = 600
 URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
 COVER = re.compile(r"(\d+) of the prompt path's \d+ lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
@@ -96,14 +99,17 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
     """Wait for the server to load, check it, then stop it past `limit_mib` read (files and faults). Returns when the server ends:
     None, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the limit)."""
     done = done or threading.Event()
-    seen, first_up, verdict = [], None, None
+    seen, first_up, verdict, basalt = [], None, None, False
     while not done.is_set():  # loading: the read counter climbs at GB/s; the API can answer before it ends (Basalt)
         now, io = time.time(), common.server_io()["read_bytes"]
         seen = [(t, b) for t, b in seen if now - t <= SETTLE_S] + [(now, io)]
         first_up = first_up or (answers() and now)
-        verdict = load_verdict(added(logs_before))  # Basalt logs its prompt slots as loading ends
-        if first_up and io and (verdict is not None or now - first_up >= ARM_AFTER_S or
-                                (now - seen[0][0] >= SETTLE_S - POLL_S and io - seen[0][1] < SETTLE_MIB * 2**20)):
+        text = added(logs_before)
+        basalt = basalt or bool(text)  # Basalt writes its engine log from the start
+        verdict = load_verdict(text)  # Basalt logs its prompt slots as loading ends
+        settled = now - seen[0][0] >= SETTLE_S - POLL_S and io - seen[0][1] < SETTLE_MIB * 2**20
+        if first_up and io and (verdict is not None or
+                                (now - first_up >= BASALT_ARM_AFTER_S if basalt else now - first_up >= ARM_AFTER_S or settled)):
             break
         time.sleep(POLL_S)
     if verdict and verdict[0] != "ok":

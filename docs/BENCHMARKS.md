@@ -78,6 +78,50 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (02:35): FLYX v0.4.2 answers with reasoning on (MATH-500 50 of 50, against v0.4.1's 0), but long prompts fail in its planner and Windows still pages
+
+**Question.** FLYX v0.4.1 (2026-12-21 12:10) returned no tokens with reasoning on and for prompts of 32K and more, and
+made Windows page. v0.4.2 (2026-12-22, "critical paged K/V fixes"): does it answer, how fast, and does it keep the SSD out?
+
+**How to read the numbers.** As at 02:14 (RustingStrata). This session counts the drive but not yet the server's page
+faults (B-330 came after it started).
+
+**Inputs.** `flyx3`: `matrix.py --configs flyx:h2h --runtime flyx-v0.4.2`, the UD-IQ4_XS GGUF at 65,536 tokens, its n-gram
+table in RAM (`--ple host`), fp8 KV, as v0.4.1 ran. One start at 02:14, 23.3 GiB available, 0.9 GB of VRAM in use by
+other apps, load 39 s. The six tasks with reasoning off and on, reads of 3,990, 32,970 and ~58,000 tokens, MATH-500's
+first 50 both ways.
+
+**Reading** (read tok/s, wait to the first token): 3,990 tokens at 2,148 (1.9 s; v0.4.1: 1,117); the 23,400-token agent
+prompt at 5,963 (3.9 s; v0.4.1: 3,681); 32,970 at 4,014 (8.2 s; v0.4.1: no tokens) once, then failed; ~58,000 failed
+(v0.4.1: no tokens). The failures are a server error, `solve_prefill_residency: no feasible plan found for any candidate
+shape`: its memory planner found no layout for the prompt.
+
+**Writing** (write tok/s):
+
+| Version, reasoning | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v0.4.2, off | 85 | 104 | 132 | 143 | 131 | 118 | **119 / 109** |
+| v0.4.1, off (12:10) | 90 | 100 | 120 | 167 | 113 | 118 | 118 / 101 |
+| v0.4.1, off (`flyx2`, stopped at 00:58) | 97 | 101 | 132 | 191 | 124 | 131 | 129 / 115 |
+| v0.4.2, on | 68 | 82 | 96 | 103 | 101 | failed (planner) | five of six |
+| v0.4.1, on (12:10) | 57 | 76 | 92 | 114 | 106 | 97 (1 of 3) | – |
+
+Every game parsed (3 of 3 both ways).
+
+**Accuracy** (MATH-500, first 50): 46 with reasoning off (v0.4.1: 46), **50 with it on** (v0.4.1: 0, every answer empty).
+
+**The SSD.** The server's own reads: 0.1 KiB per generated token. The page file grew 1,504 MiB during the tests (1,526 →
+3,030 MiB): **paging, a fail**, as v0.4.1's 1,705. The drive read 7.3 GiB (76 KiB per generated token) and wrote 29.7 GiB
+in the tests, every program counted.
+
+**What it means.** v0.4.2 fixes the empty answers with reasoning on, but it still makes Windows page beside the user's
+apps, and its planner now refuses prompts of ~32K and more that v0.4.1 answered empty. It writes at about the speed of
+llama.cpp (108) and below RustingStrata (151). Not a candidate under the no-SSD rule; watch for a release that fixes the
+planner.
+
+Data: `console-flyx-v0.4.2.log`, `server-flyx-h2h_v0.4.2.log`, games `games/snake3d-flyx-h2h_v0.4.2-*`, `evals/math500-flyx-h2h_v0.4.2-*`,
+`matrix.json` (`flyx:h2h@v0.4.2`), `queue.log`.
+
 ## 2026-12-22 (02:14): RustingStrata v1.8.8, v1.8.7 and v1.8.5: ~150 write tok/s on the GGUF, the fastest GGUF engine that leaves the page file alone, but the drive reads ~500 KiB per generated token
 
 **Question.** RustingStrata v1.8.8 came out on 2026-12-21 and v1.8.7's install had failed in the queue (B-322). Does a

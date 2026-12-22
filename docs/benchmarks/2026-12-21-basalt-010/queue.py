@@ -247,7 +247,8 @@ def gguf_faults():
 STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
           "start.PRESETS['strict'] = (w, o, f.replace(' --open', '')); sys.argv = ['start.py', 'strict', *sys.argv[1:]]; "
           "sys.exit(start.main())")
-FORCE_16K = "import start; start.STRICT_CHUNKS = [(0.0, n) for n in (16384, 8192, 4096, 2048)]; "  # the step-down, from 16K
+# the step-down from 16K, after STRICT has put scripts/ on the path (02:37: imported before it, start.py never ran)
+FORCE_16K = STRICT.replace("import start;", "import start; start.STRICT_CHUNKS = [(0.0, n) for n in (16384, 8192, 4096, 2048)];")
 
 
 def strict_live():
@@ -264,11 +265,16 @@ def strict_auto():
     strict_runs([("strict-auto", "", "reads-off")])
 
 
+def strict_auto2():
+    """`strict-auto` again: at 02:35 the guard armed while Basalt was still planning its load and stopped it (B-332)."""
+    strict_runs([("strict-auto-2", "", "reads-off")])
+
+
 def strict_retry():
     """The step-down, live: 16K first with RAM held at 20.5 GiB available (16K failed at 20.9, B-319). The guard should
     stop that start at load, before any prompt, and start.py start again with 8K, then 4K if 8K fails too; one 32K read
     on the server that stays."""
-    strict_runs([("strict-retry", "", False)], hold_avail_gib=20.5, harness=FORCE_16K + STRICT)
+    strict_runs([("strict-retry", "", False)], hold_avail_gib=20.5, harness=FORCE_16K)
 
 
 def strict_runs(runs_, hold_avail_gib=None, harness=STRICT):
@@ -449,7 +455,7 @@ def evals():
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
-         "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-retry": strict_retry,
+         "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-auto-2": strict_auto2, "strict-retry": strict_retry,
          "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}

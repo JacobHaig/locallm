@@ -75,6 +75,7 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | rstrata:h2h@v1.8.7 | on | 135 | 132 | 6/6 | yes (0 KiB/token) |
 | rstrata:h2h@v1.8.5 | off | 151 | 144 | 6/6 | yes (0 KiB/token) |
 | rstrata:h2h@v1.8.5 | on | 134 | 130 | 6/6 | yes (0 KiB/token) |
+| flyx:h2h@v0.4.2 | off | 119 | 109 | 6/6 | **no**: paging (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -151,6 +152,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | rstrata:h2h@v1.8.7 | on | 112 | 129 | 132 | 163 | 133 | 4813 (-) | 36s | 3/3 | 68 / 155 |
 | rstrata:h2h@v1.8.5 | off | 126 | 144 | 166 | 174 | 145 | 2095 (-) | 15s | 3/3 | 66 / 153 |
 | rstrata:h2h@v1.8.5 | on | 120 | 135 | 135 | 143 | 130 | 3489 (-) | 27s | 3/3 | 68 / 154 |
+| flyx:h2h@v0.4.2 | off | 85 | 104 | 132 | 143 | 131 | 2161 (-) | 17s | 3/3 | 59 / 113 |
+| flyx:h2h@v0.4.2 | on | 68 | 82 | 96 | 103 | 101 | 4253 (-) | 40s | 3/3 | 61 / 115 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -229,6 +232,7 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | rstrata:h2h@v1.8.7 | on | 23,399 | 3,154 | 139 | 126 | 126 | 7.4s | 65s | 8153 (-) | 3/3 |
 | rstrata:h2h@v1.8.5 | off | 23,400 | 3,001 | 151 | 115 | 115 | 7.8s | 33s | 3767 (-) | 3/3 |
 | rstrata:h2h@v1.8.5 | on | 23,400 | 3,043 | 139 | 126 | 126 | 7.7s | 71s | 9026 (-) | 3/3 |
+| flyx:h2h@v0.4.2 | off | 23,400 | 5,963 | 118 | 100 | 100 | 3.9s | 34s | 3551 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -301,6 +305,9 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | rstrata:h2h@v1.8.5 | 3,991 | 3,337 | 3,367 | 1.2s |
 | rstrata:h2h@v1.8.5 | 32,972 | 2,937 | 2,949 | 11.2s |
 | rstrata:h2h@v1.8.5 | 61,298 | 3,021 | 3,032 | 20.3s |
+| flyx:h2h@v0.4.2 | 3,990 | 2,148 | - | 1.9s |
+| flyx:h2h@v0.4.2 | 32,970 | 4,014 | - | 8.2s |
+| flyx:h2h@v0.4.2 | prefill_58k | failed: RuntimeError: server error: {'message': "solve_prefill_residency: no feasible plan found for any candidate shape (a shape was not budgeted, built or priced, or its search was restricted: not a proof that none fits) (solve_prefill_residency: no feasible plan found by analytical in its restricted domain (not a proof that none fi | | |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
@@ -346,3 +353,5 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | rstrata:h2h@v1.8.7 | on | math500 | 49/50 | 98.0% | 148 | 137 | 356 (-) | 0 | 0 |
 | rstrata:h2h@v1.8.5 | off | math500 | 48/50 | 96.0% | 146 | 130 | 226 (-) | 1 | 0 |
 | rstrata:h2h@v1.8.5 | on | math500 | 50/50 | 100.0% | 146 | 130 | 339 (-) | 0 | 0 |
+| flyx:h2h@v0.4.2 | off | math500 | 46/50 | 92.0% | 84 | 84 | 204 (-) | 3 | 0 |
+| flyx:h2h@v0.4.2 | on | math500 | 50/50 | 100.0% | 96 | 89 | 358 (-) | 0 | 0 |
