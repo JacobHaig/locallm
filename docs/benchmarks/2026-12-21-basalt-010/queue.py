@@ -298,6 +298,21 @@ def gguf_lazyoff():
            "--prefill", "32768,61000", "--hold-ram-avail-gib", "21.5", "--hold-any-engine", gib=22, runtime="l0xre-v0.1.8.2")
 
 
+def rstrata_probe():
+    """RustingStrata v1.8.7 wrote ~150 tok/s at 01:31 with its own counters at 0 while the drive read 474 KiB a generated
+    token (B-329), recorded before faults were counted ("not measured", B-338). Probe its GGUF as llama.cpp's was (B-341):
+    evict, look at both shards, run it with faults counted; mid-run looks and mapped_files.py are taken by hand."""
+    shards = [os.path.join(common.MODELS, "gguf-iq4xs", "UD-IQ4_XS", f"Qwen4-35B-A3B-UD-IQ4_XS-0000{i}-of-00002.gguf") for i in (1, 2)]
+    if not DRY:
+        evict_cache([os.path.join(common.MODELS, "basalt-nvfp4")])
+        for shard in shards:
+            out = subprocess.run([sys.executable, os.path.join(HERE, "cache_probe.py"), shard, "--seed", "21"],
+                                 capture_output=True, text=True)
+            say(f"cache probe after the eviction: {out.stdout.strip() or out.stderr.strip()}")
+    matrix("rstrata-v1.8.7-probe", "rstrata:h2h", "v1.8.7", "-probe", "", *TASKS, "--prefill", "32768,61000", gib=14,
+           runtime="rustingstrata-v1.8.7")
+
+
 def gguf_lazyoff2():
     """llama.cpp passed with `--lazy-mode off --cache-ram 0` at 05:47 from 23.1 GiB available (116 / 108 write / total
     tok/s, the page file unchanged), with 1.0 GiB of commit left after load. The same from 21.5 GiB available."""
@@ -519,7 +534,7 @@ def evals():
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
          "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-auto-2": strict_auto2, "strict-retry": strict_retry,
-         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "gguf-probe": gguf_probe, "gguf-lazyoff": gguf_lazyoff, "gguf-lazyoff2": gguf_lazyoff2, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
+         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "gguf-probe": gguf_probe, "gguf-lazyoff": gguf_lazyoff, "gguf-lazyoff2": gguf_lazyoff2, "rstrata-probe": rstrata_probe, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
