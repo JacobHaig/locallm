@@ -7,6 +7,7 @@
   python scripts/start.py daily --dry-run                  # print the command only
   python scripts/start.py daily --listen 0.0.0.0           # other devices may connect, with the key it prints
   python scripts/start.py daily --engine-args="--vision off"   # extra engine flags, after the preset's own
+  python scripts/start.py strict --version latest          # a Basalt preset on another installed version
   python scripts/start.py strict                           # nothing read from the SSD; stops itself if it would
 """
 
@@ -65,6 +66,18 @@ def strict_chunks(avail):
     return [chunk for _, chunk in STRICT_CHUNKS[first:]]
 
 
+def with_version(preset, options, version):
+    """A Basalt preset's serve.py options with another installed version in place of its own."""
+    if "--stack" in options:
+        common.die(f"VERSION picks a Basalt version, and {preset} runs another engine")
+    built = f"basalt-{version}"  # a source build (scripts/build_basalt.py) is installed but not pinned as a release
+    runtime = built if os.path.isdir(os.path.join(common.RUNTIME, built)) else common.resolve_pin("basalt", version)
+    if not os.path.isdir(os.path.join(common.RUNTIME, runtime)):
+        common.die(f"{runtime} is not installed: make install-basalt VERSION={version} MODEL=none")
+    i = options.index("--runtime") if "--runtime" in options else len(options)
+    return [*options[:i], "--runtime", runtime, *options[i + 2:]]
+
+
 def api_key():
     """The key file for servers other devices can reach, made on first use."""
     if not os.path.exists(common.API_KEY):
@@ -83,6 +96,8 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--listen", default="127.0.0.1")
     p.add_argument("--engine-args", default="")
+    p.add_argument("--version", default="", help="another installed Basalt for this preset: v0.8.0, latest (the newest pinned), "
+                                                 "or a build's commit (431e079)")
     p.add_argument("--ssd-guard", action="store_true", help="stop the server if it reads from the SSD (on for strict)")
     a = p.parse_args()
     if a.list:
@@ -99,6 +114,10 @@ def main():
                 common.die("port 8090 is in use: a server is already running. Stop it first: Ctrl+C in its window, or make stop")
     what, options, flags = PRESETS[a.preset]
     print(f"Preset {a.preset}: {what}")
+    if a.version:
+        own, options = options, with_version(a.preset, options, a.version)
+        if options != own:
+            print(f"  on {options[options.index('--runtime') + 1]}, not the version this preset was measured with")
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
     chunks = [""]

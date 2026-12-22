@@ -273,7 +273,11 @@ make install              # Basalt v0.10.0 and the model, about 35 GB, every fil
 make daily
 ```
 
-Any engine, any pinned version: `make install-<engine> VERSION=...` (`latest` when left out; `MODEL=none` for the engine only).
+**The newest Basalt:** `make install-basalt-latest MODEL=none` finds the newest release upstream, pins it (URL and SHA-256) and
+installs it beside the others; the same works for llamacpp, rstrata, l0xre and flyx. The presets stay on the version they were
+measured with. `make strict VERSION=latest` (or `daily`, `low-ram`, `million`) tries the new one.
+
+Any engine, any pinned version: `make install-<engine> VERSION=...` (the newest pinned when left out; `MODEL=none` for the engine only).
 `make install-basalt VERSION=v0.7.3 MODEL=none` adds the version `stable` runs (the model is shared); `make install-strata` then
 `make strata-setup`, and `make install-betelgeuse` then `make build-betelgeuse`, add the other two. `make versions` lists every
 engine's pinned versions against its newest release upstream, and `make pin-<engine> VERSION=latest` pins a new one (URL and

@@ -19,6 +19,9 @@ llamacpp llama.cpp b13633 against b13569 with the n-gram table held in RAM and i
          passes the no-SSD check from 21.5 GiB available, BIBLE B-342), RAM held at 21.5 GiB available as there. Since
          b13569: redundant DFlash2 copies removed (#35371), grouped CUDA mat-vecs (#34307), BF16 gated-delta-net decode
          fusions (#34787). Skipped unless 22 GiB is available within an hour: below 21.5 it pages (B-342).
+million  v0.10.0 against v0.8.0 on `make million`'s setup (NVFP4, 1M context), one start each: the code task, ~140K / 556K /
+         1M-token reads, and 60 records copied back out of a ~556K-token prompt. `million` is the last preset on v0.8.0,
+         only because v0.10.0 hasn't run at 1M here; if it holds up, v0.8.0 can be removed (the user, 2026-12-22).
 """
 
 import os
@@ -103,7 +106,13 @@ def llamacpp():
                    runtime=f"llamacpp-{b}")
 
 
-STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp}
+def million():
+    for v in ("v0.10.0", "v0.8.0"):
+        matrix(f"million-{v}", "nvfp4:max", v, "-million", f"{SAFE} --conversation-cache-min-free-mib 8192",
+               "--workloads", "code", "--prefill", "131072,524288,950000", "--longctx", "524288", gib=19)
+
+
+STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv

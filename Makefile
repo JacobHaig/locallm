@@ -23,7 +23,7 @@ DIR ?= .
 ONLY ?=
 ## DRY=1 prints the command instead of running it (servers, queue)
 DRY ?=
-## an engine version for install-<engine> / pin-<engine>: v0.8.0, or latest (`make versions` lists them)
+## an engine version for install-<engine> / pin-<engine>, or a Basalt preset (make strict VERSION=latest): v0.10.0, or latest
 VERSION ?= latest
 ## the preset `make install` installs for: daily, or strict (Basalt v0.10.0 and the STQ 2.5 v3 pack, 26.5 GB)
 PRESET ?= daily
@@ -31,6 +31,8 @@ PRESET ?= daily
 MODEL ?=
 PRESETS := daily low-ram million strict stable betelgeuse betelgeuse-long strata strata-64k
 DRYRUN = $(if $(DRY),--dry-run)
+# only a VERSION given to make itself: the default above is for the install targets, and a preset has its own version
+PRESETVERSION = $(if $(filter command,$(origin VERSION)),--version '$(VERSION)')
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
@@ -43,7 +45,7 @@ help:
 ##@ Servers -- one at a time, at http://127.0.0.1:8090; Ctrl+C in its window or `make stop` ends it
 
 $(PRESETS): ##
-	@$(PY) scripts/start.py $@ --listen $(LISTEN) --engine-args='$(ARGS)' $(DRYRUN)
+	@$(PY) scripts/start.py $@ --listen $(LISTEN) --engine-args='$(ARGS)' $(PRESETVERSION) $(DRYRUN)
 
 ##@ Everyday
 
@@ -83,6 +85,10 @@ install: ## everything a preset runs (PRESET=daily: Basalt v0.10.0, its CUDA lib
 
 install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast, flyx) and its model; VERSION=, MODEL=none
 	@$(PY) scripts/install.py --stack $* --version $(VERSION) $(MODELARG)
+
+install-%-latest: ## an engine's newest upstream release: pins it (URL and SHA-256), then installs it; MODEL=none for the engine only
+	@$(PY) scripts/pin.py $* latest
+	@$(PY) scripts/install.py --stack $* --version latest $(MODELARG)
 
 versions: ## every engine's pinned versions against its newest upstream release
 	@$(PY) scripts/pin.py --list
