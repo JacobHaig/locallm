@@ -199,8 +199,9 @@ each session; a 5 s sampler like the one in the journal of 2026-12-14).
 
 ## 5. Disk
 
-- `--ple-io direct` reads the 10.7 GiB n-gram table in 4 KiB random reads per token, so it needs an **NVMe SSD**.
-  On a rotational disk use `--ple-io ram` (locks the table in RAM; needs ≥48 GB RAM).
+- Nothing reads the model from the disk while it runs (the user's rule, 2026-12-22), so the disk only decides how long a start takes.
+  `serve.py` passes `--ple-io ram`, which holds the 10.7 GiB n-gram table in RAM; with the STQ 2.5 v3 pack that fits 32 GB, with NVFP4 it
+  doesn't. The `-ssd` presets pass `--ple-io direct`: 4 KiB random reads, ~30 KiB per generated token, so they need an NVMe SSD.
 - Keep models out of OneDrive (the default `%LOCALAPPDATA%\locallm` already is). To use another drive:
   `$env:LOCALLM_HOME = 'D:\locallm'` (set it permanently with `setx LOCALLM_HOME D:\locallm`).
 
@@ -208,7 +209,7 @@ each session; a 5 s sampler like the one in the journal of 2026-12-14).
 
 | Mode | Context | KV | Measured (NVFP4 pack, reasoning off) |
 |---|---|---|---|
-| `long` (default) | 256K | NVFP4 (~1.8 GiB ceiling, elastic) | 212 / 447 / 531 / 819; +0.006 KLD vs int8; Basalt borrows expert slots for KV above ~64K |
+| `long` | 256K | NVFP4 (~1.8 GiB ceiling, elastic) | 212 / 447 / 531 / 819; +0.006 KLD vs int8; Basalt borrows expert slots for KV above ~64K |
 | `fast` | 64K | int8 | 204 / 437 / 544 / 801 |
 | `mtp` | 64K | int8, MTP drafter | 273 / 426 / 513 / 687 (best prose) |
 | `max` | 1M | NVFP4 | 218 / 420 / 544 / 782; prompts past ~500K need more free RAM than this desktop has |

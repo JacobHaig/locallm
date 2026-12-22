@@ -3,45 +3,37 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-22 14:35** (Eastern).
+plans change. Last updated: **2026-12-22 17:40** (Eastern).
 
-**Status: ready to use; the 2026-12-21 queue is done** (Basalt v0.10.0, the no-SSD rule, new engines; [report 14](reports/14-2026-12-22-0644.md)), and the 2026-12-22 queue measures Basalt main 431e079 and llama.cpp b13633. For everyday use:
-`gmake daily` (Basalt v0.10.0 since 2026-12-21; `make` on Linux), explained in [GUIDE](GUIDE.md). Any engine version installs with
-`make install-<engine> VERSION=...` ([DEPENDENCIES](../DEPENDENCIES.md) lists what a clone needs). `serve.py` without options
-still starts v0.7.3.
+**Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.10.0 on the STQ 2.5 v3 pack with everything in RAM and
+on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
+2026-12-22 evening queue measures them (Phase 2). [Report 14](reports/14-2026-12-22-0644.md) is the last report; 15 follows this queue.
 
-**The user's rule since 2026-12-21: no weights read from the SSD while writing.** Measured: Basalt as started here reads
-its n-gram table from the SSD (31-74 KiB a generated token, no writes); with the table in RAM, NVFP4 and STQ 4.0 put 4.9-6.7
-GiB of experts on the SSD on this 32 GB PC (BIBLE B-278, B-282). Which of these the rule forbids is the user's call
-(Phase 4).
+**The user's rule (2026-12-22): "I never want it" — nothing reads the model from the SSD while it runs.** Loading it once is fine. Exceptions
+carry `-ssd` in their name (`low-ram-ssd`, `million-ssd`) and are never benchmarked. The scripts enforce it: `serve.py` refuses, `ssd_guard.py`
+stops, `matrix.py` has no switch for it (BIBLE B-357).
 
 ## The goal
 
 Qwen4-35B-A3B on this one PC (RTX 5080 16 GB driving the desktop, Core Ultra 9 285K, 32 GB RAM, Windows 11), behind
 an OpenAI-compatible API at `http://127.0.0.1:8090/v1`, **writing and reading as fast as the machine allows without
-giving up accuracy**, with every claim measured here and every step written down. The repo writes no engine: it
+giving up accuracy, and without reading the model from the SSD**, with every claim measured here and every step written down. The repo writes no engine: it
 pins, installs, serves, benchmarks and documents the community stacks, and switches the default whenever something
 measures better at equal accuracy.
 
-## Where it stands (2026-12-15)
+## Where it stands (2026-12-22)
 
 | | Now | How we know |
 |---|---|---|
-| For everyday use | `make daily`: Basalt v0.10.0 · stock NVFP4 pack · 256K context, with its chat page (since 2026-12-21) | [GUIDE](GUIDE.md) |
-| Benchmark default | Basalt v0.7.3 · stock NVFP4 pack · `long` (256K context, DFlash2 drafter) via `scripts/serve.py` | [BENCHMARKS](BENCHMARKS.md) |
-| Writing, reasoning off (tok/s, median of starts) | prose 210 · code 419 · JSON 491 · edit 732 · 3D game 428 (v0.7.3, apps open, 16–17 GiB free) | 2026-12-14 10:25 |
-| The same on 2026-12-15 (NVIDIA driver 617.24, 22.5 GiB free, one start) | prose 215 · code 431 · JSON 573 · edit 818 · game 494 write tok/s; a 135,185-token prompt at 20,415 read tok/s (6.6 s) | 2026-12-15 19:35 |
-| Basalt v0.8.0, the next default if it holds up (one start, 18.5 GiB free) | prose 227 · code 459 · JSON 581 · edit 830 · game 479 write tok/s; a 135,184-token prompt at 20,010 read tok/s (6.8 s); 1 of 3 games looped | 2026-12-15 19:35 |
-| A coding task with a 137,600-token codebase | Basalt v0.8.0: first word after 6.6 s, 529 write tok/s, 12.9 s in all. Strata v0.2.32: 30.1 s, 58, 95 s | 2026-12-15 19:35 |
-| Rivals | Strata v0.2.32 (Balanced) reads ~4× and writes 4–15× slower at 256K; Betelgeuse, the fastest GGUF engine, reads ~3× and writes 2.4–3.3× slower; same accuracy | 2026-12-15 00:19 / 19:35 / 20:28 |
-| Writing on Basalt main 8a71034 (built here) | prose 214 · code 423 · JSON 538 · edit 758 · game 452: 1–10% faster, same answers | 2026-12-14 10:25 / 11:04 |
-| Prompt reading | ~16,000 tok/s at 23K and 135K; 19,259 at 135K with 19.5 GiB free; 5,643 at 1.02M (`max`) | Progress table |
-| Accuracy (right answers) | GSM8K / HumanEval 93–99%, MATH-500 93–94%, AIME 2025 12–14 / 30 with reasoning off; MATH-500 99%, AIME 27–29 / 30 with it on; every mode the same within noise | 2026-12-14 evals |
-| Long context | v0.7.3, mean recall: exact at 33K, 94% at 135K (2 of 11 runs lost a block), 77% at 556K, 59% at 839K, a third at 1.02M; v0.10.0 being measured | 2026-12-22 16:38 |
-| Where the time goes | a decode window is ~10–12 ms, 82–84% of it the GPU's verify pass; the CPU-held experts cost ~10% | 2026-12-14 01:21 |
-| What limits it most | free RAM at start (every expert in RAM only from ~16 GiB available) and VRAM held by the desktop and apps (~1–2 GB) | TUNING §1, §1b |
+| Default everywhere (`gmake daily`, `serve.py`, `matrix.py`) | Basalt v0.10.0 · Qwen4 STQ 2.5 v3 · 256K context, text only | [GUIDE](GUIDE.md) |
+| Writing, average of six tasks, write / total tok/s | reasoning off **665 / 590**, on **482 / 448** (2 starts) | 2026-12-22 15:05 |
+| Reading a ~135K-token prompt | 11.5 s with 23 GiB of RAM available, 14.5 s from 21.5, 20.4 s below (NVFP4 took ~6 s, with its table on the SSD) | 2026-12-22 01:08, 15:05 |
+| Accuracy | first 50 problems: MATH-500 45 off, 47–50 on; HumanEval 48 and 49. Full sets queued. NVFP4, full: 472 / 500 off, 498 / 500 on, AIME 12 and 29 of 30 | 2026-12-22 15:05; 2026-12-21 17:14 |
+| Long-prompt recall | unmeasured on this pack. NVFP4 on v0.7.3: exact at 33K, 94% at 135K, 77% at 556K, a third at 1.02M | 2026-12-22 16:38 |
+| Next engine that passes the rule | llama.cpp with its table in RAM: 118 / 111 write / total tok/s from 21.5 GiB available | 2026-12-22 06:37 |
+| What limits it most | VRAM held by other apps (every expert must fit the card) and RAM at start (the table plus a copy of the experts: ~19 GiB) | TUNING §1, §1b |
 
-From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538, edit 133 → 758 tok/s, prompt reading
+On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 → 423, JSON 125 → 538, edit 133 → 758 tok/s, prompt reading
 ~870 → ~16–19K tok/s (llama.cpp IQ4_XS on 2026-12-12 against Basalt NVFP4 on 2026-12-14).
 
 ## How the work is done (every track uses this loop)
@@ -86,21 +78,27 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
   ~135K-token read), install and build, upkeep (2026-12-17).
 - Record: journal per day, the Bible, LANDSCAPE, BENCHMARKS, reports 1–12 in `docs/reports/`, working files archived.
 
-## Phase 2: now (the 2026-12-22 queue)
+## Phase 2: now (the 2026-12-22 evening queue)
 
 ```
-gmake queue                  # all of it; gmake queue ONLY=strict runs one part (docs/benchmarks/2026-12-22-basalt-main/queue.py)
+gmake queue                  # all of it; gmake queue ONLY=recall runs one part (docs/benchmarks/2026-12-22-no-ssd/queue.py)
 ```
+
+Every step runs under the no-SSD rule, on the newest versions. It waits by itself until other programs hold no more than 2,000 MiB of VRAM.
 
 | Order | Step | Why | State |
 |---:|---|---|---|
-| 1 | `build`: Basalt main 431e079 (2026-12-22, 584 commits after v0.10.0), Qwen4 only | NVFP4 decode kernels, DFlash2 on WDDM, STQ CPU tasks (B-345) | **done** in 2.9 min |
-| 2 | `strict`: main against v0.10.0 on `make strict`'s setup (STQ 2.5, table in RAM, 4K chunks), two starts each | is main faster without the SSD? | **done**: +2–3% writing, same reading and accuracy (B-348) |
-| 3 | `daily`: the same on `make daily`'s setup (NVFP4) | is main faster for everyday use? | **done**: +8% writing, but one of 12 games looped (B-349); 1 of 40 in `loops` (B-351): stays on v0.10.0 |
-| 4 | `llamacpp`: b13633 against b13569, the table in RAM at 21.5 GiB available | the GGUF setup that passes the no-SSD check, and the 3080's engine | queued; skipped below 22 GiB available |
-| 5 | `million`: v0.10.0 against v0.8.0 at 1M context | the last preset on v0.8.0; if v0.10.0 holds up, v0.8.0 goes (B-347) | v0.10.0 refused the 1M prompt once (B-352) and finished it twice since, capped and uncapped (B-354) |
-| 6 | `budget`, `cap`: `daily` with v0.10.0's RAM copy capped at 11.5 GiB so it page-locks | the likely reason main is faster on the same PC | **`budget` done**: +6% writing (B-353); `cap` repeats it, and at 17 GiB available |
-| 7 | `recall`: 60 records copied back from ~135K and ~556K tokens, v0.10.0 against v0.7.3, 8 runs each | never tested after v0.7.3 at the user's prompt size (B-355); before v0.7.3 is removed | queued |
+| 1 | `daily`: Basalt v0.10.0 against main 807657b, three alternating starts each | the default's figures on three starts; is main (51 commits newer than the last one tested) faster? | waiting for VRAM |
+| 2 | `recall`: 60 records copied back from ~135K tokens, 10 runs, both versions | the user's prompt size; never tested on this pack (B-355) | queued |
+| 3 | `loops`: the 3D game 40 times, both versions | main looped in 1 of 40 on NVFP4 (B-351) | queued |
+| 4 | `million`: the same pack at 1M context | can long prompts stay off the SSD too, so `million-ssd` can go? | queued |
+| 5 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on 807657b | newest engine for the smaller models | queued |
+| 6 | `llamacpp`: b13638, table in RAM, two starts | b13633 made Windows page at 16:38 while the PC was in use (B-356) | queued, from 21.5 GiB available |
+| 7 | `evals`: all of HumanEval, MATH-500 and AIME 2025, reasoning off and on | what STQ 2.5's compression costs in right answers | queued |
+
+The afternoon queue (`docs/benchmarks/2026-12-22-basalt-main/queue.py`) is closed. Done: main 431e079 +2–3% on this setup (B-348) and +8% on NVFP4 with 1
+loop in 40 games (B-349, B-351); v0.10.0 finishes 1M context (B-354); capping its RAM copy writes 6% faster on NVFP4 (B-353). Dropped,
+because they read the SSD: the repeat of that cap and `recall` on NVFP4.
 
 The 2026-12-21 queue (`docs/benchmarks/2026-12-21-basalt-010/queue.py`, all done):
 
@@ -144,14 +142,13 @@ RAM-reserve items wait for the no-SSD answer.
 0e. **New engine versions on the GPU**: **done**. Strata v0.2.37 writes 107 tok/s at 256K and still reads the SSD
    (B-334); Betelgeuse v0.10.1 runs through its PTX, then crashes on a 1,050-token prompt (B-333); `aime-on`: v0.10.0
    scores AIME 29 of 30 and HumanEval 158 of 164 with reasoning on (B-336), after a HumanEval grader fix (B-337).
-1. **Basalt v0.8.0 as `serve.py`'s default too** (above), if it wins: `install.py`, `serve.py`, README, and a re-check of the
-   prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
-2. **The pin-budget question on v0.8.0**: its 45% roof changes how much of the RAM copy Basalt page-locks. Re-check
-   [the draft](upstream/basalt-pin-budget.md) against the v0.8.0 logs and `queue-7`'s result, then rewrite or retire it.
+1. ~~**Basalt v0.8.0 as `serve.py`'s default too**~~ overtaken: v0.10.0 on STQ 2.5 v3 is the default everywhere (B-357).
+2. **The pin-budget draft** ([draft](upstream/basalt-pin-budget.md)): v0.10.0's RAM copy on NVFP4 goes over the driver's budget and a cap fixes it (+6%,
+   B-353). Rewrite the draft with that result or retire it; the default pack no longer depends on it.
 3. **Re-sweep the knobs that a new engine can move**, on whichever build becomes the default: `--spec`, the CPU pool,
    the prompt-chunk thresholds (8K / 16K by free RAM), `--vram-reserve-mib`, `--prefill-cpu-share`. Also new main
    flags: `--plan-reclaim-mib`, `--kv-pool`, `--gpu-plan`, `/v1/cache/clear`.
-4. **Long context on the new default**: recall at 556K / 697K and writing at 556K, with `/v1/cache/clear` between
+4. **Long context on the new default**, after `recall` and `million`: recall at 556K / 697K and writing at 556K, with `/v1/cache/clear` between
    requests (tests whether earlier requests slowing a later long one goes away).
 5. **Benchmark tooling debts**:
    - prompt reading stores 2 runs per size and their "median" is the mean, so one stall halves it: store 3 runs and a
@@ -170,10 +167,9 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | Decision | What it could buy | Cost / risk |
 |---|---|---|
-| **What the no-SSD rule forbids** (2026-12-21): only weights placed on the SSD, or also Basalt's n-gram table read from it (31-74 KiB a generated token, reads only) | allowing the table keeps NVFP4 / STQ 4.0 at full speed on 32 GB; forbidding it leaves STQ 2.5 / 2.0 (KLD 0.166 / 0.262 against 0.072) or slower GGUF engines | reads barely wear an SSD (wear comes from writes); the table reads come to ~15 MB/s at 500 write tok/s (31 KiB a token × 500, inferred) |
-| Switch `serve.py`'s default to Basalt v0.8.0 now, before its tests (the `daily` preset already uses it) | in one start each: +1–16% writing on five of six tasks, −3% on the game; the read tests came out 2–11% slower, from 4 GiB less free RAM | 1 of 3 games looped to the token limit (v0.7.3: 1 of 234); the 40-game test hasn't run |
+| ~~What the no-SSD rule forbids~~ **answered 2026-12-22: everything, table included** (asked 2026-12-21): only weights placed on the SSD, or also Basalt's n-gram table read from it (31-74 KiB a generated token, reads only) | allowing the table keeps NVFP4 / STQ 4.0 at full speed on 32 GB; forbidding it leaves STQ 2.5 / 2.0 (KLD 0.166 / 0.262 against 0.072) or slower GGUF engines | reads barely wear an SSD (wear comes from writes); the table reads come to ~15 MB/s at 500 write tok/s (31 KiB a token × 500, inferred) |
 | Windows Update restarts at night (active hours or a pause) | a queue can run through the night: it restarted the PC at 02:31 on 2026-12-15 and changed the NVIDIA driver and BIOS | a system setting |
-| Delete what is no longer used | ~3.4 GB: qwen4_fast (1.7), old Basalt main builds (0.8), downloads (0.9), and 30 GB for the shared GGUF file or 41 GB for Strata's Balanced pack once their tests are closed | a later re-test downloads them again |
+| Delete two models that fail the no-SSD rule here: `strata-balanced-v3` (36.8 GB) and `basalt-stq-4.0` (32.5 GB) | ~69 GB of disk (49.6 GiB free on 2026-12-22) | a later re-test downloads them again. Recommended. Old engine versions are already deleted (8.4 GiB, B-358) |
 | Delete the old `benchmark-suite` branch | one branch fewer (it is fully merged into `main`) | five links in report 11 and its PR comment point at it and would break |
 | Display on the CPU's iGPU (BIOS) | frees the ~1.2 GB dwm holds plus apps' VRAM: more expert-cache slots; writing can gain at most ~10% (the CPU wait), reading more (+10–16% at a 400 / 256 MiB reserve) | a BIOS change, monitor cable to the motherboard |
 | "Prefer no sysmem fallback" for `basalt.exe` (NVIDIA driver setting) | stops silent spill to shared memory under VRAM pressure | driver setting |
@@ -190,11 +186,11 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | What | Why | Trigger to act |
 |---|---|---|
-| Basalt after v0.8.0 | the default engine | a new tag, or main changes kernels / placement |
+| Basalt after v0.10.0 | the default engine | a new tag, or main changes kernels / placement |
 | qwen4_fast after v0.4.1 | sampling and a prefix cache on main | a release with sampling on Windows |
 | llama.cpp DFlash2 for Qwen4 (PR #33695) | the fallback stack's speed | merged |
 | QEngine 2.3.0 | Windows-native, dynamic DFlash2, 4-bit KV; 240 / 257 tok/s on 16 GB (its own figure) | the user says yes to the download (Phase 4) |
-| Strata after v0.2.32, Betelgeuse after v0.10.0 | the closest rivals, both measured here | a new version that claims a large gain on a 16 GB card |
+| Strata after v0.2.38, Betelgeuse after v0.10.1, RustingStrata after v1.8.8 | the closest rivals, all measured here | a version that can keep the n-gram table off the SSD in 32 GB, or a large gain |
 | sergqwer/strata-nvfp4, ik_llama.cpp, ExLlamaV3, aktor-lab fork, TensorFold FITQ | other engines; none beats Basalt on 16 GB by its own numbers | a published 16 GB figure above ours |
 | Packs: EXL3 6.08 bpw (KLD 0.036, 39 GiB), MXFP8 (KLD 0.039), GSQ-RCO IQ3_XXS, FITQ presets, a pack with a `dmtp` section | accuracy above NVFP4 (KLD 0.072), or the DMTP drafter | disk and RAM allow, or a pack with `dmtp` ships |
 | Drafters: incoai long-context DFlash2, diffbot tuned MTP head | better acceptance on long or thinking text | usable from Basalt |
@@ -203,7 +199,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 ## Phase 6: the larger picture
 
-- **Use it every day.** The presets and [GUIDE](GUIDE.md) are the start. Open: pick `daily` or `low-ram` by free RAM by itself,
+- **Use it every day.** The presets and [GUIDE](GUIDE.md) are the start. Open:
   restart cleanly after the RAM guard stops requests, and add the editors and chat programs the user settles on to the guide.
   Proposals first; nothing installs as a service or startup task without a yes.
 - **Accuracy as a first-class number.** Today the evals are public sets that likely leaked into training. Add one less
