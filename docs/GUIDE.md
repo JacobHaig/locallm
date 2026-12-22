@@ -1,9 +1,9 @@
 # Guide: using a local model on this PC
 
 How to start Qwen4-35B-A3B on this machine, connect things to it, and stop it. Everything below is already installed
-here. Last checked: 2026-12-21.
+here. Last checked: 2026-12-22.
 
-**The short version.** Use **Basalt v0.10.0**. Open a terminal in this repo's folder and type:
+**The short version.** Open a terminal in this repo's folder and type:
 
 ```
 gmake daily
@@ -16,24 +16,10 @@ press Ctrl+C there to stop.
 
 ## Which engine
 
-An *engine* is the program that runs a model. The model itself is a file, in the format its engine reads.
-
-| | Use it when | First word after a ~121,500-token prompt | Writing code |
-|---|---|---:|---:|
-| **Basalt v0.10.0** | always, unless a row below applies | **6.9 s** (19,521 read tok/s, a 135,184-token prompt) | 448 write tok/s |
-| **Betelgeuse v0.10.0** | the model you want exists only as a GGUF file | 82.5 s (1,474 read tok/s)* | 137 write tok/s |
-| **Strata v0.2.32** | you want to compare it, or a later version catches up | 55.1 s (2,207 read tok/s)* | 59 write tok/s |
-
-Same model, same accuracy within noise, all with room for the whole prompt (Basalt and Strata 256K of context, Betelgeuse
-144K). The code column is from [BENCHMARKS](BENCHMARKS.md) (55 tokens in, 768 out, reasoning off; Betelgeuse at 64K). The
-reading column is one request each while trying out this guide; * other programs kept the CPU busy for those two. In
-benchmarks on a quieter PC Strata read a 135K-token prompt at 4,602 read tok/s and Betelgeuse a 61K-token one at 5,907.
-
-Basalt v0.10.0 (2026-12-21) writes 11% faster than v0.8.0 with reasoning off and 9% faster with it on, and reads as
-fast (three starts each, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0950-basalt-v0100-against-v080-11-faster-writing-with-reasoning-off-9-on-same-reading)).
-It wrote the test game 40 times without repeating itself (v0.8.0 looped in 1 of 3) and scores as the older versions do
-on the accuracy sets ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1714-basalt-v0100-becomes-daily-40-of-40-games-without-a-loop-same-accuracy)).
-`gmake stable` (v0.7.3) remains the fallback.
+An *engine* is the program that runs a model. The model itself is a file, in the format its engine reads. The presets all run
+**Basalt**, the fastest here by far. The other engines are for tests: on this PC Strata, RustingStrata and L0xRE read part of
+Qwen4 from the SSD while they write, and Betelgeuse and FLYX make Windows page. llama.cpp can keep off the SSD with 21.5 GiB of
+RAM available, at about a fifth of Basalt's writing speed.
 
 ## Start, check, stop
 
@@ -44,45 +30,45 @@ on the accuracy sets ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1714-basalt-v0100-be
 | `gmake daily` | starts the server and opens the chat page |
 | Ctrl+C in that window, or `gmake stop` in another | stops it and gives the memory back |
 
-**Before starting, have 16 GiB of RAM available** (`gmake check` says so). Basalt decides once, at start, where every part
-of the model goes. With less free RAM it leaves some of it on the SSD and writes at about half speed until you restart
-it. Once it runs, 2–3 GiB of RAM is left for everything else, so close big programs first and stop the server when
-you're done.
+**Before starting, have about 19 GiB of RAM available and most of the video memory free** (`gmake check` shows both). Basalt decides once,
+at start, where every part of the model goes. When it doesn't fit in RAM and video memory, `daily` stops and says so; it
+never falls back to the SSD. Voice dictation in Orca keeps 4.6 GB of video memory after you use it (seen 2026-12-22), which is
+enough to stop `daily` from starting.
 
 ## Presets
 
 Only one server runs at a time, always at port 8090.
 
-| Preset | What it is | Context window | RAM to have free |
-|---|---|---:|---:|
-| **`daily`** | Basalt v0.10.0, with image input | 262,144 tokens | 16 GiB |
-| `low-ram` | the same without image input | 262,144 | 15 GiB |
-| `million` | Basalt v0.8.0 (v0.10.0 not yet run at 1M here) for prompts past 256K tokens; it forgets details past ~550K | 1,048,576 | 16 GiB, 19 for prompts past 500K |
-| `strict` | Basalt v0.10.0 on the Qwen4 STQ 2.5 v3 pack, its n-gram table in RAM, no image input: reads **nothing** from the SSD (652–664 write tok/s average, reasoning off) and stops itself if it would. Its prompt chunk follows free RAM at start: 16K from 23 GiB available (a 135K prompt waits 11.5 s), 8K from 21.5 (14.5 s), 4K below (~21 s). It runs ~1–2 GiB above Basalt's RAM floor, so a request is now and then refused for RAM: send it again. Install: `gmake install PRESET=strict` (the 26.5 GB pack) | 262,144 | ~19 GiB |
-| `stable` | Basalt v0.7.3, the version with the most tests here | 262,144 | 16 GiB |
-| `betelgeuse` / `betelgeuse-long` | Betelgeuse on the GGUF file | 65,536 / 147,456 | 16 GiB |
-| `strata` / `strata-64k` | Strata on its own pack | 262,144 / 65,536 | 16 GiB |
+| Preset | What it is | Reads the SSD while it runs | Context window | RAM to have available |
+|---|---|---|---:|---:|
+| **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~19 GiB; 21.5 or 23 for faster long prompts |
+| `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
+| `million-ssd` | the same pack with image input, for prompts past 256K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
 
-Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--vision off"`. Basalt's flags are described in
+**The rule:** nothing reads the model from the SSD while it runs unless its name ends in `-ssd`. Loading the model at start reads the
+file once; that is all. `strict` is the old name of `daily`.
+
+`daily` picks how much of a prompt it reads at a time (the chunk) from the RAM available at start: 16K tokens from 23 GiB, 8K from 21.5,
+4K below. A 135K-token prompt then waits 11.5, 14.5 or ~21 seconds. It runs ~1–2 GiB above Basalt's RAM floor, so a request is now
+and then refused for RAM: send it again.
+
+Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--spec 4"`. Basalt's flags are described in
 `%LOCALAPPDATA%\locallm\runtime\basalt-v0.10.0\docs`. `gmake daily DRY=1` prints the full command without starting
 anything, if you want to see what a preset does or run it yourself.
 
-**The SSD guard.** `strict` runs `scripts/ssd_guard.py` beside the server, and
-`python scripts/start.py <preset> --ssd-guard` adds it to any other preset. When the model has loaded (Basalt's log says so; other
-engines: reads slow down, or two minutes pass), the guard checks that Basalt's RAM copy covers the expert slots a prompt
-chunk borrows, then stops the server if it reads more than 256 MiB from files or through page faults (pages of a
-mapped model file, or the page file, read back in). When the copy falls short, `strict` starts
-again with the next smaller chunk (16K, 8K, 4K, 2K): starts at the same free RAM differ by 1,000–2,000 copies, so the
-RAM line alone can't promise a fit. Both checked live on 2026-12-22: at 22.3 GiB available it picked 8K and read ~2 MiB
-after loading; at 20.5 GiB a 16K start was stopped and came back on 8K ([BENCHMARKS 04:30](BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)). `daily` reads its n-gram table from the SSD (~30 KiB a generated token), so with the guard it stops after a
-few thousand tokens. When `strict` stops, free RAM (`gmake check` lists what holds it) and start it again.
+**The SSD guard.** `serve.py` refuses a setup that would keep part of the model on the SSD, and runs `scripts/ssd_guard.py` beside every
+server that isn't a `-ssd` preset. When the model has loaded, the guard checks that all of it is in RAM and video memory and that Basalt's RAM
+copy covers the expert slots a prompt chunk borrows. Then it stops the server if it reads more than 256 MiB from files or through page
+faults (pages of a mapped model file, or the page file, read back in). When only the chunk is too big, `daily` starts again with the
+next smaller one (16K, 8K, 4K, 2K). When it stops for good, free RAM or video memory (`gmake check` lists what holds them) and start it
+again. Checked live on 2026-12-22: at 20.5 GiB a 16K start was stopped and came back on 8K
+([BENCHMARKS 04:30](BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
 
 ## Use it
 
 ### In the browser
 
-<http://127.0.0.1:8090> has a chat page (Basalt and Strata; Betelgeuse has none). In `daily` you can also give it
-images.
+<http://127.0.0.1:8090> has a chat page. `daily` is text only; `million-ssd` also takes images.
 
 ### With Claude Code
 
@@ -127,7 +113,7 @@ print(reply.choices[0].message.content)
 
 ### With long prompts (~135K tokens)
 
-- Paste or send the whole thing: `daily` starts answering a 135K-token prompt after about 7 seconds.
+- Paste or send the whole thing: `daily` starts answering a 135K-token prompt after 11.5 to 21 seconds, by the RAM available at start.
 - **Keep the conversation going instead of starting over.** The server remembers what it has read: a second question
   about the same 121,500 tokens started answering after 0.14 s. That works as long as the beginning stays the same, so put the
   long document first and your question last.
@@ -142,7 +128,7 @@ gmake daily LISTEN=0.0.0.0
 The server then accepts other devices, but only with a key. The command makes one the first time and prints which file it's
 in (`%LOCALAPPDATA%\locallm\api-key.txt`). Use `http://<this PC's address>:8090/v1` and that key on the other device. Windows
 will probably ask whether to allow it through the firewall: allow private networks only. Do this at home or over a VPN, never
-open to the internet. It works for Basalt and Betelgeuse. The key check is tested; connecting from a second device isn't.
+open to the internet. The key check is tested; connecting from a second device isn't.
 
 ## Other models
 
@@ -157,9 +143,8 @@ python scripts/serve.py --runtime basalt-v0.10.0 --model <name in config/pins.js
 A pack has to be added to `config/pins.json` first: `make pin-model ARGS="--hf REPO --files FILE --name NAME"` takes the
 address, revision and SHA-256 from Hugging Face, and `make install-basalt MODEL=NAME` downloads it. Pinned beside
 Qwen4 on 2026-12-21: Inkling 2 Mini (`inkling2-mini-nvfp4`) and Muse Glimmer 1.5 30B (`muse15-stq-3.0`, `-2.5`; these
-need Basalt main built with that family: `python scripts/build_basalt.py --commit f4f4a07 --models "qwen4exp;museglimmer"`),
-being measured. Anything that exists only as a GGUF file needs Betelgeuse or llama.cpp, and tuned settings of its own: the
-`betelgeuse` preset's are for this model.
+need Basalt main built with that family: `python scripts/build_basalt.py --models "qwen4exp;inkling2;museglimmer"`).
+Anything that exists only as a GGUF file needs llama.cpp (`--stack llamacpp`), and tuned settings of its own.
 
 ## Measure it
 
@@ -167,7 +152,7 @@ With a server running, in a second terminal. The numbers depend on free RAM at t
 
 | Type | What it measures |
 |---|---|
-| `gmake bench-read` | read tok/s and time to the first word at 32K and ~135K-token prompts, 3 of each (needs a 256K preset; on `daily` each 135K read takes ~7 s) |
+| `gmake bench-read` | read tok/s and time to the first word at 32K and ~135K-token prompts, 3 of each (needs a 256K preset; on `daily` each 135K read takes 11.5–21 s) |
 | `gmake bench` | read / write / total tok/s on short tasks: prose, code, JSON and an edit, 3 runs each, up to 768 tokens out |
 | `gmake evals` | accuracy with reasoning off: 50 problems each of GSM8K, HumanEval and MATH-500, plus AIME 2025's 30 |
 
@@ -179,37 +164,14 @@ the PC to themselves for hours.
 
 | What you see | Why | What to do |
 |---|---|---|
-| "GiB RAM available … reads some from the SSD" at start, or slow writing | less than 16 GiB was free when it started | Ctrl+C, close something big (`gmake check` lists them), start again |
-| A request fails with "RAM … GiB free" | RAM ran out while serving; Basalt refuses rather than freezing the PC | close something; if it keeps happening, restart it, with `gmake low-ram` |
+| "SSD guard: stopping the server" at start | the model doesn't fit in free RAM and video memory, and `daily` never uses the SSD | close something big (`gmake check` lists them), start again |
+| A request fails with "RAM … GiB free" | RAM ran out while serving; Basalt refuses rather than freezing the PC | send it again; if it keeps happening, close something and restart it |
 | Slow after opening a game or a video | another program took video memory | close it, restart the server |
-| The answer repeats itself without end | seen once here with v0.8.0, at temperature 0 | stop the answer and ask again, or use `gmake stable` |
+| The answer repeats itself without end | seen here with v0.8.0 and an unreleased build, at temperature 0 | stop the answer and ask again |
 | "port 8090 is in use" | a server is already running | use it, or `gmake stop` |
-| Image input is refused | `low-ram`, Betelgeuse and Strata run without it | `gmake daily` |
-| HTTP 400 on a long prompt | it's longer than the context window | `gmake million`, or a shorter prompt |
+| Image input is refused | `daily` and `low-ram-ssd` run without it: an image needs memory the model's RAM copy uses | `gmake million-ssd` (reads the SSD) |
+| HTTP 400 on a long prompt | it's longer than the context window | a shorter prompt, or `gmake million-ssd` (reads the SSD) |
 | It doesn't start at all | | `gmake check`, then read the last lines in the server's window |
-
-## Betelgeuse
-
-```
-gmake betelgeuse          # 64K context
-gmake betelgeuse-long     # 144K context; fills the video memory almost completely
-```
-
-It's a llama.cpp fork, so its flags (and most advice you find about llama.cpp) apply. It's ready in about 30 seconds and leaves
-more RAM free than Basalt (about 5 GiB). There's no web page; connect a client as above. The official Windows download
-doesn't support this card, so the copy here was built from source with `gmake build-betelgeuse`. You only need that again for a
-new version.
-
-## Strata
-
-```
-gmake strata              # 256K context
-gmake strata-64k          # 64K context; short answers come up to 2 times faster
-```
-
-It takes about a minute to start and leaves only about 1 GiB of RAM, so close other things first. It has its own chat page at
-the same address. Its settings are saved once per context size by `gmake strata-setup`; that's done here, and only needed again
-for a new version.
 
 ## Which setup fits a machine (`make fit`)
 
@@ -241,22 +203,21 @@ llama.cpp reads its table the same way with none of it in its own counters (05:4
 [BENCHMARKS](BENCHMARKS.md#2026-12-22-0547-llamacpps-default-reads-its-n-gram-table-from-the-ssd-with-none-of-it-in-its-counters-its-passes-are-undone)),
 so for llama.cpp and L0xRE only `--lazy-mode off` (the table read once at load and kept in RAM) can pass. On this PC
 llama.cpp does, with its prompt cache off too, from 21.5 GiB of RAM available: 118 write tok/s, 18% of `make
-strict` ([BENCHMARKS 06:37](BENCHMARKS.md#2026-12-22-0637-with-the-n-gram-table-held-in-ram-and-its-prompt-cache-off-llamacpp-keeps-the-ssd-out-from-215-gib-available-at-118-write-toks-l0xre-needs-24)):
+daily` ([BENCHMARKS 06:37](BENCHMARKS.md#2026-12-22-0637-with-the-n-gram-table-held-in-ram-and-its-prompt-cache-off-llamacpp-keeps-the-ssd-out-from-215-gib-available-at-118-write-toks-l0xre-needs-24)):
 
-    python scripts/serve.py --stack llamacpp --engine-args="--lazy-mode off --cache-ram 0"
+    python scripts/serve.py --stack llamacpp
 
-With less RAM those flags make Windows page, so `serve.py` doesn't add them itself; it warns when the table is on the
-SSD. L0xRE needs ~24 GiB that way. A 10 GB card puts more experts in RAM, so it needs more (not measured).
-`--ssd-guard` refuses GGUF engines: it watches the same counters.
+`serve.py` adds the two flags itself. With less RAM they make Windows page. L0xRE needs ~24 GiB that way. A 10 GB card puts more
+experts in RAM, so it needs more (not measured).
 
 A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
 doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD
 taking writes because RAM ran out.
 
-Basalt (every preset above) reads its 10.7 GiB n-gram table from the SSD in small pieces while it writes, about 30 KiB per
-generated token and nothing written. That is not model weights, but it is the SSD: `make fit` counts it as a miss unless
-you add `--allow-table`. Keeping that table in RAM instead pushes part of the model onto the SSD on a 32 GB PC (measured
-2026-12-21, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
+Basalt with its 10.7 GiB n-gram table on the SSD (the `-ssd` presets) reads about 30 KiB per generated token and writes nothing. That is
+not model weights, but it is the SSD: `make fit` counts it as a miss unless you add `--allow-table`. Keeping that table in RAM pushes part
+of the NVFP4 pack onto the SSD on a 32 GB PC (measured 2026-12-21, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd));
+`daily`'s smaller pack leaves room for it.
 
 Smaller machines are measured by holding memory on this one (a 10 GB card, a 16 GB-RAM PC); those rows say "(held)" and
 their speeds are still this RTX 5080's. A card bigger than this one (a 5090) can't be imitated, so its row only lists
@@ -269,17 +230,16 @@ Every program the repo needs, and what it downloads by itself, is in [DEPENDENCI
 
 ```
 make check
-make install              # Basalt v0.10.0 and the model, about 35 GB, every file checked
+make install              # Basalt and the model, about 27 GB, every file checked
 make daily
 ```
 
 **The newest Basalt:** `make install-basalt-latest MODEL=none` finds the newest release upstream, pins it (URL and SHA-256) and
-installs it beside the others; the same works for llamacpp, rstrata, l0xre and flyx. The presets stay on the version they were
-measured with. `make strict VERSION=latest` (or `daily`, `low-ram`, `million`) tries the new one.
+installs it beside the current one; the same works for llamacpp, rstrata, l0xre and flyx. `make daily` stays on the version it was
+measured with, and `make daily VERSION=latest` tries the new one.
 
 Any engine, any pinned version: `make install-<engine> VERSION=...` (the newest pinned when left out; `MODEL=none` for the engine only).
-`make install-basalt VERSION=v0.7.3 MODEL=none` adds the version `stable` runs (the model is shared); `make install-strata` then
-`make strata-setup`, and `make install-betelgeuse` then `make build-betelgeuse`, add the other two. `make versions` lists every
+`make versions` lists every
 engine's pinned versions against its newest release upstream, and `make pin-<engine> VERSION=latest` pins a new one (URL and
 SHA-256) so it can be installed.
 Everything goes into `%LOCALAPPDATA%\locallm` (Linux: `~/.local/share/locallm`); set `LOCALLM_HOME` to put it on another
@@ -292,8 +252,7 @@ NVIDIA's 615 driver on Linux makes every answer loop before version 615.71.09.
 
 ## What was tried for this guide
 
-On 2026-12-15 every preset was started on this PC and answered questions with and without thinking, a tool call and an
-Anthropic-style request. All of them also answered a question about a 121,539-token prompt correctly, except the two 64K ones:
-`betelgeuse` got a 44,804-token prompt instead, and `strata-64k` refused the long one, as it should. Image input worked in
-`daily`, `million` and `stable`. Claude Code found and fixed a planted bug on `daily` in about 5 seconds. Details:
+On 2026-12-15 every preset of that day was started on this PC and answered questions with and without thinking, a tool call and an
+Anthropic-style request. All of them also answered a question about a 121,539-token prompt correctly, except the two 64K ones. Image input worked in the
+Basalt ones (`daily` ran the NVFP4 pack then). Claude Code found and fixed a planted bug on `daily` in about 5 seconds. Details:
 [journal](journal/2026-12-15.md#a-guide-presets-and-scripts-that-run-on-linux-too-20452200), [logs](benchmarks/2026-12-15-presets/).

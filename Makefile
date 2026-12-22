@@ -23,21 +23,22 @@ DIR ?= .
 ONLY ?=
 ## DRY=1 prints the command instead of running it (servers, queue)
 DRY ?=
-## an engine version for install-<engine> / pin-<engine>, or a Basalt preset (make strict VERSION=latest): v0.10.0, or latest
+## an engine version for install-<engine> / pin-<engine>, or for a preset (make daily VERSION=latest): v0.10.0, or latest
 VERSION ?= latest
-## the preset `make install` installs for: daily, or strict (Basalt v0.10.0 and the STQ 2.5 v3 pack, 26.5 GB)
+## the preset `make install` installs for: daily, or low-ram-ssd / million-ssd (another model, 34.4 GB)
 PRESET ?= daily
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
 MODEL ?=
-PRESETS := daily low-ram million strict stable betelgeuse betelgeuse-long strata strata-64k
+# only a preset named *-ssd may read the model from the SSD while it runs (scripts/start.py)
+PRESETS := daily low-ram-ssd million-ssd
 DRYRUN = $(if $(DRY),--dry-run)
 # only a VERSION given to make itself: the default above is for the install targets, and a preset has its own version
 PRESETVERSION = $(if $(filter command,$(origin VERSION)),--version '$(VERSION)')
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
-.PHONY: help $(PRESETS) stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
-	strata-setup selftest scrub
+.PHONY: help $(PRESETS) strict stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
+	selftest scrub
 
 help:
 	@$(PY) scripts/make_help.py '$(MAKE)'
@@ -46,6 +47,8 @@ help:
 
 $(PRESETS): ##
 	@$(PY) scripts/start.py $@ --listen $(LISTEN) --engine-args='$(ARGS)' $(PRESETVERSION) $(DRYRUN)
+
+strict: daily ## the old name of daily
 
 ##@ Everyday
 
@@ -76,11 +79,11 @@ averages: ## overall speed of every committed benchmark: mean write and total to
 	@$(PY) scripts/averages.py
 
 queue: ## the benchmarks still to run: starts its own servers, hours, needs the PC to itself
-	@$(PY) docs/benchmarks/2026-12-22-basalt-main/queue.py $(ONLY) $(DRYRUN)
+	@$(PY) docs/benchmarks/2026-12-22-no-ssd/queue.py $(ONLY) $(DRYRUN)
 
 ##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
 
-install: ## everything a preset runs (PRESET=daily: Basalt v0.10.0, its CUDA libraries and the NVFP4 pack, about 35 GB)
+install: ## everything a preset runs (PRESET=daily: Basalt, its CUDA libraries and the STQ 2.5 v3 pack, about 27 GB)
 	@$(PY) scripts/install.py --preset $(PRESET)
 
 install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast, flyx) and its model; VERSION=, MODEL=none
@@ -104,10 +107,6 @@ build-basalt: ## Basalt main from source at the pinned commit, ~3 min (Windows; 
 
 build-betelgeuse: ## the Betelgeuse engine, built from source (Windows)
 	@$(PY) scripts/build_betelgeuse.py
-
-strata-setup: ## Strata's run configs for strata and strata-64k (needs the GPU, once)
-	@$(PY) scripts/strata_setup.py --mode long
-	@$(PY) scripts/strata_setup.py --mode fast
 
 ##@ Upkeep -- for the records in docs/
 

@@ -1,14 +1,13 @@
 """Start a ready-made server by name. No name = daily. Guide: docs/GUIDE.md. The Makefile wraps this (`make daily`).
 
-  python scripts/start.py                                  # daily: Basalt v0.10.0, 256K context, opens its web page
+  python scripts/start.py                                  # daily: Basalt, 256K context, opens its web page
   python scripts/start.py --list                           # every preset and what it is for
   python scripts/start.py --stop                           # stop a server this repo started
-  python scripts/start.py betelgeuse
+  python scripts/start.py low-ram-ssd                      # the only kind that may read the model from the SSD: *-ssd
   python scripts/start.py daily --dry-run                  # print the command only
   python scripts/start.py daily --listen 0.0.0.0           # other devices may connect, with the key it prints
-  python scripts/start.py daily --engine-args="--vision off"   # extra engine flags, after the preset's own
-  python scripts/start.py strict --version latest          # a Basalt preset on another installed version
-  python scripts/start.py strict                           # nothing read from the SSD; stops itself if it would
+  python scripts/start.py daily --engine-args="--spec 4"   # extra engine flags, after the preset's own
+  python scripts/start.py daily --version latest           # another installed Basalt
 """
 
 import argparse
@@ -21,49 +20,40 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 import serve  # noqa: E402
-import ssd_guard  # noqa: E402
 
 # --ram-reserve-mib 2048 is Basalt's own default. serve.py raises it when much RAM is free (4.5-8.5% faster writing on
 # v0.7.3), but the value is also the limit under which Basalt refuses requests (docs/BIBLE.md B-263), so for daily use
 # beside other programs it stays at the default here.
 SAFE = "--ram-reserve-mib 2048"
-V8 = ["--runtime", "basalt-v0.8.0"]
-# v0.10.0 since 2026-12-21: 11% / 9% faster writing than v0.8.0, 40 of 40 games without a loop, the same accuracy
-# (docs/BENCHMARKS.md 2026-12-21 09:50 and 17:14). `million` stays on v0.8.0 until v0.10.0 has run at 1M here.
-V10 = ["--runtime", "basalt-v0.10.0"]
+# The no-SSD rule (the user, 2026-12-22): a preset reads its model from the SSD once, to load it, and never while it runs.
+# serve.py refuses any other setup and its guard (scripts/ssd_guard.py) stops a server that reads anyway. Only a preset whose
+# name ends in "-ssd" may read from it: main() passes serve.py --allow-ssd for those names and no others.
+#   daily: the STQ 2.5 v3 pack keeps every expert on the card and its n-gram table sits in RAM (BENCHMARKS 2026-12-21
+#     20:04). The prompt chunk (CHUNKS) borrows few enough expert slots for Basalt's RAM copy to cover them. Vision off: an image
+#     borrows up to 3.53 GiB of slots, more than that copy.
+#   *-ssd: the NVFP4 pack, whose n-gram table (10.7 GiB) fits no 32 GB PC beside its experts: ~30 KiB read per generated token.
+NVFP4 = ["--model", "basalt-nvfp4"]
 PRESETS = {  # name: (what it is for, serve.py options, engine flags)
-    "daily": ("Basalt v0.10.0, 256K context: the one to use", V10 + ["--mode", "long"], SAFE + " --open"),
-    "low-ram": ("daily without image input: for 15-16 GiB of free RAM", V10 + ["--mode", "long"],
-                SAFE + " --vision off --open"),
-    "million": ("Basalt v0.8.0, 1M context: only for prompts past 256K tokens", V8 + ["--mode", "max"],
-                SAFE + " --conversation-cache-min-free-mib 8192 --open"),
-    # The no-SSD rule (BENCHMARKS 2026-12-21 20:04): the STQ 2.5 v3 pack keeps every expert on the card, its n-gram table sits
-    # in RAM, and the prompt chunk (STRICT_CHUNKS) borrows few enough expert slots for Basalt's RAM copy to cover them.
-    # Vision off: an image borrows up to 3.53 GiB of slots, more than that copy. Runs with scripts/ssd_guard.py.
-    "strict": ("Basalt v0.10.0, Qwen4 STQ 2.5 v3, 256K: reads nothing from the SSD and stops if it would (~19 GiB free RAM)",
-               V10 + ["--mode", "long", "--model", "basalt-stq-2.5-v3"],
-               SAFE + " --ple-io ram --vision off --open"),
-    "stable": ("Basalt v0.7.3, 256K context: the fallback, tested far more here", ["--mode", "long"], SAFE),
-    "betelgeuse": ("Betelgeuse v0.10.0, 64K context: for GGUF files", ["--stack", "betelgeuse", "--mode", "fast"], ""),
-    "betelgeuse-long": ("Betelgeuse v0.10.0, 144K context", ["--stack", "betelgeuse", "--mode", "long"], ""),
-    "strata": ("Strata v0.2.32, 256K context", ["--stack", "strata", "--mode", "long"], ""),
-    "strata-64k": ("Strata v0.2.32, 64K context: writes short answers faster than at 256K",
-                   ["--stack", "strata", "--mode", "fast"], ""),
+    "daily": ("Qwen4 on Basalt, 256K context, text only: the one to use. Never reads the SSD (~19 GiB of RAM available to start)",
+              ["--mode", "long"], SAFE + " --vision off --open"),
+    "low-ram-ssd": ("for 15-19 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
+                    SAFE + " --vision off --open"),
+    "million-ssd": ("1M context, for prompts past 256K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
+                    SAFE + " --resident-budget-gib 10 --conversation-cache-min-free-mib 8192 --open"),
 }
 
-GUARDED = {"strict"}  # presets that run with scripts/ssd_guard.py
-# strict's prompt chunk by RAM available at start, largest first. Larger chunks read long prompts faster (a 135K prompt:
+# daily's prompt chunk by RAM available at start, largest first. Larger chunks read long prompts faster (a 135K prompt:
 # 21.2 s at 4K, 14.5 s at 8K, 11.5 s at 16K) but borrow more expert slots (1,352 / 2,257 / 4,210), and Basalt's RAM copy
 # must cover them (BENCHMARKS 2026-12-22 01:08). Measured with vision off: 16K covered at 23.4 GiB and not at 20.9, 8K at
 # 23.5, 4K at 19.8, 2K at 18.8; with vision on two 8K starts at 22 GiB got 1,059 and 3,224 copies for 2,257. Starts differ
 # that much, so the guard checks each one, and a start it stops for its chunk is made again with the next smaller one.
-STRICT_CHUNKS = [(23.0, 16384), (21.5, 8192), (0.0, 4096), (0.0, 2048)]
+CHUNKS = [(23.0, 16384), (21.5, 8192), (0.0, 4096), (0.0, 2048)]
 
 
-def strict_chunks(avail):
+def chunks_for(avail):
     """The chunks to try at `avail` GiB of RAM available: the largest whose line it reaches, then every smaller one."""
-    first = next(i for i, (gib, _) in enumerate(STRICT_CHUNKS) if avail >= gib)
-    return [chunk for _, chunk in STRICT_CHUNKS[first:]]
+    first = next(i for i, (gib, _) in enumerate(CHUNKS) if avail >= gib)
+    return [chunk for _, chunk in CHUNKS[first:]]
 
 
 def with_version(preset, options, version):
@@ -96,9 +86,8 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--listen", default="127.0.0.1")
     p.add_argument("--engine-args", default="")
-    p.add_argument("--version", default="", help="another installed Basalt for this preset: v0.8.0, latest (the newest pinned), "
-                                                 "or a build's commit (431e079)")
-    p.add_argument("--ssd-guard", action="store_true", help="stop the server if it reads from the SSD (on for strict)")
+    p.add_argument("--version", default="", help="another installed Basalt for this preset: latest (the newest pinned), or a "
+                                                 "build's commit (807657b)")
     a = p.parse_args()
     if a.list:
         for name, (what, _, _) in PRESETS.items():
@@ -115,29 +104,22 @@ def main():
     what, options, flags = PRESETS[a.preset]
     print(f"Preset {a.preset}: {what}")
     if a.version:
-        own, options = options, with_version(a.preset, options, a.version)
-        if options != own:
-            print(f"  on {options[options.index('--runtime') + 1]}, not the version this preset was measured with")
+        options = with_version(a.preset, options, a.version)
+        print(f"  on {options[options.index('--runtime') + 1]} (the preset's own: {common.default_pin('basalt')})")
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
     chunks = [""]
-    if a.preset == "strict" and not re.search(r"--prefill(\s|$)", a.engine_args):
+    if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
         avail = common.ram_available_gib()
-        chunks = [f" --prefill {n}" for n in strict_chunks(avail)]
+        chunks = [f" --prefill {n}" for n in chunks_for(avail)]
         print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk; a smaller one if Basalt's RAM copy can't cover it)")
-    guarded = (a.ssd_guard or a.preset in GUARDED) and not a.dry_run
-    stack = options[options.index("--stack") + 1] if "--stack" in options else "basalt"
-    if guarded and stack in ("betelgeuse", "llamacpp", "l0xre"):
-        common.die(f"the SSD guard can't watch {stack}: it maps its GGUF, and llama.cpp read the n-gram table from it with "
-                   "none of the reads in its counters (BIBLE B-341)")
+    if a.preset.endswith("-ssd"):
+        options = [*options, "--allow-ssd"]
     for i, chunk in enumerate(chunks):
-        guard = ssd_guard.start() if guarded else {}
         once = flags if i == 0 else flags.replace(" --open", "")  # the web page is open from the first start
         rc = serve.main([*options, "--listen", a.listen, f"--engine-args={once}{chunk} {a.engine_args}".strip(),
                          *(["--dry-run"] if a.dry_run else [])])
-        if guard:
-            guard["thread"].join(10)  # it notices the server is gone within a poll
-        if guard.get("stopped") != "chunk" or i + 1 == len(chunks):
+        if rc != serve.GUARD_RC["chunk"] or i + 1 == len(chunks):
             return rc
         print(f"SSD guard: starting again with{chunks[i + 1]}.", flush=True)
 

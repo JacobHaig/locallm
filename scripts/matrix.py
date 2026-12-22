@@ -31,6 +31,7 @@ import awake  # noqa: E402
 import bench  # noqa: E402
 import common  # noqa: E402
 import evals  # noqa: E402
+import serve  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 URL = "http://127.0.0.1:8090/v1"
@@ -45,6 +46,7 @@ CONFIGS = {
     "nvfp4:long": {"stack": "basalt", "model": "basalt-nvfp4", "mode": "long", "prefill": [4096, 32768, 131072]},
     "stq4:long": {"stack": "basalt", "model": "basalt-stq-4.0", "mode": "long", "prefill": [4096, 32768, 131072]},
     "stq25:long": {"stack": "basalt", "model": "basalt-stq-2.5-v3", "mode": "long", "prefill": [4096, 32768, 131072]},
+    "stq25:max": {"stack": "basalt", "model": "basalt-stq-2.5-v3", "mode": "max", "prefill": [131072, 524288, 950000]},
     "inkling:long": {"stack": "basalt", "model": "inkling2-mini-nvfp4", "mode": "long", "prefill": [4096, 32768, 131072]},
     # Muse: dense 30B, the 3.0 pack whole on the card only without its drafter (research); int8 KV, as Basalt's Muse guide
     # advises for the STQ packs ("to preserve STQ fidelity")
@@ -227,7 +229,7 @@ def kill_servers(proc=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--configs", default="nvfp4:fast,nvfp4:mtp,nvfp4:long,nvfp4:max", help="comma list of: " + ",".join(CONFIGS))
+    p.add_argument("--configs", default="stq25:long", help="comma list of: " + ",".join(CONFIGS))
     p.add_argument("--workloads", default=",".join(bench.ALL), help="comma list of: " + ",".join(bench.ALL))
     p.add_argument("--no-prefill", action="store_true")
     p.add_argument("--merge", action="store_true", help="add to existing results for these configs")
@@ -269,6 +271,7 @@ def main():
     def log(s):
         print(s, flush=True)
 
+    stopped = 0  # 3, the exit code, once the SSD guard stopped a server: that config has no valid result
     kill_servers()
     workloads = bench.ALL if a.workloads == "all" else [w for w in a.workloads.split(",") if w]
     unknown = [w for w in workloads if w not in bench.WORKLOADS] + [e for e in a.evals.split(",") if e and e not in evals.EVALS]
@@ -283,8 +286,9 @@ def main():
                 f"the commit limit in reach). --hold-any-engine runs it anyway.")
             continue
         ram_ok = wait_for_ram(a.min_free_ram_gib, a.max_wait_min, log)
-        if a.engine_args:
-            cfg["engine_args"] = (cfg.get("engine_args", "") + " " + a.engine_args).strip()
+        # The no-SSD rule (the user, 2026-12-22): no way around it here. serve.py refuses a setup that keeps weights on the SSD, and
+        # its guard stops one that reads or pages while it is measured.
+        cfg["engine_args"] = common.no_ssd_args(cfg["stack"], f"{cfg.get('engine_args', '')} {a.engine_args}".strip(), cfg["model"])
         key = base + a.tag
         slug = key.replace(":", "-").replace("@", "_")
         logpath = os.path.join(a.out, f"server-{slug}.log")
@@ -293,7 +297,7 @@ def main():
         used0 = gpu_used_mib()
         log(f"\n=== {key}  (VRAM used before load: {used0} MiB) ===")
         cmd = [sys.executable, os.path.join(HERE, "serve.py"), "--stack", cfg["stack"], "--model", cfg["model"],
-               "--mode", cfg["mode"]]
+               "--mode", cfg["mode"], "--page-limit-mib", str(PAGED_MIB)]
         if cfg.get("engine_args"):
             cmd += ["--engine-args=" + cfg["engine_args"]]
         if a.runtime:
@@ -307,8 +311,8 @@ def main():
                    **ram_free_mib(),
                    "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", ""),
                    **({"held": held["facts"]} if held["facts"] else {})}
+        session["runtime"] = a.runtime or common.default_pin(cfg["stack"])
         if a.runtime:  # a Basalt built from source (scripts/build_basalt.py): which commit, what was reverted
-            session["runtime"] = a.runtime
             built = os.path.join(common.RUNTIME, a.runtime, "locallm-build.json")
             if os.path.exists(built):
                 with open(built, encoding="utf-8-sig") as f:
@@ -374,7 +378,7 @@ def main():
                     save_json(data, jpath)
             # before the prompt-only tests: their reads would count against no generated tokens
             session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made, session.get("engine"),
-                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", ""), cfg.get("model")))
+                                                     common.table_on_ssd(cfg["stack"], cfg.get("engine_args", ""), cfg.get("model")))
             log(f"  disk in tests: {session['disk_in_tests']}")
             io0 = None
             io1, read = common.server_io(), 0
@@ -408,10 +412,20 @@ def main():
             log("ERROR " + entry["error"])
             traceback.print_exc()
         finally:
+            if not common.server_pids() and proc.poll() is None:  # the server is gone: serve.py is about to say why
+                try:
+                    proc.wait(20)
+                except subprocess.TimeoutExpired:
+                    pass
+            if proc.poll() in serve.GUARD_RC.values():
+                kind = next(k for k, rc in serve.GUARD_RC.items() if rc == proc.returncode)
+                session["ssd_guard"] = entry["error"] = f"stopped by the SSD guard: {kind} (server log)"
+                log(f"NO RESULT: {entry['error']}")
+                stopped = 3
             session["at_end"] = ram_free_mib()  # before the server stops: what the run left (page file in use, RAM)
             if io0 is not None:  # the run failed during its tests
                 session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made, session.get("engine"),
-                                                     table_on_ssd(cfg["stack"], cfg.get("engine_args", ""), cfg.get("model")))
+                                                     common.table_on_ssd(cfg["stack"], cfg.get("engine_args", ""), cfg.get("model")))
                 log(f"  disk in tests: {session['disk_in_tests']}")
             for h in [vb] + held["procs"]:
                 if h:
@@ -428,6 +442,7 @@ def main():
     save_json(data, jpath)
     write_md(data, os.path.join(a.out, "matrix.md"))
     log(f"\nwrote {jpath} and matrix.md")
+    return stopped
 
 
 # File reads per generated token during the tests. Basalt's n-gram table read with --ple-io direct measured 49-74 KiB
@@ -479,26 +494,6 @@ def hold_memory(vram_free_gib, ram_avail_gib, log):
     return {"procs": procs, "facts": facts}
 
 
-def table_on_ssd(stack, args, model=None):
-    """Where the engine keeps Qwen4's n-gram table as started here: True (read from the SSD per token), False (in RAM, or
-    a model with no table), or None (not known for this engine)."""
-    if model and not common.has_ngram_table(model):
-        return False
-    if stack == "basalt":
-        return common.last_flag(args, "--ple-io") != "ram"  # serve.py passes direct; the last flag wins
-    if stack == "betelgeuse":
-        return common.last_flag(args, "--lazy-mode") != "off"  # serve.py passes --lazy-mode on
-    if stack == "flyx":
-        return common.last_flag(args, "--ple") in ("disk", "auto")  # serve.py passes --ple host
-    if stack in ("llamacpp", "l0xre"):
-        # --lazy-mode defaults to auto: tensors over 4 GiB (the table) are mapped and read on demand, --load-mode none
-        # or not (BIBLE B-341). llama.cpp's reads go through PrefetchVirtualMemory, which its own counters never see.
-        return common.last_flag(args, "--lazy-mode") != "off"
-    if stack == "rstrata":  # maps the table shard and reads it on demand; no switch known (BIBLE B-344)
-        return True
-    return None
-
-
 def ssd_class(disk, placed, engine, on_ssd):
     """What came off the SSD in a run: "none" (passes the no-SSD rule), "lookup table" (only Basalt's or Betelgeuse's
     n-gram rows, the table known to be on the SSD, even when the server's counters see none of it: B-341), "weights"
@@ -524,7 +519,7 @@ def session_ssd(session, cfg):
     d = dict(session.get("disk_in_tests") or {})
     if "read_kib_per_token" in d:
         d["ssd"] = ssd_class(d, session.get("placed", {}), session.get("engine", {}),
-                             table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", ""), cfg.get("model")))
+                             common.table_on_ssd(cfg.get("stack", "basalt"), session.get("engine_args", ""), cfg.get("model")))
         start, end = ((session.get(k) or {}).get("pagefile_used_mib") for k in ("after_load", "at_end"))
         if start is not None and end is not None:
             d["page_file_grew_mib"] = end - start
@@ -562,8 +557,13 @@ def selftest():
     if session_ssd(old, CONFIGS["flyx:h2h"]).get("ssd") != "not measured":
         bad.append("a non-Basalt pass recorded without a fault count is not 'not measured' (B-338)")
     for stack, args, want in (("llamacpp", "-fitt 2048 --lazy-mode=off", False), ("basalt", "--ple-io ram --ple-io direct", True)):
-        if table_on_ssd(stack, args) is not want:
+        if common.table_on_ssd(stack, args) is not want:
             bad.append(f"table_on_ssd({stack!r}, {args!r}) is not {want}: the last flag, with a space or '=', decides")
+    for stack, given in (("basalt", "--vision off"), ("llamacpp", "-fitt 2048"), ("l0xre", ""), ("betelgeuse", "")):
+        if common.table_on_ssd(stack, common.no_ssd_args(stack, given, "gguf-iq4xs")) is not False:
+            bad.append(f"no_ssd_args({stack!r}) leaves the n-gram table on the SSD")
+    if common.table_on_ssd("basalt", common.no_ssd_args("basalt", "--ple-io direct", None)) is not True:
+        bad.append("no_ssd_args hides a --ple-io direct that was asked for, so serve.py wouldn't refuse it")
     print("\n".join(bad) if bad else f"matrix: {len(SELFTEST)} recorded sessions and one made-up one get their no-SSD verdict; flags read as the engines read them")
     return 1 if bad else 0
 
@@ -728,4 +728,4 @@ if __name__ == "__main__":
     with awake.keep_awake() as granted:
         if not granted:
             print("Windows refused the power request: the PC may go to standby during this run", flush=True)
-        main()
+        sys.exit(main())

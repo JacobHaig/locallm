@@ -32,7 +32,7 @@ def main():
     p.add_argument("--build", choices=("balanced", "compact"), default="balanced")
     p.add_argument("--kv", default="int8")
     p.add_argument("--port", type=int, default=8090)
-    p.add_argument("--runtime", default="strata", help="a Strata pin: strata (v0.2.32), strata-v0.2.37, strata-v0.2.31")
+    p.add_argument("--runtime", default=c.default_pin("strata"), help="a Strata pin (make versions)")
     a = p.parse_args()
 
     rt = c.PINS["runtimes"].get(a.runtime, {})

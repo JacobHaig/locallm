@@ -115,14 +115,14 @@ def main():
     if m["total"] < 24:
         c.bad(f"{m['total']:.1f} GiB RAM; the 16 GB recipes need >= 24 GiB (32 recommended)")
         problems += 1
-    elif m["avail"] < 16:
-        c.warn(f"{m['total']:.1f} GiB RAM, {m['avail']:.1f} GiB available now. Basalt keeps every expert in RAM only with >= 16 "
-               "GiB available at server start (15 with `make low-ram`); below that it reads some from the SSD (0.4-0.5x speed).")
+    elif m["avail"] < 19:
+        c.warn(f"{m['total']:.1f} GiB RAM, {m['avail']:.1f} GiB available now. `make daily` needs ~19 GiB available and most of "
+               "the card's VRAM to keep the whole model off the SSD; with less, its guard stops it at start.")
         print("  Apps holding the most RAM (summed per app; close or wait for them, this script never does):")
         for n, mb in ram_by_app().most_common(8):
             print(f"    {mb:6.0f} MB   {n}")
     else:
-        c.ok(f"{m['total']:.1f} GiB RAM, {m['avail']:.1f} GiB available now: enough to start any preset (>= 16 GiB)")
+        c.ok(f"{m['total']:.1f} GiB RAM, {m['avail']:.1f} GiB available now: enough for `make daily` (~19 GiB)")
     if c.WIN:
         page = m["commit_limit"] - m["total"]
         if page > 0.1:

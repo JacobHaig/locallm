@@ -1,9 +1,9 @@
 """Install an engine and its model, pinned in config/pins.json and hash-checked. Run again any time: finished work is skipped.
 
   python scripts/install.py --preset daily                 # what `make install` does: everything `make daily` runs
-  python scripts/install.py --stack basalt                 # the newest pinned Basalt + stock NVFP4 pack, 34.4 GB
-  python scripts/install.py --stack basalt --version v0.7.3 --skip-model     # another pinned version, engine only
-  python scripts/install.py --model basalt-stq-3.0         # STQ 3.0 bpw pack, 28.5 GB: less disk, slower, less accurate
+  python scripts/install.py --stack basalt                 # the newest pinned Basalt + the STQ 2.5 v3 pack, 26.5 GB
+  python scripts/install.py --stack basalt --version v0.8.0 --skip-model     # another pinned version, engine only
+  python scripts/install.py --model basalt-nvfp4           # the stock NVFP4 pack, 34.4 GB: for the *-ssd presets
   python scripts/install.py --stack llamacpp               # llama.cpp + Unsloth UD-IQ4_XS GGUF
   python scripts/install.py --stack betelgeuse --version v0.10.0   # its two GGUF files; the engine: build_betelgeuse.py
   python scripts/install.py --stack betelgeuse             # v0.10.1's release archive (CUDA 12.4, PTX) and the GGUF files
@@ -131,7 +131,7 @@ def preset_target(name):
 
 
 def preset_model(name):
-    """The model a start.py preset names (`strict`: the STQ 2.5 v3 pack), or None for the engine's own."""
+    """The model a start.py preset names (`low-ram-ssd`: the NVFP4 pack), or None for the engine's own."""
     opts = start.PRESETS[name][1]
     return opts[opts.index("--model") + 1] if "--model" in opts else None
 
@@ -141,10 +141,8 @@ def next_step(stack, pin, model=None, preset=None):
     presets = [preset] if preset else [] if model else [n for n in start.PRESETS if preset_target(n) == (stack, pin) and not preset_model(n)]
     run = (f"make {presets[0]}" + (f" (or {', '.join(presets[1:])})" if presets[1:] else "") if presets
            else f"python scripts/serve.py --stack {stack} --runtime {pin}" + (f" --model {model}" if model else ""))
-    setup = "make strata-setup" if pin == c.default_pin("strata") else \
-        f"python scripts/strata_setup.py --mode long --runtime {pin}"
     build = "make build-betelgeuse (once), then " if pin == c.default_pin(stack) else ""
-    before = {"betelgeuse": build, "strata": f"{setup} (once per context size), then "}
+    before = {"betelgeuse": build, "strata": f"python scripts/strata_setup.py --mode long --runtime {pin} (once per context size), then "}
     return before.get(stack, "") + run
 
 

@@ -3,8 +3,8 @@
 For daily use start a preset instead: `make daily` (scripts/start.py, docs/GUIDE.md). This is the launcher underneath, with
 every stack and mode.
 
-  python scripts/serve.py                                  # Basalt v0.7.3 + NVFP4 pack, 256K context
-  python scripts/serve.py --runtime basalt-v0.8.0          # another installed Basalt
+  python scripts/serve.py                                  # Basalt + the STQ 2.5 v3 pack, 256K context
+  python scripts/serve.py --runtime basalt-807657b         # another installed Basalt
   python scripts/serve.py --mode fast
   python scripts/serve.py --stack betelgeuse               # or llamacpp, rstrata, l0xre, strata, qwen4fast
   python scripts/serve.py --engine-args="--vision off"     # extra engine flags, appended as they are (the last one wins)
@@ -30,8 +30,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as c  # noqa: E402
+import ssd_guard  # noqa: E402
 
-MODEL = {"basalt": "basalt-nvfp4", "qwen4fast": "qwen4fast-iq3xxs", "strata": "strata-balanced-v3"}  # others: gguf-iq4xs
+GUARD_RC = {"load": 71, "reads": 72, "paging": 73, "chunk": 75}  # exit codes when scripts/ssd_guard.py stopped the server
+MODEL = {"basalt": "basalt-stq-2.5-v3", "qwen4fast": "qwen4fast-iq3xxs", "strata": "strata-balanced-v3"}  # others: gguf-iq4xs
 STACKS = ("basalt", "llamacpp", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata", "flyx")
 
 
@@ -46,7 +48,7 @@ def basalt_memory_flags(mode, extra):
         c.warn(f"{avail} GiB RAM available. Basalt keeps every expert in RAM from ~{line} GiB; below that it reads some from")
         c.warn("the SSD while generating (measured: 0.4-0.5x code speed at 13.3 GiB). Close RAM-heavy apps before starting.")
         if not vision_off:
-            c.warn("Without image input, --vision off lowers the line by ~1 GiB (make low-ram).")
+            c.warn("Without image input, --vision off lowers the line by ~1 GiB (make low-ram-ssd).")
         c.warn("See docs/TUNING.md section 1b; `make check` lists the apps holding RAM.")
     # A long prompt's KV cache takes the GPU expert cache's last slots; Basalt's RAM copy holds those slots' experts only as
     # far as free RAM at start allowed, and the CPU reads the rest from the SSD while writing (BENCHMARKS 2026-12-14, long
@@ -83,8 +85,8 @@ def basalt(a, model):
             print(f"  runtime {a.runtime}: built from source, {json.load(f)['commit']}")
     cmd = [os.path.join(d, "bin", c.exe("basalt")), "serve", "--model", model, "--gpu", "0", "--host", a.listen,
            "--port", str(a.port), "--vision", "dynamic"]
-    if c.has_ngram_table(a.model):  # Qwen4 only: other packs refuse the flag and the server stops
-        cmd += ["--ple-io", "direct"]  # streams the 10.7 GiB n-gram table from disk: ~12-14 GiB process RAM
+    if a.allow_ssd and c.has_ngram_table(a.model):  # reads the 10.7 GiB n-gram table from the SSD, row by row
+        cmd += ["--ple-io", "direct"]
     cmd += {"fast": ["--kv", "int8", "--max-context", "65536"],
             "long": ["--kv", "nvfp4", "--max-context", "262144"],
             "mtp": ["--kv", "int8", "--max-context", "65536", "--drafter", "mtp"],
@@ -229,12 +231,21 @@ def main(argv=None):
                                                  "Default: the engine's \"default\" in config/pins.json (Betelgeuse: "
                                                  "the newest source build)")
     p.add_argument("--engine-args", default="", help='extra engine flags: --engine-args="--vision off"')
+    p.add_argument("--allow-ssd", action="store_true", help="let the engine read the model from the SSD while it runs (only the "
+                                                            "start.py presets named *-ssd pass this)")
+    p.add_argument("--page-limit-mib", type=int, default=0, help="stop the server once the page file has grown this much "
+                                                                 "(matrix.py passes it; 0: warn only)")
     p.add_argument("--dry-run", action="store_true", help="print the command only")
     a = p.parse_args(argv)
     a.model = a.model or MODEL.get(a.stack, "gguf-iq4xs")
     a.mode = a.mode or ("long" if a.stack == "basalt" else "fast")
     if a.mode == "mtp" and a.stack != "basalt" or a.mode == "max" and a.stack not in ("basalt", "qwen4fast"):
         c.die(f"mode {a.mode} is not set up for {a.stack}")
+    if not a.allow_ssd:  # the no-SSD rule (the user, 2026-12-22)
+        a.engine_args = c.no_ssd_args(a.stack, a.engine_args, a.model)
+        if (where := c.table_on_ssd(a.stack, a.engine_args, a.model)) is not False:
+            c.die(f"{a.stack} started this way {'reads' if where else 'may read'} {a.model} from the SSD while it runs, and nothing "
+                  "here does that unless its name says so: `make low-ram-ssd`, or --allow-ssd")
     if a.api_key_file and a.stack not in ("basalt", "betelgeuse", "llamacpp"):
         c.die(f"an API key is not set up for {a.stack}")
     if a.model not in c.PINS["models"]:
@@ -252,15 +263,8 @@ def main(argv=None):
         if a.stack == "basalt" and free < 12000:
             c.warn("Also consider --mode mtp (the MTP drafter is ~0.5 GiB smaller than DFlash2).")
 
-    given = a.engine_args  # l0xre() moves them into its settings file
     d, cmd = globals()[a.stack](a, model)
     cmd += ["--api-key-file", a.api_key_file] if a.api_key_file else []
-    if a.stack in ("llamacpp", "l0xre") and c.has_ngram_table(a.model) and c.last_flag(given, "--lazy-mode") != "off":
-        c.warn("Qwen4's n-gram table stays on the SSD, read on demand (--lazy-mode auto; BIBLE B-341). From 21.5 GiB of RAM "
-               "available, llama.cpp holds it in RAM with --engine-args=\"--lazy-mode off --cache-ram 0\" (B-342); L0xRE "
-               "that way made Windows page at 21.2 GiB.")
-    if a.stack == "rstrata" and c.has_ngram_table(a.model):
-        c.warn("RustingStrata maps Qwen4's n-gram table and reads it from the SSD on demand; no switch is known (BIBLE B-344).")
     cmd += a.engine_args.split()
     if not a.dry_run and not os.path.exists(cmd[0]):
         c.die(f"{cmd[0]} is not installed (python scripts/install.py --stack {a.stack})")
@@ -269,9 +273,13 @@ def main(argv=None):
     if a.dry_run:
         return 0
     print(f"  API: http://{a.listen}:{a.port}/v1   (Ctrl+C to stop)")
+    guard = {} if a.allow_ssd else ssd_guard.start(page_limit_mib=a.page_limit_mib)
     proc = subprocess.Popen(cmd, cwd=d)
     try:
-        return proc.wait()
+        rc = proc.wait()
+        if guard:
+            guard["thread"].join(10)  # it notices the server is gone within a poll
+        return GUARD_RC.get(guard.get("stopped"), rc)
     except KeyboardInterrupt:  # the engine got the same Ctrl+C: give it time to leave, then make sure
         try:
             proc.wait(15)

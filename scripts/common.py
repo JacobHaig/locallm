@@ -220,6 +220,42 @@ def last_flag(args, flag):
     return found[-1] if found else None
 
 
+def table_on_ssd(stack, args, model=None):
+    """Where the engine keeps Qwen4's n-gram table as started here: True (read from the SSD per token), False (in RAM, or
+    a model with no table), or None (not known for this engine)."""
+    if model and not has_ngram_table(model):
+        return False
+    if stack == "basalt":
+        return last_flag(args, "--ple-io") != "ram"  # serve.py passes direct; the last flag wins
+    if stack == "betelgeuse":
+        return last_flag(args, "--lazy-mode") != "off"  # serve.py passes --lazy-mode on
+    if stack == "flyx":
+        return last_flag(args, "--ple") in ("disk", "auto")  # serve.py passes --ple host
+    if stack in ("llamacpp", "l0xre"):
+        # --lazy-mode defaults to auto: tensors over 4 GiB (the table) are mapped and read on demand, --load-mode none
+        # or not (BIBLE B-341). llama.cpp's reads go through PrefetchVirtualMemory, which its own counters never see.
+        return last_flag(args, "--lazy-mode") != "off"
+    if stack in ("rstrata", "strata"):  # no switch known: 20 KiB of faults (B-344) and 29 KiB of reads a generated token
+        return True
+    return None
+
+
+NO_SSD_FLAGS = {  # engine: the flags that keep the n-gram table and the weights in RAM and on the card
+    "basalt": ("--ple-io ram",),
+    "llamacpp": ("--load-mode none", "--lazy-mode off", "--cache-ram 0"),  # its prompt cache made Windows page (B-342)
+    "l0xre": ("--lazy-mode off",),
+    "betelgeuse": ("--lazy-mode off",),
+}
+
+
+def no_ssd_args(stack, args, model=None):
+    """An engine's arguments with NO_SSD_FLAGS added where they set nothing. A flag that was given stays: serve.py refuses
+    the ones that put the table on the SSD (table_on_ssd)."""
+    if model and not has_ngram_table(model):
+        return args
+    return " ".join([*(f for f in NO_SSD_FLAGS.get(stack, ()) if last_flag(args, f.split()[0]) is None), args]).strip()
+
+
 def model_file(name):
     """Path of a pinned model's main file."""
     return os.path.join(MODELS, name, *next(iter(PINS["models"][name]["files"])).split("/"))

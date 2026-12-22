@@ -1,0 +1,148 @@
+"""The newest versions, none of them reading the model from the SSD (the user, 2026-12-22: "all my benchmarks from now on never
+use the SSD"). matrix.py keeps to that by itself: serve.py refuses a setup that would, and the SSD guard stops one that reads
+past 256 MiB or makes the page file grow 256 MiB after loading. A stopped start has no result and is recorded as that.
+
+  python scripts/awake.py python docs/benchmarks/2026-12-22-no-ssd/queue.py            # all of it, in this order
+  python docs/benchmarks/2026-12-22-no-ssd/queue.py daily --dry-run                     # one part, printed only
+
+versions The pinned versions against upstream, into the log. Newer ones are pinned and installed by hand first (AGENTS.md).
+daily    `make daily`'s setup (Qwen4 STQ 2.5 v3, 256K context, n-gram table in RAM, vision off, --ram-reserve-mib 2048): Basalt
+         v0.10.0 against main 807657b (2026-12-22 22:13 UTC, 51 commits after 431e079: a fix for drafting with offloaded experts,
+         failed expert copies reported, prefill warm-up), three starts each, alternating. Six tasks, reasoning off and on;
+         ~32K and ~135K-token reads. The prompt chunk is what `make daily` picks for the RAM available, 8K at most, the same for all.
+recall   60 records copied back out of a ~135K-token prompt, 10 runs, both versions: only v0.7.3 on another pack had this test at the
+         user's prompt size (BIBLE B-355).
+loops    The 3D game 40 times, reasoning off, both versions: v0.10.0 did 40 without a loop on the NVFP4 pack only.
+million  The same pack at 1M context: does it fit without the SSD, and how far do prompts go? ~135K, ~556K and 1M tokens.
+small    The smaller models on main 807657b: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 (f4f4a07's results, BIBLE B-309).
+llamacpp llama.cpp b13638, the newest, n-gram table in RAM and prompt cache off: two starts from 21.5 GiB available. b13633 made
+         Windows page on 2026-12-22 16:38 while the user worked on the PC.
+evals    All of HumanEval, MATH-500 and AIME 2025, reasoning off and on, v0.10.0 on `daily`'s setup: the pack had 50 problems each.
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.join(REPO, "scripts"))
+import common  # noqa: E402
+import start  # noqa: E402
+
+MAIN = "807657b"
+TASKS = ["--workloads", "prose,code,struct,edit,game,agent"]
+NONE = ["--workloads", "", "--no-prefill"]
+SETUP = "--ram-reserve-mib 2048 --vision off"
+MAX_VRAM_USED_MIB = 2000  # the desktop holds 1.0-1.7 GB; Orca's voice dictation holds 4.6 GB more once it was used (2026-12-22 17:08)
+DRY = False
+
+
+def say(msg):
+    line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}"
+    print(line, flush=True)
+    if not DRY:
+        with open(os.path.join(HERE, "queue.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+
+def vram_free(hours=10):
+    """Wait until other programs hold no more than MAX_VRAM_USED_MIB: with less of the card, experts go to RAM and then the SSD."""
+    end, said = time.time() + hours * 3600, False
+    while (used := common.gpu_total_mib() - common.gpu_free_mib()) > MAX_VRAM_USED_MIB:
+        if time.time() > end:
+            say(f"skipped: other programs still hold {used} MiB of VRAM after {hours} h")
+            return False
+        if not said:
+            say(f"waiting: other programs hold {used} MiB of VRAM")
+            said = True
+        time.sleep(30)
+    return True
+
+
+def matrix(name, config, runtime, tag, engine_args, *args, gib=19):
+    """One matrix.py session into this folder, its console in console-<name>.log. True when it has a result."""
+    cmd = ["--configs", config, "--runtime", runtime, "--tag", tag, *([f"--engine-args={engine_args}"] if engine_args else []),
+           *args, "--min-free-ram-gib", str(gib), "--max-wait-min", "60", "--merge", "--out", HERE]
+    if not DRY and not vram_free():
+        return True  # nothing to try again with a smaller chunk
+    say(f"start {name}: {config} {runtime} {engine_args} {' '.join(args)}; RAM available {common.ram_available_gib()} GiB")
+    if DRY:
+        return True
+    with open(os.path.join(HERE, f"console-{name}.log"), "w", encoding="utf-8") as f:
+        code = subprocess.call([sys.executable, "-u", os.path.join("scripts", "matrix.py"), *cmd], cwd=REPO, stdout=f,
+                               stderr=subprocess.STDOUT)
+    say(f"exit {code} {name}" + (": stopped by the SSD guard, no result" if code == 3 else ""))
+    return code == 0
+
+
+def qwen(name, version, *args, config="stq25:long"):
+    """`make daily`'s setup on this version, with the chunk picked once per step; a smaller one if the guard stops the start."""
+    while not matrix(f"{name}-{version}", config, f"basalt-{version}", f"@{version}-{name}", f"{SETUP} --prefill {CHUNK[0]}", *args) \
+            and CHUNK[0] > 2048:
+        CHUNK[0] //= 2
+        say(f"again with --prefill {CHUNK[0]}")
+
+
+CHUNK = [8192]
+
+
+def pick_chunk():
+    CHUNK[0] = min(8192, start.chunks_for(common.ram_available_gib())[0])
+    say(f"--prefill {CHUNK[0]} at {common.ram_available_gib()} GiB available")
+
+
+def versions():
+    out = subprocess.run([sys.executable, os.path.join("scripts", "pin.py"), "--list"], cwd=REPO, capture_output=True, text=True).stdout
+    say("versions\n" + out)
+
+
+def daily():
+    if not DRY:
+        vram_free()
+    pick_chunk()
+    for i in (1, 2, 3):
+        for v in ("v0.10.0", MAIN):
+            qwen(f"daily-{i}", v, *TASKS, "--prefill", "32768,131072")
+
+
+def recall():
+    for v in ("v0.10.0", MAIN):
+        qwen("recall", v, *NONE, "--longctx", "131072", "--prefill-runs", "10")
+
+
+def loops():
+    for v in ("v0.10.0", MAIN):
+        qwen("loops", v, "--workloads", "game", "--runs", "40", "--reasoning", "off", "--no-prefill")
+
+
+def million():
+    for v in ("v0.10.0", MAIN):
+        qwen("million", v, "--workloads", "code", "--prefill", "131072,524288,950000", config="stq25:max")
+
+
+def small():
+    for c in ("inkling", "muse25", "muse3"):
+        matrix(f"small-{c}", f"{c}:long", f"basalt-{MAIN}", f"@{MAIN}", "", *TASKS, "--prefill", "32768,131072",
+               "--evals", "math500,humaneval", "--eval-limit", "50")
+
+
+def llamacpp():
+    for i in (1, 2):
+        matrix(f"llamacpp-{i}", "llamacpp:h2h", "llamacpp-b13638", f"@b13638-{i}", "-fitt 2048", *TASKS, "--prefill", "32768,61000",
+               gib=21.5)
+
+
+def evals():
+    qwen("evals", "v0.10.0", *NONE, "--evals", "humaneval,math500,aime25")
+
+
+STEPS = {f.__name__: f for f in (versions, daily, recall, loops, million, small, llamacpp, evals)}
+
+if __name__ == "__main__":
+    DRY = "--dry-run" in sys.argv
+    for n in [a for a in sys.argv[1:] if a != "--dry-run"] or list(STEPS):
+        say(f"== {n}")
+        STEPS[n]()
+    say("== done")

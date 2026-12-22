@@ -34,6 +34,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@v0.10.0-reserve2048-5 | on | 441 | 408 | 6/6 | **no**: lookup table (29 KiB/token) |
 | nvfp4:long@v0.10.0-budget11.5-3 | off | 583 | 555 | 6/6 | **no**: lookup table (30 KiB/token) |
 | nvfp4:long@v0.10.0-budget11.5-3 | on | 475 | 449 | 6/6 | **no**: lookup table (30 KiB/token) |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | off | 90 | 85 | 6/6 | **no**: paging (0 KiB/token) |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | on | 74 | 71 | 6/6 | **no**: paging (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -69,6 +71,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@v0.10.0-reserve2048-5 | on | 268 | 362 | 503 | 670 | 396 | 4281 (2660) | 11s | 3/3 | 93 / 209 |
 | nvfp4:long@v0.10.0-budget11.5-3 | off | 279 | 513 | 625 | 879 | 564 | 2497 (0) | 5s | 3/3 | 93 / 219 |
 | nvfp4:long@v0.10.0-budget11.5-3 | on | 287 | 366 | 557 | 759 | 439 | 4738 (3178) | 10s | 3/3 | 95 / 219 |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | off | 58 | 92 | 98 | 103 | 94 | 1960 (-) | 21s | 3/3 | 54 / 139 |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | on | 47 | 62 | 74 | 95 | 74 | 6124 (-) | 83s | 3/3 | 54 / 140 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -106,6 +110,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:long@v0.10.0-reserve2048-5 | on | 23,400 | 20,717 | 445 | 422 | 193 | 1.1s | 20s | 8374 (4236) | 3/3 |
 | nvfp4:long@v0.10.0-budget11.5-3 | off | 23,400 | 21,940 | 639 | 545 | 545 | 1.1s | 7s | 3700 (0) | 3/3 |
 | nvfp4:long@v0.10.0-budget11.5-3 | on | 23,399 | 21,546 | 444 | 422 | 191 | 1.1s | 22s | 9034 (5103) | 3/3 |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | off | 23,401 | 1,843 | 96 | 70 | 70 | 12.7s | 47s | 3269 (-) | 3/3 |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | on | 23,400 | 1,707 | 90 | 80 | 80 | 13.7s | 133s | 10150 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -153,6 +159,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:max@v0.10.0-million-2 | 135,185 | 22,294 | 22,518 | 6.1s |
 | nvfp4:max@v0.10.0-million-2 | 555,536 | 17,381 | 17,510 | 32.0s |
 | nvfp4:max@v0.10.0-million-2 | 1,015,621 | 11,084 | 11,127 | 91.6s |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | 32,970 | 2,195 | 2,196 | 15.0s |
+| llamacpp:h2h@b13633-lazyoff-cr0-ram21-1 | 62,350 | 2,184 | 2,186 | 28.6s |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 

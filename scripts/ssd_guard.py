@@ -4,11 +4,10 @@ With Basalt's n-gram table in RAM (`--ple-io ram`) the model is served from the 
 of the experts covers the GPU cache slots a prompt chunk borrows. When it doesn't, every prompt re-reads experts from the
 model file: 206 GiB in one benchmark start. Once the server has loaded, the guard compares the two in Basalt's engine log,
 then watches what the server processes read (files, and pages read in through faults: a mapped model file) and stops
-them past LIMIT_MIB. Other engines get the read watch only, and start.py refuses it for GGUF engines (Betelgeuse,
-llama.cpp, L0xRE): llama.cpp read its mapped n-gram table with none of the reads in its counters (BIBLE B-341).
+them past LIMIT_MIB. serve.py runs it beside every server unless --allow-ssd (the *-ssd presets) says otherwise. Other engines
+get the read watch only. That misses a mapped GGUF (llama.cpp read its n-gram table with none of the reads in its counters, BIBLE
+B-341), so serve.py also refuses the flags that leave the table on the SSD (common.table_on_ssd).
 
-  python scripts/start.py strict             # the preset that runs with the guard
-  python scripts/start.py daily --ssd-guard  # any preset (daily reads its n-gram table from the SSD: it will stop)
   python scripts/ssd_guard.py                # watch a server that is already running, until it stops
   python scripts/ssd_guard.py --selftest     # the load check against committed engine logs
   python scripts/ssd_guard.py --simulate     # the read watch against fake servers on port 8099 (~3 min)
@@ -88,7 +87,7 @@ def answers():
 
 def stop(kind, why):
     """Stop the server; returns `kind`, why it was stopped."""
-    then = ("A smaller prompt chunk (--prefill) borrows fewer slots: `make strict` starts again with one." if kind == "chunk"
+    then = ("A smaller prompt chunk (--prefill) borrows fewer slots: `make daily` starts again with one." if kind == "chunk"
             else "Free RAM (close apps; `make check` lists what holds it) and start it again, or use a setup that needs "
                  "less RAM (`make fit`).")
     print(f"\nSSD guard: {why}.\nSSD guard: stopping the server. {then}", flush=True)
@@ -96,9 +95,10 @@ def stop(kind, why):
     return kind
 
 
-def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
+def watch(logs_before, limit_mib=LIMIT_MIB, done=None, page_limit_mib=0):
     """Wait for the server to load, check it, then stop it past `limit_mib` read (files and faults). Returns when the server ends:
-    None, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the limit)."""
+    None, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the limit; "paging": the page file
+    grew past `page_limit_mib`, when one is given)."""
     done = done or threading.Event()
     seen, first_up, verdict, basalt = [], None, None, False
     while not done.is_set():  # loading: the read counter climbs at GB/s; the API can answer before it ends (Basalt)
@@ -132,17 +132,19 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
                                  "page faults since it loaded")
         now = common.pagefile_used_mib()
         paged = now - page0 if now is not None and page0 is not None else 0
+        if page_limit_mib and paged > page_limit_mib:
+            return stop("paging", f"the page file grew {paged:.0f} MiB since load: Windows is writing RAM to the SSD")
         if paged > PAGED_WARN_MIB and not warned:
             print(f"SSD guard: the page file grew {paged:.0f} MiB since load: Windows is writing RAM to the SSD "
                   "(this server or another program).", flush=True)
             warned = True
 
 
-def start(limit_mib=LIMIT_MIB):
+def start(limit_mib=LIMIT_MIB, page_limit_mib=0):
     """Run the guard beside a server that is about to start. Returns a dict: "thread", and "stopped" (watch's result) once
     that thread ends."""
     before, out = engine_logs(), {}
-    out["thread"] = threading.Thread(target=lambda: out.update(stopped=watch(before, limit_mib)), daemon=True)
+    out["thread"] = threading.Thread(target=lambda: out.update(stopped=watch(before, limit_mib, page_limit_mib=page_limit_mib)), daemon=True)
     out["thread"].start()
     return out
 

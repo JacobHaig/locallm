@@ -1,6 +1,6 @@
 # Agent guide for locallm
 
-Goal: run **Qwen4-35B-A3B** as fast as possible, at the best accuracy, on this one PC (RTX 5080 16 GB driving the
+Goal: run **Qwen4-35B-A3B** as fast as possible, at the best accuracy, **without reading it from the SSD**, on this one PC (RTX 5080 16 GB driving the
 desktop, Core Ultra 9 285K, 32 GB RAM, Windows 11 Home), behind an OpenAI-compatible API at `http://127.0.0.1:8090/v1`.
 The repo writes no engine; it pins, installs, serves, benchmarks and documents the community stacks.
 
@@ -16,7 +16,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 4. `git status`, `git log --oneline -10`. Work happens on **`main`** of the private repo `JacobHaig/locallm`: commit and
    push straight to `main`, no branches or pull requests (the user, 2026-12-14 22:10). The old `benchmark-suite`
    branch and PR #1 were merged into `main` that night.
-5. `python scripts/doctor.py` (`gmake check`) for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
+5. **Check the date and the versions** (the user, 2026-12-22): `date`, then `gmake versions`. Sessions here run for days, so do it
+   again whenever the date has changed, and before queueing any benchmark: pin and install what is newer first
+   (`gmake install-<engine>-latest MODEL=none`), look at Basalt's main too (`gh api repos/jesdga95/basalt/commits`), and test the newest. Not
+   before every single run.
+6. `python scripts/doctor.py` (`gmake check`) for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
 
 ## Keep the record (the user asked for this explicitly)
 
@@ -60,6 +64,14 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 
 ## Rules
 
+- **Nothing reads the model from the SSD while it runs** (the user, 2026-12-22: "I never want it"). Loading it once at start is fine;
+  after that no weights, no n-gram table, no paging. The scripts hold the rule, don't work around it: `serve.py` refuses a setup that
+  would, `ssd_guard.py` stops a server that does, and **every benchmark runs under both** (`matrix.py` has no switch for it; a stopped start
+  has no result). The only exception is a preset whose name ends in **`-ssd`** (`low-ram-ssd`, `million-ssd`): a new one that needs the SSD gets
+  that ending and says so in its description. Never make one the default, and don't benchmark them.
+- **Keep the newest version of each engine, not the old ones** (the user, 2026-12-22). When a newer one has been tested and works, move the
+  default in `config/pins.json`, delete the older runtime folders and downloads, and drop presets and docs that need them. The pins stay, so
+  an old result can be repeated. A version that beats the newest here is the one to keep, with the reason in its pin.
 - **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.py`, or the
   process list) and wait or ask. Only stop the servers this repo starts: `gmake stop`, or
   `common.stop_servers()`, which stops processes whose program file is under `<LOCALLM_HOME>/runtime` and nothing else
@@ -119,10 +131,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   with CUDA 13.0.2 redistributables in `%LOCALAPPDATA%\locallm\toolchain` (no system install; the system CUDA is
   12.9) and VS 2022 Build Tools, in ~3 min; `--revert <sha> --suffix x` A/Bs one commit. Main 8a71034 wrote faster
   than v0.7.3 on nearly every task (`long` +1–10%, `mtp` +0–12%) with the same answers (BENCHMARKS 2026-12-14 10:25,
-  11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.8.0 (2026-12-15) is the release after it:
-  installed beside the default (`serve.py --runtime basalt-v0.8.0`; the `million` preset), one start measured (BENCHMARKS 2026-12-15 19:35).
-  v0.10.0 (2026-12-19) is the `daily` / `low-ram` preset since 2026-12-21 (BENCHMARKS 09:50, 17:14: +11% / +9% writing
-  on v0.8.0, 40 of 40 games without a loop, the same accuracy). v0.7.3 stays `serve.py`'s default.
+  11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.10.0 (2026-12-19) is the default since
+  2026-12-22 (BENCHMARKS 2026-12-21 09:50, 17:14: +11% / +9% writing on v0.8.0, 40 of 40 games without a loop on the NVFP4 pack, the same
+  accuracy); older versions are removed.
   Main's server needs `uv sync` in its runtime folder (pyproject + uv.lock); the build script does it.
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. With reasoning on (BENCHMARKS 2026-12-14 08:48),
@@ -191,13 +202,13 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 gmake | gmake daily [DRY=1] | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
 gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=docs/benchmarks/<run>   # ARGS="..." adds the script's flags
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
-python scripts/start.py strict | <preset> --ssd-guard   # no SSD reads: stops the server if it would (scripts/ssd_guard.py --selftest)
+python scripts/start.py low-ram-ssd | million-ssd   # the only setups that may read the model from the SSD
 python scripts/doctor.py
 python scripts/fit.py [--vram 8.5 --ram 7 --sm 86] [--allow-table] [--all]   # make fit: the measured setup that fits a machine, no weights on the SSD
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
 python scripts/install.py --stack basalt --version v0.8.0 --skip-model   # a pinned version (make install-basalt VERSION=v0.8.0 MODEL=none)
 python scripts/pin.py --list | python scripts/pin.py <engine> latest      # make versions | make pin-<engine> VERSION=latest
-make install-basalt-latest MODEL=none | make strict VERSION=latest        # pin + install the newest release | try it on a preset
+make install-basalt-latest MODEL=none | make daily VERSION=latest        # pin + install the newest release | try it on a preset
 python scripts/strata_setup.py --build balanced|compact --mode fast|long [--runtime strata-v0.2.31]   # Strata's run config (needs the GPU)
 python scripts/serve.py [--mode long|fast|mtp|max] [--engine-args="..."] [--runtime basalt-<sha>] [--dry-run]
 python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp|flyx [--mode fast|long]
