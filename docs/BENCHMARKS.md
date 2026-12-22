@@ -344,7 +344,9 @@ int8 KV, MTP, as v0.2.32 ran. One start at 02:45, 23.4 GiB available, 0.9 GB of 
 Every game parsed (3 of 3 both ways).
 
 **Accuracy** (MATH-500, first 50): 44 with reasoning off (v0.2.32: 49), 50 with it on (v0.2.32: 49). Six misses with
-reasoning off against one is more than the 1–2 problems two starts usually differ by; not read one by one yet.
+reasoning off against one is more than the 1–2 problems two starts usually differ by. Read one by one (03:50): three
+wrong final answers (problems 11, 17, 18), two still working at the 4,096-token cap (26, 43), and one reply that
+degenerated into a run of zeros (10, 1,006 tokens). The grader is right on all six.
 
 **The SSD.** The server read 4.15 GiB from files during the writing tests, 26.8 KiB per generated token, plus 2.6 KiB
 through page faults: **29 KiB, "unexplained reads"**, about what Basalt reads from its n-gram table (30 KiB), so most
