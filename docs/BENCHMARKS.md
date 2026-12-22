@@ -337,7 +337,7 @@ Files: `console-l0xre-v0.1.8.2-faults.log`, `console-llamacpp-b13569-faults.log`
 ## 2026-12-22 (03:28): Basalt v0.10.0 with reasoning on, run again: AIME 2025 29 of 30, HumanEval 158 of 164 by a fixed grader
 
 **Question.** On 2026-12-21 (17:14, B-305) v0.10.0's AIME run with reasoning on stopped after 13 problems at Basalt's
-RAM guard, and HumanEval with reasoning on scored 153 of 164 against v0.7.3's 159 and 157. With the presets' 2,048 MiB
+RAM guard, and HumanEval with reasoning on scored 153 of 164 against v0.7.3's 159 and 157 (158 by the fixed grader, B-337). With the presets' 2,048 MiB
 RAM reserve, does the AIME run finish, and is HumanEval really lower?
 
 **How to read the numbers.** Right answers out of the set (higher is better). Write tok/s is the median per problem,

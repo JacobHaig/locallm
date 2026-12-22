@@ -137,7 +137,7 @@ writes faster than free text would, [02:25](docs/BENCHMARKS.md#2026-12-14-0225-l
 | Test | Reasoning off | Reasoning on |
 |---|---:|---:|
 | GSM8K (grade-school maths, 1,319 problems) | 1,268 right (96.1%) | 248 and 242 of the first 250 (two runs) |
-| HumanEval (164 Python functions, unit tests) | 152 right (92.7%) | 159 and 157 right |
+| HumanEval (164 Python functions, unit tests) | 152 right (92.7%) | 159 and 158 right (one regraded 2026-12-22, B-337) |
 | MATH-500 (500 competition problems) | 467 right (93.4%) | **495 right (99.0%)** |
 | AIME 2025 (30 hard problems) | 12 right | **29 right** |
 | *Basalt v0.10.0 (`make daily` since 2026-12-21):* HumanEval / MATH-500 / AIME | 152 / **472 (94.4%)** / 12 | 153 and 158 / **498 (99.6%)** / **29** ([BENCHMARKS 17:14](docs/BENCHMARKS.md#2026-12-21-1714-basalt-v0100-becomes-daily-40-of-40-games-without-a-loop-same-accuracy), [03:28](docs/BENCHMARKS.md#2026-12-22-0328-basalt-v0100-with-reasoning-on-run-again-aime-2025-29-of-30-humaneval-158-of-164-by-a-fixed-grader)) |

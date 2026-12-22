@@ -551,6 +551,9 @@ def regrade(matrix_path, sets=("math500", "aime25", "humaneval")):
                 if name not in sets:
                     continue
                 path = os.path.join(out, "evals", f"{name}-{slug}-reason-{rmode}.jsonl")
+                if not os.path.exists(path):  # every request failed (a stopped server): no answers were saved
+                    print(f"{key:28} {rmode:3} {name:8} no saved answers, left as graded ({v['correct']} / {v['problems']})")
+                    continue
                 rows = dataset(name)
                 answers = {a["i"]: a for a in map(json.loads, open(path, encoding="utf-8"))}
                 for it in v["items"]:
