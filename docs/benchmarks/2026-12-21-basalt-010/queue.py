@@ -169,6 +169,33 @@ def flyx3():
            runtime="flyx-v0.4.2")
 
 
+def betelgeuse_101():
+    """Betelgeuse v0.10.1's release build (B-326): sm_86 code and PTX, so the driver compiles it for sm_120 on the first
+    start. As `serve.py --stack betelgeuse` runs the v0.10.0 source build (c4a4d2f, sm_120): does it run, how fast."""
+    if install("--stack", "betelgeuse", "--version", "v0.10.1", "--skip-model"):
+        return say("install of betelgeuse-v0.10.1 failed")
+    matrix("betelgeuse-v0.10.1", "betelgeuse:h2h", "v0.10.1", "", "", *TASKS, "--evals", "math500", "--eval-limit", "50",
+           gib=14, runtime="betelgeuse-v0.10.1")
+
+
+def strata_237():
+    """Strata v0.2.37 (B-326; its table claims 2.36x writing on a Windows RTX 5070) on its Balanced pack at 256K, as
+    v0.2.32 ran on 2026-12-15: its run config first (strata_setup.py needs the GPU), then the six tasks and reads."""
+    if install("--stack", "strata", "--version", "v0.2.37", "--skip-model"):
+        return say("install of strata-v0.2.37 failed")
+    say("start strata_setup.py --mode long --runtime strata-v0.2.37")
+    if not DRY:
+        with open(os.path.join(HERE, "console-strata-setup-v0.2.37.log"), "w", encoding="utf-8") as f:
+            code = subprocess.call([sys.executable, "-u", os.path.join("scripts", "strata_setup.py"), "--mode", "long",
+                                    "--runtime", "strata-v0.2.37"], cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
+        common.stop_servers()
+        say(f"exit {code}")
+        if code:
+            return
+    matrix("strata-v0.2.37", "strata:long", "v0.2.37", "", "", *TASKS, *READS, "--evals", "math500", "--eval-limit", "50",
+           gib=14, runtime="strata-v0.2.37")
+
+
 def flyx2():
     for tag, extra in (("-2", ""), ("-hc0", "--host-cache 0")):
         matrix(f"flyx-v0.4.1{tag}", "flyx:h2h", "v0.4.1", tag, extra, *TASKS, "--evals", "math500", "--eval-limit", "50",
@@ -208,6 +235,7 @@ def tiers_gguf2():
 STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
           "start.PRESETS['strict'] = (w, o, f.replace(' --open', '')); sys.argv = ['start.py', 'strict', *sys.argv[1:]]; "
           "sys.exit(start.main())")
+FORCE_16K = "import start; start.STRICT_CHUNKS = [(0.0, n) for n in (16384, 8192, 4096, 2048)]; "  # the step-down, from 16K
 
 
 def strict_live():
@@ -218,28 +246,50 @@ def strict_chunks():
     strict_runs([("strict-c8192", "--prefill 8192", "reads-off"), ("strict-c16384", "--prefill 16384", "reads-off")])
 
 
-def strict_runs(runs_):
+def strict_auto():
+    """`make strict` as it starts since B-328: the prompt chunk from free RAM at start (16K from 23 GiB available, 8K from
+    21.5, 4K below), then the 32K / 131K reads and the six tasks with reasoning off."""
+    strict_runs([("strict-auto", "", "reads-off")])
+
+
+def strict_retry():
+    """The step-down, live: 16K first with RAM held at 20.5 GiB available (16K failed at 20.9, B-319). The guard should
+    stop that start at load, before any prompt, and start.py start again with 8K, then 4K if 8K fails too; one 32K read
+    on the server that stays."""
+    strict_runs([("strict-retry", "", False)], hold_avail_gib=20.5, harness=FORCE_16K + STRICT)
+
+
+def strict_runs(runs_, hold_avail_gib=None, harness=STRICT):
     """Each: (console name, extra engine flags, tests: True = off, on and reads; "reads-off" = reads, then off; False = one
-    32K read, which the guard should stop)."""
+    32K read). Tests start once the guard is on (it prints "SSD guard: on" when it arms): Basalt answers before loading
+    ends, and a start the guard stops for its chunk is made again. `hold_avail_gib`: RAM held by scripts/ballast.py."""
     import urllib.request
     for name, extra, tests in runs_:
         t = time.time()
-        while not DRY and common.ram_available_gib() < 19.0 and time.time() - t < 3600:
+        while not DRY and common.ram_available_gib() < max(19.0, (hold_avail_gib or 0) + 0.5) and time.time() - t < 3600:
             time.sleep(30)
+        ballast = None
+        if hold_avail_gib and not DRY:
+            ballast = subprocess.Popen([sys.executable, "-u", os.path.join("scripts", "ballast.py"), "--target-avail-gib",
+                                        str(hold_avail_gib), "--minutes", "30"], cwd=REPO, stdout=subprocess.PIPE, text=True)
+            say(f"{name}: {ballast.stdout.readline().strip()}")
         io0 = common.server_io()
         say(f"start {name}: start.py strict {extra}; RAM available {common.ram_available_gib()} GiB")
         if DRY:
             continue
         log = open(os.path.join(HERE, f"console-{name}.log"), "w", encoding="utf-8")
-        proc = subprocess.Popen([sys.executable, "-u", "-c", STRICT, *([f"--engine-args={extra}"] if extra else [])], cwd=REPO,
+        proc = subprocess.Popen([sys.executable, "-u", "-c", harness, *([f"--engine-args={extra}"] if extra else [])], cwd=REPO,
                                 stdout=log, stderr=subprocess.STDOUT)
         up, t = False, time.time()
-        while proc.poll() is None and time.time() - t < 900 and not up:
-            try:
-                urllib.request.urlopen("http://127.0.0.1:8090/v1/models", timeout=5)
-                up = True
-            except Exception:
-                time.sleep(5)
+        while proc.poll() is None and time.time() - t < 1200 and not up:
+            time.sleep(5)
+            with open(os.path.join(HERE, f"console-{name}.log"), encoding="utf-8", errors="replace") as f:
+                if any(ln.startswith("SSD guard: on") for ln in f):
+                    try:
+                        urllib.request.urlopen("http://127.0.0.1:8090/v1/models", timeout=5)
+                        up = True
+                    except Exception:
+                        pass
         say(f"{name}: {'answering' if up else 'not answering'} after {time.time() - t:.0f}s; start.py "
             f"{'running' if proc.poll() is None else f'exited {proc.returncode}'}")
         reads = ("reads", ["--workloads=", "--prefill", "32768,131072", "--runs", "2"])
@@ -265,6 +315,9 @@ def strict_runs(runs_):
         except subprocess.TimeoutExpired:
             common.kill_tree(proc.pid)
         log.close()
+        if ballast:
+            ballast.terminate()  # its own handle, never by image name
+            ballast.wait(30)
 
 
 def inkling_late():
@@ -384,7 +437,8 @@ def evals():
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
-         "strict-chunks": strict_chunks, "inkling-late": inkling_late,
+         "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-retry": strict_retry,
+         "betelgeuse-v0.10.1": betelgeuse_101, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
