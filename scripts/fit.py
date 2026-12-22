@@ -46,6 +46,7 @@ MACHINES = [  # name, free VRAM GiB (the card less ~1.5 GiB for a desktop), avai
     ("RTX 5080 16 GB, 32 GB RAM, light desktop (this PC)", 14.8, 21.6, 120),
     ("RTX 5080 16 GB, 32 GB RAM, busy desktop", 13.4, 16.7, 120),
     ("RTX 5080 16 GB, 16 GB RAM", 14.8, 7.0, 120),
+    ("RTX 5070 12 GB, 32 GB RAM (Basalt needs an RTX 50; ~10.5 GiB free beside a desktop)", 10.5, 21.6, 120),
     ("RTX 3080 10 GB, 32 GB RAM", 8.5, 21.6, 86),
     ("RTX 3080 10 GB, 16 GB RAM", 8.5, 7.0, 86),
 ]

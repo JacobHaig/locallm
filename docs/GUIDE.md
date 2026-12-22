@@ -217,7 +217,9 @@ make fit ARGS='--machines'                    # per machine (a 5090, a 5080 with
 
 On 2026-12-21 the strict table ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1604-other-machines-memory-on-this-5080-only-muse-glimmer-stq-30-passes-at-69-toks-no-qwen4-setup-passes-with-85-gib-of-vram-or-7-gib-of-ram))
 had L0xRE (Qwen4, 92 write tok/s) and Muse Glimmer STQ 3.0 (69) for this PC, only Muse for a 5080 with 16 GB of RAM, and
-nothing yet for a 3080 10 GB or a busy desktop.
+nothing yet for a 3080 10 GB or a busy desktop. By 19:45 the smaller models had joined it: for this PC Muse Glimmer STQ 2.5
+(297) and Inkling 2 Mini (236), for a 5080 with 16 GB of RAM Muse STQ 2.5 and 3.0, and for a 12 GB RTX 5070 Inkling at 64K
+(122) ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1945-on-a-10-gb-class-card-only-inkling-2-mini-loads-122-write-toks-at-64k-no-ssd-muse-needs-more-vram)).
 
 A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
 doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD

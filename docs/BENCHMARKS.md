@@ -74,6 +74,28 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-21 (19:45): on a 10 GB-class card only Inkling 2 Mini loads (122 write tok/s at 64K, no SSD); Muse needs more VRAM
+
+**Question.** At 16:04 none of the small models loaded with 8.5 GiB of VRAM free at their usual context. Do they at a
+context such a card can hold (`tiers-small`)?
+
+**How to read the numbers.** As at 19:20. **Inputs.** Basalt v0.10.0 (Inkling, `--max-context 65536`) and main f4f4a07
+(Muse, `--max-context 40960`; STQ 2.5 also `--spec 0`), VRAM held at 8,476 MiB free, alone and with RAM held at 7 GiB
+available; one start each, 19:20–19:45; the six tasks off and on and a 25,875-token read.
+
+**Results.**
+
+| Model | 8.5 GiB VRAM | 8.5 GiB VRAM and 7 GiB RAM |
+|---|---|---|
+| Inkling 2 Mini, 64K | **ran**: 122 / 106 average write / total tok/s off (prose 114 to agent 143), 111 / 110 on; 25,875 tokens at 7,219 read tok/s (3.6 s); 14.1 GiB of experts in RAM (19.0 GiB available at start); 0.1 KiB a token, page file +49 MiB: **passes** | did not load: "RAM ran out loading (815 MiB free)" |
+| Muse STQ 3.0, 40K | did not load: "--max-context 40960 needs 2460 MiB, 1058 MiB available" | did not load: RAM ran out (515 MiB free) |
+| Muse STQ 2.5, 40K, `--spec 0` | did not load: needs 2,136 MiB, 570 available | did not load: RAM ran out (390 MiB free) |
+
+**Decision.** Muse Glimmer needs a 16 GB card. Inkling 2 Mini runs without the SSD on a card with ~8.5 GiB free if the
+PC has ~19 GiB of RAM available, at about half its speed with the whole 16 GB (236 → 122 write tok/s off). Basalt needs an
+RTX 50 card, so this credits a 12 GB RTX 5070, not a 3080: `make fit ARGS='--machines'` has a 5070 row now. For a 3080
+the GGUF engines are the candidates (`tiers-gguf`, next).
+
 ## 2026-12-21 (19:20): smaller models keep the SSD out on this PC: Muse Glimmer STQ 2.5 writes 297 tok/s, Inkling 2 Mini 236 (Qwen4 under the same rule: 92)
 
 **Question.** No Qwen4 setup has passed the strict no-SSD rule faster than L0xRE's 92 write tok/s. Do smaller models
