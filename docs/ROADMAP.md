@@ -120,6 +120,14 @@ RAM-reserve items wait for the no-SSD answer.
    read tok/s; the guard stopped a 16K-chunk start, but after two prompts: it armed late, fixed. Open from it: `make strict` runs ~1–2 GiB
    above Basalt's RAM floor and refused one request in the run. Whether a larger `--ram-reserve-mib` or `--vision off`
    alone changes that is untested.
+0c. ~~**`make strict` picks its prompt chunk**~~ done 2026-12-22 (B-323, B-328): 16K from 23 GiB available, 8K from 21.5, 4K
+   below, and a start the guard stops for its chunk is made again with the next smaller one. To do: one live start of
+   each branch on this PC, and the thresholds again once more starts are logged.
+0d. **Mapped-file reads (B-325)**: whole-disk bytes read and written per `matrix.py` session (`IOCTL_DISK_PERFORMANCE`;
+   `/proc/diskstats` on Linux), then L0xRE and llama.cpp on the 10 GB-card profile again on a quiet machine. Until
+   then their no-SSD passes (B-291, B-292, B-321) are open.
+0e. **New engine versions on the GPU**: Strata v0.2.37 and Betelgeuse v0.10.1 (pinned, B-326; Betelgeuse's Windows build
+   is sm_86 code plus PTX, so its first start compiles for sm_120), and `aime-on` again (dropped with the queue at 00:58).
 1. **Basalt v0.8.0 as `serve.py`'s default too** (above), if it wins: `install.py`, `serve.py`, README, and a re-check of the
    prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
 2. **The pin-budget question on v0.8.0**: its 45% roof changes how much of the RAM copy Basalt page-locks. Re-check

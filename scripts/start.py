@@ -12,6 +12,7 @@
 
 import argparse
 import os
+import re
 import secrets
 import socket
 import sys
@@ -36,11 +37,11 @@ PRESETS = {  # name: (what it is for, serve.py options, engine flags)
     "million": ("Basalt v0.8.0, 1M context: only for prompts past 256K tokens", V8 + ["--mode", "max"],
                 SAFE + " --conversation-cache-min-free-mib 8192 --open"),
     # The no-SSD rule (BENCHMARKS 2026-12-21 20:04): the STQ 2.5 v3 pack keeps every expert on the card, its n-gram table sits
-    # in RAM, and 4K prompt chunks borrow few enough expert slots for Basalt's RAM copy to cover them from ~19 GiB free.
+    # in RAM, and the prompt chunk (STRICT_CHUNKS) borrows few enough expert slots for Basalt's RAM copy to cover them.
     # Vision off: an image borrows up to 3.53 GiB of slots, more than that copy. Runs with scripts/ssd_guard.py.
     "strict": ("Basalt v0.10.0, Qwen4 STQ 2.5 v3, 256K: reads nothing from the SSD and stops if it would (~19 GiB free RAM)",
                V10 + ["--mode", "long", "--model", "basalt-stq-2.5-v3"],
-               SAFE + " --ple-io ram --prefill 4096 --vision off --open"),
+               SAFE + " --ple-io ram --vision off --open"),
     "stable": ("Basalt v0.7.3, 256K context: the fallback, tested far more here", ["--mode", "long"], SAFE),
     "betelgeuse": ("Betelgeuse v0.10.0, 64K context: for GGUF files", ["--stack", "betelgeuse", "--mode", "fast"], ""),
     "betelgeuse-long": ("Betelgeuse v0.10.0, 144K context", ["--stack", "betelgeuse", "--mode", "long"], ""),
@@ -50,6 +51,18 @@ PRESETS = {  # name: (what it is for, serve.py options, engine flags)
 }
 
 GUARDED = {"strict"}  # presets that run with scripts/ssd_guard.py
+# strict's prompt chunk by RAM available at start, largest first. Larger chunks read long prompts faster (a 135K prompt:
+# 21.2 s at 4K, 14.5 s at 8K, 11.5 s at 16K) but borrow more expert slots (1,352 / 2,257 / 4,210), and Basalt's RAM copy
+# must cover them (BENCHMARKS 2026-12-22 01:08). Measured with vision off: 16K covered at 23.4 GiB and not at 20.9, 8K at
+# 23.5, 4K at 19.8, 2K at 18.8; with vision on two 8K starts at 22 GiB got 1,059 and 3,224 copies for 2,257. Starts differ
+# that much, so the guard checks each one, and a start it stops for its chunk is made again with the next smaller one.
+STRICT_CHUNKS = [(23.0, 16384), (21.5, 8192), (0.0, 4096), (0.0, 2048)]
+
+
+def strict_chunks(avail):
+    """The chunks to try at `avail` GiB of RAM available: the largest whose line it reaches, then every smaller one."""
+    first = next(i for i, (gib, _) in enumerate(STRICT_CHUNKS) if avail >= gib)
+    return [chunk for _, chunk in STRICT_CHUNKS[first:]]
 
 
 def api_key():
@@ -88,10 +101,22 @@ def main():
     print(f"Preset {a.preset}: {what}")
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
-    if (a.ssd_guard or a.preset in GUARDED) and not a.dry_run:
-        ssd_guard.start()
-    return serve.main([*options, "--listen", a.listen, f"--engine-args={flags} {a.engine_args}".strip(),
-                       *(["--dry-run"] if a.dry_run else [])])
+    chunks = [""]
+    if a.preset == "strict" and not re.search(r"--prefill(\s|$)", a.engine_args):
+        avail = common.ram_available_gib()
+        chunks = [f" --prefill {n}" for n in strict_chunks(avail)]
+        print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk; a smaller one if Basalt's RAM copy can't cover it)")
+    guarded = (a.ssd_guard or a.preset in GUARDED) and not a.dry_run
+    for i, chunk in enumerate(chunks):
+        guard = ssd_guard.start() if guarded else {}
+        once = flags if i == 0 else flags.replace(" --open", "")  # the web page is open from the first start
+        rc = serve.main([*options, "--listen", a.listen, f"--engine-args={once}{chunk} {a.engine_args}".strip(),
+                         *(["--dry-run"] if a.dry_run else [])])
+        if guard:
+            guard["thread"].join(10)  # it notices the server is gone within a poll
+        if guard.get("stopped") != "chunk" or i + 1 == len(chunks):
+            return rc
+        print(f"SSD guard: starting again with{chunks[i + 1]}.", flush=True)
 
 
 if __name__ == "__main__":

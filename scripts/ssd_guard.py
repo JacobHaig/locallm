@@ -51,22 +51,23 @@ def added(before):
 
 
 def load_verdict(text):
-    """(ok, why) from a Basalt start's engine log, or None when it says nothing about prompt slots (another engine, or a
-    start that hasn't got that far). Uses the last start in `text`."""
+    """(kind, why) from a Basalt start's engine log: kind "ok", "load" (experts on the SSD) or "chunk" (the RAM copy doesn't
+    cover the slots a prompt chunk borrows; a smaller chunk may fit). None when the log says nothing about prompt slots
+    (another engine, or a start that hasn't got that far). Uses the last start in `text`."""
     starts = [m.start() for m in re.finditer(r"basalt: system: ", text)]
     text = text[starts[-1]:] if starts else text
     ssd = ON_SSD.search(text)
     if ssd and float(ssd[1]) > 0:
-        return False, f"Basalt put {ssd[1]} GiB of experts on the SSD at load"
+        return "load", f"Basalt put {ssd[1]} GiB of experts on the SSD at load"
     borrow = BORROW.search(text)
     if not borrow:
         return None
     cover = COVER.search(text)
     copies, need = (int(cover[1] or cover[2]) if cover else 0), int(borrow[1])
     if copies < need:
-        return False, (f"only {copies} of the {need} expert slots a prompt chunk borrows have a copy in RAM; "
+        return ("chunk" if copies else "load"), (f"only {copies} of the {need} expert slots a prompt chunk borrows have a copy in RAM; "
                        "every prompt would re-read the rest from the SSD")
-    return True, f"{copies} copies in RAM cover the {need} expert slots a prompt chunk borrows"
+    return "ok", f"{copies} copies in RAM cover the {need} expert slots a prompt chunk borrows"
 
 
 def answers():
@@ -80,14 +81,19 @@ def answers():
         return False
 
 
-def stop(why):
-    print(f"\nSSD guard: {why}.\nSSD guard: stopping the server. Free RAM (close apps; `make check` lists what holds it) "
-          "and start it again, or use a setup that needs less RAM (`make fit`).", flush=True)
+def stop(kind, why):
+    """Stop the server; returns `kind`, why it was stopped."""
+    then = ("A smaller prompt chunk (--prefill) borrows fewer slots: `make strict` starts again with one." if kind == "chunk"
+            else "Free RAM (close apps; `make check` lists what holds it) and start it again, or use a setup that needs "
+                 "less RAM (`make fit`).")
+    print(f"\nSSD guard: {why}.\nSSD guard: stopping the server. {then}", flush=True)
     common.stop_servers()
+    return kind
 
 
 def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
-    """Wait for the server to load, check it, then stop it past `limit_mib` of file reads. Returns when it stops."""
+    """Wait for the server to load, check it, then stop it past `limit_mib` of file reads. Returns when the server ends:
+    None, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the limit)."""
     done = done or threading.Event()
     seen, first_up, verdict = [], None, None
     while not done.is_set():  # loading: the read counter climbs at GB/s; the API can answer before it ends (Basalt)
@@ -99,8 +105,8 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
                                 (now - seen[0][0] >= SETTLE_S - POLL_S and io - seen[0][1] < SETTLE_MIB * 2**20)):
             break
         time.sleep(POLL_S)
-    if verdict and not verdict[0]:
-        return stop(verdict[1])
+    if verdict and verdict[0] != "ok":
+        return stop(*verdict)
     base, page0, warned = common.server_io()["read_bytes"], common.pagefile_used_mib(), False
     print(f"\nSSD guard: on ({verdict[1] if verdict else 'reads watched'}); stops the server past {limit_mib} MiB of "
           "file reads.", flush=True)
@@ -112,7 +118,7 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
             return None
         read_mib = (common.server_io()["read_bytes"] - base) / 2**20
         if read_mib > limit_mib:
-            return stop(f"the server read {read_mib:.0f} MiB from files since it loaded")
+            return stop("reads", f"the server read {read_mib:.0f} MiB from files since it loaded")
         now = common.pagefile_used_mib()
         paged = now - page0 if now is not None and page0 is not None else 0
         if paged > PAGED_WARN_MIB and not warned:
@@ -122,9 +128,12 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
 
 
 def start(limit_mib=LIMIT_MIB):
-    """Run the guard beside a server that is about to start."""
-    before = engine_logs()
-    threading.Thread(target=watch, args=(before, limit_mib), daemon=True).start()
+    """Run the guard beside a server that is about to start. Returns a dict: "thread", and "stopped" (watch's result) once
+    that thread ends."""
+    before, out = engine_logs(), {}
+    out["thread"] = threading.Thread(target=lambda: out.update(stopped=watch(before, limit_mib)), daemon=True)
+    out["thread"].start()
+    return out
 
 
 def selftest():
@@ -140,7 +149,7 @@ def selftest():
     for name, want in cases.items():
         with open(os.path.join(d, name), encoding="utf-8", errors="replace") as f:
             got = load_verdict(f.read())
-        ok = got is not None and got[0] == want
+        ok = got is not None and (got[0] == "ok") == want
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {got}")
     return 1 if bad else 0
