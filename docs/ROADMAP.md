@@ -3,9 +3,9 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-22 06:39** (Eastern).
+plans change. Last updated: **2026-12-22 14:35** (Eastern).
 
-**Status: ready to use; the 2026-12-21 queue is running** (Basalt v0.10.0, the no-SSD rule, new engines). For everyday use:
+**Status: ready to use; the 2026-12-21 queue is done** (Basalt v0.10.0, the no-SSD rule, new engines; [report 14](reports/14-2026-12-22-0644.md)), and the 2026-12-22 queue measures Basalt main 431e079 and llama.cpp b13633. For everyday use:
 `gmake daily` (Basalt v0.10.0 since 2026-12-21; `make` on Linux), explained in [GUIDE](GUIDE.md). Any engine version installs with
 `make install-<engine> VERSION=...` ([DEPENDENCIES](../DEPENDENCIES.md) lists what a clone needs). `serve.py` without options
 still starts v0.7.3.
@@ -86,11 +86,20 @@ From the first day to now: prose 65 → 214, code 111 → 423, JSON 125 → 538,
   ~135K-token read), install and build, upkeep (2026-12-17).
 - Record: journal per day, the Bible, LANDSCAPE, BENCHMARKS, reports 1–12 in `docs/reports/`, working files archived.
 
-## Phase 2: now (the 2026-12-21 queue)
+## Phase 2: now (the 2026-12-22 queue)
 
 ```
-gmake queue                  # all of it; gmake queue ONLY=versions runs one part (docs/benchmarks/2026-12-21-basalt-010/queue.py)
+gmake queue                  # all of it; gmake queue ONLY=strict runs one part (docs/benchmarks/2026-12-22-basalt-main/queue.py)
 ```
+
+| Order | Step | Why | State |
+|---:|---|---|---|
+| 1 | `build`: Basalt main 431e079 (2026-12-22, 584 commits after v0.10.0), Qwen4 only | NVFP4 decode kernels, DFlash2 on WDDM, STQ CPU tasks (B-345) | running from 14:30 |
+| 2 | `strict`: main against v0.10.0 on `make strict`'s setup (STQ 2.5, table in RAM, 4K chunks), two starts each | is main faster without the SSD? | queued |
+| 3 | `daily`: the same on `make daily`'s setup (NVFP4) | is main faster for everyday use? | queued |
+| 4 | `llamacpp`: b13633 against b13569, the table in RAM at 21.5 GiB available | the GGUF setup that passes the no-SSD check, and the 3080's engine | queued; skipped below 22 GiB available |
+
+The 2026-12-21 queue (`docs/benchmarks/2026-12-21-basalt-010/queue.py`, all done):
 
 | Order | Step | Why | State |
 |---:|---|---|---|
@@ -102,7 +111,7 @@ gmake queue                  # all of it; gmake queue ONLY=versions runs one par
 | 6 | `build-main`, `small`: Basalt main `f4f4a07` with the Inkling and Muse families; Inkling 2 Mini, Muse Glimmer 1.5 STQ 3.0 / 2.5 (47.8 GB of downloads) | smaller models that fit the card whole | **failed at start** (a Qwen4-only flag, fixed, B-297); re-run as `small-runs` |
 | 7 | `tiers`: a 10 GB card, a 16 GB-RAM PC and both (memory held before each start), over NVFP4, STQ 4.0, STQ 2.5, FLYX and the small models | the tier table and `make fit` | **done**: no Qwen4 setup passes with 8.5 GiB VRAM or 7 GiB RAM; Muse STQ 3.0 passes with 7 GiB RAM at 69 write tok/s (B-298, B-299) |
 | 8 | `ple-ram`, `stq4`, `loops`, `evals` | the cost of the rule with the full packs; STQ 4.0 (best KLD); v0.10.0's 40 games and accuracy | **done**: the table in RAM costs NVFP4 47%; STQ 4.0 2–9% slower writing, 2.3–2.6× slower reading; 40 of 40 games; accuracy level: **v0.10.0 is `daily`** (B-302–B-305) |
-| 9 | `small-runs`, `tiers-small`, `chunks`, `tiers-gguf`, `rstrata`, `flyx2`, `aime-on` (two waiting processes start them) | the small models again; them at a context a 10 GB card holds; 4K / 2K prompt chunks for STQ 2.5; llama.cpp and L0xRE with 8.5 GiB VRAM; RustingStrata v1.8.7; FLYX with its errors logged; AIME with reasoning on again | `small-runs` **done**: Muse STQ 2.5 297, Inkling 2 Mini 236, Muse STQ 3.0 69 write tok/s, none read the SSD (B-309); `tiers-small` **done**: on a 10 GB-class card only Inkling 2 Mini loads, 122 at 64K (B-310); `chunks` **done**: STQ 2.5 with the table in RAM and 4K chunks keeps the SSD out at 652 write tok/s in 2 starts of 3 (B-313); `tiers-gguf` onward running (from 20:04) |
+| 9 | `small-runs`, `tiers-small`, `chunks`, `tiers-gguf`, `rstrata`, `flyx2`, `aime-on` (two waiting processes start them) | the small models again; them at a context a 10 GB card holds; 4K / 2K prompt chunks for STQ 2.5; llama.cpp and L0xRE with 8.5 GiB VRAM; RustingStrata v1.8.7; FLYX with its errors logged; AIME with reasoning on again | `small-runs` **done**: Muse STQ 2.5 297, Inkling 2 Mini 236, Muse STQ 3.0 69 write tok/s, none read the SSD (B-309); `tiers-small` **done**: on a 10 GB-class card only Inkling 2 Mini loads, 122 at 64K (B-310); `chunks` **done**: STQ 2.5 with the table in RAM and 4K chunks keeps the SSD out at 652 write tok/s in 2 starts of 3 (B-313); `tiers-gguf` onward **done** by 2026-12-22 07:02 (B-316–B-344; [report 14](reports/14-2026-12-22-0644.md)) |
 
 The 2026-12-15 queue (`queue_rest.py`) is history: its Basalt items are superseded by v0.10.0; its Strata Compact and
 RAM-reserve items wait for the no-SSD answer.
