@@ -177,17 +177,21 @@ def main():
             print(f"  -    {t} not found (only for {what})")
 
     c.step(f"Installed ({c.HOME})")
-    for r in ("cuda13", "basalt-v0.8.0", "basalt", "llamacpp"):
-        pin, stamp = c.PINS["runtimes"][r], c.read_stamp(os.path.join(c.RUNTIME, r))
-        want = pin if c.WIN else pin.get("linux", {})
-        if not stamp:
+    pinned = {p["sha256"]: p["version"] for r, pin in c.PINS["runtimes"].items() if "sha256" in pin
+              for p in [{**pin, **c.platform_pin(pin, r)}] if c.WIN or "linux" in pin}
+    for d in sorted(glob.glob(os.path.join(c.RUNTIME, "*", ""))):
+        r, stamp = os.path.basename(os.path.dirname(d)), c.read_stamp(d)
+        if stamp in pinned:
+            c.ok(f"{r} {pinned[stamp]}")
+        elif os.path.exists(os.path.join(d, "locallm-build.json")):
+            c.ok(f"{r} (built here)")
+        elif stamp:
+            c.warn(f"{r} installed but not a pinned version; re-run install.py")
+        elif r != "strata":  # it installs itself: its run configs are listed below
+            print(f"  -    {r} has no checksum stamp: unpacked before the scripts did it")
+    for r in ("cuda13", c.default_pin("basalt")):
+        if not os.path.isdir(os.path.join(c.RUNTIME, r)):
             print(f"  --   {r} not installed")
-        elif stamp == want.get("sha256"):
-            c.ok(f"{r} {pin['version']}")
-        else:
-            c.warn(f"{r} installed but not the pinned version; re-run install.py")
-    for d in sorted(glob.glob(os.path.join(c.RUNTIME, "betelgeuse-*"))):
-        c.ok(os.path.basename(d) + " (built here)")
     for f in sorted(glob.glob(os.path.join(c.RUNTIME, "strata", "run-*.json"))):
         c.ok("strata " + os.path.basename(f)[4:-5])
     for name in c.PINS["models"]:
