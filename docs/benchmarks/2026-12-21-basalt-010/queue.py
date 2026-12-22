@@ -231,6 +231,18 @@ def tiers_gguf2():
             say(f"--n-cpu-moe {n} is over the hold ({why}); next: more layers' experts in RAM")
 
 
+def gguf_faults():
+    """L0xRE and llama.cpp again, now that sessions count the server's hard page faults (B-330): do their no-SSD passes
+    (B-291, B-292, B-321) hold, or do they read the mapped GGUF back in as RustingStrata does (B-329)? As B-291 / B-292 at
+    full memory, then L0xRE on the 10 GB-card profile (`--n-cpu-moe 32`, VRAM held at 8.5 GiB free) as B-321."""
+    for name, config, version, runtime, extra in (("l0xre", "l0xre:h2h", "v0.1.8.2", "l0xre-v0.1.8.2", ""),
+                                                  ("llamacpp", "llamacpp:h2h", "b13569", "llamacpp-b13569", "-fitt 2048")):
+        matrix(f"{name}-{version}-faults", config, version, "-faults", extra, *TASKS, "--prefill", "32768,61000",
+               gib=14, runtime=runtime)
+    matrix("tier-vram8.5-l0xre-ncm32-faults", "l0xre:h2h", "v0.1.8.2", "-vram8.5-ncm32-faults", "--n-cpu-moe 32", *TASKS,
+           "--prefill", "32768", "--hold-vram-free-gib", "8.5", "--hold-any-engine", runtime="l0xre-v0.1.8.2")
+
+
 # start.py's strict preset without Basalt's --open (a browser tab on the user's desktop); everything else as `make strict`
 STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
           "start.PRESETS['strict'] = (w, o, f.replace(' --open', '')); sys.argv = ['start.py', 'strict', *sys.argv[1:]]; "
@@ -438,7 +450,7 @@ def evals():
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
          "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-retry": strict_retry,
-         "betelgeuse-v0.10.1": betelgeuse_101, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
+         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
