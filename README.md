@@ -17,7 +17,7 @@ read a 27K-token prompt at ~870 read tok/s (31 s to the first token) and wrote c
 
 **Newest, 2026-12-15** (one start, newer NVIDIA driver 617.24, 22.5 GiB of RAM free): the same default read a 135,185-token
 prompt at **20,415 read tok/s** (6.6 s) and wrote code at **431 write tok/s** ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster)).
-**Newest, 2026-12-21: Basalt v0.10.0** (median of 3 starts, 20.2–20.7 GiB of RAM free, `long`, 262,144-token context) reads a
+**Newest, 2026-12-21: Basalt v0.10.0** (median of 3 starts, 19.7–20.3 GiB of RAM free, `long`, 262,144-token context) reads a
 135,184-token prompt at **19,521 read tok/s** (6.9 s to the first token). It writes code at **448 write tok/s**, and over the six tasks
 (prose, code, JSON, edit, game, agent) it averages **511 write tok/s / 478 total tok/s** with reasoning off and **380 / 364** with it
 on. That is 11% and 9% faster than v0.8.0 in the same session, and reading is level; since 17:14 it is what `make daily` starts

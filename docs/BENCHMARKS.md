@@ -42,8 +42,8 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-15 | Basalt v0.7.3 · NVFP4 · long, driver 617.24, 22.5 GiB free (one start, RAM guard hit) | 215 | 431 | 573 | 818 | **494** | **21,391** (33K); **20,415** (135K) | 0.8 GB |
 | 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 256K, int8 KV, MTP, 21.6 GiB free | 59 | 59 | 67 | 55 | 62 | 4,795 (23K); 4,602 (135K) | 1.6 GB |
 | 2026-12-15 | Strata v0.2.32 · Balanced-v3 · 64K, MTP, 19.6 GiB free | 83 | 82 | 111 | 107 | 84 | 4,870 (23K) | 0.8 GB |
-| 2026-12-21 | **Basalt v0.10.0** · NVFP4 · long, 20.2–20.7 GiB free (`@v0.10.0-1..3`, median of 3 starts) | **241** | 448 | 545 | 786 | 472 | 18,435 (23K); 19,521 (135K) | 1.1 GB |
-| 2026-12-21 | Basalt v0.8.0 · NVFP4 · long, same session, alternating (`@v0.8.0-1..3`; RAM copy over the pin budget, kept pageable) | 205 | 413 | 506 | 723 | 419 | 18,618 (23K); 19,476 (135K) | 1.1 GB |
+| 2026-12-21 | **Basalt v0.10.0** · NVFP4 · long, 19.7–20.3 GiB free (`@v0.10.0-1..3`, median of 3 starts) | **241** | 448 | 545 | 786 | 472 | 18,435 (23K); 19,521 (135K) | 1.1 GB |
+| 2026-12-21 | Basalt v0.8.0 · NVFP4 · long, same session, alternating (`@v0.8.0-1..3`; RAM copy over the pin budget and kept pageable in 2 of 3 starts) | 205 | 413 | 506 | 723 | 419 | 18,618 (23K); 19,476 (135K) | 1.1 GB |
 | 2026-12-21 | Basalt v0.10.0 · **STQ 2.5 v3** (every expert on the card) · long, 8K chunks, 20.6–21.6 GiB free (`@v0.10.0-ram-1..2`, `-direct-1..2`, median of 4 starts) | **263** | **557** | **607** | **873** | **574** | 7,043–8,506 (23K); 8,317–9,379 (135K) | 1.6 GB |
 | 2026-12-21 | L0xRE v0.1.8.2 · UD-IQ4_XS · 64K, its `Low` preset, 22.3 GiB free; **no SSD reads** | 44 | 95 | 86 | 121 | 99 | 3,195 (23K); 3,047 (33K); 2,983 (61K) | 0.9 GB |
 | 2026-12-21 | llama.cpp b13569 · UD-IQ4_XS · 64K, no mmap, `-fitt 2048`, 22.6 GiB free; **no SSD reads** | 68 | 108 | 108 | 126 | 109 | 2,168 (23K); 2,216 (33K); 2,222 (61K) | 1.8 GB |
@@ -228,7 +228,7 @@ that wait beside it. Higher is better, except the wait. Averages are the mean ov
 from `serve.py`'s rule), the user's apps open, 16:04–16:34. STQ 4.0 as `serve.py` starts it (the table read from the
 SSD): two starts, 22.1 and 22.4 GiB of RAM available, 1.6–1.8 GB of VRAM in use at start. With the table in RAM: one start
 each, NVFP4 at 21.5 GiB / 0.7 GB, STQ 4.0 at 22.8 GiB / 0.8 GB. NVFP4 with the table on the SSD is 09:50's three starts
-(20.2–20.7 GiB). Tasks as at 09:50; reads of 32,970 and 135,185 tokens; no accuracy sets in these steps.
+(19.7–20.3 GiB). Tasks as at 09:50; reads of 32,970 and 135,185 tokens; no accuracy sets in these steps.
 
 **Reading.**
 
@@ -527,7 +527,7 @@ of each task's median (`make averages`). Each figure is the median of the three 
 read); the starts alternated v0.10.0, v0.8.0, three times, 09:22–09:49.
 
 **Inputs.** NVFP4 pack, mode `long`: context window 262,144 tokens, NVFP4 KV, DFlash2 drafts of 8, 16,384-token prompt
-chunks (serve.py's rule from 19 GiB). 20.2–20.9 GiB available in Windows at each start, ~1.1 GB of VRAM held by other apps
+chunks (serve.py's rule from 19 GiB). 19.7–20.4 GiB available in Windows at each start, ~1.1 GB of VRAM held by other apps
 (the user's Orca, Discord, Brave), NVIDIA driver 617.24. Prompts: prose 48 tokens, code 55, JSON 82, edit 1,050, game
 144, agent 23,400; outputs capped at 768 tokens (game and agent run to their end). Reasoning off is greedy; on samples
 (temperature 1.0, top-p 0.95, top-k 20) and its write speed counts the thinking tokens.
@@ -557,14 +557,17 @@ chunks (serve.py's rule from 19 GiB). 20.2–20.9 GiB available in Windows at ea
 Per start, the averages were 516 / 511 / 498 write tok/s (v0.10.0) against 476 / 460 / 458 (v0.8.0) with reasoning off.
 Every game parsed (18 of 18); one v0.10.0 game with reasoning on thought for 23,493 tokens before its code.
 
-**Why.** v0.8.0 kept its RAM copy of the experts pageable in all three starts: "registered 11274 MiB in 11 ranges ... CUDA
-registration refused (over the pin budget); none (kept pageable)". With 20+ GiB available its copy grows to 11.8 GiB,
-past the 15.1 GiB DXGI budget less what is in use. On 2026-12-15 at 18.9 GiB it was pinned and averaged 526 write tok/s
-([19:35](#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster)).
-v0.10.0 page-locked its copy every time ("page-locked and mapped", 2.1 GiB of the budget used): its release notes name a
-WDDM pin-budget fix. So most of the gap is v0.8.0 failing to pin above ~19 GiB available; below that the two may be
-closer (not measured today). serve.py's larger `--ram-reserve-mib` above 19.6 GiB didn't keep v0.8.0's copy under the
-budget.
+**Why.** Corrected 2026-12-21 20:10 (the first version said v0.8.0 never pinned and v0.10.0 always did; the engine facts
+say otherwise). Whether Basalt page-locks its RAM copy of the experts followed the copy's size, not the version: copies of
+10.78–11.33 GiB were locked (v0.10.0 starts 1 and 2, v0.8.0 start 1), copies of 11.83–11.84 GiB were refused and kept
+pageable ("registered 11274 MiB in 11 ranges ... CUDA registration refused (over the pin budget)"; v0.10.0 start 3,
+v0.8.0 starts 2 and 3), against a 15.10 GiB DXGI budget less 2.37 used and 1.00 reserve. Like for like, v0.10.0 still
+writes faster: locked, 516 and 511 write tok/s against 476 (+7–8%); pageable, 498 against 460 and 458 (+8–9%). A locked
+copy is worth 3–4% within each version. So the 11% median gap is ~8% from the version and the rest from v0.8.0 having
+two pageable starts to v0.10.0's one. On 2026-12-15 at 18.9 GiB v0.8.0 was pinned and averaged 526 write tok/s
+([19:35](#2026-12-15-1935-strata-v0232-against-basalt-v080-and-v073-at-256k-context-basalt-reads-3545-faster-and-writes-415-faster)),
+a different day and driver state, so not compared here. serve.py's larger `--ram-reserve-mib` above 19.6 GiB didn't
+keep every copy under the budget.
 
 **SSD.** Both read ~30 KiB from files per generated token during the tests (30.2–31.4 v0.10.0, 29.8–30.3 v0.8.0) and wrote
 2–6 MB in all: the n-gram table rows (`--ple-io direct`), no experts on the SSD (`ssd_gib` 0.0 every start). Under the
@@ -576,7 +579,7 @@ loop check have run (queue steps `evals`, `loops`). Raw data:
 
 ## 2026-12-21 (09:21): the n-gram table in RAM puts experts on the SSD
 
-Load-only starts on v0.10.0 at 20.2–20.3 GiB available, ~1.1 GB of VRAM held by other apps. With `--ple-io ram` (the
+Load-only starts on v0.10.0 at 19.8–20.3 GiB available, ~1.1 GB of VRAM held by other apps. With `--ple-io ram` (the
 whole 10.73 GiB table locked in RAM) Basalt saw 5.4–5.9 GiB free and kept a 4.3–4.8 GiB floor: NVFP4 put **6.7 GiB** and
 STQ 4.0 **4.9 GiB** of experts on the SSD. With `direct` (serve.py's) both kept every expert on the card or in RAM
 (NVFP4 `cuda0=12.4 ram=10.8`, STQ 4.0 `12.4 / 9.4`). Table in the [journal](journal/2026-12-21.md).

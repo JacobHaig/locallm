@@ -21,3 +21,4 @@ this index by hand. The dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md)
 | 10 | 2026-12-14 08:08 | [10-2026-12-14-0808.md](10-2026-12-14-0808.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7699926110) | Report 10: every mode with reasoning on, a fairer grader, chunk and RAM-copy knobs, other RTX 5080s (2026-12-14, 06:33–08:05) |
 | 11 | 2026-12-14 10:29 | [11-2026-12-14-1029.md](11-2026-12-14-1029.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7704233912) | Report 11: the drafter window with reasoning on; Basalt main built from source |
 | 12 | 2026-12-15 20:45 | [12-2026-12-15-2045.md](12-2026-12-15-2045.md) | – | Report 12: Basalt against its rivals, and where things stand |
+| 13 | 2026-12-21 19:55 | [13-2026-12-21-1955.md](13-2026-12-21-1955.md) | – | Report 13: Basalt v0.10.0 is the daily preset, and what runs without the SSD |

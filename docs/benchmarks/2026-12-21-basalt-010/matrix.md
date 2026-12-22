@@ -58,6 +58,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq4:long@v0.10.0-2 | on | 369 | 340 | 6/6 | **no**: lookup table (30 KiB/token) |
 | inkling:long@v0.10.0-vram8.5-small-ctx | off | 122 | 106 | 6/6 | yes (0 KiB/token) |
 | inkling:long@v0.10.0-vram8.5-small-ctx | on | 111 | 110 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-ram-c4096 | off | 652 | 519 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-ram-c4096 | on | 498 | 464 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-ram-c2048 | off | 653 | 570 | 6/6 | **no**: weights (598 KiB/token) |
+| stq25:long@v0.10.0-ram-c2048 | on | 504 | 419 | 6/6 | **no**: weights (598 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -117,6 +121,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq4:long@v0.10.0-2 | on | 217 | 299 | 431 | 541 | 338 | 5507 (3724) | 15s | 3/3 | 96 / 223 |
 | inkling:long@v0.10.0-vram8.5-small-ctx | off | 114 | 120 | 121 | 114 | 120 | 4788 (3144) | 40s | 3/3 | 96 / 128 |
 | inkling:long@v0.10.0-vram8.5-small-ctx | on | 85 | 105 | 110 | 119 | 113 | 16581 (14893) | 140s | 3/3 | 98 / 130 |
+| stq25:long@v0.10.0-ram-c4096 | off | 293 | 619 | 679 | 962 | 640 | 2157 (0) | 4s | 3/3 | 89 / 234 |
+| stq25:long@v0.10.0-ram-c4096 | on | 303 | 406 | 626 | 717 | 450 | 5466 (3885) | 12s | 3/3 | 96 / 260 |
+| stq25:long@v0.10.0-ram-c2048 | off | 293 | 621 | 678 | 972 | 635 | 2157 (0) | 3s | 3/3 | 94 / 252 |
+| stq25:long@v0.10.0-ram-c2048 | on | 291 | 418 | 553 | 831 | 439 | 11149 (9205) | 25s | 3/3 | 96 / 264 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -178,6 +186,10 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq4:long@v0.10.0-2 | on | 23,399 | 7,421 | 389 | 346 | 148 | 3.2s | 28s | 9722 (5555) | 3/3 |
 | inkling:long@v0.10.0-vram8.5-small-ctx | off | 30,203 | 7,520 | 143 | 131 | 33 | 4.0s | 47s | 6144 (4608) | 3/3 |
 | inkling:long@v0.10.0-vram8.5-small-ctx | on | 30,206 | 6,988 | 135 | 131 | 21 | 4.3s | 127s | 17410 (14614) | 2/3 |
+| stq25:long@v0.10.0-ram-c4096 | off | 23,400 | 5,740 | 716 | 373 | 373 | 4.1s | 8s | 3121 (0) | 3/3 |
+| stq25:long@v0.10.0-ram-c4096 | on | 23,399 | 5,585 | 485 | 396 | 200 | 4.2s | 22s | 9608 (4755) | 2/3 |
+| stq25:long@v0.10.0-ram-c2048 | off | 23,400 | 3,570 | 722 | 291 | 291 | 6.6s | 11s | 3243 (0) | 3/3 |
+| stq25:long@v0.10.0-ram-c2048 | on | 23,397 | 3,469 | 495 | 354 | 155 | 6.7s | 25s | 8814 (4959) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -233,6 +245,10 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq4:long@v0.10.0-2 | 32,972 | 7,487 | 7,602 | 4.4s |
 | stq4:long@v0.10.0-2 | 135,186 | 8,190 | 8,247 | 16.5s |
 | inkling:long@v0.10.0-vram8.5-small-ctx | 25,875 | 7,219 | 7,452 | 3.6s |
+| stq25:long@v0.10.0-ram-c4096 | 32,970 | 6,128 | 6,171 | 5.4s |
+| stq25:long@v0.10.0-ram-c4096 | 135,185 | 6,574 | 6,598 | 20.6s |
+| stq25:long@v0.10.0-ram-c2048 | 32,971 | 4,058 | 4,071 | 8.1s |
+| stq25:long@v0.10.0-ram-c2048 | 135,183 | 4,310 | 4,319 | 31.4s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
