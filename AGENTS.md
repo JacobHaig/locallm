@@ -163,6 +163,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   tokens per module.
 - qwen4_fast on Windows is greedy-only and maps its n-gram table into RAM (free RAM drops ~15 GB).
 - The user often has Discord, Brave, Steam, VS Code and Orca open; they hold 2–5 GB of VRAM and 5–10 GB of RAM.
+- `codebase-memory-mcp` (the user's code-index tool) re-indexes this repo when files change, rewriting its ~265 MB index:
+  with `docs/benchmarks/` indexed, a benchmark's log writes made it write ~17 MiB/s (~60 GB an hour) and compete for disk
+  and CPU (BIBLE B-335). `.cbmignore` keeps `docs/benchmarks/` out; keep benchmark output there, not elsewhere in the repo.
 - Without input the display turns off after 15 minutes and the PC sleeps after 30 (the user's settings; don't change them).
   Windows logs "entering Modern Standby" at the first; clocks don't drop there (BIBLE B-260). On 2026-12-15 01:15 a result
   file was cut off mid-write in that state, most likely by sleep, so `matrix.py` holds a power request (`scripts/awake.py`)

@@ -78,6 +78,54 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (03:16): Strata v0.2.37 writes 1.8× and reads 1.6× faster than v0.2.32 at 256K, still a fifth of Basalt's writing, and reads ~29 KiB per generated token from the SSD
+
+**Question.** Strata v0.2.37 (2026-12-21) moved Qwen4 to its `strata-q4-lite` engine and claimed 2.36× writing on a
+Windows RTX 5070. How does it do on this 5080 against v0.2.32 (2026-12-15 18:06, B-261), and does it keep the SSD out?
+
+**How to read the numbers.** As at 02:14. Reads per generated token now add the server's file reads and its hard page
+faults (4 KiB each, B-330).
+
+**Inputs.** `strata-v0.2.37`: `strata_setup.py --mode long --runtime strata-v0.2.37` (Strata fetched its engine, 0.1.89,
+whose files match its signed manifest), then `matrix.py --configs strata:long`: the Balanced-v3 pack, 262,144 tokens,
+int8 KV, MTP, as v0.2.32 ran. One start at 02:45, 23.4 GiB available, 0.9 GB of VRAM in use by other apps (v0.2.32:
+21.6 GiB, 1.6 GB), load 52 s. The six tasks both ways, reads of 32,971 and 135,185 tokens, MATH-500's first 50 both ways.
+
+**Reading** (read tok/s, wait to the first token):
+
+| Prompt | v0.2.37 | v0.2.32 (B-261) | Basalt v0.10.0 NVFP4 `daily` (2026-12-21 09:50) |
+|---|---:|---:|---:|
+| 23,400 tokens (agent) | 7,772 (3.0 s) | 4,795 (4.9 s) | 18,435 (1.27 s) |
+| 32,971 tokens | 7,755 (4.3 s) | 4,690 (7.0 s) | 19,259 (1.71 s) |
+| 135,185 tokens | **7,571 (17.9 s)** | 4,602 (29.4 s) | 19,521 (6.93 s) |
+
+**Writing** (write tok/s):
+
+| Version, reasoning | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v0.2.37, off | 111 | 99 | 122 | 125 | 99 | 89 | **107 / 106** |
+| v0.2.32, off (B-261) | 59 | 59 | 67 | 55 | 62 | 59 | 60 |
+| v0.2.37, on | 93 | 82 | 110 | 132 | 90 | 93 | 100 / 99 |
+| Basalt v0.10.0 NVFP4 `daily`, off (09:50) | 241 | 448 | 545 | 786 | 472 | 535 | 511 / 478 |
+
+Every game parsed (3 of 3 both ways).
+
+**Accuracy** (MATH-500, first 50): 44 with reasoning off (v0.2.32: 49), 50 with it on (v0.2.32: 49). Six misses with
+reasoning off against one is more than the 1–2 problems two starts usually differ by; not read one by one yet.
+
+**The SSD.** The server read 4.15 GiB from files during the writing tests, 26.8 KiB per generated token, plus 2.6 KiB
+through page faults: **29 KiB, "unexplained reads"**, about what Basalt reads from its n-gram table (30 KiB), so most
+likely Strata's table rows (inferred; where it keeps the table isn't documented). Reads of long prompts: 0.1 KiB per
+prompt token. The page file shrank 129 MiB. The drive wrote 39.0 GiB during the tests, which is the code-index tool, not
+Strata (03:16 entry in the journal).
+
+**What it means.** The release is a real step for Strata here (1.8× writing, 1.6× reading), but Basalt still writes 4.8×
+and reads 2.6× faster on this card, and Strata reads from the SSD per token as `daily` does. No change to the presets;
+`make strata` stays on v0.2.32 until the presets are next revised.
+
+Data: `console-strata-setup-v0.2.37.log`, `console-strata-v0.2.37.log`, `server-strata-long_v0.2.37.log`, games
+`games/snake3d-strata-long_v0.2.37-*`, `evals/math500-strata-long_v0.2.37-*`, `matrix.json` (`strata:long@v0.2.37`).
+
 ## 2026-12-22 (02:35): FLYX v0.4.2 answers with reasoning on (MATH-500 50 of 50, against v0.4.1's 0), but long prompts fail in its planner and Windows still pages
 
 **Question.** FLYX v0.4.1 (2026-12-21 12:10) returned no tokens with reasoning on and for prompts of 32K and more, and

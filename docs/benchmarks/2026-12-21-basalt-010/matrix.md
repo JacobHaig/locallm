@@ -76,6 +76,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | rstrata:h2h@v1.8.5 | off | 151 | 144 | 6/6 | yes (0 KiB/token) |
 | rstrata:h2h@v1.8.5 | on | 134 | 130 | 6/6 | yes (0 KiB/token) |
 | flyx:h2h@v0.4.2 | off | 119 | 109 | 6/6 | **no**: paging (0 KiB/token) |
+| strata:long@v0.2.37 | off | 107 | 106 | 6/6 | **no**: unexplained reads (29 KiB/token) |
+| strata:long@v0.2.37 | on | 100 | 99 | 6/6 | **no**: unexplained reads (29 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -154,6 +156,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | rstrata:h2h@v1.8.5 | on | 120 | 135 | 135 | 143 | 130 | 3489 (-) | 27s | 3/3 | 68 / 154 |
 | flyx:h2h@v0.4.2 | off | 85 | 104 | 132 | 143 | 131 | 2161 (-) | 17s | 3/3 | 59 / 113 |
 | flyx:h2h@v0.4.2 | on | 68 | 82 | 96 | 103 | 101 | 4253 (-) | 40s | 3/3 | 61 / 115 |
+| strata:long@v0.2.37 | off | 111 | 99 | 122 | 125 | 99 | 2089 (0) | 21s | 3/3 | 98 / 130 |
+| strata:long@v0.2.37 | on | 93 | 82 | 110 | 132 | 90 | 4338 (2797) | 47s | 3/3 | 99 / 145 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -233,6 +237,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | rstrata:h2h@v1.8.5 | off | 23,400 | 3,001 | 151 | 115 | 115 | 7.8s | 33s | 3767 (-) | 3/3 |
 | rstrata:h2h@v1.8.5 | on | 23,400 | 3,043 | 139 | 126 | 126 | 7.7s | 71s | 9026 (-) | 3/3 |
 | flyx:h2h@v0.4.2 | off | 23,400 | 5,963 | 118 | 100 | 100 | 3.9s | 34s | 3551 (-) | 3/3 |
+| strata:long@v0.2.37 | off | 23,400 | 7,772 | 89 | 82 | 82 | 3.0s | 39s | 3236 (0) | 3/3 |
+| strata:long@v0.2.37 | on | 23,398 | 7,717 | 93 | 91 | 31 | 3.0s | 150s | 13633 (9006) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -308,6 +314,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | flyx:h2h@v0.4.2 | 3,990 | 2,148 | - | 1.9s |
 | flyx:h2h@v0.4.2 | 32,970 | 4,014 | - | 8.2s |
 | flyx:h2h@v0.4.2 | prefill_58k | failed: RuntimeError: server error: {'message': "solve_prefill_residency: no feasible plan found for any candidate shape (a shape was not budgeted, built or priced, or its search was restricted: not a proof that none fits) (solve_prefill_residency: no feasible plan found by analytical in its restricted domain (not a proof that none fi | | |
+| strata:long@v0.2.37 | 32,971 | 7,755 | 7,839 | 4.3s |
+| strata:long@v0.2.37 | 135,185 | 7,571 | 7,611 | 17.9s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
@@ -356,3 +364,5 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | flyx:h2h@v0.4.2 | off | math500 | 46/50 | 92.0% | 84 | 84 | 204 (-) | 3 | 0 |
 | flyx:h2h@v0.4.2 | on | math500 | 50/50 | 100.0% | 96 | 89 | 358 (-) | 0 | 0 |
 | betelgeuse:h2h@v0.10.1 | off | math500 | 0/50 | 0.0% | - | 0 | - (-) | 0 | 5 |
+| strata:long@v0.2.37 | off | math500 | 44/50 | 88.0% | 116 | 103 | 214 (0) | 3 | 0 |
+| strata:long@v0.2.37 | on | math500 | 50/50 | 100.0% | 118 | 103 | 372 (126) | 0 | 0 |
