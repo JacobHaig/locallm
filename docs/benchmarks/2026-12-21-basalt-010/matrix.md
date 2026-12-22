@@ -1,6 +1,6 @@
 Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent) of each task's median write tok/s and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out.
 
-| Config | Reasoning | average write tok/s | average total tok/s | tasks | no SSD (file reads per token in tests) |
+| Config | Reasoning | average write tok/s | average total tok/s | tasks | no SSD (reads per token in tests: files + page faults) |
 |---|---|---:|---:|---:|---|
 | nvfp4:long@v0.10.0-1 | off | 516 | 492 | 6/6 | **no**: lookup table (31 KiB/token) |
 | nvfp4:long@v0.10.0-1 | on | 380 | 364 | 6/6 | **no**: lookup table (31 KiB/token) |
@@ -355,3 +355,4 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | rstrata:h2h@v1.8.5 | on | math500 | 50/50 | 100.0% | 146 | 130 | 339 (-) | 0 | 0 |
 | flyx:h2h@v0.4.2 | off | math500 | 46/50 | 92.0% | 84 | 84 | 204 (-) | 3 | 0 |
 | flyx:h2h@v0.4.2 | on | math500 | 50/50 | 100.0% | 96 | 89 | 358 (-) | 0 | 0 |
+| betelgeuse:h2h@v0.10.1 | off | math500 | 0/50 | 0.0% | - | 0 | - (-) | 0 | 5 |
