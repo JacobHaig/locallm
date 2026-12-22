@@ -95,11 +95,16 @@ def sha256_of(asset):
     digest = asset.get("digest") or ""
     if digest.startswith("sha256:"):
         return digest.split(":", 1)[1]
-    path = os.path.join(c.DOWNLOADS, asset["name"])
-    os.makedirs(c.DOWNLOADS, exist_ok=True)
+    path = os.path.join(c.DOWNLOADS, f"asset-{asset['id']}", asset["name"])  # its own folder: names repeat across versions
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     c.step(f"No SHA-256 published for {asset['name']}: downloading it to hash it")
     c.run(["curl", "-L", "--fail", "--retry", "3", "-C", "-", "-o", path, asset["browser_download_url"]])
-    return c.sha256(path)
+    h = c.sha256(path)
+    cached = os.path.join(c.DOWNLOADS, h[:16], asset["name"])  # where common.download looks for it
+    os.makedirs(os.path.dirname(cached), exist_ok=True)
+    os.replace(path, cached)
+    os.rmdir(os.path.dirname(path))
+    return h
 
 
 def pin(stack, version, asset_name, linux_asset_name):
@@ -121,6 +126,9 @@ def pin(stack, version, asset_name, linux_asset_name):
     if "linux" in template:
         lin = asset_for(release, template["linux"]["url"], template["version"], tag, linux_asset_name)
         new["linux"] = {"url": lin["browser_download_url"], "sha256": sha256_of(lin)}
+    for sm, b in template.get("sm", {}).items():  # builds per GPU generation (L0xRE: sm86, sm89)
+        a = asset_for(release, b["url"], template["version"], tag, None)
+        new.setdefault("sm", {})[sm] = {"url": a["browser_download_url"], "sha256": sha256_of(a)}
     key = f"{e['default']}-{tag}"
     with open(PINS_FILE, encoding="utf-8") as f:
         data = json.load(f)

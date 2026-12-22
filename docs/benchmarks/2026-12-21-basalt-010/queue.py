@@ -18,11 +18,12 @@ stq25      The STQ 2.5 v3 pack (KLD 0.166, top-1 90.15%; downloads 26.5 GB): its
 chunks     STQ 2.5 with the table in RAM re-read experts from the SSD on every long prompt: a prompt chunk lends 2,257 GPU
            expert slots (8K chunks) and only 1,059 had a RAM copy. Smaller chunks lend fewer: --prefill 4096 and 2048,
            and 2048 with --vision off (0.8 GiB more RAM for copies). Is there a chunk that reads no weights?
-rstrata    RustingStrata v1.8.7 (2026-12-20; its notes name nothing for Qwen4) against the installed v1.8.5, same GGUF and
-           64K context, one start each. Where it keeps the n-gram table isn't documented: the disk check says.
+rstrata    RustingStrata v1.8.8 (2026-12-21) and v1.8.7 (2026-12-20; their notes name nothing for Qwen4 speed) against the
+           installed v1.8.5, same GGUF and 64K context, one start each. Where it keeps the n-gram table isn't documented: the disk check says.
 flyx2      FLYX again: its first run (engines) returned empty replies from the second reasoning-on agent request on, with
            2.5 GiB of RAM free after load. Now the benchmark keeps the server's error and FLYX logs every request (-v);
            once as serve.py starts it, once with --host-cache 0 (no host memory kept for parked conversations).
+flyx3      FLYX v0.4.2 (2026-12-22, "critical paged K/V fixes"), one start as flyx2's first.
 tiers-gguf The GGUF engines that passed the no-SSD check, as on a 10 GB card with 32 GB of RAM (VRAM held at 8.5 GiB
            free, RAM left alone; --hold-any-engine). They take a fixed amount of RAM; by what they took at full memory
            plus the experts a 10 GB card can't hold they fit 21 GiB (llama.cpp ~16, L0xRE ~13: computed). With 16 GB of
@@ -152,11 +153,20 @@ def chunks():
 
 
 def rstrata():
-    if install("--stack", "rstrata", "--version", "v1.8.7", "--skip-model"):
-        return say("install of rustingstrata-v1.8.7 failed")
-    for version, runtime in (("v1.8.7", "rustingstrata-v1.8.7"), ("v1.8.5", "rustingstrata")):
+    for v in ("v1.8.7", "v1.8.8"):  # v1.8.7 failed at 00:54: install.py unpacked the single .exe as an archive (fixed)
+        if install("--stack", "rstrata", "--version", v, "--skip-model"):
+            return say(f"install of rustingstrata-{v} failed")
+    for version, runtime in (("v1.8.8", "rustingstrata-v1.8.8"), ("v1.8.7", "rustingstrata-v1.8.7"), ("v1.8.5", "rustingstrata")):
         matrix(f"rstrata-{version}", "rstrata:h2h", version, "", "", *TASKS, "--evals", "math500", "--eval-limit", "50",
                gib=14, runtime=runtime)
+
+
+def flyx3():
+    """FLYX v0.4.2 (2026-12-22: "critical paged K/V fixes"), as `flyx2` ran v0.4.1."""
+    if install("--stack", "flyx", "--version", "v0.4.2", "--skip-model"):
+        return say("install of flyx-v0.4.2 failed")
+    matrix("flyx-v0.4.2", "flyx:h2h", "v0.4.2", "", "", *TASKS, "--evals", "math500", "--eval-limit", "50", gib=14,
+           runtime="flyx-v0.4.2")
 
 
 def flyx2():
@@ -373,7 +383,7 @@ def evals():
 
 
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
-         "flyx2": flyx2, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
+         "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
          "strict-chunks": strict_chunks, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}

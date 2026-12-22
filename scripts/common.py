@@ -91,13 +91,20 @@ def check_sha256(path, expected):
         die(f"SHA-256 mismatch for {path}\n  expected {expected}\n  actual   {actual}")
 
 
-def platform_pin(pin, name):
-    """The pin's download for this system: its own url / sha256 on Windows, the ones under "linux" on Linux."""
-    if WIN:
-        return pin
-    if "linux" not in pin:
+def platform_pin(pin, name, sm=None):
+    """The pin's download for this system: its own url / sha256 on Windows, the ones under "linux" on Linux. A pin with
+    builds per GPU generation ("sm": {"86": {"url", "sha256"}, ...}; the top-level one is for the RTX 50's sm_120) gives
+    the newest build of the card's generation at or below it (`sm`, or this PC's card)."""
+    if not WIN and "linux" not in pin:
         die(f"{name}: no Linux build pinned in config/pins.json (add \"linux\": {{\"url\", \"sha256\"}})")
-    return {**pin, **pin["linux"]}
+    pin = pin if WIN else {**pin, **pin["linux"]}
+    if "sm" not in pin:
+        return pin
+    if sm is None:
+        cc = nvidia_smi("compute_cap")
+        sm = int(float(cc[0]) * 10) if cc else 120
+    same = [int(k) for k in pin["sm"] if int(k) <= sm and int(k) // 10 == sm // 10]
+    return {**pin, **pin["sm"][str(max(same))]} if same else pin
 
 
 def version_key(version):
@@ -137,9 +144,15 @@ def resolve_pin(stack, version="latest"):
 
 
 def download(pin):
-    """Fetch a pinned archive into the download cache (curl resumes), check its hash, return its path."""
-    os.makedirs(DOWNLOADS, exist_ok=True)
-    path = os.path.join(DOWNLOADS, pin["url"].rsplit("/", 1)[-1])
+    """Fetch a pinned archive into the download cache (curl resumes), check its hash, return its path. Each hash has its
+    own folder: two versions with one file name (RustingStrata's rustingstrata-windows-x86_64.exe) would otherwise share a
+    path, and curl would resume one version onto the other."""
+    name = pin["url"].rsplit("/", 1)[-1]
+    path = os.path.join(DOWNLOADS, pin["sha256"][:16], name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    old = os.path.join(DOWNLOADS, name)  # the cache before 2026-12-22: keep a file that is this version
+    if os.path.isfile(old) and not os.path.exists(path) and sha256(old) == pin["sha256"]:
+        os.replace(old, path)
     if not (os.path.exists(path) and sha256(path) == pin["sha256"]):
         step(f"Downloading {pin['url']}")
         run(["curl", "-L", "--fail", "--retry", "3", "-C", "-", "-o", path, pin["url"]])
@@ -152,6 +165,11 @@ def unpack(archive, dest):
     if os.path.exists(dest):
         shutil.rmtree(dest)
     os.makedirs(dest)
+    if not re.search(r"\.(zip|tar|tgz|gz|xz|bz2|zst)$", archive):  # a release that is one program: named without its platform
+        prog = os.path.join(dest, re.sub(r"[-_](windows|linux|macos|darwin)[-_][^.]*", "", os.path.basename(archive)))
+        shutil.copy2(archive, prog)
+        os.chmod(prog, 0o755)
+        return
     if archive.endswith(".zip"):
         shutil.unpack_archive(archive, dest)
     else:
