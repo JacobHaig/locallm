@@ -26,6 +26,10 @@ pin      In both `daily` starts v0.10.0's RAM copy of the experts came to 11.82 
          (15.10 GiB budget - 2.37 used - 1.00 reserve = 11.73), so it stayed pageable and main's (11.6) didn't. A larger
          --ram-reserve-mib makes the copy smaller: v0.10.0 with 2304, 2048 (the preset's) and 2304 again, the six tasks
          and reads. Does it page-lock, and what does that buy on the release?
+pin4096  `pin`'s first start kept the whole 11.82 GiB copy: 17.9 GiB free in Basalt less its 4.6 GiB floor leaves room for all
+         of it, so 2304 shrinks nothing. serve.py's own rule gives 4096 at 21.6 GiB available. Two starts of v0.10.0 with it:
+         what page-locking is worth here, so what of main's lead is main's. Not a preset candidate: Basalt refuses
+         requests once free RAM falls under the reserve (BIBLE B-263).
 loops    Main's 3D game 40 times on `daily`'s setup, reasoning off, as v0.10.0 ran on 2026-12-21 (0 of 40 looped): in main's first
          `daily` start one game of three repeated three lines 268 times, to the 16,384-token limit.
 """
@@ -124,12 +128,17 @@ def pin():
                *READS, gib=20)
 
 
+def pin4096():
+    for i in (1, 2):
+        matrix(f"pin-4096-{i}", "nvfp4:long", "v0.10.0", f"-reserve4096-{i}", "--ram-reserve-mib 4096", *TASKS, *READS, gib=20)
+
+
 def loops():
     matrix(f"loops-{MAIN}", "nvfp4:long", MAIN, "-loops", SAFE, "--workloads", "game", "--runs", "40", "--reasoning", "off",
            "--no-prefill")
 
 
-STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops, "pin": pin}
+STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops, "pin": pin, "pin4096": pin4096}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv
