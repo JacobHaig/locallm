@@ -58,7 +58,7 @@ Only one server runs at a time, always at port 8090.
 | **`daily`** | Basalt v0.10.0, with image input | 262,144 tokens | 16 GiB |
 | `low-ram` | the same without image input | 262,144 | 15 GiB |
 | `million` | Basalt v0.8.0 (v0.10.0 not yet run at 1M here) for prompts past 256K tokens; it forgets details past ~550K | 1,048,576 | 16 GiB, 19 for prompts past 500K |
-| `strict` | Basalt v0.10.0 on the Qwen4 STQ 2.5 v3 pack, its n-gram table in RAM, 4K prompt chunks, no image input: reads **nothing** from the SSD (652 write tok/s average, reasoning off) and stops itself if it would. A 135K prompt waits ~20 s. Pack: `gmake install-basalt MODEL=basalt-stq-2.5-v3` (26.5 GB) | 262,144 | ~19 GiB |
+| `strict` | Basalt v0.10.0 on the Qwen4 STQ 2.5 v3 pack, its n-gram table in RAM, 4K prompt chunks, no image input: reads **nothing** from the SSD (652 write tok/s average, reasoning off) and stops itself if it would. A 135K prompt waits ~20 s. Install: `gmake install PRESET=strict` (the 26.5 GB pack) | 262,144 | ~19 GiB |
 | `stable` | Basalt v0.7.3, the version with the most tests here | 262,144 | 16 GiB |
 | `betelgeuse` / `betelgeuse-long` | Betelgeuse on the GGUF file | 65,536 / 147,456 | 16 GiB |
 | `strata` / `strata-64k` | Strata on its own pack | 262,144 / 65,536 | 16 GiB |

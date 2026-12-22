@@ -122,9 +122,15 @@ def preset_target(name):
     return stack, opts[opts.index("--runtime") + 1] if "--runtime" in opts else c.default_pin(stack)
 
 
-def next_step(stack, pin, model=None):
+def preset_model(name):
+    """The model a start.py preset names (`strict`: the STQ 2.5 v3 pack), or None for the engine's own."""
+    opts = start.PRESETS[name][1]
+    return opts[opts.index("--model") + 1] if "--model" in opts else None
+
+
+def next_step(stack, pin, model=None, preset=None):
     """What to run after installing this engine version (and this model, when it isn't the engine's own)."""
-    presets = [] if model else [n for n in start.PRESETS if preset_target(n) == (stack, pin)]
+    presets = [preset] if preset else [] if model else [n for n in start.PRESETS if preset_target(n) == (stack, pin) and not preset_model(n)]
     run = (f"make {presets[0]}" + (f" (or {', '.join(presets[1:])})" if presets[1:] else "") if presets
            else f"python scripts/serve.py --stack {stack} --runtime {pin}" + (f" --model {model}" if model else ""))
     setup = "make strata-setup" if pin == c.default_pin("strata") else \
@@ -144,6 +150,7 @@ def main():
     if a.model and a.model not in c.PINS["models"]:
         c.die(f"unknown model '{a.model}'. Known: {', '.join(c.PINS['models'])}")
     stack, pin = preset_target(a.preset) if a.preset else (a.stack, c.resolve_pin(a.stack, a.version))
+    a.model = a.model or (preset_model(a.preset) if a.preset else None)
 
     c.step(f"LOCALLM_HOME = {c.HOME}")
     for d in (c.RUNTIME, c.MODELS):
@@ -155,7 +162,7 @@ def main():
         globals()[stack](pin)
     for m in [] if a.skip_model else [a.model] if a.model else ENGINES[stack]["models"]:
         c.ok(f"model ready: {c.install_model(m)}")
-    print(f"\nNext: {next_step(stack, pin, a.model)}")
+    print(f"\nNext: {next_step(stack, pin, a.model, a.preset)}")
 
 
 if __name__ == "__main__":

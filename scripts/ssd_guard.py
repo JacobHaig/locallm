@@ -16,6 +16,8 @@ import re
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
@@ -23,7 +25,8 @@ import common  # noqa: E402
 LIMIT_MIB = 256  # file reads after load before the guard stops the server
 PAGED_WARN_MIB = 1024  # page-file growth after load that gets a warning (it may be other programs paging)
 POLL_S = 2
-SETTLE_S = 10  # load is over once the server has read nothing for this long
+SETTLE_S = 10  # load is over once the server answers and has read nothing for this long
+URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
 COVER = re.compile(r"(\d+) of the prompt path's \d+ lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
 ON_SSD = re.compile(r"RAM floor .*? ([\d.]+) GiB experts on SSD")
@@ -63,6 +66,17 @@ def load_verdict(text):
     return True, f"{copies} copies in RAM cover the {need} expert slots a prompt chunk borrows"
 
 
+def answers():
+    """Whether the server answers HTTP at all (a 401 for a missing key counts)."""
+    try:
+        urllib.request.urlopen(URL, timeout=2).close()
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except (urllib.error.URLError, OSError):
+        return False
+
+
 def stop(why):
     print(f"\nSSD guard: {why}.\nSSD guard: stopping the server. Free RAM (close apps; `make check` lists what holds it) "
           "and start it again, or use a setup that needs less RAM (`make fit`).", flush=True)
@@ -73,9 +87,9 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
     """Wait for the server to load, check it, then stop it past `limit_mib` of file reads. Returns when it stops."""
     done = done or threading.Event()
     last, quiet_since = None, None
-    while not done.is_set():  # loading: the read counter climbs at GB/s, then stands still
+    while not done.is_set():  # loading: the read counter climbs at GB/s, then stands still and the API answers
         io = common.server_io()["read_bytes"]
-        if io and io == last:
+        if io and io == last and answers():
             quiet_since = quiet_since or time.time()
             if time.time() - quiet_since >= SETTLE_S:
                 break

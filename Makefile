@@ -25,6 +25,8 @@ ONLY ?=
 DRY ?=
 ## an engine version for install-<engine> / pin-<engine>: v0.8.0, or latest (`make versions` lists them)
 VERSION ?= latest
+## the preset `make install` installs for: daily, or strict (Basalt v0.10.0 and the STQ 2.5 v3 pack, 26.5 GB)
+PRESET ?= daily
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
 MODEL ?=
 PRESETS := daily low-ram million strict stable betelgeuse betelgeuse-long strata strata-64k
@@ -76,8 +78,8 @@ queue: ## the benchmarks still to run: starts its own servers, hours, needs the 
 
 ##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
 
-install: ## everything `make daily` runs: Basalt v0.10.0, its CUDA libraries and the NVFP4 pack (about 35 GB)
-	@$(PY) scripts/install.py --preset daily
+install: ## everything a preset runs (PRESET=daily: Basalt v0.10.0, its CUDA libraries and the NVFP4 pack, about 35 GB)
+	@$(PY) scripts/install.py --preset $(PRESET)
 
 install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast, flyx) and its model; VERSION=, MODEL=none
 	@$(PY) scripts/install.py --stack $* --version $(VERSION) $(MODELARG)

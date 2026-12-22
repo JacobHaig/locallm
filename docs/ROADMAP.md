@@ -114,6 +114,8 @@ RAM-reserve items wait for the no-SSD answer.
    and with 16 GB of RAM (`--hold-ram-avail-gib`); a 5090 can't be imitated. Candidates to download, in order: Muse Glimmer
    1.5 30B STQ 3.0 / 2.5 (fits a 16 GB card whole; needs Basalt main from `386cf02`), Inkling 2 Mini (Basalt NVFP4-MX8),
    Qwen4 GSQ-RCO IQ3_XXS GGUF. Disk decides how many at once (127 GB free before STQ 4.0, ~95 after).
+0b. **`matrix.py`: a negative read is unknown, not a pass** (after the queue; B-315): a server restart mid-test resets
+   the per-process read counters.
 0a. **The no-SSD guard, live** (after the queue): `make strict` (STQ 2.5 v3, table in RAM, 4K chunks, vision off) with
    `scripts/ssd_guard.py` (B-314), built and checked against the committed logs. Run it on the desktop as used: a 135K
    prompt and the six tasks, then a forced failure (`--prefill 16384`) to see it stop. Why: with the table in RAM one start
