@@ -45,6 +45,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | **Basalt v0.10.0** · NVFP4 · long, 19.7–20.3 GiB free (`@v0.10.0-1..3`, median of 3 starts) | **241** | 448 | 545 | 786 | 472 | 18,435 (23K); 19,521 (135K) | 1.1 GB |
 | 2026-12-21 | Basalt v0.8.0 · NVFP4 · long, same session, alternating (`@v0.8.0-1..3`; RAM copy over the pin budget and kept pageable in 2 of 3 starts) | 205 | 413 | 506 | 723 | 419 | 18,618 (23K); 19,476 (135K) | 1.1 GB |
 | 2026-12-21 | Basalt v0.10.0 · **STQ 2.5 v3** (every expert on the card) · long, 8K chunks, 20.6–21.6 GiB free (`@v0.10.0-ram-1..2`, `-direct-1..2`, median of 4 starts) | **263** | **557** | **607** | **873** | **574** | 7,043–8,506 (23K); 8,317–9,379 (135K) | 1.6 GB |
+| 2026-12-21 | Basalt v0.10.0 · **STQ 2.5 v3**, table in RAM, **4K chunks** · long, 18.7 GiB free (`@v0.10.0-ram-c4096`, one start; 2K vision off the same; 2K with vision on read the SSD); **no SSD reads** | **293** | **619** | **679** | **962** | **640** | 5,740 (23K); 6,128 (33K); 6,574 (135K) | 0.7 GB |
 | 2026-12-21 | L0xRE v0.1.8.2 · UD-IQ4_XS · 64K, its `Low` preset, 22.3 GiB free; **no SSD reads** | 44 | 95 | 86 | 121 | 99 | 3,195 (23K); 3,047 (33K); 2,983 (61K) | 0.9 GB |
 | 2026-12-21 | llama.cpp b13569 · UD-IQ4_XS · 64K, no mmap, `-fitt 2048`, 22.6 GiB free; **no SSD reads** | 68 | 108 | 108 | 126 | 109 | 2,168 (23K); 2,216 (33K); 2,222 (61K) | 1.8 GB |
 | 2026-12-21 | Betelgeuse c4a4d2f · UD-IQ4_XS · 64K, n-gram table in RAM (`--lazy-mode off`), 22.6 GiB free; paged 287 MiB | 90 | 132 | 160 | 252 | 166 | 5,957 (23K); 5,613 (33K); 6,112 (61K) | 1.7 GB |
@@ -73,6 +74,83 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-21 (20:04): STQ 2.5 v3 with the table in RAM and 4K or 2K prompt chunks writes 652 tok/s without the SSD, in 2 starts of 3
+
+**Question.** At 10:42 STQ 2.5 v3 with the n-gram table in RAM passed the no-SSD check in one start of two, short by ~50
+expert slots in the other: each 8K prompt chunk borrows 2,257 GPU expert slots and restores them from Basalt's RAM copy,
+or from the model file where it has none. Smaller chunks borrow fewer slots. Do 4K or 2K chunks make the pass reliable,
+and what do they cost in reading?
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last output token; total
+tok/s = output tokens ÷ the whole request, reading included; read tok/s = prompt tokens ÷ seconds to the first output
+token, with that wait beside it. Higher is better, except the wait. The average is the plain mean over the six tasks of
+each task's median of 3 runs. "Read per generated token" is what the server process read from files during the
+generation tests divided by the tokens it wrote (under 4 KiB passes); reads during the long prompts are counted apart.
+
+**Inputs.** Basalt v0.10.0, pack `basalt-stq-2.5-v3` (26.50 GB), mode `long`: context window 262,144 tokens, NVFP4 KV,
+DFlash2 drafts of 8, `--ple-io ram` (the 10.73 GiB table locked in RAM). One start each, 19:45–20:04: `--prefill 4096`;
+`--prefill 2048`; `--prefill 2048 --vision off`. Windows' available RAM as each session recorded it at start: 18.7, 21.1
+and 18.4 GiB (`queue.log`'s check a minute earlier: 20.4, 19.3, 20.8); 702, 740 and 848 MiB of VRAM in use by other apps.
+Every expert sat on the card in every start (`cuda0=11.8GiB`, 0.0 GiB on the SSD at load). Tasks as at 09:50; reads of
+32,970 and 135,184 tokens. The 8K figures are 10:42's (four starts, ~1.6 GB of VRAM in use by other apps); NVFP4 is
+09:50's (table on the SSD).
+
+**Reading** (read tok/s, wait to the first token in brackets; reasoning off for the agent task):
+
+| Prompt size | 8K chunks (10:42, table in RAM, start 2) | 4K chunks | 2K chunks | 2K, vision off | NVFP4 (09:50) |
+|---|---:|---:|---:|---:|---:|
+| 23,400 tokens (agent task) | 7,658 | 5,740 (4.1 s) | 3,570 (6.6 s) | 3,571 (6.6 s) | 18,435 (1.27 s) |
+| 32,970 tokens | 8,618 (3.83 s) | 6,128 (5.4 s); the 2nd run refused | 4,058 (8.1 s) | refused | 19,259 (1.71 s) |
+| 135,184 tokens | 9,303 (14.53 s) | 6,574 (20.6 s) | 4,310 (31.4 s) | 4,207 (32.1 s) | **19,521 (6.93 s)** |
+
+Halving the chunk costs about a third of the reading speed each time: a 135K prompt waits 20.6 s at 4K and 32 s at 2K,
+against 14.5 s at 8K and 6.9 s for NVFP4. "Refused": Basalt's 1,024 MiB hard floor stopped the request ("RAM critical
+(1018 MiB free < 1024 MiB hard floor) ... other programs took 1334 MiB since the engine was ready"; with vision off 970
+MiB free after other programs took 2,678 MiB). With the table locked in RAM the server runs ~2 GiB above that floor: the
+4K start's log warns "RAM low: 1717–1978 MiB free < 2048 MiB guard" throughout.
+
+**Writing, reasoning off** (write tok/s; average write / total):
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | **Average** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 4K chunks | 293 | 619 | 679 | 962 | 640 | 716 | **652 / 519** |
+| 2K chunks | 293 | 621 | 678 | 972 | 635 | 722 | **653 / 570** |
+| 2K, vision off | 293 | 621 | 676 | 964 | 638 | 716 | **651 / 569** |
+| 8K chunks (10:42, median of 4) | 263 | 557 | 607 | 873 | 574 | 670 | 590 / 538 |
+| NVFP4 (09:50) | 241 | 448 | 545 | 786 | 472 | 535 | 511 / 478 |
+
+**Writing, reasoning on:** 4K 498 / 464, 2K 504 / 419, 2K vision off 507 / 459 (8K: 472 / 429; NVFP4 380 / 364). Per task
+with 4K chunks: 303, 406, 626, 717, 450, 485. Every game parsed (18 of 18); 7 of 9 agent answers with reasoning on parsed.
+
+The chunk size doesn't change writing (the three starts are within 1%). All three write ~10% faster than the four 8K
+starts on every task (587–626 there); that is not explained (a guess: those starts had ~1.6 GB of VRAM in use by other
+apps against 0.7–0.85 GB here, so the desktop was busier). The 4K start's lower total comes from its edit and game
+answers waiting 0.43–0.50 s for their first token against 0.03–0.04 s in the other two (not explained).
+
+**SSD.**
+
+| Start | Windows available at start | Basalt's free at load | experts with a RAM copy | slots a chunk borrows | read per generated token | read during the long prompts | verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 4K | 18.7 GiB | 6.2 GiB | 1,897 (2.13 GiB) | 1,352 (1.24 GiB) | **0.0 KiB** | 0.0 GiB | **none: passes** |
+| 2K | 21.1 GiB | 4.4 GiB | **0** (0.37 GiB of pin room) | 899 (0.82 GiB) | 598.2 KiB (58.0 GiB in all) | 148.5 GiB (463 KiB a prompt token) | **weights** |
+| 2K, vision off | 18.4 GiB | 7.6 GiB | 2,816 (2.96 GiB) | 899 (0.82 GiB) | **0.0 KiB** | 0.0 GiB | **none: passes** |
+
+**Why.** The pass needs Basalt's RAM copy to cover the slots one chunk borrows. Smaller chunks borrow fewer (1,352 at 4K,
+899 at 2K, against 2,257 at 8K), but the 2K start with vision on kept no copy at all: Basalt saw only 4.4 GiB free at
+load, left 0.37 GiB of room to pin, and copied nothing, so every borrowed slot came back from the model file, 58 GiB over
+the tests and 148 GiB over the two long reads. Windows' available RAM at start did not predict Basalt's own figure: the
+failing start had the most (21.1 GiB). Not explained; a guess is that other programs' use moved in the seconds between
+the record and Basalt's load.
+
+**Decision.** With 4K chunks, or 2K with vision off, STQ 2.5 v3 is the fastest setup measured that keeps the SSD out:
+651–652 average write tok/s with reasoning off and ~500 with it on, 2.2× Muse Glimmer STQ 2.5 (297) and 7× L0xRE (92).
+It reads long prompts at a third of NVFP4's speed (135K: 20.6 s at 4K). It is not reliable: one start in three read 206
+GiB of experts from the SSD, and two of the three refused a 32K read once other programs took 1.3–2.7 GiB. Not adopted as
+a preset. A preset would need a guard that stops the server when its RAM copy doesn't cover the borrowed slots
+(`matrix.py` already parses both from the engine log); built after the queue, since the queue runs `serve.py`.
+`make fit ARGS='--machines'` credits the 4K start to the 5090 row only: it started with 15.2 GiB of VRAM free, more than
+this PC's light-desktop row (14.8). Raw data: [benchmarks/2026-12-21-basalt-010/](benchmarks/2026-12-21-basalt-010/).
 
 ## 2026-12-21 (19:45): on a 10 GB-class card only Inkling 2 Mini loads (122 write tok/s at 64K, no SSD); Muse needs more VRAM
 

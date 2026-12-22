@@ -102,7 +102,7 @@ gmake queue                  # all of it; gmake queue ONLY=versions runs one par
 | 6 | `build-main`, `small`: Basalt main `f4f4a07` with the Inkling and Muse families; Inkling 2 Mini, Muse Glimmer 1.5 STQ 3.0 / 2.5 (47.8 GB of downloads) | smaller models that fit the card whole | **failed at start** (a Qwen4-only flag, fixed, B-297); re-run as `small-runs` |
 | 7 | `tiers`: a 10 GB card, a 16 GB-RAM PC and both (memory held before each start), over NVFP4, STQ 4.0, STQ 2.5, FLYX and the small models | the tier table and `make fit` | **done**: no Qwen4 setup passes with 8.5 GiB VRAM or 7 GiB RAM; Muse STQ 3.0 passes with 7 GiB RAM at 69 write tok/s (B-298, B-299) |
 | 8 | `ple-ram`, `stq4`, `loops`, `evals` | the cost of the rule with the full packs; STQ 4.0 (best KLD); v0.10.0's 40 games and accuracy | **done**: the table in RAM costs NVFP4 47%; STQ 4.0 2–9% slower writing, 2.3–2.6× slower reading; 40 of 40 games; accuracy level: **v0.10.0 is `daily`** (B-302–B-305) |
-| 9 | `small-runs`, `tiers-small`, `chunks`, `tiers-gguf`, `rstrata`, `flyx2`, `aime-on` (two waiting processes start them) | the small models again; them at a context a 10 GB card holds; 4K / 2K prompt chunks for STQ 2.5; llama.cpp and L0xRE with 8.5 GiB VRAM; RustingStrata v1.8.7; FLYX with its errors logged; AIME with reasoning on again | `small-runs` **done**: Muse STQ 2.5 297, Inkling 2 Mini 236, Muse STQ 3.0 69 write tok/s, none read the SSD (B-309); `tiers-small` **done**: on a 10 GB-class card only Inkling 2 Mini loads, 122 at 64K (B-310); `chunks` onward running (from 19:45) |
+| 9 | `small-runs`, `tiers-small`, `chunks`, `tiers-gguf`, `rstrata`, `flyx2`, `aime-on` (two waiting processes start them) | the small models again; them at a context a 10 GB card holds; 4K / 2K prompt chunks for STQ 2.5; llama.cpp and L0xRE with 8.5 GiB VRAM; RustingStrata v1.8.7; FLYX with its errors logged; AIME with reasoning on again | `small-runs` **done**: Muse STQ 2.5 297, Inkling 2 Mini 236, Muse STQ 3.0 69 write tok/s, none read the SSD (B-309); `tiers-small` **done**: on a 10 GB-class card only Inkling 2 Mini loads, 122 at 64K (B-310); `chunks` **done**: STQ 2.5 with the table in RAM and 4K chunks keeps the SSD out at 652 write tok/s in 2 starts of 3 (B-313); `tiers-gguf` onward running (from 20:04) |
 
 The 2026-12-15 queue (`queue_rest.py`) is history: its Basalt items are superseded by v0.10.0; its Strata Compact and
 RAM-reserve items wait for the no-SSD answer.
@@ -114,6 +114,10 @@ RAM-reserve items wait for the no-SSD answer.
    and with 16 GB of RAM (`--hold-ram-avail-gib`); a 5090 can't be imitated. Candidates to download, in order: Muse Glimmer
    1.5 30B STQ 3.0 / 2.5 (fits a 16 GB card whole; needs Basalt main from `386cf02`), Inkling 2 Mini (Basalt NVFP4-MX8),
    Qwen4 GSQ-RCO IQ3_XXS GGUF. Disk decides how many at once (127 GB free before STQ 4.0, ~95 after).
+0a. **A no-SSD guard for Basalt** (after the queue, which runs `serve.py`): STQ 2.5 v3 with the table in RAM and 4K chunks
+   keeps the SSD out at 652 write tok/s, but in one start of three Basalt kept no RAM copy and read 206 GiB of experts
+   ([B-313](BIBLE.md)). `serve.py --strict` would read the engine facts after load (RAM copy against the slots a chunk
+   borrows, experts on the SSD) and stop the server instead of serving off the SSD; then a `strict` preset, if it holds.
 1. **Basalt v0.8.0 as `serve.py`'s default too** (above), if it wins: `install.py`, `serve.py`, README, and a re-check of the
    prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
 2. **The pin-budget question on v0.8.0**: its 45% roof changes how much of the RAM copy Basalt page-locks. Re-check

@@ -62,6 +62,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-ram-c4096 | on | 498 | 464 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.10.0-ram-c2048 | off | 653 | 570 | 6/6 | **no**: weights (598 KiB/token) |
 | stq25:long@v0.10.0-ram-c2048 | on | 504 | 419 | 6/6 | **no**: weights (598 KiB/token) |
+| stq25:long@v0.10.0-ram-c2048-novision | off | 651 | 569 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-ram-c2048-novision | on | 507 | 459 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -125,6 +127,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-ram-c4096 | on | 303 | 406 | 626 | 717 | 450 | 5466 (3885) | 12s | 3/3 | 96 / 260 |
 | stq25:long@v0.10.0-ram-c2048 | off | 293 | 621 | 678 | 972 | 635 | 2157 (0) | 3s | 3/3 | 94 / 252 |
 | stq25:long@v0.10.0-ram-c2048 | on | 291 | 418 | 553 | 831 | 439 | 11149 (9205) | 25s | 3/3 | 96 / 264 |
+| stq25:long@v0.10.0-ram-c2048-novision | off | 293 | 621 | 676 | 964 | 638 | 2157 (0) | 3s | 3/3 | 94 / 251 |
+| stq25:long@v0.10.0-ram-c2048-novision | on | 298 | 404 | 615 | 791 | 432 | 14853 (12417) | 34s | 3/3 | 96 / 266 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -190,6 +194,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-ram-c4096 | on | 23,399 | 5,585 | 485 | 396 | 200 | 4.2s | 22s | 9608 (4755) | 2/3 |
 | stq25:long@v0.10.0-ram-c2048 | off | 23,400 | 3,570 | 722 | 291 | 291 | 6.6s | 11s | 3243 (0) | 3/3 |
 | stq25:long@v0.10.0-ram-c2048 | on | 23,397 | 3,469 | 495 | 354 | 155 | 6.7s | 25s | 8814 (4959) | 3/3 |
+| stq25:long@v0.10.0-ram-c2048-novision | off | 23,399 | 3,571 | 716 | 299 | 299 | 6.6s | 11s | 3379 (0) | 3/3 |
+| stq25:long@v0.10.0-ram-c2048-novision | on | 23,398 | 3,471 | 500 | 364 | 186 | 6.7s | 25s | 9039 (5243) | 2/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -249,6 +255,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-ram-c4096 | 135,185 | 6,574 | 6,598 | 20.6s |
 | stq25:long@v0.10.0-ram-c2048 | 32,971 | 4,058 | 4,071 | 8.1s |
 | stq25:long@v0.10.0-ram-c2048 | 135,183 | 4,310 | 4,319 | 31.4s |
+| stq25:long@v0.10.0-ram-c2048-novision | prefill_32k | failed: RuntimeError: server error: {'type': 'server_error', 'message': 'RAM critical (970 MiB free < 1024 MiB hard floor): request stopped; other programs took 2678 MiB since the engine was ready'} | | |
+| stq25:long@v0.10.0-ram-c2048-novision | 135,184 | 4,207 | 4,216 | 32.1s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
