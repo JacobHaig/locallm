@@ -485,15 +485,15 @@ def table_on_ssd(stack, args, model=None):
     if model and not common.has_ngram_table(model):
         return False
     if stack == "basalt":
-        return not re.search(r"--ple-io\s+ram\b", args)  # serve.py passes direct; the last flag wins
+        return common.last_flag(args, "--ple-io") != "ram"  # serve.py passes direct; the last flag wins
     if stack == "betelgeuse":
-        return not re.search(r"--lazy-mode\s+off\b", args)  # serve.py passes --lazy-mode on
+        return common.last_flag(args, "--lazy-mode") != "off"  # serve.py passes --lazy-mode on
     if stack == "flyx":
-        return bool(re.search(r"--ple\s+(disk|auto)\b", args))  # serve.py passes --ple host
+        return common.last_flag(args, "--ple") in ("disk", "auto")  # serve.py passes --ple host
     if stack in ("llamacpp", "l0xre"):
         # --lazy-mode defaults to auto: tensors over 4 GiB (the table) are mapped and read on demand, --load-mode none
         # or not (BIBLE B-341). llama.cpp's reads go through PrefetchVirtualMemory, which its own counters never see.
-        return not re.search(r"--lazy-mode\s+off\b", args)
+        return common.last_flag(args, "--lazy-mode") != "off"
     if stack == "rstrata":  # maps the table shard and reads it on demand; no switch known (BIBLE B-344)
         return True
     return None
@@ -561,7 +561,10 @@ def selftest():
     old = {"disk_in_tests": {"read_kib_per_token": 0.0}, "engine_args": ""}  # a GGUF engine's pass from before faults were counted
     if session_ssd(old, CONFIGS["flyx:h2h"]).get("ssd") != "not measured":
         bad.append("a non-Basalt pass recorded without a fault count is not 'not measured' (B-338)")
-    print("\n".join(bad) if bad else f"matrix: {len(SELFTEST)} recorded sessions and one made-up one get their no-SSD verdict")
+    for stack, args, want in (("llamacpp", "-fitt 2048 --lazy-mode=off", False), ("basalt", "--ple-io ram --ple-io direct", True)):
+        if table_on_ssd(stack, args) is not want:
+            bad.append(f"table_on_ssd({stack!r}, {args!r}) is not {want}: the last flag, with a space or '=', decides")
+    print("\n".join(bad) if bad else f"matrix: {len(SELFTEST)} recorded sessions and one made-up one get their no-SSD verdict; flags read as the engines read them")
     return 1 if bad else 0
 
 

@@ -213,6 +213,13 @@ def has_ngram_table(name):
     return m is None or any("qwen4" in f.rsplit("/", 1)[-1].lower() for f in m["files"])
 
 
+def last_flag(args, flag):
+    """The value of the last `flag value` or `flag=value` in an engine's arguments (the engines here take the last), or
+    None: last_flag("--ple-io ram --ple-io direct", "--ple-io") is "direct"."""
+    found = re.findall(rf"(?<!\S){re.escape(flag)}(?:\s+|=)(\S+)", args)
+    return found[-1] if found else None
+
+
 def model_file(name):
     """Path of a pinned model's main file."""
     return os.path.join(MODELS, name, *next(iter(PINS["models"][name]["files"])).split("/"))
