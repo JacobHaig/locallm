@@ -271,7 +271,7 @@ def main():
     def log(s):
         print(s, flush=True)
 
-    stopped = 0  # 3, the exit code, once the SSD guard stopped a server: that config has no valid result
+    stopped = 0  # the exit code: 3 once the SSD guard stopped a server (no valid result), 4 when only some tests finished
     kill_servers()
     workloads = bench.ALL if a.workloads == "all" else [w for w in a.workloads.split(",") if w]
     unknown = [w for w in workloads if w not in bench.WORKLOADS] + [e for e in a.evals.split(",") if e and e not in evals.EVALS]
@@ -317,7 +317,7 @@ def main():
             if os.path.exists(built):
                 with open(built, encoding="utf-8-sig") as f:
                     session["runtime_build"] = json.load(f)
-        vb = io0 = None
+        vb, io0, failed = None, None, []  # failed: tests that didn't finish every run
         old = data["results"].get(key) if a.merge else None
         entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
         entry["config"] = cfg
@@ -367,6 +367,7 @@ def main():
                     for w in res.values():
                         w["session"] = session["at"]
                         made += sum(r.get("tokens") or 0 for r in w.get("runs", []))
+                    failed += [f"{w} {rmode}" for w in workloads if w not in res or res[w].get("errors")]
                     entry.setdefault(f"reasoning_{rmode}", {}).update(res)
                     save_json(data, jpath)
                 for name in [e for e in a.evals.split(",") if e]:
@@ -374,6 +375,7 @@ def main():
                                          f"-{slug}-reason-{rmode}", log)
                     res["session"] = session["at"]
                     made += res.get("tokens_total") or 0
+                    failed += [f"{name} {rmode}"] if res.get("aborted_at") is not None else []
                     entry.setdefault(f"evals_{rmode}", {})[name] = res
                     save_json(data, jpath)
             # before the prompt-only tests: their reads would count against no generated tokens
@@ -389,6 +391,7 @@ def main():
                 for w in res.values():
                     w["session"] = session["at"]
                 entry.setdefault("prefill", {}).update(res)
+                failed += [k for k, w in res.items() if w.get("error")]
                 read += prompt_tokens(res)
             longctx = [int(x) for x in a.longctx.split(",") if x]
             if longctx and not a.load_only:
@@ -398,6 +401,7 @@ def main():
                 for w in res.values():
                     w["session"] = session["at"]
                 entry.setdefault("longctx", {}).update(res)
+                failed += [k for k, w in res.items() if w.get("error")]
                 read += prompt_tokens(res)
             if read:
                 session["disk_in_reads"] = disk_in_reads(io1, common.server_io(), read)
@@ -422,6 +426,10 @@ def main():
                 session["ssd_guard"] = entry["error"] = f"stopped by the SSD guard: {kind} (server log)"
                 log(f"NO RESULT: {entry['error']}")
                 stopped = 3
+            elif failed or entry.get("error"):  # e.g. another program took RAM and Basalt's guard refused requests
+                session["failed"] = failed or [entry["error"]]
+                log(f"INCOMPLETE: {', '.join(session['failed'])}")
+                stopped = stopped or 4
             session["at_end"] = ram_free_mib()  # before the server stops: what the run left (page file in use, RAM)
             if io0 is not None:  # the run failed during its tests
                 session["disk_in_tests"] = disk_in_tests(io0, common.server_io(), session.get("placed", {}), made, session.get("engine"),

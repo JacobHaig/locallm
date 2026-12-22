@@ -10,6 +10,9 @@ daily    `make daily`'s setup (Qwen4 STQ 2.5 v3, 256K context, n-gram table in R
          v0.10.0 against main 807657b (2026-12-22 22:13 UTC, 51 commits after 431e079: a fix for drafting with offloaded experts,
          failed expert copies reported, prefill warm-up), three starts each, alternating. Six tasks, reasoning off and on;
          ~32K and ~135K-token reads. The prompt chunk is what `make daily` picks for the RAM available, 8K at most, the same for all.
+margin   `daily` with its RAM copy of the experts capped at 2.9 GiB (it takes 4.2 with 21.6 available), v0.10.0, two starts. It leaves 1.3
+         GiB more free, so another program can take that much before Basalt refuses requests (it did on 2026-12-22 17:46). Main read
+         a ~135K-token prompt in 8K chunks from a 2.75 GiB copy with nothing off the SSD (17:54).
 recall   60 records copied back out of a ~135K-token prompt, 10 runs, both versions: only v0.7.3 on another pack had this test at the
          user's prompt size (BIBLE B-355).
 loops    The 3D game 40 times, reasoning off, both versions: v0.10.0 did 40 without a loop on the NVFP4 pack only.
@@ -61,10 +64,23 @@ def vram_free(hours=10):
     return True
 
 
-def matrix(name, config, runtime, tag, engine_args, *args, gib=19):
-    """One matrix.py session into this folder, its console in console-<name>.log. True when it has a result."""
+def held():
+    """Wait while a file named HOLD sits in this folder: another benchmark session has the PC (2026-12-22 17:50)."""
+    said = False
+    while os.path.exists(os.path.join(HERE, "HOLD")):
+        if not said:
+            say("holding: the PC is lent to another session")
+            said = True
+        time.sleep(30)
+
+
+def matrix(name, config, runtime, tag, engine_args, *args, gib=19, tries=3):
+    """One matrix.py session into this folder, its console in console-<name>.log. True when it has a result. A run in which requests
+    were refused (another program took RAM: exit 4) is made again, `tries` times in all; the last one stands as it is."""
     cmd = ["--configs", config, "--runtime", runtime, "--tag", tag, *([f"--engine-args={engine_args}"] if engine_args else []),
            *args, "--min-free-ram-gib", str(gib), "--max-wait-min", "60", "--merge", "--out", HERE]
+    if not DRY:
+        held()
     if not DRY and not vram_free():
         return True  # nothing to try again with a smaller chunk
     say(f"start {name}: {config} {runtime} {engine_args} {' '.join(args)}; RAM available {common.ram_available_gib()} GiB")
@@ -73,13 +89,16 @@ def matrix(name, config, runtime, tag, engine_args, *args, gib=19):
     with open(os.path.join(HERE, f"console-{name}.log"), "w", encoding="utf-8") as f:
         code = subprocess.call([sys.executable, "-u", os.path.join("scripts", "matrix.py"), *cmd], cwd=REPO, stdout=f,
                                stderr=subprocess.STDOUT)
-    say(f"exit {code} {name}" + (": stopped by the SSD guard, no result" if code == 3 else ""))
-    return code == 0
+    say(f"exit {code} {name}" + {3: ": stopped by the SSD guard, no result", 4: ": incomplete"}.get(code, ""))
+    if code == 4 and tries > 1:
+        say(f"again {name}: some requests were refused; RAM available {common.ram_available_gib()} GiB")
+        return matrix(name, config, runtime, tag, engine_args, *args, gib=gib, tries=tries - 1)
+    return code != 3
 
 
-def qwen(name, version, *args, config="stq25:long"):
+def qwen(name, version, *args, config="stq25:long", extra=""):
     """`make daily`'s setup on this version, with the chunk picked once per step; a smaller one if the guard stops the start."""
-    while not matrix(f"{name}-{version}", config, f"basalt-{version}", f"@{version}-{name}", f"{SETUP} --prefill {CHUNK[0]}", *args) \
+    while not matrix(f"{name}-{version}", config, f"basalt-{version}", f"@{version}-{name}", f"{SETUP} --prefill {CHUNK[0]}{extra}", *args) \
             and CHUNK[0] > 2048:
         CHUNK[0] //= 2
         say(f"again with --prefill {CHUNK[0]}")
@@ -100,11 +119,17 @@ def versions():
 
 def daily():
     if not DRY:
+        held()
         vram_free()
     pick_chunk()
-    for i in (1, 2, 3):
+    for i in (2, 3, 4):  # 1 ran beside another benchmark session that took 2 GB of RAM: requests refused, reads missing
         for v in ("v0.10.0", MAIN):
             qwen(f"daily-{i}", v, *TASKS, "--prefill", "32768,131072")
+
+
+def margin():
+    for i in (1, 2):
+        qwen(f"margin-{i}", "v0.10.0", *TASKS, "--prefill", "32768,131072", extra=" --resident-budget-gib 2.9")
 
 
 def recall():
@@ -138,7 +163,7 @@ def evals():
     qwen("evals", "v0.10.0", *NONE, "--evals", "humaneval,math500,aime25")
 
 
-STEPS = {f.__name__: f for f in (versions, daily, recall, loops, million, small, llamacpp, evals)}
+STEPS = {f.__name__: f for f in (versions, daily, margin, recall, loops, million, small, llamacpp, evals)}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv
