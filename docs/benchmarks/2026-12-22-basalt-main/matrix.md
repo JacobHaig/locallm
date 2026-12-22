@@ -10,6 +10,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@431e079-strict-2 | on | 515 | 476 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.10.0-strict-2 | off | 666 | 592 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.10.0-strict-2 | on | 481 | 448 | 6/6 | yes (0 KiB/token) |
+| nvfp4:long@431e079-daily-1 | off | 609 | 573 | 6/6 | **no**: lookup table (26 KiB/token) |
+| nvfp4:long@431e079-daily-1 | on | 496 | 472 | 6/6 | **no**: lookup table (26 KiB/token) |
+| nvfp4:long@v0.10.0-daily-1 | off | 568 | 540 | 6/6 | **no**: lookup table (27 KiB/token) |
+| nvfp4:long@v0.10.0-daily-1 | on | 416 | 405 | 6/6 | **no**: lookup table (27 KiB/token) |
+| nvfp4:long@431e079-daily-2 | off | 626 | 586 | 6/6 | **no**: lookup table (31 KiB/token) |
+| nvfp4:long@431e079-daily-2 | on | 466 | 450 | 6/6 | **no**: lookup table (31 KiB/token) |
+| nvfp4:long@v0.10.0-daily-2 | off | 575 | 546 | 6/6 | **no**: lookup table (30 KiB/token) |
+| nvfp4:long@v0.10.0-daily-2 | on | 418 | 410 | 6/6 | **no**: lookup table (30 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -21,6 +29,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@431e079-strict-2 | on | 293 | 406 | 620 | 766 | 473 | 6436 (5058) | 14s | 3/3 | 96 / 267 |
 | stq25:long@v0.10.0-strict-2 | off | 299 | 630 | 687 | 983 | 649 | 2157 (0) | 3s | 3/3 | 94 / 256 |
 | stq25:long@v0.10.0-strict-2 | on | 296 | 400 | 572 | 657 | 436 | 23356 (21000) | 54s | 3/3 | 96 / 268 |
+| nvfp4:long@431e079-daily-1 | off | 282 | 533 | 663 | 920 | 572 | 2887 (0) | 5s | 2/3 | 94 / 223 |
+| nvfp4:long@431e079-daily-1 | on | 284 | 418 | 562 | 818 | 416 | 3941 (2322) | 10s | 3/3 | 95 / 218 |
+| nvfp4:long@v0.10.0-daily-1 | off | 274 | 496 | 583 | 907 | 542 | 2472 (0) | 5s | 3/3 | 93 / 212 |
+| nvfp4:long@v0.10.0-daily-1 | on | 276 | 359 | 470 | 530 | 424 | 2427 (530) | 6s | 3/3 | 94 / 215 |
+| nvfp4:long@431e079-daily-2 | off | 286 | 560 | 674 | 929 | 623 | 2300 (0) | 4s | 3/3 | 94 / 208 |
+| nvfp4:long@431e079-daily-2 | on | 286 | 390 | 598 | 582 | 455 | 3783 (2263) | 8s | 3/3 | 94 / 214 |
+| nvfp4:long@v0.10.0-daily-2 | off | 279 | 523 | 638 | 884 | 527 | 2404 (0) | 5s | 3/3 | 92 / 209 |
+| nvfp4:long@v0.10.0-daily-2 | on | 288 | 345 | 452 | 583 | 411 | 6761 (5126) | 17s | 3/3 | 94 / 215 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -34,6 +50,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@431e079-strict-2 | on | 23,399 | 5,698 | 529 | 410 | 228 | 4.1s | 18s | 7401 (3284) | 3/3 |
 | stq25:long@v0.10.0-strict-2 | off | 23,399 | 5,888 | 749 | 392 | 392 | 4.0s | 8s | 3232 (0) | 3/3 |
 | stq25:long@v0.10.0-strict-2 | on | 23,399 | 5,752 | 526 | 396 | 195 | 4.1s | 18s | 7083 (3600) | 3/3 |
+| nvfp4:long@431e079-daily-1 | off | 23,399 | 21,253 | 680 | 571 | 571 | 1.1s | 7s | 3877 (0) | 3/3 |
+| nvfp4:long@431e079-daily-1 | on | 23,400 | 20,848 | 480 | 457 | 202 | 1.1s | 23s | 10975 (6265) | 3/3 |
+| nvfp4:long@v0.10.0-daily-1 | off | 23,399 | 20,964 | 607 | 511 | 511 | 1.1s | 7s | 3535 (0) | 3/3 |
+| nvfp4:long@v0.10.0-daily-1 | on | 23,400 | 20,575 | 438 | 416 | 180 | 1.1s | 22s | 9164 (5170) | 3/3 |
+| nvfp4:long@431e079-daily-2 | off | 23,400 | 21,441 | 683 | 559 | 559 | 1.1s | 6s | 3292 (0) | 3/3 |
+| nvfp4:long@431e079-daily-2 | on | 23,398 | 21,799 | 488 | 458 | 220 | 1.1s | 17s | 7778 (4098) | 3/3 |
+| nvfp4:long@v0.10.0-daily-2 | off | 23,399 | 20,737 | 600 | 500 | 500 | 1.1s | 7s | 3651 (0) | 3/3 |
+| nvfp4:long@v0.10.0-daily-2 | on | 23,399 | 20,732 | 427 | 408 | 173 | 1.1s | 25s | 10061 (5798) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -45,6 +69,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@431e079-strict-2 | 135,185 | 6,685 | 6,710 | 20.2s |
 | stq25:long@v0.10.0-strict-2 | 32,973 | 6,256 | 6,303 | 5.3s |
 | stq25:long@v0.10.0-strict-2 | 135,185 | 6,630 | 6,653 | 20.4s |
+| nvfp4:long@431e079-daily-1 | 32,972 | 21,861 | 22,414 | 1.5s |
+| nvfp4:long@431e079-daily-1 | 135,186 | 22,519 | 22,886 | 6.0s |
+| nvfp4:long@v0.10.0-daily-1 | 32,970 | 21,114 | 21,742 | 1.6s |
+| nvfp4:long@v0.10.0-daily-1 | 135,184 | 21,638 | 21,916 | 6.2s |
+| nvfp4:long@431e079-daily-2 | 32,971 | 21,956 | 22,697 | 1.5s |
+| nvfp4:long@431e079-daily-2 | 135,185 | 22,642 | 22,987 | 6.0s |
+| nvfp4:long@v0.10.0-daily-2 | 32,972 | 21,458 | 22,049 | 1.5s |
+| nvfp4:long@v0.10.0-daily-2 | 135,184 | 21,657 | 21,955 | 6.2s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
@@ -58,3 +90,11 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | stq25:long@v0.10.0-strict-1 | off | humaneval | 48/50 | 96.0% | 935 | 227 | 147 (0) | 0 | 0 |
 | stq25:long@v0.10.0-strict-1 | on | math500 | 47/50 | 94.0% | 735 | 447 | 370 (138) | 0 | 0 |
 | stq25:long@v0.10.0-strict-1 | on | humaneval | 49/50 | 98.0% | 835 | 318 | 194 (6) | 0 | 0 |
+| nvfp4:long@431e079-daily-1 | off | math500 | 45/50 | 90.0% | 670 | 490 | 227 (0) | 1 | 0 |
+| nvfp4:long@431e079-daily-1 | off | humaneval | 49/50 | 98.0% | 868 | 361 | 148 (0) | 0 | 0 |
+| nvfp4:long@431e079-daily-1 | on | math500 | 50/50 | 100.0% | 676 | 520 | 344 (122) | 0 | 0 |
+| nvfp4:long@431e079-daily-1 | on | humaneval | 49/50 | 98.0% | 729 | 425 | 188 (12) | 0 | 0 |
+| nvfp4:long@v0.10.0-daily-1 | off | math500 | 46/50 | 92.0% | 579 | 458 | 238 (0) | 0 | 0 |
+| nvfp4:long@v0.10.0-daily-1 | off | humaneval | 49/50 | 98.0% | 783 | 345 | 144 (0) | 0 | 0 |
+| nvfp4:long@v0.10.0-daily-1 | on | math500 | 50/50 | 100.0% | 631 | 480 | 380 (145) | 0 | 0 |
+| nvfp4:long@v0.10.0-daily-1 | on | humaneval | 49/50 | 98.0% | 644 | 383 | 180 (11) | 0 | 0 |

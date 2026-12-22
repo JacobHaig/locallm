@@ -18,10 +18,14 @@ daily    `make daily`'s setup (NVFP4, --ram-reserve-mib 2048, the table read fro
 llamacpp llama.cpp b13633 against b13569 with the n-gram table held in RAM and its prompt cache off (the GGUF setup that
          passes the no-SSD check from 21.5 GiB available, BIBLE B-342), RAM held at 21.5 GiB available as there. Since
          b13569: redundant DFlash2 copies removed (#35371), grouped CUDA mat-vecs (#34307), BF16 gated-delta-net decode
-         fusions (#34787). Skipped unless 22 GiB is available within an hour: below 21.5 it pages (B-342).
+         fusions (#34787). Skipped unless 21.5 GiB is available within an hour: below that it pages (B-342).
 million  v0.10.0 against v0.8.0 on `make million`'s setup (NVFP4, 1M context), one start each: the code task, ~140K / 556K /
          1M-token reads, and 60 records copied back out of a ~556K-token prompt. `million` is the last preset on v0.8.0,
          only because v0.10.0 hasn't run at 1M here; if it holds up, v0.8.0 can be removed (the user, 2026-12-22).
+pin      In both `daily` starts v0.10.0's RAM copy of the experts came to 11.82 GiB, over what the driver lets it page-lock
+         (15.10 GiB budget - 2.37 used - 1.00 reserve = 11.73), so it stayed pageable and main's (11.6) didn't. A larger
+         --ram-reserve-mib makes the copy smaller: v0.10.0 with 2304, 2048 (the preset's) and 2304 again, the six tasks
+         and reads. Does it page-lock, and what does that buy on the release?
 loops    Main's 3D game 40 times on `daily`'s setup, reasoning off, as v0.10.0 ran on 2026-12-21 (0 of 40 looped): in main's first
          `daily` start one game of three repeated three lines 268 times, to the 16,384-token limit.
 """
@@ -97,14 +101,14 @@ def daily():
 
 def llamacpp():
     deadline = time.time() + 3600
-    while not DRY and common.ram_available_gib() < 22 and time.time() < deadline:
+    while not DRY and common.ram_available_gib() < 21.5 and time.time() < deadline:
         time.sleep(60)
-    if not DRY and common.ram_available_gib() < 22:
-        return say(f"llamacpp skipped: {common.ram_available_gib()} GiB available after an hour, below 22")
+    if not DRY and common.ram_available_gib() < 21.5:
+        return say(f"llamacpp skipped: {common.ram_available_gib()} GiB available after an hour, below 21.5")
     for i in (1, 2):
         for b in ("b13633", "b13569"):
             matrix(f"llamacpp-{b}-{i}", "llamacpp:h2h", b, f"-lazyoff-cr0-ram21-{i}", "-fitt 2048 --lazy-mode off --cache-ram 0",
-                   *TASKS, "--prefill", "32768,61000", "--hold-ram-avail-gib", "21.5", "--hold-any-engine", gib=22,
+                   *TASKS, "--prefill", "32768,61000", "--hold-ram-avail-gib", "21.5", "--hold-any-engine", gib=21.5,
                    runtime=f"llamacpp-{b}")
 
 
@@ -114,12 +118,18 @@ def million():
                "--workloads", "code", "--prefill", "131072,524288,950000", "--longctx", "524288", gib=19)
 
 
+def pin():
+    for i, reserve in ((1, 2304), (3, 2048), (2, 2304)):  # 2048's starts 1 and 2 are `daily`'s
+        matrix(f"pin-{reserve}-{i}", "nvfp4:long", "v0.10.0", f"-reserve{reserve}-{i}", f"--ram-reserve-mib {reserve}", *TASKS,
+               *READS, gib=20)
+
+
 def loops():
     matrix(f"loops-{MAIN}", "nvfp4:long", MAIN, "-loops", SAFE, "--workloads", "game", "--runs", "40", "--reasoning", "off",
            "--no-prefill")
 
 
-STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops}
+STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops, "pin": pin}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv
