@@ -84,7 +84,8 @@ def points():
                        "vram_gib": round(vram / 1024, 1), "ram_gib": round(s["ram_free_mib"] / 1024, 1),
                        "ram_need_gib": round(ram_need / 1024, 1),
                        "imitated": bool(held), "ssd": matrix.session_ssd(s, cfg)["ssd"],
-                       "kib": s["disk_in_tests"]["read_kib_per_token"], "write": av["write"], "total": av["total"],
+                       "kib": s["disk_in_tests"]["read_kib_per_token"] + (s["disk_in_tests"].get("fault_kib_per_token") or 0),
+                       "write": av["write"], "total": av["total"],
                        "read_32k": reads.get("prefill_32k"), "read_128k": reads.get("prefill_128k"),
                        "long_prompt": ((e.get("prefill") or {}).get("prefill_128k", {}).get("median") or {}).get("prompt_tokens")}
 

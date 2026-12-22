@@ -3,7 +3,8 @@
 With Basalt's n-gram table in RAM (`--ple-io ram`) the model is served from the card and RAM only while Basalt's RAM copy
 of the experts covers the GPU cache slots a prompt chunk borrows. When it doesn't, every prompt re-reads experts from the
 model file: 206 GiB in one benchmark start. Once the server has loaded, the guard compares the two in Basalt's engine log,
-then watches what the server processes read and stops them past LIMIT_MIB. Other engines get the read watch only.
+then watches what the server processes read (files, and pages read in through faults: a mapped model file) and stops
+them past LIMIT_MIB. Other engines get the read watch only.
 
   python scripts/start.py strict             # the preset that runs with the guard
   python scripts/start.py daily --ssd-guard  # any preset (daily reads its n-gram table from the SSD: it will stop)
@@ -23,7 +24,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
-LIMIT_MIB = 256  # file reads after load before the guard stops the server
+LIMIT_MIB = 256  # reads after load (files, and pages read in through faults) before the guard stops the server
 PAGED_WARN_MIB = 1024  # page-file growth after load that gets a warning (it may be other programs paging)
 POLL_S = 2
 SETTLE_S = 10  # load is over once the server answers and has read under SETTLE_MIB in this long (loading reads GB/s)
@@ -92,7 +93,7 @@ def stop(kind, why):
 
 
 def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
-    """Wait for the server to load, check it, then stop it past `limit_mib` of file reads. Returns when the server ends:
+    """Wait for the server to load, check it, then stop it past `limit_mib` read (files and faults). Returns when the server ends:
     None, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the limit)."""
     done = done or threading.Event()
     seen, first_up, verdict = [], None, None
@@ -107,18 +108,21 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
         time.sleep(POLL_S)
     if verdict and verdict[0] != "ok":
         return stop(*verdict)
-    base, page0, warned = common.server_io()["read_bytes"], common.pagefile_used_mib(), False
-    print(f"\nSSD guard: on ({verdict[1] if verdict else 'reads watched'}); stops the server past {limit_mib} MiB of "
-          "file reads.", flush=True)
+    io0, page0, warned = common.server_io(), common.pagefile_used_mib(), False
+    print(f"\nSSD guard: on ({verdict[1] if verdict else 'reads watched'}); stops the server past {limit_mib} MiB read "
+          "from files or through page faults.", flush=True)
     while not done.is_set():
         time.sleep(POLL_S)
         names = [p for p in common.processes().values()
                  if os.path.normcase(p).startswith(os.path.normcase(os.path.abspath(common.RUNTIME)) + os.sep)]
         if not names:
             return None
-        read_mib = (common.server_io()["read_bytes"] - base) / 2**20
-        if read_mib > limit_mib:
-            return stop("reads", f"the server read {read_mib:.0f} MiB from files since it loaded")
+        io = common.server_io()
+        read_mib = (io["read_bytes"] - io0["read_bytes"]) / 2**20
+        fault_mib = (io["hard_faults"] - io0["hard_faults"]) * 4 / 1024  # pages of a mapped file or the page file read in
+        if read_mib + fault_mib > limit_mib:
+            return stop("reads", f"the server read {read_mib:.0f} MiB from files and at least {fault_mib:.0f} MiB through "
+                                 "page faults since it loaded")
         now = common.pagefile_used_mib()
         paged = now - page0 if now is not None and page0 is not None else 0
         if paged > PAGED_WARN_MIB and not warned:

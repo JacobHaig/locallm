@@ -497,7 +497,8 @@ def ssd_class(disk, placed, engine, on_ssd):
     n-gram rows, the table known to be on the SSD), "weights" (experts placed on the SSD; prompt reads that lend more
     expert slots than have a RAM copy, so the rest are re-read from the file; any reads with the table in RAM; or reads
     at expert size), or "unexplained reads" (an engine whose table placement isn't known)."""
-    kib, lend, borrow = disk.get("read_kib_per_token") or 0, engine.get("lend_ram_copies"), engine.get("prompt_borrow_slots")
+    kib = (disk.get("read_kib_per_token") or 0) + (disk.get("fault_kib_per_token") or 0)  # file reads, and pages read in
+    lend, borrow = engine.get("lend_ram_copies"), engine.get("prompt_borrow_slots")
     if kib < 0:  # stored before disk_in_tests checked for a restart: the server's counters reset mid-run
         return "not measured"
     if placed.get("ssd_gib") or kib >= TABLE_KIB or (kib >= NO_SSD_KIB and (on_ssd is False or (lend is not None and borrow and lend < borrow))):
@@ -549,6 +550,8 @@ def disk_in_tests(before, after, placed, tokens, engine=None, on_ssd=None):
         return {**out, "ssd": "weights" if placed.get("ssd_gib") else "not measured",
                 "no_ssd": False if placed.get("ssd_gib") else None}
     out["read_kib_per_token"] = round(read / 1024 / tokens, 1)
+    if "hard_faults" in before and "hard_faults" in after:  # at least a 4 KiB page each (B-325)
+        out["fault_kib_per_token"] = round((after["hard_faults"] - before["hard_faults"]) * 4 / tokens, 1)
     out["ssd"] = ssd_class(out, placed, engine or {}, on_ssd)
     return {**out, "no_ssd": out["ssd"] == "none"}
 
@@ -567,7 +570,9 @@ def disk_in_reads(before, after, tokens):
     gone = sorted(set(before.get("pids", [])) - set(after.get("pids", [])))
     if gone or read < 0:  # a server process ended: as in disk_in_tests
         return {**out, "ended_pids": gone}
-    return {**out, "read_kib_per_prompt_token": round(read / 1024 / tokens, 2)}
+    faults = {"fault_kib_per_prompt_token": round((after["hard_faults"] - before["hard_faults"]) * 4 / tokens, 2)} \
+        if "hard_faults" in before and "hard_faults" in after else {}
+    return {**out, "read_kib_per_prompt_token": round(read / 1024 / tokens, 2), **faults}
 
 
 def save_json(data, path):
@@ -589,7 +594,7 @@ def write_md(data, path):
     f = bench.fmt
     lines = ["Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent) of each task's median write tok/s "
              "and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out.", "",
-             "| Config | Reasoning | average write tok/s | average total tok/s | tasks | no SSD (file reads per token in tests) |",
+             "| Config | Reasoning | average write tok/s | average total tok/s | tasks | no SSD (reads per token in tests: files + page faults) |",
              "|---|---|---:|---:|---:|---|"]
     for key, e in data["results"].items():
         for rmode in ("off", "on"):
@@ -599,9 +604,10 @@ def write_md(data, path):
                 disk = [d for d in (session_ssd(ss, e.get("config", {})) for ss in e.get("sessions", [])
                                     if "read_kib_per_token" in ss.get("disk_in_tests", {})) if d["ssd"] != "not measured"]
                 rank = {"weights": 3, "paging": 2, "unexplained reads": 1}
-                worst = max(disk, key=lambda d: (rank.get(d["ssd"], 0), d["read_kib_per_token"])) if disk else None
+                kib = lambda d: d["read_kib_per_token"] + (d.get("fault_kib_per_token") or 0)  # noqa: E731
+                worst = max(disk, key=lambda d: (rank.get(d["ssd"], 0), kib(d))) if disk else None
                 ssd = ("yes" if worst["ssd"] == "none" else f"**no**: {worst['ssd']}") + \
-                    f" ({worst['read_kib_per_token']:.0f} KiB/token)" if worst else "not measured"
+                    f" ({kib(worst):.0f} KiB/token)" if worst else "not measured"
                 lines.append(f"| {key} | {rmode} | {f(av['write'], '.0f')} | {f(av['total'], '.0f')} | {av['tasks']}/6 | {ssd} |")
     lines += ["", "| Config | Reasoning | " + " | ".join(bench.SHORT) + " | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |",
              "|---|---|" + "---:|" * (len(bench.SHORT) + 5)]

@@ -542,12 +542,44 @@ def volume_io(path=None):
         return None
 
 
+def hard_faults(pids):
+    """Hard page faults so far per process: pages read in from a mapped file (a GGUF the engine maps) or the page file,
+    which the processes' own read counters don't show on Windows. Each one read at least a 4 KiB page. Windows: the
+    HardFaultCount of NtQuerySystemInformation's process list (no admin); Linux: majflt in /proc/<pid>/stat."""
+    out = {}
+    if WIN:
+        size, nt = 1 << 20, ctypes.WinDLL("ntdll")
+        while True:
+            buf, got = ctypes.create_string_buffer(size), ctypes.c_ulong()
+            if nt.NtQuerySystemInformation(5, buf, size, ctypes.byref(got)) & 0xFFFFFFFF != 0xC0000004:  # 5: process list
+                break
+            size *= 2
+        raw, off = buf.raw, 0
+        while True:  # SYSTEM_PROCESS_INFORMATION, x64: HardFaultCount at 0x10, UniqueProcessId at 0x50
+            pid = int.from_bytes(raw[off + 0x50:off + 0x58], "little")
+            if pid in pids:
+                out[pid] = int.from_bytes(raw[off + 0x10:off + 0x14], "little")
+            step = int.from_bytes(raw[off:off + 4], "little")
+            if not step:
+                return out
+            off += step
+    for pid in pids:
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                out[pid] = int(f.read().rsplit(")", 1)[1].split()[9])  # majflt, the 12th field
+        except (OSError, IndexError, ValueError):
+            pass
+    return out
+
+
 def server_io():
     """Bytes this repo's servers (processes under <HOME>/runtime) have read and written so far, summed: their own file
-    reads, such as weights streamed from the SSD. On Windows paging (mapped files, the page file) is not in it; "volume"
-    (volume_io, every program) is taken at the same moment. "pids": the processes counted; one that is gone by a later
-    call took its counts with it (a restart), so a difference is not a delta."""
+    reads, such as weights streamed from the SSD. On Windows paging (mapped files, the page file) is not in it: that is
+    "hard_faults" (pages read in, hard_faults()). "volume" (volume_io, every program) is taken at the same moment. "pids":
+    the processes counted; one that is gone by a later call took its counts with it (a restart), so a difference is not a
+    delta."""
     out = {"read_bytes": 0, "write_bytes": 0, "pids": server_pids(), "volume": volume_io()}
+    out["hard_faults"] = sum(hard_faults(set(out["pids"])).values())
     for pid in out["pids"]:
         if WIN:
             k = ctypes.WinDLL("kernel32")
