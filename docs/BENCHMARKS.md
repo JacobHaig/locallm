@@ -78,6 +78,53 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (15:44): Basalt main 431e079 writes 8% faster than v0.10.0 on `make daily`'s setup; one of its 12 games looped
+
+**In short.** On `make daily`'s setup main averages **617 write / 580 total tok/s** with reasoning off against v0.10.0's 573 / 544, and
+481 / 461 against 423 / 411 with it on. A ~135K-token prompt waits 6.0 s against 6.2. Accuracy is level. Main kept its RAM copy of
+the experts page-locked in both starts; v0.10.0's was a little over the limit in all five and stayed pageable. One of main's 12 games
+repeated three lines to the token limit; v0.10.0 looped in 0 of 30 here and 0 of 40 on 2026-12-21. `daily` stays on v0.10.0 until main's
+40-game test (queue step `loops`) and a release.
+
+**How to read the numbers.** As in the 15:05 section: write tok/s = (output tokens − 1) ÷ seconds from the first to the last token,
+total tok/s = output ÷ the whole request, read tok/s = prompt ÷ seconds to the first token; higher is better; an average is the mean
+of six tasks' medians of 3 runs.
+
+**Inputs.** Queue steps `daily` and `pin` ([queue.py](benchmarks/2026-12-22-basalt-main/queue.py)). Qwen4 NVFP4 pack, 262,144-token context,
+DFlash2 drafts of 8, 16K prompt chunks, vision on, the n-gram table read from the SSD, `--ram-reserve-mib 2048` (v0.10.0 also 2304).
+1.1–1.2 GB of VRAM in use before load. Prompts as in the 15:05 section.
+
+**Writing and reading** (average write / total tok/s; read tok/s is the mean of 2 runs).
+
+| Start | Reserve | RAM available | RAM copy | Reasoning off | Reasoning on | ~135K-token prompt (wait) |
+|---|---:|---:|---|---:|---:|---:|
+| main, 15:05 | 2048 | 21.1 GiB | 11.57 GiB, locked | 609 / 573 | 496 / 472 | 22,519 (6.00 s) |
+| main, 15:21 | 2048 | 21.8 GiB | 11.63 GiB, locked | 626 / 586 | 466 / 450 | 22,642 (5.97 s) |
+| v0.10.0, 15:14 | 2048 | 21.3 GiB | 11.83 GiB, pageable | 568 / 540 | 416 / 405 | 21,638 (6.25 s) |
+| v0.10.0, 15:25 | 2048 | 21.6 GiB | 11.82 GiB, pageable | 575 / 546 | 418 / 410 | 21,657 (6.24 s) |
+| v0.10.0, 15:35 | 2048 | 21.5 GiB | 11.76 GiB, pageable | 572 / 541 | 447 / 436 | 21,676–21,803 (6.2 s) |
+| v0.10.0, 15:30 | 2304 | 21.6 GiB | 11.82 GiB, pageable | 575 / 547 | 424 / 405 | as above |
+| v0.10.0, 15:39 | 2304 | 21.4 GiB | 11.76 GiB, pageable | 573 / 543 | 411 / 399 | as above |
+
+Per task with reasoning off, main against v0.10.0 (two `daily` starts each, write tok/s): prose 284 / 276, code 547 / 510, JSON 669 / 611,
+edit 924 / 896, 3D game 598 / 535, agent 682 / 604. With reasoning on the sampled answers differ in length, so those gaps are rougher.
+
+**Why v0.10.0's copy isn't locked, and why a small change doesn't fix it.** The driver allows 15.10 GiB less 2.09–2.37 in use less 1.00 of
+reserve. With 21–22 GiB available v0.10.0 copies all it needs, 11.8 GiB, which is just over. 2304 MiB was meant to shrink that and
+didn't: Basalt had 17.9 GiB free less a 4.6 GiB floor, room for the whole copy. It takes ~4,096 MiB (serve.py's rule), and Basalt refuses
+requests once free RAM falls under the reserve (B-263), so `daily` keeps 2048. Main sizes its copy under the limit by itself. How much of
+the 8% is locking and how much newer kernels is queued (`pin4096`).
+
+**Accuracy** (first starts, first 50 problems each, off / on): MATH-500 main 45 / 50, v0.10.0 46 / 50; HumanEval 49 / 49 on both.
+
+**The loop.** Main's second game with reasoning off (greedy) wrote `Direction = Vec3`, `UP = ...`, `DOWN = ...` 268 times, 16,384 tokens, and
+doesn't parse. It doesn't lift the average: the game's figure is the median of three.
+
+**No-SSD check.** Both fail as "lookup table": 26–31 KiB per generated token of n-gram rows, as `daily` always has.
+
+**Against 2026-12-21.** v0.10.0 averaged 511 / 478 then and 573 / 544 now on the same pack, with less of its copy locked. Not explained. A
+guess is the code-index tool, which rewrote its index during that day's runs until B-335. Compare versions within one afternoon.
+
 ## 2026-12-22 (15:05): Basalt main 431e079 writes 2–3% faster than v0.10.0 on `make strict`'s setup, reads the same and scores the same
 
 **In short.** Basalt's unreleased main (431e079, 584 commits after v0.10.0) averages **678 write / 604 total tok/s** with reasoning

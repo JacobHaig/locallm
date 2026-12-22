@@ -18,6 +18,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@431e079-daily-2 | on | 466 | 450 | 6/6 | **no**: lookup table (31 KiB/token) |
 | nvfp4:long@v0.10.0-daily-2 | off | 575 | 546 | 6/6 | **no**: lookup table (30 KiB/token) |
 | nvfp4:long@v0.10.0-daily-2 | on | 418 | 410 | 6/6 | **no**: lookup table (30 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2304-1 | off | 575 | 547 | 6/6 | **no**: lookup table (30 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2304-1 | on | 424 | 405 | 6/6 | **no**: lookup table (30 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2048-3 | off | 572 | 541 | 6/6 | **no**: lookup table (29 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2048-3 | on | 447 | 436 | 6/6 | **no**: lookup table (29 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2304-2 | off | 573 | 543 | 6/6 | **no**: lookup table (29 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2304-2 | on | 411 | 399 | 6/6 | **no**: lookup table (29 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -37,6 +43,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@431e079-daily-2 | on | 286 | 390 | 598 | 582 | 455 | 3783 (2263) | 8s | 3/3 | 94 / 214 |
 | nvfp4:long@v0.10.0-daily-2 | off | 279 | 523 | 638 | 884 | 527 | 2404 (0) | 5s | 3/3 | 92 / 209 |
 | nvfp4:long@v0.10.0-daily-2 | on | 288 | 345 | 452 | 583 | 411 | 6761 (5126) | 17s | 3/3 | 94 / 215 |
+| nvfp4:long@v0.10.0-reserve2304-1 | off | 279 | 521 | 636 | 885 | 529 | 2404 (0) | 5s | 3/3 | 91 / 206 |
+| nvfp4:long@v0.10.0-reserve2304-1 | on | 278 | 386 | 528 | 547 | 363 | 5351 (3607) | 15s | 3/3 | 95 / 223 |
+| nvfp4:long@v0.10.0-reserve2048-3 | off | 279 | 501 | 625 | 880 | 547 | 2226 (0) | 4s | 3/3 | 91 / 212 |
+| nvfp4:long@v0.10.0-reserve2048-3 | on | 280 | 368 | 506 | 655 | 422 | 3853 (2311) | 10s | 3/3 | 93 / 215 |
+| nvfp4:long@v0.10.0-reserve2304-2 | off | 276 | 491 | 629 | 877 | 540 | 2226 (0) | 4s | 3/3 | 90 / 210 |
+| nvfp4:long@v0.10.0-reserve2304-2 | on | 274 | 378 | 469 | 483 | 413 | 4571 (2828) | 10s | 3/3 | 94 / 215 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -58,6 +70,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:long@431e079-daily-2 | on | 23,398 | 21,799 | 488 | 458 | 220 | 1.1s | 17s | 7778 (4098) | 3/3 |
 | nvfp4:long@v0.10.0-daily-2 | off | 23,399 | 20,737 | 600 | 500 | 500 | 1.1s | 7s | 3651 (0) | 3/3 |
 | nvfp4:long@v0.10.0-daily-2 | on | 23,399 | 20,732 | 427 | 408 | 173 | 1.1s | 25s | 10061 (5798) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2304-1 | off | 23,399 | 21,066 | 600 | 510 | 510 | 1.1s | 7s | 3710 (0) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2304-1 | on | 23,399 | 20,927 | 446 | 426 | 148 | 1.1s | 24s | 10628 (7145) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2048-3 | off | 23,400 | 21,219 | 597 | 499 | 499 | 1.1s | 7s | 3354 (0) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2048-3 | on | 23,399 | 21,079 | 449 | 432 | 168 | 1.1s | 23s | 9481 (5661) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2304-2 | off | 23,401 | 21,071 | 627 | 528 | 528 | 1.1s | 7s | 3643 (0) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2304-2 | on | 23,398 | 20,872 | 447 | 424 | 153 | 1.1s | 25s | 9365 (5727) | 2/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -77,6 +95,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:long@431e079-daily-2 | 135,185 | 22,642 | 22,987 | 6.0s |
 | nvfp4:long@v0.10.0-daily-2 | 32,972 | 21,458 | 22,049 | 1.5s |
 | nvfp4:long@v0.10.0-daily-2 | 135,184 | 21,657 | 21,955 | 6.2s |
+| nvfp4:long@v0.10.0-reserve2304-1 | 32,971 | 21,467 | 22,152 | 1.5s |
+| nvfp4:long@v0.10.0-reserve2304-1 | 135,186 | 21,676 | 21,980 | 6.2s |
+| nvfp4:long@v0.10.0-reserve2048-3 | 32,969 | 21,487 | 22,190 | 1.5s |
+| nvfp4:long@v0.10.0-reserve2048-3 | 135,186 | 21,771 | 22,067 | 6.2s |
+| nvfp4:long@v0.10.0-reserve2304-2 | 32,971 | 21,690 | 22,212 | 1.5s |
+| nvfp4:long@v0.10.0-reserve2304-2 | 135,184 | 21,803 | 22,094 | 6.2s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
