@@ -252,8 +252,13 @@ def main(argv=None):
         if a.stack == "basalt" and free < 12000:
             c.warn("Also consider --mode mtp (the MTP drafter is ~0.5 GiB smaller than DFlash2).")
 
+    given = a.engine_args  # l0xre() moves them into its settings file
     d, cmd = globals()[a.stack](a, model)
     cmd += ["--api-key-file", a.api_key_file] if a.api_key_file else []
+    if a.stack in ("llamacpp", "l0xre") and c.has_ngram_table(a.model) and not re.search(r"--lazy-mode\s+off\b", given):
+        c.warn("Qwen4's n-gram table stays on the SSD, read on demand (--lazy-mode auto; BIBLE B-341). From 21.5 GiB of RAM "
+               "available, llama.cpp holds it in RAM with --engine-args=\"--lazy-mode off --cache-ram 0\" (B-342); L0xRE "
+               "that way made Windows page at 21.2 GiB.")
     cmd += a.engine_args.split()
     if not a.dry_run and not os.path.exists(cmd[0]):
         c.die(f"{cmd[0]} is not installed (python scripts/install.py --stack {a.stack})")

@@ -78,6 +78,74 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (06:37): with the n-gram table held in RAM and its prompt cache off, llama.cpp keeps the SSD out from 21.5 GiB available, at 118 write tok/s; L0xRE needs ~24
+
+**Question.** Only `--lazy-mode off` keeps Qwen4's n-gram table off the SSD in llama.cpp and L0xRE (05:47, B-341). It
+reads the 10.73 GiB table once at load and holds it in private memory. Does that fit in this desktop's RAM without
+making Windows page, and how fast does it write?
+
+**How to read the numbers.** As at 05:47. With `--lazy-mode off` neither engine maps a GGUF (`mapped_files.py` on
+llama.cpp: no GGUF mapped, 34.3 GiB private, against 24.4 by default), so every read it makes is a file read or a fault
+its counters see. "Page file" is Windows' page file in use from the end of loading to the end of the tests; 256 MiB of
+growth fails a run ("paging"). "Available" is Windows' available RAM.
+
+**Inputs.** UD-IQ4_XS GGUF, 65,536-token context, the six tasks with reasoning off and on (3 runs each), then ~33K- and
+~62K-token prompts twice (`--prefill 32768,61000`). llama.cpp b13569 `--load-mode none -fitt 2048 --lazy-mode off`, with
+`--cache-ram 0` (its prompt cache in RAM, 8 GiB by default) where marked; L0xRE v0.1.8.2 through its `qwen4-512k`
+profile (which sets `--cache-ram 0` itself) with `--lazy-mode off`. "21.5 GiB" runs: `ballast.py` held RAM until about
+that much was available before the server started (1,376 MiB for L0xRE, 2,220 for llama.cpp). VRAM in use by other apps
+~0.95 GB.
+
+| Run | Start | Available at start / after load / at the end | Commit free after load | Page file during the tests | Counted per generated token (files + faults) | Verdict |
+|---|---|---:|---:|---|---:|---|
+| llama.cpp, prompt cache on | 04:51 | 22.2 / 2.4 / 0.9 GiB | 1.0 GiB | 1,116 → 6,185 MiB (+5,069) | 0.0 + 0.1 KiB | **fails**: paging |
+| L0xRE | 05:08 | 24.3 / 3.5 / 2.5 GiB | 1.9 GiB | 1,842 → 1,675 MiB | 0.9 + 0.0 KiB | **passes** |
+| llama.cpp, `--cache-ram 0` | 05:47 | 23.1 / 3.2 / 2.3 GiB | 1.0 GiB | 1,444 → 1,378 MiB | 0.0 + 0.0 KiB | **passes** |
+| L0xRE, from 21.5 GiB | 06:03 | 21.2 / 0.6 / 1.7 GiB | 1.8 GiB | 1,388 → 2,453 MiB (+1,065, from ~06:10) | 0.9 + 0.0 KiB | **fails**: paging |
+| llama.cpp, `--cache-ram 0`, from 21.5 GiB | 06:20 | 21.5 / 1.6 / 1.4 GiB | 1.0 GiB | 1,557 → 1,544 MiB | 0.0 + 0.0 KiB | **passes** |
+
+After load L0xRE left 0.6 GiB available from 21.2, llama.cpp 1.6 from 21.5, and Windows paged L0xRE's run during
+the reasoning-on tests. llama.cpp's own prompt cache was what paged it at 04:51. The drive
+(every program) read 5.6 and 10.2 GiB in the two passing llama.cpp runs' tests, against 24 GiB for the default at 05:24
+(not attributed to a program).
+
+**Reading results** (read tok/s, wait to the first token).
+
+| Run | ~33K-token prompt | ~62K-token prompt | Agent task's 23,400-token prompt, reasoning off |
+|---|---:|---:|---:|
+| llama.cpp, prompt cache on (04:51) | 2,213 (14.9 s) | 2,223 (28.1 s) | 2,171 |
+| L0xRE (05:08) | 3,348 (9.8 s) | 3,172 (19.7 s) | 3,347 |
+| llama.cpp, `--cache-ram 0` (05:47) | 2,233 (14.8 s) | 2,227 (28.0 s) | 2,180 |
+| L0xRE, from 21.5 GiB (06:03) | 3,348 (9.8 s) | 3,173 (19.7 s) | 3,324 |
+| llama.cpp, `--cache-ram 0`, from 21.5 GiB (06:20) | 2,228 (14.8 s) | 2,230 (28.0 s) | 2,188 |
+
+**Writing results.**
+
+| Run | Reasoning | Write / total tok/s (six-task average) | Per task, write tok/s: prose, code, JSON, edit, game, agent |
+|---|---|---:|---|
+| llama.cpp, prompt cache on (04:51) | off / on | 118 / 110, 95 / 92 | 74, 122, 121, 137, 125, 127 (off) |
+| L0xRE (05:08) | off / on | 103 / 98, 87 / 85 | 59, 108, 106, 119, 109, 114 (off) |
+| llama.cpp, `--cache-ram 0` (05:47) | off / on | 116 / 108, 99 / 96 | 71, 120, 129, 138, 117, 120 (off) |
+| L0xRE, from 21.5 GiB (06:03) | off / on | 100 / 94, 88 / 86 | 58, 102, 102, 116, 105, 114 (off) |
+| **llama.cpp, `--cache-ram 0`, from 21.5 GiB (06:20)** | off | **118 / 111** | 73, 120, 128, 136, 125, 127 |
+| | on | **99 / 94** | 72, 90, 98, 125, 102, 104 |
+
+Every game and agent reply parsed (3 of 3) but one agent reply with reasoning on at 05:47 (2 of 3). Holding the table in
+RAM costs llama.cpp nothing (its default wrote 117 / 110 at 05:24) and makes L0xRE 6–10% faster than its default (94 / 89,
+B-339). Against `make strict` (661 / 602, Basalt with the STQ 2.5 v3 pack, 04:30), llama.cpp writes at 18%, and reads a
+~33K-token prompt at about a quarter of the speed (8,464 read tok/s there).
+
+**So:** on this PC, Qwen4 on the GGUF keeps the SSD out with llama.cpp b13569 `--lazy-mode off --cache-ram 0` from 21.5
+GiB available, 2 of 2 starts (21.5 and 23.1 GiB). The margin is thin: 1.4–1.6 GiB available and 1.0 GiB of commit free
+while it serves. L0xRE needs ~24 GiB. `serve.py --stack llamacpp` (and `l0xre`) now warns when it starts the table on the
+SSD and prints the flags; it doesn't add them itself, since with less RAM they page. `make fit` lists the setup for this
+PC and the 5090.
+
+Files: `console-llamacpp-b13569-lazyoff.log`, `console-llamacpp-b13569-lazyoff-cr0.log`,
+`console-llamacpp-b13569-lazyoff-cr0-ram21.log`, `console-l0xre-v0.1.8.2-lazyoff.log`,
+`console-l0xre-v0.1.8.2-lazyoff-ram21.log`, their `server-*.log`, `matrix.json`, `matrix.md`, `queue.log`,
+`volume-watch.tsv` in [2026-12-21-basalt-010](benchmarks/2026-12-21-basalt-010/).
+
 ## 2026-12-22 (05:47): llama.cpp's default reads its n-gram table from the SSD with none of it in its counters; its passes are undone
 
 **Question.** At 03:47 (B-339) and again from a cold file cache at 04:30, llama.cpp b13569 read nothing per generated token
@@ -93,10 +161,11 @@ bound, as a page read twice counts once. "Drive" is the whole volume, every prog
 
 **Inputs.** llama.cpp b13569 (`llamacpp:h2h`: UD-IQ4_XS GGUF, 65,536-token context, `--load-mode none -fitt 2048`,
 `--lazy-mode` at its default `auto`, MTP drafts, `--cache-ram` at its default 8 GiB), six tasks with reasoning off and
-on, 3 runs each, then ~33K- and ~62K-token prompts twice. VRAM in use by other apps ~0.95 GB. Before `cold` and `cold2`
+on, 3 runs each, then ~33K- and ~62K-token prompts twice (`--prefill 32768,61000`, as in every queue step from
+`gguf-faults` on; the GGUF runs before 03:28 asked for 60,000 and got ~61,300). VRAM in use by other apps ~0.95 GB. Before `cold` and `cold2`
 the queue read Basalt's 33 GB NVFP4 pack through the file cache (32.0 GiB in 10 s) to push the GGUF out.
 
-| Run | Start | RAM free at start / after load / at the end | Commit free at start / after load / at the end | Page file during the tests |
+| Run | Start | RAM available at start / after load / at the end | Commit free at start / after load / at the end | Page file during the tests |
 |---|---|---:|---:|---|
 | `faults` (B-339), after L0xRE had read the GGUF | 03:47 | 22.4 / 13.1 / 3.3 GiB | 34.5 / 10.7 / 3.0 GiB | 1,189 → 1,133 MiB |
 | `cold`, after the eviction | 04:30 | 22.2 / 13.0 / 2.5 GiB | 34.5 / 10.6 / 2.8 GiB | 1,137 → 1,114 MiB |
@@ -149,8 +218,8 @@ verdicts, and fails under the old rule. `start.py` refuses `--ssd-guard` for Bet
 watches the same counters. `make fit` lists no llama.cpp setup on any machine now; L0xRE with `--lazy-mode off` (103 / 98,
 05:08) shows only where 24 GiB of RAM is available, until the run below lands.
 
-**Running next** (`gguf-lazyoff`): llama.cpp with `--lazy-mode off --cache-ram 0` (at 04:51, with its 8 GiB prompt cache
-on, the page file grew ~5 GiB), then L0xRE `--lazy-mode off` from the ~21.5 GiB this desktop usually has available.
+**Next** (06:37 above): llama.cpp with `--lazy-mode off --cache-ram 0` passes from 21.5 GiB available; L0xRE that way
+pages there.
 
 Files: `console-llamacpp-b13569-cold.log`, `console-llamacpp-b13569-cold2.log`, `probes-cold2.txt`, `cache_probe.py`,
 `mapped_files.py`, `faults_by_process.py`, `queue.log`, `volume-watch.tsv` in
@@ -205,7 +274,7 @@ program on the PC and is not part of the verdict.
 **Inputs.** `gguf-faults`, three `matrix.py` sessions on the Unsloth UD-IQ4_XS GGUF, 65,536 tokens, six tasks both ways,
 reads of ~33K and ~62K tokens:
 
-| Session | Engine and flags | Start | RAM free at start / after load / at the end | VRAM in use by other apps |
+| Session | Engine and flags | Start | RAM available at start / after load / at the end | VRAM in use by other apps |
 |---|---|---|---|---|
 | L0xRE, full card | v0.1.8.2, `Low` preset as on 12-21 (`--load-mode none`, `--n-cpu-moe 20`) | 03:28 | 22.7 / 12.4 / 9.6 GiB | 953 MiB |
 | llama.cpp, full card | b13569, `--load-mode none -fitt 2048`, q8_0 KV, MTP drafts of 3 | 03:47, right after L0xRE | 22.4 / 13.1 / 3.3 GiB | 953 MiB |

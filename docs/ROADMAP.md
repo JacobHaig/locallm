@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-22 05:51** (Eastern).
+plans change. Last updated: **2026-12-22 06:39** (Eastern).
 
 **Status: ready to use; the 2026-12-21 queue is running** (Basalt v0.10.0, the no-SSD rule, new engines). For everyday use:
 `gmake daily` (Basalt v0.10.0 since 2026-12-21; `make` on Linux), explained in [GUIDE](GUIDE.md). Any engine version installs with
@@ -124,12 +124,11 @@ RAM-reserve items wait for the no-SSD answer.
    below, and a start the guard stops for its chunk is made again with the next smaller one. Live 2026-12-22 04:30
    (B-340): an 8K pick at 22.3 GiB and a 16K → 8K step-down at 20.5 GiB. To do: a 16K and a 4K pick, and the
    thresholds again once more starts are logged.
-0d. **Mapped-file reads (B-325)**: the check counts each server's hard page faults (B-330), and since B-341 fails
-   llama.cpp and L0xRE without `--lazy-mode off` by placement: llama.cpp read ~2.5 GiB of its mapped table in one cold
-   run with 0 faults counted. L0xRE fails by its faults (B-339). With `--lazy-mode off`: L0xRE passes at 103 / 98 from
-   24.3 GiB available; llama.cpp paged ~5 GiB with its 8 GiB prompt cache on. Running: `gguf-lazyoff` (llama.cpp
-   `--cache-ram 0`, then L0xRE from 21.5 GiB available). RustingStrata's pass (B-329) stays open: the drive read
-   ~500 KiB a token under it; probe its GGUF the same way.
+0d. **Mapped-file reads (B-325)**: **done**. The check counts each server's hard page faults (B-330) and fails llama.cpp
+   and L0xRE without `--lazy-mode off` by placement (B-341: llama.cpp read ~2.5 GiB of its mapped table in one cold run
+   with 0 faults counted). With the table in RAM, **llama.cpp `--lazy-mode off --cache-ram 0` passes from 21.5 GiB
+   available at 118 / 111 write / total tok/s** (2 of 2 starts); L0xRE needs ~24 GiB (B-342). Open: RustingStrata's pass
+   (B-329), the drive read ~500 KiB a token under it; probe its GGUF the same way.
 0e. **New engine versions on the GPU**: **done**. Strata v0.2.37 writes 107 tok/s at 256K and still reads the SSD
    (B-334); Betelgeuse v0.10.1 runs through its PTX, then crashes on a 1,050-token prompt (B-333); `aime-on`: v0.10.0
    scores AIME 29 of 30 and HumanEval 158 of 164 with reasoning on (B-336), after a HumanEval grader fix (B-337).

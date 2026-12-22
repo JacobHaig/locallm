@@ -298,6 +298,14 @@ def gguf_lazyoff():
            "--prefill", "32768,61000", "--hold-ram-avail-gib", "21.5", "--hold-any-engine", gib=22, runtime="l0xre-v0.1.8.2")
 
 
+def gguf_lazyoff2():
+    """llama.cpp passed with `--lazy-mode off --cache-ram 0` at 05:47 from 23.1 GiB available (116 / 108 write / total
+    tok/s, the page file unchanged), with 1.0 GiB of commit left after load. The same from 21.5 GiB available."""
+    matrix("llamacpp-b13569-lazyoff-cr0-ram21", "llamacpp:h2h", "b13569", "-lazyoff-cr0-ram21",
+           "-fitt 2048 --lazy-mode off --cache-ram 0", *TASKS, "--prefill", "32768,61000", "--hold-ram-avail-gib", "21.5",
+           "--hold-any-engine", gib=22, runtime="llamacpp-b13569")
+
+
 # start.py's strict preset without Basalt's --open (a browser tab on the user's desktop); everything else as `make strict`
 STRICT = ("import sys; sys.path.insert(0, 'scripts'); import start; w, o, f = start.PRESETS['strict']; "
           "start.PRESETS['strict'] = (w, o, f.replace(' --open', '')); sys.argv = ['start.py', 'strict', *sys.argv[1:]]; "
@@ -511,7 +519,7 @@ def evals():
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
          "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-auto-2": strict_auto2, "strict-retry": strict_retry,
-         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "gguf-probe": gguf_probe, "gguf-lazyoff": gguf_lazyoff, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
+         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "gguf-probe": gguf_probe, "gguf-lazyoff": gguf_lazyoff, "gguf-lazyoff2": gguf_lazyoff2, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 

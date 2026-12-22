@@ -92,6 +92,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | l0xre:h2h@v0.1.8.2-lazyoff | on | 87 | 85 | 6/6 | yes (1 KiB/token) |
 | llamacpp:h2h@b13569-cold2 | off | 117 | 110 | 6/6 | **no**: lookup table (0 KiB/token) |
 | llamacpp:h2h@b13569-cold2 | on | 96 | 91 | 6/6 | **no**: lookup table (0 KiB/token) |
+| llamacpp:h2h@b13569-lazyoff-cr0 | off | 116 | 108 | 6/6 | yes (0 KiB/token) |
+| llamacpp:h2h@b13569-lazyoff-cr0 | on | 99 | 96 | 6/6 | yes (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | off | 100 | 94 | 6/6 | **no**: paging (1 KiB/token) |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | on | 88 | 86 | 6/6 | **no**: paging (1 KiB/token) |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | off | 118 | 111 | 6/6 | yes (0 KiB/token) |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | on | 99 | 94 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -186,6 +192,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | l0xre:h2h@v0.1.8.2-lazyoff | on | 60 | 82 | 91 | 105 | 93 | 4170 (2702) | 49s | 3/3 | 32 / 109 |
 | llamacpp:h2h@b13569-cold2 | off | 74 | 121 | 123 | 134 | 125 | 1960 (-) | 16s | 3/3 | 37 / 111 |
 | llamacpp:h2h@b13569-cold2 | on | 70 | 85 | 93 | 129 | 99 | 4839 (-) | 49s | 2/3 | 37 / 113 |
+| llamacpp:h2h@b13569-lazyoff-cr0 | off | 71 | 120 | 129 | 138 | 117 | 1960 (-) | 17s | 3/3 | 34 / 106 |
+| llamacpp:h2h@b13569-lazyoff-cr0 | on | 70 | 80 | 109 | 129 | 104 | 4708 (-) | 46s | 3/3 | 38 / 114 |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | off | 58 | 102 | 102 | 116 | 105 | 2370 (0) | 23s | 3/3 | 30 / 105 |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | on | 58 | 81 | 100 | 112 | 90 | 3335 (1586) | 40s | 3/3 | 30 / 107 |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | off | 73 | 120 | 128 | 136 | 125 | 1960 (-) | 16s | 3/3 | 37 / 110 |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | on | 72 | 90 | 98 | 125 | 102 | 3456 (-) | 36s | 3/3 | 38 / 113 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -281,6 +293,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | l0xre:h2h@v0.1.8.2-lazyoff | on | 23,400 | 3,331 | 93 | 87 | 36 | 7.0s | 99s | 8475 (4872) | 3/3 |
 | llamacpp:h2h@b13569-cold2 | off | 23,401 | 2,139 | 125 | 91 | 91 | 10.9s | 41s | 3709 (-) | 3/3 |
 | llamacpp:h2h@b13569-cold2 | on | 23,399 | 2,087 | 102 | 88 | 88 | 11.2s | 101s | 9013 (-) | 3/3 |
+| llamacpp:h2h@b13569-lazyoff-cr0 | off | 23,401 | 2,180 | 120 | 87 | 87 | 10.7s | 40s | 3444 (-) | 3/3 |
+| llamacpp:h2h@b13569-lazyoff-cr0 | on | 23,399 | 2,110 | 103 | 91 | 91 | 11.1s | 94s | 8533 (-) | 2/3 |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | off | 23,400 | 3,324 | 114 | 92 | 92 | 7.0s | 40s | 3667 (0) | 3/3 |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | on | 23,399 | 3,321 | 91 | 84 | 33 | 7.0s | 136s | 11559 (7037) | 3/3 |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | off | 23,401 | 2,188 | 127 | 92 | 92 | 10.7s | 39s | 3584 (-) | 3/3 |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | on | 23,399 | 2,120 | 104 | 95 | 95 | 11.0s | 100s | 9498 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -371,6 +389,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | l0xre:h2h@v0.1.8.2-lazyoff | 62,350 | 3,172 | 3,177 | 19.7s |
 | llamacpp:h2h@b13569-cold2 | 32,970 | 2,199 | 2,230 | 15.0s |
 | llamacpp:h2h@b13569-cold2 | 62,350 | 2,199 | 2,223 | 28.4s |
+| llamacpp:h2h@b13569-lazyoff-cr0 | 32,972 | 2,233 | 2,235 | 14.8s |
+| llamacpp:h2h@b13569-lazyoff-cr0 | 62,350 | 2,227 | 2,227 | 28.0s |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | 32,972 | 3,348 | 3,356 | 9.8s |
+| l0xre:h2h@v0.1.8.2-lazyoff-ram21 | 62,351 | 3,173 | 3,178 | 19.7s |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | 32,970 | 2,228 | 2,232 | 14.8s |
+| llamacpp:h2h@b13569-lazyoff-cr0-ram21 | 62,350 | 2,230 | 2,232 | 28.0s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 

@@ -239,9 +239,14 @@ generated token from the SSD there (its n-gram table, read on demand through a m
 ([BENCHMARKS 04:26](BENCHMARKS.md#2026-12-22-0426-with-page-faults-counted-l0xre-reads-30-kib-per-generated-token-from-the-ssd-and-fails-full-card-or-10-gb-llamacpp-read-nothing-on-a-warm-cache)).
 llama.cpp reads its table the same way with none of it in its own counters (05:47,
 [BENCHMARKS](BENCHMARKS.md#2026-12-22-0547-llamacpps-default-reads-its-n-gram-table-from-the-ssd-with-none-of-it-in-its-counters-its-passes-are-undone)),
-so for llama.cpp and L0xRE only `--lazy-mode off` (the table read once at load and kept in RAM) can pass. L0xRE passed
-that way at 103 write tok/s from 24.3 GiB of RAM available; a 10 GB card puts more experts in RAM, so it needs more
-(not measured).
+so for llama.cpp and L0xRE only `--lazy-mode off` (the table read once at load and kept in RAM) can pass. On this PC
+llama.cpp does, with its prompt cache off too, from 21.5 GiB of RAM available: 118 write tok/s, 18% of `make
+strict` ([BENCHMARKS 06:37](BENCHMARKS.md#2026-12-22-0637-with-the-n-gram-table-held-in-ram-and-its-prompt-cache-off-llamacpp-keeps-the-ssd-out-from-215-gib-available-at-118-write-toks-l0xre-needs-24)):
+
+    python scripts/serve.py --stack llamacpp --engine-args="--lazy-mode off --cache-ram 0"
+
+With less RAM those flags make Windows page, so `serve.py` doesn't add them itself; it warns when the table is on the
+SSD. L0xRE needs ~24 GiB that way. A 10 GB card puts more experts in RAM, so it needs more (not measured).
 `--ssd-guard` refuses GGUF engines: it watches the same counters.
 
 A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
