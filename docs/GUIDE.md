@@ -73,7 +73,8 @@ engines: reads slow down, or two minutes pass), the guard checks that Basalt's R
 chunk borrows, then stops the server if it reads more than 256 MiB from files or through page faults (pages of a
 mapped model file, or the page file, read back in). When the copy falls short, `strict` starts
 again with the next smaller chunk (16K, 8K, 4K, 2K): starts at the same free RAM differ by 1,000–2,000 copies, so the
-RAM line alone can't promise a fit. `daily` reads its n-gram table from the SSD (~30 KiB a generated token), so with the guard it stops after a
+RAM line alone can't promise a fit. Both checked live on 2026-12-22: at 22.3 GiB available it picked 8K and read ~2 MiB
+after loading; at 20.5 GiB a 16K start was stopped and came back on 8K ([BENCHMARKS 04:30](BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)). `daily` reads its n-gram table from the SSD (~30 KiB a generated token), so with the guard it stops after a
 few thousand tokens. When `strict` stops, free RAM (`gmake check` lists what holds it) and start it again.
 
 ## Use it
@@ -230,11 +231,12 @@ had L0xRE (Qwen4, 92 write tok/s) and Muse Glimmer STQ 3.0 (69) for this PC, onl
 nothing yet for a 3080 10 GB or a busy desktop. By 19:45 the smaller models had joined it: for this PC Muse Glimmer STQ 2.5
 (297) and Inkling 2 Mini (236), for a 5080 with 16 GB of RAM Muse STQ 2.5 and 3.0, and for a 12 GB RTX 5070 Inkling at 64K
 (122) ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1945-on-a-10-gb-class-card-only-inkling-2-mini-loads-122-write-toks-at-64k-no-ssd-muse-needs-more-vram)).
-On 2026-12-22 a 3080 10 GB with 32 GB of RAM got its first row: L0xRE with `--n-cpu-moe 32` (the experts of 32 layers
+On 2026-12-22 00:54 a 3080 10 GB with 32 GB of RAM got a row: L0xRE with `--n-cpu-moe 32` (the experts of 32 layers
 in RAM, sized from the GGUF's layer table) at 70 write tok/s; llama.cpp set up the same way made Windows page
 ([BENCHMARKS](BENCHMARKS.md#2026-12-22-0054-qwen4-on-a-10-gb-card-memory-held-l0xre-keeps-the-ssd-out-at-70-write-toks-with---n-cpu-moe-32-llamacpp-pages)).
-The check counts a program's own file reads, not pages of a mapped file, so the GGUF engines' passes are open until a
-whole-disk count confirms them (BIBLE B-325).
+The check then counted a program's own file reads only. Counting page faults too (04:26), L0xRE reads ~30 KiB per
+generated token from the SSD there (its n-gram table, read on demand through a mapping), so the 3080 row is empty again
+([BENCHMARKS 04:26](BENCHMARKS.md#2026-12-22-0426-with-page-faults-counted-l0xre-reads-30-kib-per-generated-token-from-the-ssd-and-fails-full-card-or-10-gb-llamacpp-read-nothing-on-a-warm-cache)). Runs with `--lazy-mode off`, which keeps the table in RAM, are queued.
 
 A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
 doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD

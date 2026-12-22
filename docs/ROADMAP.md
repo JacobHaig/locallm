@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-22 03:40** (Eastern).
+plans change. Last updated: **2026-12-22 04:35** (Eastern).
 
 **Status: ready to use; the 2026-12-21 queue is running** (Basalt v0.10.0, the no-SSD rule, new engines). For everyday use:
 `gmake daily` (Basalt v0.10.0 since 2026-12-21; `make` on Linux), explained in [GUIDE](GUIDE.md). Any engine version installs with
@@ -121,12 +121,15 @@ RAM-reserve items wait for the no-SSD answer.
    above Basalt's RAM floor and refused one request in the run. Whether a larger `--ram-reserve-mib` or `--vision off`
    alone changes that is untested.
 0c. ~~**`make strict` picks its prompt chunk**~~ done 2026-12-22 (B-323, B-328): 16K from 23 GiB available, 8K from 21.5, 4K
-   below, and a start the guard stops for its chunk is made again with the next smaller one. To do: one live start of
-   each branch on this PC, and the thresholds again once more starts are logged.
+   below, and a start the guard stops for its chunk is made again with the next smaller one. Live 2026-12-22 04:30
+   (B-340): an 8K pick at 22.3 GiB and a 16K → 8K step-down at 20.5 GiB. To do: a 16K and a 4K pick, and the
+   thresholds again once more starts are logged.
 0d. **Mapped-file reads (B-325)**: the check now counts each server's hard page faults (B-330; whole-drive bytes are
    stored too, but other programs count in them). GGUF passes recorded before that show as "not measured". Running:
-   `gguf-faults`, L0xRE and llama.cpp again at full memory and on the 10 GB-card profile; until it lands their no-SSD
-   passes (B-291, B-292, B-321) are open. RustingStrata's (B-329) stays open: the drive read ~500 KiB a token under it.
+   `gguf-faults` (B-339): L0xRE fails (28–30 KiB of faults a generated token, full card and 10 GB profile); llama.cpp
+   passed on a warm file cache. Both default to `--lazy-mode auto` (the n-gram table read on demand through a mapping).
+   Running: `gguf-cold`, llama.cpp from a cold cache, then both with `--lazy-mode off`. RustingStrata's pass (B-329)
+   stays open: the drive read ~500 KiB a token under it.
 0e. **New engine versions on the GPU**: **done**. Strata v0.2.37 writes 107 tok/s at 256K and still reads the SSD
    (B-334); Betelgeuse v0.10.1 runs through its PTX, then crashes on a 1,050-token prompt (B-333); `aime-on`: v0.10.0
    scores AIME 29 of 30 and HumanEval 158 of 164 with reasoning on (B-336), after a HumanEval grader fix (B-337).

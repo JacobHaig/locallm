@@ -24,10 +24,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-direct-2 | on | 490 | 446 | 6/6 | **no**: lookup table (26 KiB/token) |
 | flyx:h2h@v0.4.1 | off | 118 | 101 | 6/6 | **no**: paging (0 KiB/token) |
 | flyx:h2h@v0.4.1 | on | 90 | 76 | 6/6 | **no**: paging (0 KiB/token) |
-| l0xre:h2h@v0.1.8.2 | off | 92 | 87 | 6/6 | yes (0 KiB/token) |
-| l0xre:h2h@v0.1.8.2 | on | 79 | 77 | 6/6 | yes (0 KiB/token) |
-| llamacpp:h2h@b13569 | off | 108 | 99 | 6/6 | yes (0 KiB/token) |
-| llamacpp:h2h@b13569 | on | 103 | 99 | 6/6 | yes (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2 | off | 92 | 87 | 6/6 | not measured |
+| l0xre:h2h@v0.1.8.2 | on | 79 | 77 | 6/6 | not measured |
+| llamacpp:h2h@b13569 | off | 108 | 99 | 6/6 | not measured |
+| llamacpp:h2h@b13569 | on | 103 | 99 | 6/6 | not measured |
 | betelgeuse:h2h@c4a4d2f-lazyoff | off | 163 | 155 | 6/6 | **no**: paging (0 KiB/token) |
 | betelgeuse:h2h@c4a4d2f-lazyoff | on | 123 | 120 | 6/6 | **no**: paging (0 KiB/token) |
 | inkling:long@v0.10.0 | off | 236 | 227 | 6/6 | yes (0 KiB/token) |
@@ -66,18 +66,24 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-ram-c2048-novision | on | 507 | 459 | 6/6 | yes (0 KiB/token) |
 | llamacpp:h2h@b13569-vram8.5-ncm32 | off | 91 | 85 | 6/6 | **no**: paging (0 KiB/token) |
 | llamacpp:h2h@b13569-vram8.5-ncm32 | on | 73 | 70 | 6/6 | **no**: paging (0 KiB/token) |
-| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | off | 70 | 67 | 6/6 | yes (1 KiB/token) |
-| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | on | 61 | 59 | 6/6 | yes (1 KiB/token) |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | off | 70 | 67 | 6/6 | not measured |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | on | 61 | 59 | 6/6 | not measured |
 | flyx:h2h@v0.4.1-2 | off | 129 | 115 | 6/6 | not measured |
 | rstrata:h2h@v1.8.8 | off | 147 | 140 | 6/6 | **no**: paging (0 KiB/token) |
 | rstrata:h2h@v1.8.8 | on | 130 | 126 | 6/6 | **no**: paging (0 KiB/token) |
-| rstrata:h2h@v1.8.7 | off | 151 | 143 | 6/6 | yes (0 KiB/token) |
-| rstrata:h2h@v1.8.7 | on | 135 | 132 | 6/6 | yes (0 KiB/token) |
-| rstrata:h2h@v1.8.5 | off | 151 | 144 | 6/6 | yes (0 KiB/token) |
-| rstrata:h2h@v1.8.5 | on | 134 | 130 | 6/6 | yes (0 KiB/token) |
+| rstrata:h2h@v1.8.7 | off | 151 | 143 | 6/6 | not measured |
+| rstrata:h2h@v1.8.7 | on | 135 | 132 | 6/6 | not measured |
+| rstrata:h2h@v1.8.5 | off | 151 | 144 | 6/6 | not measured |
+| rstrata:h2h@v1.8.5 | on | 134 | 130 | 6/6 | not measured |
 | flyx:h2h@v0.4.2 | off | 119 | 109 | 6/6 | **no**: paging (0 KiB/token) |
 | strata:long@v0.2.37 | off | 107 | 106 | 6/6 | **no**: unexplained reads (29 KiB/token) |
 | strata:long@v0.2.37 | on | 100 | 99 | 6/6 | **no**: unexplained reads (29 KiB/token) |
+| l0xre:h2h@v0.1.8.2-faults | off | 94 | 89 | 6/6 | **no**: unexplained reads (28 KiB/token) |
+| l0xre:h2h@v0.1.8.2-faults | on | 77 | 74 | 6/6 | **no**: unexplained reads (28 KiB/token) |
+| llamacpp:h2h@b13569-faults | off | 119 | 110 | 6/6 | yes (0 KiB/token) |
+| llamacpp:h2h@b13569-faults | on | 96 | 94 | 6/6 | yes (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | off | 70 | 66 | 6/6 | **no**: unexplained reads (30 KiB/token) |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | on | 60 | 58 | 6/6 | **no**: unexplained reads (30 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -158,6 +164,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | flyx:h2h@v0.4.2 | on | 68 | 82 | 96 | 103 | 101 | 4253 (-) | 40s | 3/3 | 61 / 115 |
 | strata:long@v0.2.37 | off | 111 | 99 | 122 | 125 | 99 | 2089 (0) | 21s | 3/3 | 98 / 130 |
 | strata:long@v0.2.37 | on | 93 | 82 | 110 | 132 | 90 | 4338 (2797) | 47s | 3/3 | 99 / 145 |
+| l0xre:h2h@v0.1.8.2-faults | off | 46 | 98 | 93 | 117 | 101 | 2370 (0) | 24s | 3/3 | 28 / 102 |
+| l0xre:h2h@v0.1.8.2-faults | on | 48 | 64 | 74 | 106 | 81 | 3640 (1900) | 43s | 3/3 | 28 / 101 |
+| llamacpp:h2h@b13569-faults | off | 74 | 122 | 127 | 139 | 125 | 1960 (-) | 16s | 3/3 | 36 / 111 |
+| llamacpp:h2h@b13569-faults | on | 70 | 81 | 93 | 125 | 107 | 2337 (-) | 22s | 2/3 | 37 / 112 |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | off | 37 | 73 | 72 | 85 | 74 | 2542 (0) | 33s | 3/3 | 22 / 86 |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | on | 37 | 50 | 68 | 79 | 62 | 3257 (1785) | 52s | 3/3 | 22 / 86 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -239,6 +251,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | flyx:h2h@v0.4.2 | off | 23,400 | 5,963 | 118 | 100 | 100 | 3.9s | 34s | 3551 (-) | 3/3 |
 | strata:long@v0.2.37 | off | 23,400 | 7,772 | 89 | 82 | 82 | 3.0s | 39s | 3236 (0) | 3/3 |
 | strata:long@v0.2.37 | on | 23,398 | 7,717 | 93 | 91 | 31 | 3.0s | 150s | 13633 (9006) | 3/3 |
+| l0xre:h2h@v0.1.8.2-faults | off | 23,400 | 3,338 | 108 | 87 | 87 | 7.0s | 38s | 3463 (0) | 3/3 |
+| l0xre:h2h@v0.1.8.2-faults | on | 23,397 | 3,324 | 85 | 79 | 41 | 7.0s | 91s | 7146 (3462) | 3/3 |
+| llamacpp:h2h@b13569-faults | off | 23,401 | 2,161 | 127 | 87 | 87 | 10.8s | 35s | 3047 (-) | 3/3 |
+| llamacpp:h2h@b13569-faults | on | 23,398 | 2,091 | 102 | 91 | 91 | 11.2s | 127s | 11627 (-) | 3/3 |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | off | 23,400 | 2,788 | 80 | 64 | 64 | 8.4s | 52s | 3276 (0) | 3/3 |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | on | 23,400 | 2,774 | 62 | 58 | 26 | 8.4s | 161s | 9298 (5093) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -316,6 +334,11 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | flyx:h2h@v0.4.2 | prefill_58k | failed: RuntimeError: server error: {'message': "solve_prefill_residency: no feasible plan found for any candidate shape (a shape was not budgeted, built or priced, or its search was restricted: not a proof that none fits) (solve_prefill_residency: no feasible plan found by analytical in its restricted domain (not a proof that none fi | | |
 | strata:long@v0.2.37 | 32,971 | 7,755 | 7,839 | 4.3s |
 | strata:long@v0.2.37 | 135,185 | 7,571 | 7,611 | 17.9s |
+| l0xre:h2h@v0.1.8.2-faults | 32,972 | 3,344 | 3,354 | 9.9s |
+| l0xre:h2h@v0.1.8.2-faults | 62,350 | 3,168 | 3,174 | 19.7s |
+| llamacpp:h2h@b13569-faults | 32,969 | 2,203 | 2,239 | 15.0s |
+| llamacpp:h2h@b13569-faults | 62,348 | 2,209 | 2,234 | 28.2s |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | 32,970 | 2,771 | 2,778 | 11.9s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 

@@ -78,6 +78,115 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (04:30): `make strict` live: the chunk picked from free RAM and the step-down both work
+
+**Question.** Since 01:21 (B-328) `make strict` picks its prompt chunk from free RAM at start (16K from 23 GiB available,
+8K from 21.5, 4K below) and, when the SSD guard finds Basalt's RAM copy too small for the chunk, starts again with the
+next smaller one. The 02:35 try was stopped by the guard arming mid-load (B-332, fixed). Do both work live?
+
+**How to read the numbers.** As at 01:08. "Reads after load" are the server's own file reads from the end of loading to
+the end of the tests, from `volume-watch.tsv`'s 5 s samples.
+
+**Inputs.** `start.py strict` as `make strict` runs it (Basalt v0.10.0, Qwen4 STQ 2.5 v3, 262,144 tokens, n-gram table
+in RAM, `--vision off`, `--ram-reserve-mib 2048`, the guard on), without `--open`. VRAM in use by other apps ~0.95 GB.
+
+| Run | Start | RAM available | What it did |
+|---|---|---:|---|
+| `strict-auto-2` | 04:26 | 22.3 GiB | the rule picked 8K; Basalt's free RAM at load 9.0 GiB; the guard armed on the end-of-load line: 4,174 RAM copies cover the 2,257 slots an 8K chunk borrows |
+| `strict-retry` | 04:29 | 20.5 GiB (`ballast.py` held 1,824 MiB) | 16K forced first: 2,976 copies for 4,209 slots, so the guard stopped it; `start.py` started again with 8K: 2,721 copies for 2,257, the guard armed |
+
+**Results.**
+
+| Run | ~135K-token prompt, read tok/s (wait) | ~33K, read tok/s (wait) | Write / total tok/s, reasoning off (six-task average) | Per task, write tok/s: prose, code, JSON, edit, game, agent | Reads after load |
+|---|---:|---:|---:|---|---:|
+| `strict-auto-2`, 8K | 9,332 (14.5 s) | 8,464 (3.9 s) | **661 / 602** | 296, 626, 683, 982, 646, 735 | ~2 MiB |
+| `strict-retry`, 16K stopped, then 8K | not run | 8,575 (3.8 s) | not run | not run | ~0.5 MiB |
+| 01:08, 8K given by hand (B-323) | 9,349 (14.5 s) | 8,604 (3.8 s) | 661 / 600 | 296, 626, 682, 974, 644, 742 | under 256 MiB (the guard didn't stop) |
+
+Every game and agent reply parsed (3 of 3 each). The page file stayed at 1,136–1,137 MiB. `strict-auto-2` matches the 8K start
+given by hand at 01:08 to within 1%. In `strict-retry` the guard stopped the first start at the end of its load and
+the second loaded in 11.1 s: ~34 s from the first start to the guard arming on 8K. With the ballast and Basalt both loaded, Windows had 3.2 GiB available.
+
+So B-328's rule and step-down both hold on this PC. Left open: a 16K pick by the rule (from 23 GiB available) and a 4K one
+(below 21.5), and the thresholds with more starts.
+
+Files: `console-strict-auto-2.log`, `console-strict-retry.log`, `strict-auto-2-*.json`, `strict-retry-reads.json`,
+`games/strict-auto-2/` in [2026-12-21-basalt-010](benchmarks/2026-12-21-basalt-010/).
+
+## 2026-12-22 (04:26): with page faults counted, L0xRE reads ~30 KiB per generated token from the SSD and fails, full card or 10 GB; llama.cpp read nothing, on a warm cache
+
+**Question.** L0xRE and llama.cpp passed the no-SSD check on 2026-12-21 (12:10, B-291 / B-292) and L0xRE again on the
+10 GB-card profile (00:54, B-321), when the check counted only a server's own file reads. Pages of a memory-mapped file
+come in through hard page faults, which it missed (B-325). Now that sessions count those faults (B-330), do the passes
+hold?
+
+**How to read the numbers.** As at 02:14. Reads per generated token = the server's file reads + its hard page faults
+× 4 KiB (a lower bound: one fault can bring in more than one page). The drive's own counter (`volume`) counts every
+program on the PC and is not part of the verdict.
+
+**Inputs.** `gguf-faults`, three `matrix.py` sessions on the Unsloth UD-IQ4_XS GGUF, 65,536 tokens, six tasks both ways,
+reads of ~33K and ~62K tokens:
+
+| Session | Engine and flags | Start | RAM free at start / after load / at the end | VRAM in use by other apps |
+|---|---|---|---|---|
+| L0xRE, full card | v0.1.8.2, `Low` preset as on 12-21 (`--load-mode none`, `--n-cpu-moe 20`) | 03:28 | 22.7 / 12.4 / 9.6 GiB | 953 MiB |
+| llama.cpp, full card | b13569, `--load-mode none -fitt 2048`, q8_0 KV, MTP drafts of 3 | 03:47, right after L0xRE | 22.4 / 13.1 / 3.3 GiB | 953 MiB |
+| L0xRE, 10 GB profile | as above, `--n-cpu-moe 32`, VRAM held at 8.5 GiB free (took 7,544 MiB) | 04:03 | 22.2 / 7.1 / 4.5 GiB | 953 MiB + the hold |
+
+**Reading** (read tok/s, wait; higher and shorter are better):
+
+| Session | 23,400-token agent prompt | ~33K tokens | ~62K tokens |
+|---|---:|---:|---:|
+| L0xRE, full card | 3,338 (7.0 s) | 3,344 (9.9 s) | 3,168 (19.7 s) |
+| llama.cpp, full card | 2,161 (10.8 s) | 2,203 (15.0 s) | 2,209 (28.2 s) |
+| L0xRE, 10 GB profile | 2,788 (8.4 s) | 2,771 (11.9 s) | not run |
+
+**Writing** (average write / total tok/s over the six tasks; per task with reasoning off: prose, code, JSON, edit, game,
+agent):
+
+| Session | Reasoning off | Reasoning on | Per task, off | Then (12-21 / 00:54) |
+|---|---:|---:|---|---|
+| L0xRE, full card | 94 / 89 | 77 / 74 | 46, 98, 93, 117, 101, 108 | 92 / 87, 79 / 77 |
+| llama.cpp, full card | **119 / 110** | 96 / 94 | 74, 122, 127, 139, 125, 127 | 108 / 99, 103 / 99 |
+| L0xRE, 10 GB profile | 70 / 66 | 60 / 58 | 37, 73, 72, 85, 74, 80 | 70 / 67, 61 / 59 |
+
+Every game parsed except one of llama.cpp's three with reasoning on.
+
+**The SSD.**
+
+| Session | File reads, KiB per generated token | Hard faults × 4 KiB, per token | Page file during tests | Verdict | Drive read during tests (every program) |
+|---|---:|---:|---:|---|---:|
+| L0xRE, full card | 0.0 | **28.0** | −57 MiB | **fails** (unexplained reads) | 54.5 GiB |
+| llama.cpp, full card | 0.0 | 0.0 | −56 MiB | passes | 20.9 GiB |
+| L0xRE, 10 GB profile | 0.9 | **29.3** | +4 MiB | **fails** (unexplained reads) | 65.3 GiB |
+
+Reading long prompts took almost no faults (0.17 and 0.49 KiB per prompt token for L0xRE).
+
+L0xRE's ~28–30 KiB per generated token is about what Basalt reads from its n-gram table on the SSD (22–31 KiB), so these
+are most likely the table's rows coming in through the mapping (inferred). Both servers' `--help` (b13569 and L0xRE
+v0.1.8.2) say why: `--lazy-mode` defaults to `auto`, "on, but only for tensors larger than 4 GiB", and `on` reads "the
+rows of such tensors from disk on demand instead of keeping them resident (requires mmap)". The table is 10.7 GiB.
+LANDSCAPE's note that `--load-mode none` without `--lazy-mode` keeps the table in RAM was wrong for these builds.
+
+llama.cpp read nothing, but it ran right after L0xRE on the same file, and its free RAM fell 9.8 GiB during the tests with
+no file reads and no hard faults. Pages already in Windows' file cache come in as soft faults, which don't touch the SSD.
+So llama.cpp most likely took the table's pages L0xRE had just read (inferred). The 10 GB-profile L0xRE run came after
+llama.cpp, but its load (15.1 GiB of RAM) left 7.1 GiB free, too little to keep the cached table, and it faulted as
+L0xRE did cold. Under memory pressure the cache shrinks and the reads come back.
+
+So: L0xRE's no-SSD passes (B-291, B-321) don't hold, and on a 10 GB card no measured Qwen4 setup keeps the SSD out.
+llama.cpp's pass is a warm-cache pass. `gguf-cold` (queued) reads Basalt's 33 GB pack through the cache first, then runs
+llama.cpp cold, then llama.cpp and L0xRE with `--lazy-mode off`, which should read the table once at load and keep it in
+RAM (10.7 GiB more at start: about 20 GiB for llama.cpp, 21 for L0xRE on this PC, computed from the RAM taken at load).
+
+The drive read 33.6 GiB more during L0xRE's full-card tests than during llama.cpp's, which took about as long. If all of
+that was L0xRE, it read ~440 KiB per generated token, 16 times its fault count: Windows can read several pages around a
+faulting page of a mapped file (inferred; the drive counter can't name the program).
+
+Files: `console-l0xre-v0.1.8.2-faults.log`, `console-llamacpp-b13569-faults.log`,
+`console-tier-vram8.5-l0xre-ncm32-faults.log`, the server logs and `volume-watch.tsv` in
+[2026-12-21-basalt-010](benchmarks/2026-12-21-basalt-010/).
+
 ## 2026-12-22 (03:28): Basalt v0.10.0 with reasoning on, run again: AIME 2025 29 of 30, HumanEval 158 of 164 by a fixed grader
 
 **Question.** On 2026-12-21 (17:14, B-305) v0.10.0's AIME run with reasoning on stopped after 13 problems at Basalt's
