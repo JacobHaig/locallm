@@ -31,6 +31,12 @@ budget   `--resident-budget-gib N` caps Basalt's RAM copy and leaves the guard a
          that worth? Then on `million`'s capped at 10: in `million` v0.10.0 filled 13.0 GiB (v0.8.0 7.2), and the guard refused its
          1M-token prompt with 1.6 GiB free, where v0.8.0 finished at 11,488 read tok/s. The first capped start (15:58) ran
          when everything from 15:47 on was slow, cause unknown, so capped and uncapped starts alternate.
+cap      The cap on `daily` before it goes into the preset: two more alternating pairs, then a pair with RAM held at 17 GiB
+         available, where Basalt's own copy may already be smaller than the cap. Does it still start, page-lock and keep
+         every expert off the SSD?
+recall   60 records copied back out of ~135K and ~556K-token prompts, 8 runs each, v0.10.0 against v0.7.3. On 2026-12-22 v0.8.0
+         and v0.10.0 lost whole blocks of 20 records at ~556K in 5 of 6 runs (v0.7.3: 14 of 28), and no version after
+         v0.7.3 had this test at ~135K, the user's prompt size. Before v0.7.3 is removed.
 loops    Main's 3D game 40 times on `daily`'s setup, reasoning off, as v0.10.0 ran on 2026-12-21 (0 of 40 looped): in main's first
          `daily` start one game of three repeated three lines 268 times, to the 16,384-token limit.
 """
@@ -138,12 +144,28 @@ def budget():
                "--workloads", "code", "--prefill", "131072,524288,950000", "--longctx", "524288", gib=19)
 
 
+def cap():
+    for i in (1, 2):
+        for name, flag in (("nocap", ""), ("cap", " --resident-budget-gib 11.5")):
+            matrix(f"{name}-{i}", "nvfp4:long", "v0.10.0", f"-{name}-{i}", SAFE + flag, *TASKS, *READS, gib=20)
+    for name, flag in (("nocap", ""), ("cap", " --resident-budget-gib 11.5")):
+        matrix(f"{name}-ram17", "nvfp4:long", "v0.10.0", f"-{name}-ram17", SAFE + flag, *TASKS, *READS,
+               "--hold-ram-avail-gib", "17", "--hold-any-engine", gib=17)
+
+
+def recall():
+    for v, runtime in (("v0.10.0", None), ("v0.7.3", "basalt")):
+        matrix(f"recall-{v}", "nvfp4:max", v, "-recall", f"{SAFE} --conversation-cache-min-free-mib 8192", "--workloads", "",
+               "--no-prefill", "--longctx", "131072,524288", "--prefill-runs", "8", gib=19, runtime=runtime)
+
+
 def loops():
     matrix(f"loops-{MAIN}", "nvfp4:long", MAIN, "-loops", SAFE, "--workloads", "game", "--runs", "40", "--reasoning", "off",
            "--no-prefill")
 
 
-STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops, "pin": pin, "budget": budget}
+STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops, "pin": pin, "budget": budget,
+         "cap": cap, "recall": recall}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv

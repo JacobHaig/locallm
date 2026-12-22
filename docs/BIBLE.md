@@ -396,6 +396,9 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-350 | 15:30–15:44 | A larger RAM reserve so v0.10.0 page-locks its copy (queue `pin`), after B-263 / B-349 | `--ram-reserve-mib 2304` twice, 2048 once more | Copy unchanged at 11.76–11.82 GiB and pageable in all three; 575, 573 against 572 write tok/s. Only ~4,096 would shrink it, and Basalt refuses requests under the reserve | NO EFFECT | [BENCHMARKS](BENCHMARKS.md#2026-12-22-1544-basalt-main-431e079-writes-8-faster-than-v0100-on-make-dailys-setup-one-of-its-12-games-looped) | – |
 | B-351 | 15:54–15:58 | Main 431e079's 3D game 40 times (queue `loops`), after B-304 / B-349 | `daily`'s setup, reasoning off, 22.3 GiB available | 1 of 40 repeated itself to the 16,384-token limit (v0.10.0: 0 of 40). 2 of 46 with the `daily` starts against 0 of 55, which can be chance (p = 0.20). Median 449 write tok/s, slow for main: 228 MiB of VRAM free and a slower CPU test at load, cause not found | NOT ADOPTED: `daily` stays on v0.10.0 | [BENCHMARKS](BENCHMARKS.md#2026-12-22-1603-main-looped-in-1-of-40-games-at-1m-context-v080-finishes-a-1015621-token-prompt-and-v0100-is-refused-to-repeat) | the next Basalt release: 40 games before it becomes `daily` |
 | B-352 | 15:44–15:54 | v0.10.0 against v0.8.0 at 1M context (queue `million`), after B-347 | `make million`'s setup, one start each, 21.4 / 20.4 GiB available | v0.10.0: ~556K at 16,591 read tok/s (33.5 s), then the 1M prompt refused at 1.6 GiB free. v0.8.0: 15,605 (35.6 s), 1M at 11,488 (88 s), recall at 556K 33% and 98%; 375 GiB read from the drive over the reads. v0.10.0 holds 13.0 GiB of experts in RAM, v0.8.0 7.2 | OPEN: repeat, with and without `--resident-budget-gib 10` | [BENCHMARKS](BENCHMARKS.md#2026-12-22-1603-main-looped-in-1-of-40-games-at-1m-context-v080-finishes-a-1015621-token-prompt-and-v0100-is-refused-to-repeat) | queue `budget` |
+| B-353 | 15:58–16:24 | v0.10.0's RAM copy capped so it page-locks (queue `budget`), after B-180 / B-350 | `daily`'s setup, `--resident-budget-gib 11.5` against none, five alternating starts, 22.1–23.1 GiB available, in the PC's slow period | Copy 11.50 GiB, page-locked all three times (uncapped 11.86, 12.01, never). **556 / 528** against 522 / 498 write / total tok/s off (+6%), 434 / 418 against 407 / 383 on; 135K read 6.51 s against 6.95; same SSD reads | BETTER; goes into `daily` if the `cap` step agrees, with 17 GiB available too | [BENCHMARKS](BENCHMARKS.md#2026-12-22-1638-capped-at-115-gib-v0100s-ram-copy-page-locks-and-writes-6-faster-v0100-finishes-1m-context-long-prompt-recall-on-it-is-untested-at-135k) | queue `cap` |
+| B-354 | 16:24–16:38 | v0.10.0 at 1M context again (queue `budget`), closes B-352 | `make million`'s setup, copy capped at 10 GiB and uncapped, one start each, 22.9 / 22.5 GiB available | Both finish 1,015,621 tokens: 98.2 s capped, 91.6 s uncapped (v0.8.0 88.4). ~556K 33.0 / 32.0 s (35.6), 135K 6.1 / 6.1 s (6.6). Free RAM at the end 3,578 / 2,291 MiB. The drive read 15.8 / 8.4 GiB (v0.8.0 375): the re-reads come from Windows' file cache (97.6–99.1% hits) | BETTER than v0.8.0 up to ~556K and on the SSD; `million` moves to it, capped, if `recall` finds no loss | [BENCHMARKS](BENCHMARKS.md#2026-12-22-1638-capped-at-115-gib-v0100s-ram-copy-page-locks-and-writes-6-faster-v0100-finishes-1m-context-long-prompt-recall-on-it-is-untested-at-135k) | queue `recall` |
+| B-355 | 16:38 | Long-prompt recall, all runs tallied, corrects B-141 / B-151 as quoted | The 60-record copy test, NVFP4 KV, every run saved | ~135K: v0.7.3 94% mean, 2 of 11 runs lost the middle 20 records. ~556K: v0.7.3 77% mean over 28 runs (the "~98%" quoted here was the median of 15), v0.8.0 and v0.10.0 59% over 6 (p = 0.15 for more failed runs). Nothing after v0.7.3 was tested at ~135K | CORRECTED; OPEN on v0.10.0 | [BENCHMARKS](BENCHMARKS.md#2026-12-22-1638-capped-at-115-gib-v0100s-ram-copy-page-locks-and-writes-6-faster-v0100-finishes-1m-context-long-prompt-recall-on-it-is-untested-at-135k) | queue `recall`: 8 runs per size on v0.10.0 and v0.7.3 |
 
 ## Index by subject
 
@@ -447,7 +450,7 @@ IDs can appear under more than one subject.
 - Prompt chunk (`--prefill`): B-079, B-080, B-084 (24K / 32K), B-100 (8K vs 16K at 16.5 GiB), B-101 (auto), B-102 (`auto:16384`), B-118 (18.0 GiB), B-119 (rule at 19.6), B-145 (19.5 GiB), B-148 (19.0 GiB), B-149 (rule at 19.0), B-181 (4K / 6K), B-182.
 - Prompt-chunk CPU share (`--prefill-cpu-share`): B-078.
 - RAM reserve (`--ram-reserve-mib`): B-072 (1024), B-085 (3072), B-086 (4096), B-088 (rule above 19.6 GiB), B-156 (2048 at 839K).
-- RAM-copy cap (`--resident-budget-gib`): B-180, B-352 (to let v0.10.0 finish 1M, queued).
+- RAM-copy cap (`--resident-budget-gib`): B-180, B-352, B-353 (`daily`, +6% writing), B-354 (1M).
 - `--vision off`: B-069, B-070, B-071, B-080.
 - CPU pool (`--pool-workers`, `--pool-affinity`): B-107, B-108, B-132, B-134, B-195.
 - Verify window (`--spec`): B-109, B-110, B-121, B-190, B-191.
@@ -485,7 +488,7 @@ IDs can appear under more than one subject.
 ### Long context
 
 - Reading 259K to 1M: B-031, B-041, B-138.
-- Writing and recall: B-140, B-141, B-142, B-143, B-146, B-147, B-150, B-151, B-152, B-154, B-156, B-158.
+- Writing and recall: B-140, B-141, B-142, B-143, B-146, B-147, B-150, B-151, B-152, B-154, B-156, B-158, B-354, B-355 (all runs tallied).
 - Free RAM and the RAM copy at long context: B-152, B-156, B-157, B-217.
 
 ### Tooling

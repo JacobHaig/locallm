@@ -37,7 +37,7 @@ measures better at equal accuracy.
 | Writing on Basalt main 8a71034 (built here) | prose 214 · code 423 · JSON 538 · edit 758 · game 452: 1–10% faster, same answers | 2026-12-14 10:25 / 11:04 |
 | Prompt reading | ~16,000 tok/s at 23K and 135K; 19,259 at 135K with 19.5 GiB free; 5,643 at 1.02M (`max`) | Progress table |
 | Accuracy (right answers) | GSM8K / HumanEval 93–99%, MATH-500 93–94%, AIME 2025 12–14 / 30 with reasoning off; MATH-500 99%, AIME 27–29 / 30 with it on; every mode the same within noise | 2026-12-14 evals |
-| Long context | exact recall to 135K, ~98% at 556K, then falls (82% at 697K, a median 65% at 839K, a third at 1.02M) | 2026-12-14 02:25 – 03:58 |
+| Long context | v0.7.3, mean recall: exact at 33K, 94% at 135K (2 of 11 runs lost a block), 77% at 556K, 59% at 839K, a third at 1.02M; v0.10.0 being measured | 2026-12-22 16:38 |
 | Where the time goes | a decode window is ~10–12 ms, 82–84% of it the GPU's verify pass; the CPU-held experts cost ~10% | 2026-12-14 01:21 |
 | What limits it most | free RAM at start (every expert in RAM only from ~16 GiB available) and VRAM held by the desktop and apps (~1–2 GB) | TUNING §1, §1b |
 
@@ -98,7 +98,9 @@ gmake queue                  # all of it; gmake queue ONLY=strict runs one part 
 | 2 | `strict`: main against v0.10.0 on `make strict`'s setup (STQ 2.5, table in RAM, 4K chunks), two starts each | is main faster without the SSD? | **done**: +2–3% writing, same reading and accuracy (B-348) |
 | 3 | `daily`: the same on `make daily`'s setup (NVFP4) | is main faster for everyday use? | **done**: +8% writing, but one of 12 games looped (B-349); 1 of 40 in `loops` (B-351): stays on v0.10.0 |
 | 4 | `llamacpp`: b13633 against b13569, the table in RAM at 21.5 GiB available | the GGUF setup that passes the no-SSD check, and the 3080's engine | queued; skipped below 22 GiB available |
-| 5 | `million`: v0.10.0 against v0.8.0 at 1M context | the last preset on v0.8.0; if v0.10.0 holds up, v0.8.0 goes (B-347) | v0.10.0 refused the 1M prompt; again with its RAM copy capped (`budget`, B-352) |
+| 5 | `million`: v0.10.0 against v0.8.0 at 1M context | the last preset on v0.8.0; if v0.10.0 holds up, v0.8.0 goes (B-347) | v0.10.0 refused the 1M prompt once (B-352) and finished it twice since, capped and uncapped (B-354) |
+| 6 | `budget`, `cap`: `daily` with v0.10.0's RAM copy capped at 11.5 GiB so it page-locks | the likely reason main is faster on the same PC | **`budget` done**: +6% writing (B-353); `cap` repeats it, and at 17 GiB available |
+| 7 | `recall`: 60 records copied back from ~135K and ~556K tokens, v0.10.0 against v0.7.3, 8 runs each | never tested after v0.7.3 at the user's prompt size (B-355); before v0.7.3 is removed | queued |
 
 The 2026-12-21 queue (`docs/benchmarks/2026-12-21-basalt-010/queue.py`, all done):
 

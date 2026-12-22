@@ -26,6 +26,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@v0.10.0-reserve2304-2 | on | 411 | 399 | 6/6 | **no**: lookup table (29 KiB/token) |
 | nvfp4:long@v0.10.0-budget11.5-1 | off | 531 | 503 | 6/6 | **no**: lookup table (31 KiB/token) |
 | nvfp4:long@v0.10.0-budget11.5-1 | on | 397 | 386 | 6/6 | **no**: lookup table (31 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2048-4 | off | 513 | 490 | 6/6 | **no**: lookup table (32 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2048-4 | on | 373 | 357 | 6/6 | **no**: lookup table (32 KiB/token) |
+| nvfp4:long@v0.10.0-budget11.5-2 | off | 554 | 526 | 6/6 | **no**: lookup table (31 KiB/token) |
+| nvfp4:long@v0.10.0-budget11.5-2 | on | 430 | 420 | 6/6 | **no**: lookup table (31 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2048-5 | off | 531 | 505 | 6/6 | **no**: lookup table (29 KiB/token) |
+| nvfp4:long@v0.10.0-reserve2048-5 | on | 441 | 408 | 6/6 | **no**: lookup table (29 KiB/token) |
+| nvfp4:long@v0.10.0-budget11.5-3 | off | 583 | 555 | 6/6 | **no**: lookup table (30 KiB/token) |
+| nvfp4:long@v0.10.0-budget11.5-3 | on | 475 | 449 | 6/6 | **no**: lookup table (30 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -53,6 +61,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@v0.10.0-reserve2304-2 | on | 274 | 378 | 469 | 483 | 413 | 4571 (2828) | 10s | 3/3 | 94 / 215 |
 | nvfp4:long@v0.10.0-budget11.5-1 | off | 241 | 471 | 575 | 838 | 490 | 2309 (0) | 5s | 3/3 | 92 / 210 |
 | nvfp4:long@v0.10.0-budget11.5-1 | on | 262 | 373 | 430 | 531 | 390 | 2749 (1089) | 7s | 3/3 | 95 / 209 |
+| nvfp4:long@v0.10.0-reserve2048-4 | off | 253 | 465 | 553 | 795 | 477 | 2682 (0) | 6s | 3/3 | 94 / 197 |
+| nvfp4:long@v0.10.0-reserve2048-4 | on | 239 | 332 | 392 | 547 | 335 | 4795 (3441) | 15s | 3/3 | 95 / 210 |
+| nvfp4:long@v0.10.0-budget11.5-2 | off | 257 | 510 | 571 | 794 | 539 | 2615 (0) | 5s | 3/3 | 92 / 212 |
+| nvfp4:long@v0.10.0-budget11.5-2 | on | 283 | 358 | 480 | 659 | 387 | 4271 (2716) | 11s | 3/3 | 96 / 218 |
+| nvfp4:long@v0.10.0-reserve2048-5 | off | 250 | 416 | 609 | 809 | 494 | 2094 (0) | 4s | 3/3 | 88 / 205 |
+| nvfp4:long@v0.10.0-reserve2048-5 | on | 268 | 362 | 503 | 670 | 396 | 4281 (2660) | 11s | 3/3 | 93 / 209 |
+| nvfp4:long@v0.10.0-budget11.5-3 | off | 279 | 513 | 625 | 879 | 564 | 2497 (0) | 5s | 3/3 | 93 / 219 |
+| nvfp4:long@v0.10.0-budget11.5-3 | on | 287 | 366 | 557 | 759 | 439 | 4738 (3178) | 10s | 3/3 | 95 / 219 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -82,6 +98,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:long@v0.10.0-reserve2304-2 | on | 23,398 | 20,872 | 447 | 424 | 153 | 1.1s | 25s | 9365 (5727) | 2/3 |
 | nvfp4:long@v0.10.0-budget11.5-1 | off | 23,400 | 19,441 | 567 | 473 | 473 | 1.2s | 7s | 3446 (0) | 3/3 |
 | nvfp4:long@v0.10.0-budget11.5-1 | on | 23,400 | 19,562 | 398 | 376 | 169 | 1.2s | 21s | 7949 (4379) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2048-4 | off | 23,402 | 18,629 | 535 | 448 | 448 | 1.3s | 8s | 3409 (0) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2048-4 | on | 23,399 | 19,259 | 392 | 366 | 157 | 1.2s | 18s | 7097 (3509) | 3/3 |
+| nvfp4:long@v0.10.0-budget11.5-2 | off | 23,400 | 21,855 | 654 | 542 | 542 | 1.1s | 6s | 3630 (0) | 3/3 |
+| nvfp4:long@v0.10.0-budget11.5-2 | on | 23,400 | 20,151 | 415 | 398 | 131 | 1.2s | 29s | 11668 (8054) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2048-5 | off | 23,401 | 20,994 | 607 | 518 | 518 | 1.1s | 8s | 3832 (0) | 3/3 |
+| nvfp4:long@v0.10.0-reserve2048-5 | on | 23,400 | 20,717 | 445 | 422 | 193 | 1.1s | 20s | 8374 (4236) | 3/3 |
+| nvfp4:long@v0.10.0-budget11.5-3 | off | 23,400 | 21,940 | 639 | 545 | 545 | 1.1s | 7s | 3700 (0) | 3/3 |
+| nvfp4:long@v0.10.0-budget11.5-3 | on | 23,399 | 21,546 | 444 | 422 | 191 | 1.1s | 22s | 9034 (5103) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -115,12 +139,28 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:max@v0.8.0-million | 1,015,621 | 11,488 | 11,551 | 88.4s |
 | nvfp4:long@v0.10.0-budget11.5-1 | 32,970 | 18,999 | 19,701 | 1.7s |
 | nvfp4:long@v0.10.0-budget11.5-1 | 135,186 | 20,116 | 20,409 | 6.7s |
+| nvfp4:long@v0.10.0-reserve2048-4 | 32,968 | 17,569 | 17,951 | 1.9s |
+| nvfp4:long@v0.10.0-reserve2048-4 | 135,185 | 17,565 | 17,768 | 7.7s |
+| nvfp4:long@v0.10.0-budget11.5-2 | 32,970 | 20,545 | 21,187 | 1.6s |
+| nvfp4:long@v0.10.0-budget11.5-2 | 135,183 | 20,339 | 20,666 | 6.7s |
+| nvfp4:long@v0.10.0-reserve2048-5 | 32,971 | 21,497 | 22,108 | 1.5s |
+| nvfp4:long@v0.10.0-reserve2048-5 | 135,185 | 21,807 | 22,061 | 6.2s |
+| nvfp4:long@v0.10.0-budget11.5-3 | 32,971 | 22,190 | 22,988 | 1.5s |
+| nvfp4:long@v0.10.0-budget11.5-3 | 135,185 | 22,000 | 22,378 | 6.1s |
+| nvfp4:max@v0.10.0-million-budget10 | 135,185 | 22,027 | 22,206 | 6.1s |
+| nvfp4:max@v0.10.0-million-budget10 | 555,537 | 16,832 | 16,955 | 33.0s |
+| nvfp4:max@v0.10.0-million-budget10 | 1,015,621 | 10,341 | 10,382 | 98.2s |
+| nvfp4:max@v0.10.0-million-2 | 135,185 | 22,294 | 22,518 | 6.1s |
+| nvfp4:max@v0.10.0-million-2 | 555,536 | 17,381 | 17,510 | 32.0s |
+| nvfp4:max@v0.10.0-million-2 | 1,015,621 | 11,084 | 11,127 | 91.6s |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 
 | Config | Prompt tokens | read tok/s | TTFT | write tok/s (client) | server | drafts accepted | tokens | recall (median) | each run | by place, all runs (10% / 50% / 90%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
 | nvfp4:max@v0.8.0-million | 555,529 | 14,680 | 37.8s | 459 | 454 | 87% | 1563 | 66% | 33% 98% | 48% / 50% / 100% |
+| nvfp4:max@v0.10.0-million-budget10 | 555,715 | 16,533 | 33.6s | 550 | 542 | 90% | 1565 | 48% | 30% 65% | 92% / 0% / 50% |
+| nvfp4:max@v0.10.0-million-2 | 555,595 | 16,500 | 33.8s | 623 | 616 | 92% | 1564 | 62% | 63% 62% | 48% / 90% / 50% |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 

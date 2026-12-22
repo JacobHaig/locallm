@@ -135,8 +135,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   rest. So more VRAM can buy at most ~10% writing. Other pool sizes lose exactly that wait (8 workers queue, 23 add
   ~40 µs per layer). `--profile` prints nothing for single requests (multi-slot batch path only).
 - Long context (`matrix.py --longctx`, BENCHMARKS 2026-12-14 02:25 / 02:41): copying 60 hashed records back is exact
-  to 135K, ~98% at 556K (NVFP4 or int8 KV alike; int8 is much slower), 82% at 697K (97% or 67%, 4 runs), a median
-  65% at 839K (10 runs; the oldest span lost first), a third at 1.02M. Basalt's idle slot keeps the last conversation in RAM even with its conversation cache off, and the next long read can hit the RAM guard: pass
+  at 33K and loses whole blocks of 20 records from ~135K on (v0.7.3: mean 94% at 135K, 2 of 11 runs lost the middle block; 77% at 556K,
+  28 runs, NVFP4 or int8 KV alike, int8 much slower; 82% at 697K; 59% at 839K; a third at 1.02M; BIBLE B-355). Basalt's idle slot keeps the last conversation in RAM even with its conversation cache off, and the next long read can hit the RAM guard: pass
   `--conversation-cache-min-free-mib 8192` when sending long prompts back to back. Answers in `longctx/` carry the
   prompt's seed (`bench.longctx_record` rebuilds any record); the model sometimes writes all records on one line.
   Writing at 500K+ needs free RAM: a long prompt's KV takes expert-cache slots whose experts then come from Basalt's

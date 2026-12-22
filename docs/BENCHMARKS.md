@@ -78,6 +78,74 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (16:38): capped at 11.5 GiB, v0.10.0's RAM copy page-locks and writes 6% faster; v0.10.0 finishes 1M context; long-prompt recall on it is untested at ~135K
+
+**In short.** `--resident-budget-gib 11.5` makes v0.10.0's RAM copy of the experts small enough for the driver to page-lock on `make daily`'s
+setup: 556 / 528 against 522 / 498 write / total tok/s with reasoning off, over five alternating starts. v0.10.0 also finishes a
+1,015,621-token prompt, twice, and the drive read 8–16 GiB over the long prompts where v0.8.0's run read 375. Copying records back
+from ~556K tokens failed in whole blocks on every version, v0.7.3 included, and no version after v0.7.3 has had that test at ~135K tokens. Both
+are queued (`cap`, `recall`) before a preset changes or a version is removed.
+
+**How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token; write tok/s = (output tokens − 1) ÷ seconds from
+first to last; total tok/s = output ÷ the whole request. Averages are over the six tasks. Higher is better; for seconds, lower. Recall is
+the share of 60 records copied back exactly from a long prompt: 20 each from 10%, 50% and 90% of the way in.
+
+**Inputs.** Queue step `budget` ([queue.py](benchmarks/2026-12-22-basalt-main/queue.py)), Basalt v0.10.0, NVFP4 pack, `--ram-reserve-mib 2048`, 16K
+chunks, the n-gram table on the SSD. `daily`: 262,144-token context, 22.1–23.1 GiB available, 1,073–1,269 MiB of VRAM in use before
+the starts. 1M: 1,048,576 tokens, `--conversation-cache-min-free-mib 8192`, 22.9 GiB available with the cap and 22.5 without.
+
+**The cap on `daily`'s setup**, in time order. The PC was in the slow period that began about 15:47 (16:03 section) and sped up again during the test.
+
+| Start | RAM copy | Page-locked | Off: write / total tok/s | On: write / total tok/s | ~32K prompt, read tok/s | 135,185-token prompt, read tok/s (wait) |
+|---|---:|---|---:|---:|---:|---:|
+| 15:58, cap 11.5 | 11.50 GiB | yes | 531 / 503 | 397 / 386 | 18,999 | 20,116 (6.72 s) |
+| 16:05, no cap | 11.86 GiB | no | 513 / 490 | 373 / 357 | 17,569 | 17,565 (7.70 s) |
+| 16:10, cap 11.5 | 11.50 GiB | yes | 554 / 526 | 430 / 420 | 20,545 | 20,339 (6.65 s) |
+| 16:16, no cap | 12.01 GiB | no | 531 / 505 | 441 / 408 | 21,497 | 21,807 (6.20 s) |
+| 16:20, cap 11.5 | 11.50 GiB | yes | 583 / 555 | 475 / 449 | 22,190 | 22,000 (6.15 s) |
+| **mean, cap** | | | **556 / 528** | **434 / 418** | 20,578 | 20,818 (6.51 s) |
+| **mean, no cap** | | | 522 / 498 | 407 / 383 | 19,533 | 19,686 (6.95 s) |
+
+- The order (cap, none, cap, none, cap) cancels a steady drift, so +6% writing with reasoning off is the estimate. It is the size of the 4.5–8.5% a
+  pageable copy cost on v0.7.3 (TUNING §1d). Reasoning on is sampled, so its +7% is rougher.
+- The log says the GPU's cache leaves 6.65–6.85 GiB of experts for RAM; the rest of the 11.5 GiB is room for the slots a prompt borrows. So
+  the cap leaves ~4.7 GiB before an expert would have to live on the SSD. SSD reads were the same with and without it: 29–32 KiB per generated
+  token, the n-gram table.
+
+**Reading at 1M context** (read tok/s, mean of 2 runs, and the wait). v0.8.0 is the 15:47 start.
+
+| Prompt | v0.10.0, cap 10 GiB (16:24) | v0.10.0, no cap (16:31) | v0.8.0 (15:47) |
+|---|---:|---:|---:|
+| 135,185 tokens | 22,027 (6.1 s) | 22,294 (6.1 s) | 20,615 (6.6 s) |
+| 555,537 tokens | 16,832 (33.0 s) | **17,381 (32.0 s)** | 15,605 (35.6 s) |
+| 1,015,621 tokens | 10,341 (98.2 s) | 11,084 (91.6 s) | **11,488 (88.4 s)** |
+| Lowest free RAM noted (at the end) | 3,578 MiB | 2,291 MiB | 3,333 MiB |
+| Read from the drive over the long prompts | 15.8 GiB | 8.4 GiB | 374.5 GiB |
+
+- Uncapped, v0.10.0 got through 1M this time with 2,291 MiB free at the end, 243 above the guard that refused it at 15:46. The cap costs 7% of the 1M
+  reading speed and leaves 1.3 GiB more.
+- **The re-reads came from RAM.** The server's own counter shows 2,141 GiB read with the cap and 536 without, against 15.8 and 8.4 GiB from the drive. Sampled for
+  32 s during the uncapped 1M read, it made 1,520–1,775 file reads a second and Windows' cache manager counted as many cached
+  reads (async), at 97.6–99.1% hits, while the drive read 0–37 MB/s.
+
+**Writing at 1M context.** Code: 503 write tok/s off and 390 on with the cap, 453 and 361 without, 400 and 301 on v0.8.0 (one start each). Copying 60
+records back from ~555,600 tokens: 506 and 595 with the cap, 601 and 645 without.
+
+**Recall from long prompts, every NVFP4-KV run so far.** A failed block is wrong from end to end, not in a digit or two.
+
+| Prompt | Version | Runs | Mean recall | Blocks of 20 lost (more than half wrong) |
+|---|---|---:|---:|---:|
+| ~33K tokens | v0.7.3 | 11 | 100% | 0 of 33 |
+| ~135K tokens | v0.7.3 | 11 | 94% | 2 of 33, both the middle block |
+| ~135K tokens | v0.8.0, v0.10.0 | 0 | not measured | – |
+| ~556K tokens | v0.7.3 | 28 | 77% | 18 of 84 |
+| ~556K tokens | v0.8.0 | 2 | 66% | 2 of 6 |
+| ~556K tokens | v0.10.0 | 4 | 55% | 5 of 12 |
+
+**Correction.** This repo has said recall is "exact to 135K, ~98% at 556K". 98% is the median of the 15 runs of 2026-12-14 02:41–03:07; the mean of all 28 is 77%, and
+two of 11 runs at ~135K lost their middle block. The newer versions' 5 failed runs of 6 against v0.7.3's 14 of 28 can be chance (p = 0.15, Fisher,
+one-sided). `recall` runs both sizes 8 times each on v0.10.0 and v0.7.3.
+
 ## 2026-12-22 (16:03): main looped in 1 of 40 games; at 1M context v0.8.0 finishes a 1,015,621-token prompt and v0.10.0 is refused (to repeat)
 
 **In short.** Basalt main 431e079 wrote `make daily`'s 3D game 40 times and repeated itself to the 16,384-token limit once; v0.10.0 did in 0 of
