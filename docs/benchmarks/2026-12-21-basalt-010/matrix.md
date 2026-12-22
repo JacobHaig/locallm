@@ -68,6 +68,13 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | llamacpp:h2h@b13569-vram8.5-ncm32 | on | 73 | 70 | 6/6 | **no**: paging (0 KiB/token) |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | off | 70 | 67 | 6/6 | yes (1 KiB/token) |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | on | 61 | 59 | 6/6 | yes (1 KiB/token) |
+| flyx:h2h@v0.4.1-2 | off | 129 | 115 | 6/6 | not measured |
+| rstrata:h2h@v1.8.8 | off | 147 | 140 | 6/6 | **no**: paging (0 KiB/token) |
+| rstrata:h2h@v1.8.8 | on | 130 | 126 | 6/6 | **no**: paging (0 KiB/token) |
+| rstrata:h2h@v1.8.7 | off | 151 | 143 | 6/6 | yes (0 KiB/token) |
+| rstrata:h2h@v1.8.7 | on | 135 | 132 | 6/6 | yes (0 KiB/token) |
+| rstrata:h2h@v1.8.5 | off | 151 | 144 | 6/6 | yes (0 KiB/token) |
+| rstrata:h2h@v1.8.5 | on | 134 | 130 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -137,6 +144,13 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | llamacpp:h2h@b13569-vram8.5-ncm32 | on | 49 | 59 | 74 | 90 | 81 | 2940 (-) | 37s | 3/3 | 28 / 94 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | off | 37 | 73 | 72 | 85 | 73 | 2542 (0) | 33s | 3/3 | 21 / 85 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | on | 38 | 54 | 75 | 78 | 59 | 4768 (3268) | 82s | 3/3 | 21 / 86 |
+| flyx:h2h@v0.4.1-2 | off | 97 | 101 | 132 | 191 | 124 | 2161 (-) | 18s | 3/3 | 58 / 109 |
+| rstrata:h2h@v1.8.8 | off | 122 | 142 | 161 | 173 | 142 | 2095 (-) | 15s | 3/3 | 64 / 147 |
+| rstrata:h2h@v1.8.8 | on | 112 | 121 | 139 | 145 | 128 | 4684 (-) | 36s | 3/3 | 68 / 151 |
+| rstrata:h2h@v1.8.7 | off | 125 | 144 | 167 | 176 | 142 | 2095 (-) | 15s | 3/3 | 65 / 149 |
+| rstrata:h2h@v1.8.7 | on | 112 | 129 | 132 | 163 | 133 | 4813 (-) | 36s | 3/3 | 68 / 155 |
+| rstrata:h2h@v1.8.5 | off | 126 | 144 | 166 | 174 | 145 | 2095 (-) | 15s | 3/3 | 66 / 153 |
+| rstrata:h2h@v1.8.5 | on | 120 | 135 | 135 | 143 | 130 | 3489 (-) | 27s | 3/3 | 68 / 154 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -208,6 +222,13 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | llamacpp:h2h@b13569-vram8.5-ncm32 | on | 23,401 | 1,537 | 85 | 74 | 74 | 15.2s | 141s | 10488 (-) | 1/3 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | off | 23,400 | 2,780 | 80 | 68 | 68 | 8.4s | 58s | 3581 (0) | 3/3 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | on | 23,400 | 2,771 | 62 | 59 | 29 | 8.4s | 172s | 10165 (5247) | 3/3 |
+| flyx:h2h@v0.4.1-2 | off | 23,399 | 5,372 | 131 | 111 | 111 | 4.4s | 28s | 3158 (-) | 3/3 |
+| rstrata:h2h@v1.8.8 | off | 23,400 | 2,713 | 143 | 106 | 106 | 8.6s | 37s | 3596 (-) | 3/3 |
+| rstrata:h2h@v1.8.8 | on | 23,399 | 3,029 | 134 | 118 | 118 | 7.7s | 72s | 8633 (-) | 3/3 |
+| rstrata:h2h@v1.8.7 | off | 23,401 | 3,097 | 151 | 113 | 113 | 7.6s | 29s | 3187 (-) | 3/3 |
+| rstrata:h2h@v1.8.7 | on | 23,399 | 3,154 | 139 | 126 | 126 | 7.4s | 65s | 8153 (-) | 3/3 |
+| rstrata:h2h@v1.8.5 | off | 23,400 | 3,001 | 151 | 115 | 115 | 7.8s | 33s | 3767 (-) | 3/3 |
+| rstrata:h2h@v1.8.5 | on | 23,400 | 3,043 | 139 | 126 | 126 | 7.7s | 71s | 9026 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -271,6 +292,15 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-ram-c2048-novision | 135,184 | 4,207 | 4,216 | 32.1s |
 | llamacpp:h2h@b13569-vram8.5-ncm32 | 32,971 | 1,824 | 1,842 | 18.1s |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | 32,969 | 2,782 | 2,789 | 11.9s |
+| rstrata:h2h@v1.8.8 | 3,990 | 3,317 | 3,376 | 1.2s |
+| rstrata:h2h@v1.8.8 | 32,971 | 2,924 | 2,936 | 11.3s |
+| rstrata:h2h@v1.8.8 | 61,299 | 2,921 | 2,932 | 21.0s |
+| rstrata:h2h@v1.8.7 | 3,988 | 2,510 | 2,546 | 1.7s |
+| rstrata:h2h@v1.8.7 | 32,971 | 3,188 | 3,204 | 10.3s |
+| rstrata:h2h@v1.8.7 | 61,297 | 3,091 | 3,102 | 19.8s |
+| rstrata:h2h@v1.8.5 | 3,991 | 3,337 | 3,367 | 1.2s |
+| rstrata:h2h@v1.8.5 | 32,972 | 2,937 | 2,949 | 11.2s |
+| rstrata:h2h@v1.8.5 | 61,298 | 3,021 | 3,032 | 20.3s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
@@ -310,3 +340,9 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | nvfp4:long@v0.10.0-evals | on | humaneval | 153/164 | 93.3% | 611 | 402 | 301 (57) | 0 | 0 |
 | nvfp4:long@v0.10.0-evals | on | math500 | 498/500 | 99.6% | 629 | 491 | 396 (152) | 0 | 0 |
 | nvfp4:long@v0.10.0-evals | on | aime25 | 13/30 | 43.3% | 509 | 397 | 5287 (4624) | 0 | 5 |
+| rstrata:h2h@v1.8.8 | off | math500 | 49/50 | 98.0% | 140 | 124 | 238 (-) | 0 | 0 |
+| rstrata:h2h@v1.8.8 | on | math500 | 50/50 | 100.0% | 142 | 127 | 340 (-) | 0 | 0 |
+| rstrata:h2h@v1.8.7 | off | math500 | 48/50 | 96.0% | 147 | 130 | 248 (-) | 1 | 0 |
+| rstrata:h2h@v1.8.7 | on | math500 | 49/50 | 98.0% | 148 | 137 | 356 (-) | 0 | 0 |
+| rstrata:h2h@v1.8.5 | off | math500 | 48/50 | 96.0% | 146 | 130 | 226 (-) | 1 | 0 |
+| rstrata:h2h@v1.8.5 | on | math500 | 50/50 | 100.0% | 146 | 130 | 339 (-) | 0 | 0 |

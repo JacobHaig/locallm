@@ -55,6 +55,8 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 STQ 2.5** (dense, DFlash 2, int8 KV) · 135,168-token context, 19.1 GiB free; **no SSD reads** | 124 | 275 | 353 | **428** | 293 | 2,562 (26K); 2,097 (107K) | 1.1 GB |
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 30B STQ 3.0** (dense, `--spec 0`, int8 KV) · 160K, **7 GiB of RAM held**; no SSD reads | 70 | 70 | 70 | 69 | 69 | – (see 16:04) | 0.9 GB |
 | 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` live (table in RAM, 4K chunks, vision off) · 256K, 19.8 GiB free; **no SSD reads** | 288 | 611 | 664 | 949 | 626 | 5,694 (33K); 6,366 (135K) | ~1.9 GB |
+| 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` with 16K chunks · 256K, 23.4 GiB free; **no SSD reads** | 296 | 628 | 684 | **977** | 646 | 10,520 (33K); 11,715 (135K) | – |
+| 2026-12-22 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, 24.3 GiB free; page file unchanged, but drive C: read 521 KiB per generated token (mapped GGUF re-read, B-325) | 126 | 144 | 166 | 174 | 145 | 3,001 (23K); 2,937 (33K); 3,021 (61K) | 0.7 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -75,6 +77,73 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-22 (02:14): RustingStrata v1.8.8, v1.8.7 and v1.8.5: ~150 write tok/s on the GGUF, the fastest GGUF engine that leaves the page file alone, but the drive reads ~500 KiB per generated token
+
+**Question.** RustingStrata v1.8.8 came out on 2026-12-21 and v1.8.7's install had failed in the queue (B-322). Does a
+newer version write or read faster than v1.8.5 on this card, and does it keep the SSD out?
+
+**How to read the numbers.** As in the head-to-head of 2026-12-21 12:10: write tok/s per task (median of 3), the average
+over the six tasks as write / total tok/s, read tok/s with the wait to the first token. Higher is better, a shorter wait
+is better. New here: each session from v1.8.7 on also stores what the whole drive C: read and wrote during the tests
+(`disk_in_tests.volume`, `common.volume_io`), beside what the server read itself. The drive figure counts every program;
+the server figure misses pages of a mapped file (B-325).
+
+**Inputs.** `rstrata` step: `matrix.py --configs rstrata:h2h` on the Unsloth UD-IQ4_XS GGUF at 65,536 tokens, the
+runtime's defaults (serve.py `--stack rstrata`). One start each: v1.8.8 at 01:08 (21.1 GiB available, 1.1 GB of VRAM
+in use by other apps), v1.8.7 at 01:31 (24.1 GiB, 0.7 GB), v1.8.5 at 01:55 (24.3 GiB, 0.7 GB). The six tasks with
+reasoning off and on, reads of 3,990, 32,971 and 61,298 tokens, MATH-500's first 50 both ways. The user's apps were open;
+`codebase-memory-mcp` re-indexed this repo now and then (B-324).
+
+**Reading** (read tok/s, wait to the first token):
+
+| Version | 3,990 tokens | 23,400 (agent, reasoning off) | 32,971 | 61,298 |
+|---|---:|---:|---:|---:|
+| v1.8.8 | 3,317 (1.2 s) | 2,713 (8.6 s) | 2,924 (11.3 s) | 2,921 (21.0 s) |
+| v1.8.7 | 2,510 (1.7 s) | 3,097 (7.6 s) | 3,188 (10.3 s) | 3,091 (19.8 s) |
+| v1.8.5 | 3,337 (1.2 s) | 3,001 (7.8 s) | 2,937 (11.2 s) | 3,021 (20.3 s) |
+| L0xRE v0.1.8.2 (B-291) | – | – | 3,047 (10.8 s) | 2,983 |
+| llama.cpp b13569 (B-292) | – | 2,168 | 2,216 (14.9 s) | 2,222 |
+
+**Writing** (write tok/s):
+
+| Version, reasoning | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v1.8.8, off | 122 | 142 | 161 | 173 | 142 | 143 | 147 / 140 |
+| v1.8.7, off | 125 | 144 | 167 | 176 | 142 | 151 | **151 / 143** |
+| v1.8.5, off | 126 | 144 | 166 | 174 | 145 | 151 | **151 / 144** |
+| v1.8.8, on | 112 | 121 | 139 | 145 | 128 | 134 | 130 / 126 |
+| v1.8.7, on | 112 | 129 | 132 | 163 | 133 | 139 | 135 / 132 |
+| v1.8.5, on | 120 | 135 | 135 | 143 | 130 | 139 | 134 / 130 |
+| L0xRE v0.1.8.2, off (B-291) | | | | | | | 92 / 87 |
+| llama.cpp b13569, off (B-292) | 68 | 108 | 108 | 126 | 109 | | 108 / 99 |
+
+The three versions write within 3% of each other: v1.8.8 is no faster on Qwen4 (its release notes name nothing for it).
+Every game parsed (3 of 3 each).
+
+**Accuracy** (MATH-500, first 50): v1.8.8 49 off, 50 on; v1.8.7 48, 49; v1.8.5 48, 50.
+
+**The SSD.** The server's own read counter showed 0.0 KiB per generated token in all three. The page file grew 432 MiB
+in v1.8.8's tests ("paging", a fail), 225 MiB in v1.8.7's and none in v1.8.5's (both under the 256 MiB line, so the old
+check passes them). The drive counter disagrees: during the writing tests drive C: read **66.9 GiB (474 KiB per generated
+token) under v1.8.7 and 65.5 GiB (521 KiB) under v1.8.5**, and wrote 25.9 and 24.1 GiB. During the reads it read 1.1 and
+1.5 GiB (6 and 8 KiB per prompt token). Typeperf during v1.8.8's tests (01:23) showed 11,000–18,000 pages a second coming
+in from hard faults (43–73 MB/s), 1.0–3.8 GB of RAM available and RustingStrata's working set at 19.4 GB; at 01:58 under
+v1.8.5, 2,200 pages a second with an 18.4 GB working set. No page was written to the page file (`Pages Output/sec` 0), and
+no program's own write counter accounts for the 18–26 MiB/s written. Between servers the drive read 5–38 MiB/s
+(`volume-watch.tsv`, six samples).
+
+**What it means.** RustingStrata maps the GGUF and, with ~19 GB of it in its working set beside the user's apps, Windows
+evicts pages and reads them back from the SSD (inferred: the counters are machine-wide; the hard-fault rate and the
+drive's reads move with RustingStrata's run, and its own counter sees none of it). That is weights from the SSD, about
+17× Basalt's n-gram-table reads per token, so it fails the no-SSD rule even where the page file stays put; matrix.py
+doesn't yet class it so. Speed-wise it is the fastest GGUF engine measured here that doesn't grow the page file
+(151 against L0xRE's 92 and llama.cpp's 108 average write tok/s, reasoning off), at under a third of Basalt's. The
+same blind spot may hide such reads in L0xRE's and llama.cpp's passes (B-325): they take the same check next. Where the
+writes come from is open.
+
+Data: `console-rstrata-v1.8.*.log`, `server-rstrata-h2h_v1.8.*.log`, games `games/snake3d-rstrata-h2h_v1.8.*`, `matrix.json`
+(`rstrata:h2h@v1.8.*`), `volume-watch.tsv`, `queue.log`.
 
 ## 2026-12-22 (01:08): `make strict` with 8K and 16K prompt chunks at 23.5 GiB available: a 135K prompt read at 9,349 and 11,715 tok/s, writing 661 / 664; which chunk fits follows free RAM
 
@@ -123,8 +192,9 @@ Neither start refused a request: Basalt had 10.0 GiB free at load at 16K against
 failed at 20.9 GiB and passed at 23.4; 4K passed at 19.8). Computed, roughly, from two starts' logs (~950 copies per GiB of
 Basalt's RAM budget; the budget was 2.61 GiB at 19.8 GiB available and 3.43 at 20.9): 16K needs ~22 GiB available, 8K
 ~19.5, 4K ~18. `make strict` should pick
-its chunk from free RAM at start, as `serve.py` already does for NVFP4; until it does, `make strict ARGS="--prefill
-16384"` with 23 GiB or more available, and the guard stops a start whose chunk doesn't fit.
+its chunk from free RAM at start, as `serve.py` already does for NVFP4. Since 01:21 it does (B-328), more cautiously than
+this estimate (16K from 23 GiB, 8K from 21.5) because starts at the same free RAM differ by 1,000–2,000 copies, and it
+starts again with a smaller chunk when the guard finds one doesn't fit.
 
 Data: `console-strict-c8192.log`, `console-strict-c16384.log`, `strict-c8192-*.json`, `strict-c16384-*.json`, `queue.log`, the 16K start's games `games/snake3d-strict-c16384-run*.py` (the 8K start's were written to the same names and overwritten; `queue.py` now gives each start its own folder).
 
