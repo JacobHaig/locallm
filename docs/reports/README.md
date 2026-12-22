@@ -22,3 +22,4 @@ this index by hand. The dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md)
 | 11 | 2026-12-14 10:29 | [11-2026-12-14-1029.md](11-2026-12-14-1029.md) | [comment](https://github.com/JacobHaig/locallm/pull/1#issuecomment-7704233912) | Report 11: the drafter window with reasoning on; Basalt main built from source |
 | 12 | 2026-12-15 20:45 | [12-2026-12-15-2045.md](12-2026-12-15-2045.md) | – | Report 12: Basalt against its rivals, and where things stand |
 | 13 | 2026-12-21 19:55 | [13-2026-12-21-1955.md](13-2026-12-21-1955.md) | – | Report 13: Basalt v0.10.0 is the daily preset, and what runs without the SSD |
+| 14 | 2026-12-22 06:44 | [14-2026-12-22-0644.md](14-2026-12-22-0644.md) | – | Report 14: `make strict` writes Qwen4 without the SSD, and llama.cpp does too at 18% of its speed |
