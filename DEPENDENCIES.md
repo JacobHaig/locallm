@@ -26,7 +26,8 @@ installed system-wide, and no service or startup task is created.
 | WSL with Ubuntu 24.04 | checking the Linux paths from Windows | no | `wsl --install -d Ubuntu-24.04` | – |
 
 Programs that come with the system and are only read from: `nvidia-smi` (with the driver), `typeperf` (Windows: GPU
-memory per process for `make check`). No system-wide CUDA toolkit is used: the repo downloads the CUDA 13 runtime libraries
+memory per process for `make check` and the VRAM-hold check). The disk counters come from the system without a program:
+Windows' disk-performance query on the volume (no admin) and, on Linux, `/sys/dev/block`. No system-wide CUDA toolkit is used: the repo downloads the CUDA 13 runtime libraries
 it needs, and for source builds the CUDA 13.0.2 compiler as NVIDIA's redistributable archives
 (`<LOCALLM_HOME>/toolchain`).
 
@@ -37,8 +38,8 @@ it needs, and for source builds the CUDA 13.0.2 compiler as NVIDIA's redistribut
 | `basalt` | the release zip (~95 MB) and a pack (NVFP4 34.4 GB, or STQ 28–33 GB) | a Python 3.12 environment from its `uv.lock` (jinja2, numpy, pillow, psutil, pypdf, pyyaml, regex, tqdm and their dependencies); CUDA 13 runtime libraries | RTX 50 series (Blackwell) only |
 | `strata` | its control program (with its own Python) and Balanced pack (34 GB); `strata launch` fetches its engine from Strata's signed feed | none beyond that | RTX 20 series and newer |
 | `llamacpp` | the CUDA 13.5 build and the UD-IQ4_XS GGUF (32 GB) | CUDA 13 runtime libraries | any CUDA 13 card |
-| `betelgeuse` | the GGUF files; the engine is built from source (`make build-betelgeuse`) | git, Visual Studio 2022 Build Tools, CUDA 13.0.2 redistributables | built here for RTX 50 |
-| `rstrata` (RustingStrata), `l0xre` (L0xRE-Runtime) | one archive each, plus the GGUF | NVRTC from the CUDA 13.0.2 redistributables (RustingStrata) | as their releases say |
+| `betelgeuse` | the GGUF files; v0.10.0's engine is built from source (`make build-betelgeuse`); v0.10.1 (the newest pin) is its release zip | source build: git, Visual Studio 2022 Build Tools, CUDA 13.0.2 redistributables; release: CUDA 12.4 runtime in the zip | source build: RTX 50; the release zip holds RTX 30 code that the driver compiles for newer cards at the first start |
+| `rstrata` (RustingStrata), `l0xre` (L0xRE-Runtime) | one program (RustingStrata) or archive (L0xRE: the build for the card's generation, RTX 30 / 40 / 50), plus the GGUF | NVRTC from the CUDA 13.0.2 redistributables (RustingStrata) | as their releases say |
 | `flyx` (FLYX) | one zip (66 MB, `bin/flyx.exe` with the CUDA runtime linked in), plus the GGUF | none | RTX 30 / 40 / 50 (sm_80, sm_89, sm_120) |
 | `qwen4fast` | its binaries and the tag's source (for its server), plus its IQ3_XXS track | a Python 3.12 environment (tokenizers, jinja2) via uv | RTX 30 series and newer |
 
