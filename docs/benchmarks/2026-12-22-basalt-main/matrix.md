@@ -24,6 +24,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@v0.10.0-reserve2048-3 | on | 447 | 436 | 6/6 | **no**: lookup table (29 KiB/token) |
 | nvfp4:long@v0.10.0-reserve2304-2 | off | 573 | 543 | 6/6 | **no**: lookup table (29 KiB/token) |
 | nvfp4:long@v0.10.0-reserve2304-2 | on | 411 | 399 | 6/6 | **no**: lookup table (29 KiB/token) |
+| nvfp4:long@v0.10.0-budget11.5-1 | off | 531 | 503 | 6/6 | **no**: lookup table (31 KiB/token) |
+| nvfp4:long@v0.10.0-budget11.5-1 | on | 397 | 386 | 6/6 | **no**: lookup table (31 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -49,6 +51,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nvfp4:long@v0.10.0-reserve2048-3 | on | 280 | 368 | 506 | 655 | 422 | 3853 (2311) | 10s | 3/3 | 93 / 215 |
 | nvfp4:long@v0.10.0-reserve2304-2 | off | 276 | 491 | 629 | 877 | 540 | 2226 (0) | 4s | 3/3 | 90 / 210 |
 | nvfp4:long@v0.10.0-reserve2304-2 | on | 274 | 378 | 469 | 483 | 413 | 4571 (2828) | 10s | 3/3 | 94 / 215 |
+| nvfp4:long@v0.10.0-budget11.5-1 | off | 241 | 471 | 575 | 838 | 490 | 2309 (0) | 5s | 3/3 | 92 / 210 |
+| nvfp4:long@v0.10.0-budget11.5-1 | on | 262 | 373 | 430 | 531 | 390 | 2749 (1089) | 7s | 3/3 | 95 / 209 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -76,6 +80,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:long@v0.10.0-reserve2048-3 | on | 23,399 | 21,079 | 449 | 432 | 168 | 1.1s | 23s | 9481 (5661) | 3/3 |
 | nvfp4:long@v0.10.0-reserve2304-2 | off | 23,401 | 21,071 | 627 | 528 | 528 | 1.1s | 7s | 3643 (0) | 3/3 |
 | nvfp4:long@v0.10.0-reserve2304-2 | on | 23,398 | 20,872 | 447 | 424 | 153 | 1.1s | 25s | 9365 (5727) | 2/3 |
+| nvfp4:long@v0.10.0-budget11.5-1 | off | 23,400 | 19,441 | 567 | 473 | 473 | 1.2s | 7s | 3446 (0) | 3/3 |
+| nvfp4:long@v0.10.0-budget11.5-1 | on | 23,400 | 19,562 | 398 | 376 | 169 | 1.2s | 21s | 7949 (4379) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -101,6 +107,20 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nvfp4:long@v0.10.0-reserve2048-3 | 135,186 | 21,771 | 22,067 | 6.2s |
 | nvfp4:long@v0.10.0-reserve2304-2 | 32,971 | 21,690 | 22,212 | 1.5s |
 | nvfp4:long@v0.10.0-reserve2304-2 | 135,184 | 21,803 | 22,094 | 6.2s |
+| nvfp4:max@v0.10.0-million | 135,185 | 22,449 | 22,624 | 6.0s |
+| nvfp4:max@v0.10.0-million | 555,536 | 16,591 | 16,721 | 33.5s |
+| nvfp4:max@v0.10.0-million | prefill_927k | failed: RuntimeError: server error: {'type': 'server_error', 'message': 'RAM low (1608 MiB free < 2048 MiB guard): request stopped; other programs took 2504 MiB since the engine was ready'} | | |
+| nvfp4:max@v0.8.0-million | 135,186 | 20,615 | 20,769 | 6.6s |
+| nvfp4:max@v0.8.0-million | 555,537 | 15,605 | 15,730 | 35.6s |
+| nvfp4:max@v0.8.0-million | 1,015,621 | 11,488 | 11,551 | 88.4s |
+| nvfp4:long@v0.10.0-budget11.5-1 | 32,970 | 18,999 | 19,701 | 1.7s |
+| nvfp4:long@v0.10.0-budget11.5-1 | 135,186 | 20,116 | 20,409 | 6.7s |
+
+Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
+
+| Config | Prompt tokens | read tok/s | TTFT | write tok/s (client) | server | drafts accepted | tokens | recall (median) | each run | by place, all runs (10% / 50% / 90%) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| nvfp4:max@v0.8.0-million | 555,529 | 14,680 | 37.8s | 459 | 454 | 87% | 1563 | 66% | 33% 98% | 48% / 50% / 100% |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 

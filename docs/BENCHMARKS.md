@@ -78,6 +78,43 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (16:03): main looped in 1 of 40 games; at 1M context v0.8.0 finishes a 1,015,621-token prompt and v0.10.0 is refused (to repeat on a quiet card)
+
+**In short.** Basalt main 431e079 wrote `make daily`'s 3D game 40 times and repeated itself to the 16,384-token limit once; v0.10.0 did in 0 of
+40 (2026-12-21). `daily` stays on v0.10.0. On `make million`'s setup v0.10.0 reads ~135K and ~556K-token prompts faster than v0.8.0, but its RAM
+guard refused the 1M one. **v0.8.0 finished it in 88 s, and over the read tests the drive read 375 GiB**: at these sizes `million` reads
+experts from the SSD. Discord was in use from about 15:46, so the speeds from 15:54 on and v0.10.0's refusal are to be repeated.
+
+**How to read the numbers.** As in the 15:05 section. Recall is the share of 60 records copied back exactly from a long prompt.
+
+**Inputs.** Queue steps `million` and `loops` ([queue.py](benchmarks/2026-12-22-basalt-main/queue.py)), NVFP4 pack, `--ram-reserve-mib 2048`,
+16K chunks, the n-gram table on the SSD. `million`: 1,048,576-token context, `--conversation-cache-min-free-mib 8192`, one start each, 21.4 GiB
+available (v0.10.0, 15:44) and 20.4 (v0.8.0, 15:47). `loops`: 262,144 tokens, reasoning off, 22.3 GiB available, 15:54.
+
+**Reading at 1M context** (read tok/s, mean of 2 runs, and the wait).
+
+| Prompt | v0.10.0 | v0.8.0 |
+|---|---:|---:|
+| 135,185 tokens | 22,449 (6.0 s) | 20,615 (6.6 s) |
+| 555,536 tokens | 16,591 (33.5 s) | 15,605 (35.6 s) |
+| 1,015,621 tokens | refused: 1,608 MiB free, under the 2,048 MiB guard | 11,488 (88.4 s) |
+
+v0.10.0 filled 13.0 GiB of RAM with experts at load, v0.8.0 7.2 (its log's `loaded` line). So v0.10.0 had copies for more of the slots a prompt
+borrows and less free RAM. Basalt said other programs took 2,504 MiB after it was ready; that was 15:46:31, 24 s after Windows' audio
+service started. Which of the two tipped it isn't settled. `--resident-budget-gib 10` caps the copy without raising the guard, and is queued.
+
+**Writing.** Code at 1M context: v0.10.0 464 write tok/s off, 344 on; v0.8.0 400 and 301. v0.8.0 copied the 60 records back from a
+~555,500-token prompt at 459 write tok/s with 33% and 98% recall in its two runs, the swing seen at this size before (2026-12-14 02:56).
+v0.10.0's copy test was refused too.
+
+**The 40 games.** Main: 1 of 40 hit the limit and didn't parse, 39 parsed. With the `daily` starts, 2 loops in 46 games with reasoning off
+against v0.10.0's 0 in 55. That few can be chance (one-sided p = 0.20, Fisher). Main wrote them at a median 449 write tok/s against 572–623 in its
+`daily` starts, with the same draft acceptance (0.72) and expert-cache hits (97%). Its log warns of 228 MiB of VRAM free after loading, as only
+the 15:58 start's does; Discord held 835 MiB of VRAM at 16:03 (inferred cause).
+
+**No-SSD check.** `million` fails twice over: the n-gram table (47 KiB per generated token) and, on v0.8.0, experts re-read while prompts
+load (375 GiB by the drive's counter for 4.5M prompt tokens; the server's own counter says 855, part of it from the file cache).
+
 ## 2026-12-22 (15:44): Basalt main 431e079 writes 8% faster than v0.10.0 on `make daily`'s setup; one of its 12 games looped
 
 **In short.** On `make daily`'s setup main averages **617 write / 580 total tok/s** with reasoning off against v0.10.0's 573 / 544, and

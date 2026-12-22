@@ -26,10 +26,11 @@ pin      In both `daily` starts v0.10.0's RAM copy of the experts came to 11.82 
          (15.10 GiB budget - 2.37 used - 1.00 reserve = 11.73), so it stayed pageable and main's (11.6) didn't. A larger
          --ram-reserve-mib makes the copy smaller: v0.10.0 with 2304, 2048 (the preset's) and 2304 again, the six tasks
          and reads. Does it page-lock, and what does that buy on the release?
-pin4096  `pin`'s first start kept the whole 11.82 GiB copy: 17.9 GiB free in Basalt less its 4.6 GiB floor leaves room for all
-         of it, so 2304 shrinks nothing. serve.py's own rule gives 4096 at 21.6 GiB available. Two starts of v0.10.0 with it:
-         what page-locking is worth here, so what of main's lead is main's. Not a preset candidate: Basalt refuses
-         requests once free RAM falls under the reserve (BIBLE B-263).
+budget   `--resident-budget-gib N` caps Basalt's RAM copy and leaves the guard at --ram-reserve-mib 2048 (which `pin` couldn't: 2304
+         kept the whole 11.82 GiB copy). v0.10.0 on `daily`'s setup capped at 11.5 GiB, two starts: does it page-lock, and what is
+         that worth? Then on `million`'s capped at 10: in `million` v0.10.0 filled 13.0 GiB (v0.8.0 7.2), and the guard refused its
+         1M-token prompt with 1.6 GiB free, where v0.8.0 finished at 11,488 read tok/s. The first capped start (15:58) ran
+         while Discord was in use, so all of it runs again on a quiet card, alternating with uncapped starts.
 loops    Main's 3D game 40 times on `daily`'s setup, reasoning off, as v0.10.0 ran on 2026-12-21 (0 of 40 looped): in main's first
          `daily` start one game of three repeated three lines 268 times, to the 16,384-token limit.
 """
@@ -43,6 +44,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 import common  # noqa: E402
+import doctor  # noqa: E402
 
 MAIN = "431e079"
 TASKS = ["--workloads", "prose,code,struct,edit,game,agent"]
@@ -51,6 +53,7 @@ QUICK = ["--evals", "math500,humaneval", "--eval-limit", "50"]
 SAFE = "--ram-reserve-mib 2048"
 STRICT = f"{SAFE} --ple-io ram --vision off --prefill 4096"
 DRY = False
+QUIET = True  # since 16:03
 
 
 def say(msg):
@@ -61,11 +64,29 @@ def say(msg):
             f.write(line + "\n")
 
 
+def quiet():
+    """Wait until Discord holds under 300 MiB of VRAM for 3 minutes. From ~15:46 it was in use (835 MiB, audio playing): starts
+    from 15:54 on wrote 7-25% slower with a low-VRAM warning, and a benchmark filling the card is no help to a call."""
+    calm, told = 0, False
+    while not DRY and calm < 3:
+        mib = sum(v for k, v in doctor.vram_by_app().items() if k.lower().startswith("discord"))
+        calm = calm + 1 if mib < 300 else 0
+        if calm == 0 and not told:
+            say(f"waiting: Discord holds {mib:.0f} MiB of VRAM")
+            told = True
+        if calm < 3:
+            time.sleep(60)
+    if told:
+        say("the card is quiet again")
+
+
 def matrix(console, config, version, tag, engine_args, *args, gib=16, wait=60, runtime=None):
     """One matrix.py session into this folder, its console in console-<name>.log; returns its exit code."""
     cmd = ["--configs", config, "--runtime", runtime or f"basalt-{version}", "--tag", f"@{version}{tag}",
            *([f"--engine-args={engine_args}"] if engine_args else []), *args,
            "--min-free-ram-gib", str(gib), "--max-wait-min", str(wait), "--merge", "--out", HERE]
+    if QUIET:
+        quiet()
     say(f"start matrix.py {' '.join(cmd)}; RAM available {common.ram_available_gib()} GiB")
     if DRY:
         return 0
@@ -128,9 +149,13 @@ def pin():
                *READS, gib=20)
 
 
-def pin4096():
-    for i in (1, 2):
-        matrix(f"pin-4096-{i}", "nvfp4:long", "v0.10.0", f"-reserve4096-{i}", "--ram-reserve-mib 4096", *TASKS, *READS, gib=20)
+def budget():
+    for i, cap in ((3, ""), (2, " --resident-budget-gib 11.5"), (4, ""), (3, " --resident-budget-gib 11.5")):
+        name = f"budget11.5-{i}" if cap else f"reserve2048-{i + 1}"
+        matrix(name, "nvfp4:long", "v0.10.0", f"-{name}", SAFE + cap, *TASKS, *READS, gib=20)
+    for tag, cap in (("-million-budget10", " --resident-budget-gib 10"), ("-million-2", "")):
+        matrix(f"budget{tag}", "nvfp4:max", "v0.10.0", tag, f"{SAFE}{cap} --conversation-cache-min-free-mib 8192",
+               "--workloads", "code", "--prefill", "131072,524288,950000", "--longctx", "524288", gib=19)
 
 
 def loops():
@@ -138,7 +163,7 @@ def loops():
            "--no-prefill")
 
 
-STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops, "pin": pin, "pin4096": pin4096}
+STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp, "million": million, "loops": loops, "pin": pin, "budget": budget}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv
