@@ -509,11 +509,45 @@ class _IoCounters(ctypes.Structure):
     _fields_ = [(n, ctypes.c_ulonglong) for n in ("reads", "writes", "others", "read_bytes", "write_bytes", "other_bytes")]
 
 
+class _DiskPerformance(ctypes.Structure):  # DISK_PERFORMANCE
+    _fields_ = [(n, ctypes.c_longlong) for n in ("read_bytes", "write_bytes", "read_time", "write_time", "idle_time")] + \
+               [(n, ctypes.c_ulong) for n in ("reads", "writes", "queue_depth", "splits")] + \
+               [("query_time", ctypes.c_longlong), ("device", ctypes.c_ulong), ("manager", ctypes.c_wchar * 8)]
+
+
+def volume_io(path=None):
+    """Bytes read from and written to the volume holding `path` (default <HOME>) since boot, by every program. What
+    server_io can't see shows here (pages of a mapped file, the page file), beside everything else the PC does, so a
+    difference means something only on a quiet machine. None where the counter can't be read (Windows:
+    IOCTL_DISK_PERFORMANCE on the volume, no admin needed; Linux: /sys/dev/block/<major>:<minor>/stat)."""
+    path = os.path.abspath(path or HOME)
+    if WIN:
+        k = ctypes.WinDLL("kernel32")
+        k.CreateFileW.restype = wintypes.HANDLE
+        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                  wintypes.DWORD, wintypes.HANDLE]
+        h = k.CreateFileW("\\\\.\\" + os.path.splitdrive(path)[0], 0, 3, None, 3, 0, None)  # no access asked, shared
+        if not h or h == ctypes.c_void_p(-1).value:
+            return None
+        dp, n = _DiskPerformance(), wintypes.DWORD()
+        ok = k.DeviceIoControl(wintypes.HANDLE(h), 0x70020, None, 0, ctypes.byref(dp), ctypes.sizeof(dp), ctypes.byref(n), None)
+        k.CloseHandle(wintypes.HANDLE(h))
+        return {"read_bytes": dp.read_bytes, "write_bytes": dp.write_bytes} if ok else None
+    try:
+        dev = os.stat(path).st_dev
+        with open(f"/sys/dev/block/{os.major(dev)}:{os.minor(dev)}/stat") as f:
+            v = f.read().split()
+        return {"read_bytes": int(v[2]) * 512, "write_bytes": int(v[6]) * 512}  # counted in 512-byte sectors on any disk
+    except (OSError, IndexError, ValueError):
+        return None
+
+
 def server_io():
     """Bytes this repo's servers (processes under <HOME>/runtime) have read and written so far, summed: their own file
-    reads, such as weights streamed from the SSD. Paging (mapped files, the page file) is not in it. "pids": the processes
-    counted; one that is gone by a later call took its counts with it (a restart), so a difference is not a delta."""
-    out = {"read_bytes": 0, "write_bytes": 0, "pids": server_pids()}
+    reads, such as weights streamed from the SSD. On Windows paging (mapped files, the page file) is not in it; "volume"
+    (volume_io, every program) is taken at the same moment. "pids": the processes counted; one that is gone by a later
+    call took its counts with it (a restart), so a difference is not a delta."""
+    out = {"read_bytes": 0, "write_bytes": 0, "pids": server_pids(), "volume": volume_io()}
     for pid in out["pids"]:
         if WIN:
             k = ctypes.WinDLL("kernel32")

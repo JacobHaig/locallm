@@ -525,11 +525,23 @@ def session_ssd(session, cfg):
     return d
 
 
+def volume(before, after, tokens, per):
+    """What the whole volume read and wrote between two server_io() calls (every program, so the server's mapped-file
+    reads too: BIBLE B-325), with reads per token under the key `per`; None without the counter."""
+    v0, v1 = before.get("volume"), after.get("volume")
+    if not (v0 and v1):
+        return None
+    read, written = v1["read_bytes"] - v0["read_bytes"], v1["write_bytes"] - v0["write_bytes"]
+    return {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 2),
+            **({per: round(read / 1024 / tokens, 1)} if tokens else {})}
+
+
 def disk_in_tests(before, after, placed, tokens, engine=None, on_ssd=None):
     """What the server read and wrote from files between load and the end of its generation tests, per generated token,
-    and what that was (ssd_class). The no-SSD rule passes only on "none"."""
+    and what that was (ssd_class). The no-SSD rule passes only on "none". "volume": the same span for every program."""
     read, written = (after[k] - before[k] for k in ("read_bytes", "write_bytes"))
-    out = {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens, "table_on_ssd": on_ssd}
+    out = {"read_gib": round(read / 2**30, 2), "write_gib": round(written / 2**30, 3), "tokens": tokens, "table_on_ssd": on_ssd,
+           "volume": volume(before, after, tokens, "read_kib_per_token")}
     gone = sorted(set(before.get("pids", [])) - set(after.get("pids", [])))
     if gone or read < 0:  # a server process ended (a restart): its reads left the count, so this is no measure
         return {**out, "ssd": "not measured", "no_ssd": None, "ended_pids": gone}
@@ -550,7 +562,8 @@ def disk_in_reads(before, after, tokens):
     engine keeps it on the SSD, otherwise weights (Basalt re-reads the experts it lent to a prompt chunk and has no RAM
     copy of)."""
     read = after["read_bytes"] - before["read_bytes"]
-    out = {"read_gib": round(read / 2**30, 2), "prompt_tokens": tokens}
+    out = {"read_gib": round(read / 2**30, 2), "prompt_tokens": tokens,
+           "volume": volume(before, after, tokens, "read_kib_per_prompt_token")}
     gone = sorted(set(before.get("pids", [])) - set(after.get("pids", [])))
     if gone or read < 0:  # a server process ended: as in disk_in_tests
         return {**out, "ended_pids": gone}
