@@ -1,0 +1,116 @@
+"""Basalt main 431e079 (2026-12-22) against v0.10.0, and llama.cpp b13633 against b13569 (2026-12-22). Each step waits for
+free RAM before every start, keeps the PC awake, and needs the GPU to itself. Every session records its average write /
+total tok/s over the six tasks (reasoning off and on) and what it read from files per generated token (the no-SSD verdict).
+
+  python scripts/awake.py python docs/benchmarks/2026-12-22-basalt-main/queue.py            # all of it, in this order
+  python docs/benchmarks/2026-12-22-basalt-main/queue.py strict --dry-run                     # one part, printed only
+
+build    Basalt main at the pinned commit (config/pins.json "basalt-src", 431e079), Qwen4 only. 488 commits since
+         2026-12-20 03:00 UTC (584 since v0.10.0), among them NVFP4 decode kernels (paired gate/up tiles, bulk TMA tiles,
+         direct-decode verify attention), DFlash2 drafting (a captured batch graph reused for one request on WDDM, #2322;
+         32 verifier rows), finer CPU pool tasks for STQ experts (#3477) and a double-buffered NVFP4 prefill expert batch.
+         CPU-heavy for minutes, so it runs before the benchmarks.
+strict   `make strict`'s setup (STQ 2.5 v3, the n-gram table in RAM, vision off, --ram-reserve-mib 2048) with its 4K prompt
+         chunk (its pick below 21.5 GiB available): main against v0.10.0, two starts each, alternating; the six tasks off
+         and on, 32K / 131K reads; MATH-500 and HumanEval (50 each) on the first start of each.
+daily    `make daily`'s setup (NVFP4, --ram-reserve-mib 2048, the table read from the SSD as v0.10.0 does by default), the
+         same runs.
+llamacpp llama.cpp b13633 against b13569 with the n-gram table held in RAM and its prompt cache off (the GGUF setup that
+         passes the no-SSD check from 21.5 GiB available, BIBLE B-342), RAM held at 21.5 GiB available as there. Since
+         b13569: redundant DFlash2 copies removed (#35371), grouped CUDA mat-vecs (#34307), BF16 gated-delta-net decode
+         fusions (#34787). Skipped unless 22 GiB is available within an hour: below 21.5 it pages (B-342).
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.join(REPO, "scripts"))
+import common  # noqa: E402
+
+MAIN = "431e079"
+TASKS = ["--workloads", "prose,code,struct,edit,game,agent"]
+READS = ["--prefill", "32768,131072"]
+QUICK = ["--evals", "math500,humaneval", "--eval-limit", "50"]
+SAFE = "--ram-reserve-mib 2048"
+STRICT = f"{SAFE} --ple-io ram --vision off --prefill 4096"
+DRY = False
+
+
+def say(msg):
+    line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}"
+    print(line, flush=True)
+    if not DRY:
+        with open(os.path.join(HERE, "queue.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+
+def matrix(console, config, version, tag, engine_args, *args, gib=16, wait=60, runtime=None):
+    """One matrix.py session into this folder, its console in console-<name>.log; returns its exit code."""
+    cmd = ["--configs", config, "--runtime", runtime or f"basalt-{version}", "--tag", f"@{version}{tag}",
+           *([f"--engine-args={engine_args}"] if engine_args else []), *args,
+           "--min-free-ram-gib", str(gib), "--max-wait-min", str(wait), "--merge", "--out", HERE]
+    say(f"start matrix.py {' '.join(cmd)}; RAM available {common.ram_available_gib()} GiB")
+    if DRY:
+        return 0
+    with open(os.path.join(HERE, f"console-{console}.log"), "w", encoding="utf-8") as f:
+        code = subprocess.call([sys.executable, "-u", os.path.join("scripts", "matrix.py"), *cmd], cwd=REPO, stdout=f,
+                               stderr=subprocess.STDOUT)
+    say(f"exit {code}")
+    return code
+
+
+def build():
+    say(f"start build_basalt.py (pinned commit {MAIN}, qwen4exp)")
+    if DRY:
+        return
+    with open(os.path.join(HERE, "build-main.log"), "w", encoding="utf-8") as f:
+        code = subprocess.call([sys.executable, "-u", os.path.join("scripts", "build_basalt.py")], cwd=REPO, stdout=f,
+                               stderr=subprocess.STDOUT)
+    say(f"exit {code}")
+    if code:
+        sys.exit("the build failed: the A/B steps need it")
+
+
+def ab(name, config, engine_args, gib):
+    for i in (1, 2):
+        for v in (MAIN, "v0.10.0"):
+            matrix(f"{name}-{v}-{i}", config, v, f"-{name}-{i}", engine_args, *TASKS, *READS, *(QUICK if i == 1 else []),
+                   gib=gib)
+
+
+def strict():
+    ab("strict", "stq25:long", STRICT, 19)
+
+
+def daily():
+    ab("daily", "nvfp4:long", SAFE, 16)
+
+
+def llamacpp():
+    deadline = time.time() + 3600
+    while not DRY and common.ram_available_gib() < 22 and time.time() < deadline:
+        time.sleep(60)
+    if not DRY and common.ram_available_gib() < 22:
+        return say(f"llamacpp skipped: {common.ram_available_gib()} GiB available after an hour, below 22")
+    for i in (1, 2):
+        for b in ("b13633", "b13569"):
+            matrix(f"llamacpp-{b}-{i}", "llamacpp:h2h", b, f"-lazyoff-cr0-ram21-{i}", "-fitt 2048 --lazy-mode off --cache-ram 0",
+                   *TASKS, "--prefill", "32768,61000", "--hold-ram-avail-gib", "21.5", "--hold-any-engine", gib=22,
+                   runtime=f"llamacpp-{b}")
+
+
+STEPS = {"build": build, "strict": strict, "daily": daily, "llamacpp": llamacpp}
+
+if __name__ == "__main__":
+    DRY = "--dry-run" in sys.argv
+    names = [a for a in sys.argv[1:] if a != "--dry-run"] or list(STEPS)
+    if unknown := [n for n in names if n not in STEPS]:
+        sys.exit(f"unknown: {', '.join(unknown)}; choose from {', '.join(STEPS)}\n\n{__doc__}")
+    for n in names:
+        say(f"== {n}")
+        STEPS[n]()
+    say("== done")

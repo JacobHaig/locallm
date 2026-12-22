@@ -46,12 +46,21 @@ def installed(stack, name):
     return None  # built from source or two archives: see `make check`
 
 
+def latest_release(e):
+    """The newest release. GitHub's "latest" skips pre-releases, and llama.cpp publishes every numbered build as one, so
+    its "latest" is an older stable tag (v1.2.0 is b13368, older than b13569): engines marked "prereleases" in pins.json
+    take the newest release of any kind."""
+    if e.get("prereleases"):
+        return api(e["repo"], "releases?per_page=1")[0]
+    return api(e["repo"], "releases/latest")
+
+
 def list_versions():
     for stack, e in c.PINS["engines"].items():
         if stack.startswith("_"):
             continue
         try:
-            rel = api(e["repo"], "releases/latest")
+            rel = latest_release(e)
             upstream = f"{rel['tag_name']} ({rel['published_at'][:10]})"
         except (urllib.error.URLError, OSError, ValueError, KeyError) as err:
             upstream = f"unknown ({err})"
@@ -71,10 +80,11 @@ def tag_version(tag):
     return re.sub(r"^[A-Za-z][A-Za-z0-9]*-(?=v?\d)", "", tag)
 
 
-def find_release(repo, version):
+def find_release(e, version):
     """The latest release, or the one whose tag or tag version is this version ("v0.1.8.2" finds "l0xre-v0.1.8.2")."""
+    repo = e["repo"]
     if version in ("", "latest"):
-        return api(repo, "releases/latest")
+        return latest_release(e)
     for rel in api(repo, "releases?per_page=100"):
         if version.lstrip("v") in (rel["tag_name"].lstrip("v"), tag_version(rel["tag_name"]).lstrip("v")):
             return rel
@@ -113,7 +123,7 @@ def pin(stack, version, asset_name, linux_asset_name):
         c.die(f"{stack} is pinned by hand (how: {e['how']}); see its pin's _comment in config/pins.json")
     pins = c.engine_pins(stack)
     template_name, template = list(pins.items())[-1]
-    release = find_release(e["repo"], version)
+    release = find_release(e, version)
     tag = tag_version(release["tag_name"])
     for name, p in pins.items():
         if p["version"].lstrip("v") == tag.lstrip("v"):
