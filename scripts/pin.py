@@ -139,7 +139,7 @@ def pin(stack, version, asset_name, linux_asset_name):
     for sm, b in template.get("sm", {}).items():  # builds per GPU generation (L0xRE: sm86, sm89)
         a = asset_for(release, b["url"], template["version"], tag, None)
         new.setdefault("sm", {})[sm] = {"url": a["browser_download_url"], "sha256": sha256_of(a)}
-    key = f"{e['default']}-{tag}"
+    key = f"{e['base']}-{tag}"
     with open(PINS_FILE, encoding="utf-8") as f:
         data = json.load(f)
     runtimes = {}

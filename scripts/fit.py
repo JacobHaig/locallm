@@ -71,7 +71,7 @@ def points():
             ram_need = s["ram_free_mib"] if sized or not lows else \
                 min(s["ram_free_mib"], s["ram_free_mib"] - min(lows) + RAM_GUARD_MIB)
             stack = cfg.get("stack", "basalt")
-            runtime = s.get("runtime") or c.default_pin(stack)
+            runtime = s.get("runtime") or c.PINS["engines"][stack]["base"]
             for rmode in ("off", "on"):
                 av = bench.averages(e.get(f"reasoning_{rmode}") or {})
                 if av["tasks"] != len(bench.ALL):
