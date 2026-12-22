@@ -250,7 +250,7 @@ def strict_runs(runs_):
                 break
             say(f"{name}: bench.py {part}")
             subprocess.call([sys.executable, "-u", os.path.join("scripts", "bench.py"), *(["--workloads", "all"] if part != "reads" else []),
-                             *args, "--save-dir", os.path.join(HERE, "games"), "--json", os.path.join(HERE, f"{name}-{part}.json")],
+                             *args, "--save-dir", os.path.join(HERE, "games", name), "--json", os.path.join(HERE, f"{name}-{part}.json")],
                             cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
         time.sleep(15)  # the guard polls every 2 s
         io1 = common.server_io()

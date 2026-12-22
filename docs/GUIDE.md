@@ -227,6 +227,11 @@ had L0xRE (Qwen4, 92 write tok/s) and Muse Glimmer STQ 3.0 (69) for this PC, onl
 nothing yet for a 3080 10 GB or a busy desktop. By 19:45 the smaller models had joined it: for this PC Muse Glimmer STQ 2.5
 (297) and Inkling 2 Mini (236), for a 5080 with 16 GB of RAM Muse STQ 2.5 and 3.0, and for a 12 GB RTX 5070 Inkling at 64K
 (122) ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1945-on-a-10-gb-class-card-only-inkling-2-mini-loads-122-write-toks-at-64k-no-ssd-muse-needs-more-vram)).
+On 2026-12-22 a 3080 10 GB with 32 GB of RAM got its first row: L0xRE with `--n-cpu-moe 32` (the experts of 32 layers
+in RAM, sized from the GGUF's layer table) at 70 write tok/s; llama.cpp set up the same way made Windows page
+([BENCHMARKS](BENCHMARKS.md#2026-12-22-0054-qwen4-on-a-10-gb-card-memory-held-l0xre-keeps-the-ssd-out-at-70-write-toks-with---n-cpu-moe-32-llamacpp-pages)).
+The check counts a program's own file reads, not pages of a mapped file, so the GGUF engines' passes are open until a
+whole-disk count confirms them (BIBLE B-325).
 
 A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
 doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD

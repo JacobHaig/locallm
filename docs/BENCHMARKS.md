@@ -76,6 +76,104 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (01:08): `make strict` with 8K and 16K prompt chunks at 23.5 GiB available: a 135K prompt read at 9,349 and 11,715 tok/s, writing 661 / 664; which chunk fits follows free RAM
+
+**Question.** At 00:12, 4K chunks kept `make strict` off the SSD but a 135K prompt waited 21 s, and the 16K start at 20.9
+GiB available had too few RAM copies. Larger chunks borrow more GPU expert slots; Basalt's RAM copies grow with free RAM.
+With more RAM available, do 8K or 16K chunks keep the SSD out, and how much faster do they read?
+
+**How to read the numbers.** As at 00:12. The guard (B-320's arming) compares Basalt's RAM copies with the slots a
+chunk borrows at the end of loading and stops the server past 256 MiB of file reads after that.
+
+**Inputs.** `strict-chunks`: `start.py strict` (Basalt's `--open` dropped) with `--prefill 8192`, then `--prefill 16384`;
+otherwise as `make strict` (v0.10.0, STQ 2.5 v3, 262,144-token context, `--ple-io ram --vision off
+--ram-reserve-mib 2048`). One start each at 01:03 and 01:06, 23.5 and 23.4 GiB available (the FLYX run before them had
+been stopped), reads of 32,971 and 135,186 tokens (2 runs), then the six tasks with reasoning off (3 runs). Reasoning on
+was not run.
+
+| Chunk | Available at start | Basalt free at load | RAM copies / slots a chunk borrows | Guard |
+|---|---:|---:|---:|---|
+| 4K (00:06) | 19.8 GiB | 6.7 GiB | 2,426 / 1,352 | on; armed late (B-320) |
+| 16K (00:11) | 20.9 GiB | 7.6 GiB | 3,303 / 4,210 | stopped the server |
+| 8K | 23.5 GiB | – | 4,174 / 2,257 | on, didn't stop |
+| 16K | 23.4 GiB | 10.0 GiB | 5,944 / 4,209 | on, didn't stop |
+
+**Reading** (read tok/s, wait to the first token):
+
+| Prompt | 4K (00:06) | 8K | 16K | NVFP4 `daily` (09:50, table on the SSD) |
+|---|---:|---:|---:|---:|
+| 23,400 tokens (agent task) | 5,556 (4.2 s, reasoning on) | 8,598 (2.7 s) | 10,121 (2.3 s) | 18,435 (1.27 s) |
+| 32,971 tokens | 5,694 (5.8 s) | 8,604 (3.8 s) | 10,520 (3.1 s) | 19,259 (1.71 s) |
+| 135,186 tokens | 6,366 (21.2 s) | 9,349 (14.5 s) | **11,715 (11.5 s)** | 19,521 (6.93 s) |
+
+**Writing, reasoning off** (write tok/s):
+
+| Chunk | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 4K (00:06) | 288 | 611 | 664 | 949 | 626 | refused | 627 over five |
+| 8K | 296 | 626 | 682 | 974 | 644 | 742 | **661 / 600** |
+| 16K | 296 | 628 | 684 | 977 | 646 | 757 | **664 / 608** |
+| NVFP4 `daily` (09:50) | 241 | 448 | 545 | 786 | 472 | 535 | 511 / 478 |
+
+The chunk doesn't change writing (8K and 16K within 1%); total tok/s rises with it because the agent task reads faster.
+Neither start refused a request: Basalt had 10.0 GiB free at load at 16K against 6.7 at 00:06's 4K start.
+
+**What it means.** With ~23.5 GiB available, `make strict` with 16K chunks writes 30% faster than `daily` and reads a
+135K prompt in 11.5 s against `daily`'s 6.9 s, with no SSD reads. The chunk that fits follows free RAM (measured: 16K
+failed at 20.9 GiB and passed at 23.4; 4K passed at 19.8). Computed, roughly, from two starts' logs (~950 copies per GiB of
+Basalt's RAM budget; the budget was 2.61 GiB at 19.8 GiB available and 3.43 at 20.9): 16K needs ~22 GiB available, 8K
+~19.5, 4K ~18. `make strict` should pick
+its chunk from free RAM at start, as `serve.py` already does for NVFP4; until it does, `make strict ARGS="--prefill
+16384"` with 23 GiB or more available, and the guard stops a start whose chunk doesn't fit.
+
+Data: `console-strict-c8192.log`, `console-strict-c16384.log`, `strict-c8192-*.json`, `strict-c16384-*.json`, `queue.log`, the 16K start's games `games/snake3d-strict-c16384-run*.py` (the 8K start's were written to the same names and overwritten; `queue.py` now gives each start its own folder).
+
+## 2026-12-22 (00:54): Qwen4 on a 10 GB card (memory held): L0xRE keeps the SSD out at 70 write tok/s with `--n-cpu-moe 32`; llama.cpp pages
+
+**Question.** On a 10 GB card beside a desktop (8.5 GiB of VRAM free) with 32 GB of RAM, does any Qwen4 setup run
+without the SSD? Basalt needs an RTX 50, so an RTX 3080 has only the GGUF engines. B-316's first try was invalid:
+llama.cpp's `--fit` didn't see the VRAM hold.
+
+**How to read the numbers.** As at 00:12. These are this RTX 5080 with VRAM held by `vram_ballast.py`, not a 3080: a
+3080 computes slower, so its speeds would be lower (not measured). The no-SSD verdict covers file reads per generated
+token and page-file growth during the tests.
+
+**Inputs.** UD-IQ4_XS GGUF, 64K context, `--load-mode none`, one start each. Each engine's GPU share was set by hand
+from the file's tensor table (`gguf_layers.py`, B-318): `--n-cpu-moe 32` keeps layers 0–31's experts in RAM (13.0 GiB)
+and 6.10 GiB of weights on the card. llama.cpp b13569: `--fit off -ngl all --n-cpu-moe 32`, q8_0 KV, MTP drafts of 3;
+8,469 MiB of VRAM free under the hold, 21.1 GiB of RAM available at start. L0xRE v0.1.8.2 (its sm_120 build): its
+`qwen4-512k` profile, DFlash2 drafter, `--n-cpu-moe 32`; 8,477 MiB free, 23.3 GiB available. `matrix.py`'s new check
+(B-317) read the servers' dedicated VRAM after load: llama.cpp 7,953 MiB, L0xRE 7,544, both under the free figure.
+Shared GPU memory 14,040 and 14,460 MiB: the experts kept in page-locked RAM (inferred from the 13.0 GiB).
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total, off | On | 32K read |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| L0xRE, 10 GB profile | 37 | 73 | 72 | 85 | 73 | 80 | **70 / 67** | 61 / 59 | 2,782 (11.9 s) |
+| L0xRE, full card (12:10) | 44 | 95 | 86 | 121 | 99 | 107 | 92 / 87 | 79 / 77 | 3,047 (10.8 s) |
+| llama.cpp, 10 GB profile | 52 | 87 | 106 | 110 | 94 | 99 | 91 / 85 | 73 / 70 | 1,824 (18.1 s) |
+| llama.cpp, full card (12:10) | 68 | 108 | 108 | 126 | 109 | 131 | 108 / 99 | 103 / 99 | 2,216 (14.9 s) |
+
+Write tok/s per task with reasoning off; every game parsed (6 of 6 per engine).
+
+**No-SSD verdicts.** L0xRE: 0.9 KiB of file reads per generated token, the page file didn't grow: passes. llama.cpp:
+0.0 KiB of file reads, but the page file grew 1,200 MiB during the tests (582 to 1,782 MiB) and available RAM fell from
+5.5 GiB after load to 2.9 GiB: fails ("paging"). Computed: llama.cpp keeps the n-gram table (10.7 GiB) in RAM beside the
+13.0 GiB of experts, more than the 21.6 GiB a 32 GB PC has available.
+
+**An open question about both passes (B-325).** The read counter is the server's own file reads. Pages of a
+memory-mapped file come in through page faults, which it doesn't count. At full memory llama.cpp took 10.0 GiB of RAM at
+load and 19.7 GiB by the end of its run, L0xRE 8.3 and 13.0; L0xRE's 8.1 GiB of experts in RAM leaves no room at load
+for a 10.7 GiB table. That fits the table being mapped and read from the SSD as tokens touch it (a guess, not
+measured). A whole-disk read counter (`IOCTL_DISK_PERFORMANCE`, readable without admin) counts those reads; it goes into
+`matrix.py`, and L0xRE and llama.cpp run again on a quiet machine. Until then their passes stand as measured, with this
+caveat.
+
+So for an RTX 3080 10 GB with 32 GB of RAM, the one Qwen4 setup measured to pass is L0xRE with `--n-cpu-moe 32` (its
+sm_86 build, which `install.py` now picks on a 3080; that build is not tested here). With 16 GB of RAM nothing passes:
+L0xRE took 17.8 GiB here by the end of its run.
+
+Data: `console-tier-vram8.5-llamacpp-ncm32.log`, `console-tier-vram8.5-l0xre-ncm32.log`, their `server-*.log`, `matrix.json`.
+
 ## 2026-12-22 (00:12): `make strict` live: no SSD reads, a 135K prompt read at 6,366 tok/s, one request refused at Basalt's RAM floor; the guard stops a 16K-chunk start
 
 **Question.** `make strict` (20:04's 4K-chunk setup plus `scripts/ssd_guard.py`) had run only as a dry run. Run as a

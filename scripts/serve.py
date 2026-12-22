@@ -122,7 +122,7 @@ def flyx(a, model):
 
 
 def strata(a, model):
-    # Strata on its own packs; the version is the pin --runtime names (default "strata", the newest). `strata launch` builds
+    # Strata on its own packs; the version is the pin --runtime names (default "strata", v0.2.32). `strata launch` builds
     # the run config and serves in the background; scripts/strata_setup.py saved that config per mode and version, and
     # `strata serve --profile` serves it here in the foreground (its Python front end, the engine as a child).
     name = a.runtime or c.default_pin("strata")
@@ -168,11 +168,12 @@ def betelgeuse(a, model):
     # documented "legacy" path: Q4_0 KV on the GPU (BasinKV, its host-RAM KV, checks for sm_86 only), CPU-held experts read
     # into RAM (--load-mode none), the n-gram table read on demand (--lazy-mode on), its GPU cache for hot CPU experts, and
     # its DFlash2 drafter "Sagittarius-A" with batched verification. The maintainers' layout was for 12 GB cards
-    # (--n-cpu-moe 25); here 20 layers' experts stay in RAM, as for l0xre.
-    builds = sorted(glob.glob(os.path.join(c.RUNTIME, "betelgeuse-*")), key=os.path.getmtime)
-    if not builds:
+    # (--n-cpu-moe 25); here 20 layers' experts stay in RAM, as for l0xre. --runtime names another folder: a source build
+    # (betelgeuse-<sha>) or a release archive (betelgeuse-v0.10.1: sm_86 PTX the driver compiles for sm_120, same flags).
+    builds = sorted(glob.glob(os.path.join(c.RUNTIME, "betelgeuse-*", "locallm-build.json")), key=os.path.getmtime)
+    if not (a.runtime or builds):
         c.die("no runtime/betelgeuse-<sha>: run `make build-betelgeuse`")
-    d = builds[-1]
+    d = os.path.join(c.RUNTIME, a.runtime) if a.runtime else os.path.dirname(builds[-1])
     ctx = "147456" if a.mode == "long" else "65536"
     return d, [os.path.join(d, "bin", c.exe("bel-server")), "-m", model, "--ple",
                model.replace("00001-of-00002", "00002-of-00002"), "--host", a.listen, "--port", str(a.port), "-a", "qwen4",
@@ -223,9 +224,10 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=8090)
     p.add_argument("--listen", default="127.0.0.1", help="address to listen on (default: this PC only)")
     p.add_argument("--api-key-file", default="", help="file with the key every request must carry (not for Strata)")
-    p.add_argument("--runtime", default="", help="an installed version: its pin (basalt-v0.8.0, strata-v0.2.31; "
-                                                 "`make versions`) or, for Basalt, a source build (basalt-8a71034). "
-                                                 "Default: the engine's \"default\" in config/pins.json")
+    p.add_argument("--runtime", default="", help="an installed version: its pin (basalt-v0.8.0, strata-v0.2.37; "
+                                                 "`make versions`) or a source build (basalt-8a71034, betelgeuse-c4a4d2f). "
+                                                 "Default: the engine's \"default\" in config/pins.json (Betelgeuse: "
+                                                 "the newest source build)")
     p.add_argument("--engine-args", default="", help='extra engine flags: --engine-args="--vision off"')
     p.add_argument("--dry-run", action="store_true", help="print the command only")
     a = p.parse_args(argv)

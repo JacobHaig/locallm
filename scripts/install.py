@@ -5,8 +5,9 @@
   python scripts/install.py --stack basalt --version v0.7.3 --skip-model     # another pinned version, engine only
   python scripts/install.py --model basalt-stq-3.0         # STQ 3.0 bpw pack, 28.5 GB: less disk, slower, less accurate
   python scripts/install.py --stack llamacpp               # llama.cpp + Unsloth UD-IQ4_XS GGUF
-  python scripts/install.py --stack betelgeuse             # its two GGUF files; the engine comes from build_betelgeuse.py
-  python scripts/install.py --stack strata                 # Strata + its Balanced pack; then strata_setup.py
+  python scripts/install.py --stack betelgeuse --version v0.10.0   # its two GGUF files; the engine: build_betelgeuse.py
+  python scripts/install.py --stack betelgeuse             # v0.10.1's release archive (CUDA 12.4, PTX) and the GGUF files
+  python scripts/install.py --stack strata                 # the newest Strata + its Balanced pack; then strata_setup.py
   python scripts/install.py --stack rstrata | l0xre | qwen4fast
 
 Versions are the runtime pins whose "stack" names the engine (`make versions`); scripts/pin.py adds one.
@@ -98,6 +99,13 @@ def llamacpp(pin):
 rstrata = l0xre = archive
 
 
+def betelgeuse(pin):
+    # The default (v0.10.0) runs here only built from source (make build-betelgeuse): its release zips hold sm_86 code and
+    # PTX that only driver 620+ compiles. Other pins are release archives whose PTX this driver compiles for sm_120.
+    if pin != c.default_pin("betelgeuse"):
+        archive(pin)
+
+
 def flyx(pin):
     archive(pin)
     c.run([c.flyx_exe(os.path.join(c.RUNTIME, pin)), "--version"])
@@ -135,7 +143,8 @@ def next_step(stack, pin, model=None, preset=None):
            else f"python scripts/serve.py --stack {stack} --runtime {pin}" + (f" --model {model}" if model else ""))
     setup = "make strata-setup" if pin == c.default_pin("strata") else \
         f"python scripts/strata_setup.py --mode long --runtime {pin}"
-    before = {"betelgeuse": "make build-betelgeuse (once), then ", "strata": f"{setup} (once per context size), then "}
+    build = "make build-betelgeuse (once), then " if pin == c.default_pin(stack) else ""
+    before = {"betelgeuse": build, "strata": f"{setup} (once per context size), then "}
     return before.get(stack, "") + run
 
 
@@ -158,8 +167,7 @@ def main():
     if stack != "strata":
         c.step("CUDA 13 runtime libraries")  # a system-wide CUDA toolkit is not used
         c.install_archive("cuda13", c.CUDA13)
-    if ENGINES[stack]["how"] != "build":
-        globals()[stack](pin)
+    globals()[stack](pin)
     for m in [] if a.skip_model else [a.model] if a.model else ENGINES[stack]["models"]:
         c.ok(f"model ready: {c.install_model(m)}")
     print(f"\nNext: {next_step(stack, pin, a.model, a.preset)}")
