@@ -172,8 +172,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   and counts those entries in `sessions[].standby_events`; start queues through `awake.py` so the gaps between runs are
   covered too. Windows Update can still restart the PC at night.
 - Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
-- A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata read
-  ~500 KiB a generated token that way with its counter at 0 (BIBLE B-329). `common.server_io()` also returns the servers'
+- A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata's
+  counter read 0 while its hard faults came to 20 KiB a generated token, its n-gram table (BIBLE B-344). `common.server_io()` also returns the servers'
   hard page faults (`common.hard_faults`, NtQuerySystemInformation / `majflt`), and `matrix.py` and the SSD guard count
   them as reads (4 KiB each, a lower bound); `common.volume_io()` is the whole drive, every program. Faults miss reads
   too: llama.cpp b13569 read ~2.5 GiB of its mapped n-gram table in one run with 0 faults and 0 file reads (BIBLE B-341;

@@ -71,10 +71,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | flyx:h2h@v0.4.1-2 | off | 129 | 115 | 6/6 | not measured |
 | rstrata:h2h@v1.8.8 | off | 147 | 140 | 6/6 | **no**: paging (0 KiB/token) |
 | rstrata:h2h@v1.8.8 | on | 130 | 126 | 6/6 | **no**: paging (0 KiB/token) |
-| rstrata:h2h@v1.8.7 | off | 151 | 143 | 6/6 | not measured |
-| rstrata:h2h@v1.8.7 | on | 135 | 132 | 6/6 | not measured |
-| rstrata:h2h@v1.8.5 | off | 151 | 144 | 6/6 | not measured |
-| rstrata:h2h@v1.8.5 | on | 134 | 130 | 6/6 | not measured |
+| rstrata:h2h@v1.8.7 | off | 151 | 143 | 6/6 | **no**: lookup table (0 KiB/token) |
+| rstrata:h2h@v1.8.7 | on | 135 | 132 | 6/6 | **no**: lookup table (0 KiB/token) |
+| rstrata:h2h@v1.8.5 | off | 151 | 144 | 6/6 | **no**: lookup table (0 KiB/token) |
+| rstrata:h2h@v1.8.5 | on | 134 | 130 | 6/6 | **no**: lookup table (0 KiB/token) |
 | flyx:h2h@v0.4.2 | off | 119 | 109 | 6/6 | **no**: paging (0 KiB/token) |
 | strata:long@v0.2.37 | off | 107 | 106 | 6/6 | **no**: unexplained reads (29 KiB/token) |
 | strata:long@v0.2.37 | on | 100 | 99 | 6/6 | **no**: unexplained reads (29 KiB/token) |
@@ -98,6 +98,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | l0xre:h2h@v0.1.8.2-lazyoff-ram21 | on | 88 | 86 | 6/6 | **no**: paging (1 KiB/token) |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | off | 118 | 111 | 6/6 | yes (0 KiB/token) |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | on | 99 | 94 | 6/6 | yes (0 KiB/token) |
+| rstrata:h2h@v1.8.7-probe | off | 153 | 145 | 6/6 | **no**: lookup table (20 KiB/token) |
+| rstrata:h2h@v1.8.7-probe | on | 140 | 136 | 6/6 | **no**: lookup table (20 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -198,6 +200,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | l0xre:h2h@v0.1.8.2-lazyoff-ram21 | on | 58 | 81 | 100 | 112 | 90 | 3335 (1586) | 40s | 3/3 | 30 / 107 |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | off | 73 | 120 | 128 | 136 | 125 | 1960 (-) | 16s | 3/3 | 37 / 110 |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | on | 72 | 90 | 98 | 125 | 102 | 3456 (-) | 36s | 3/3 | 38 / 113 |
+| rstrata:h2h@v1.8.7-probe | off | 126 | 146 | 166 | 173 | 155 | 2095 (-) | 14s | 3/3 | 66 / 151 |
+| rstrata:h2h@v1.8.7-probe | on | 124 | 136 | 158 | 143 | 137 | 5094 (-) | 38s | 3/3 | 68 / 154 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -299,6 +303,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | l0xre:h2h@v0.1.8.2-lazyoff-ram21 | on | 23,399 | 3,321 | 91 | 84 | 33 | 7.0s | 136s | 11559 (7037) | 3/3 |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | off | 23,401 | 2,188 | 127 | 92 | 92 | 10.7s | 39s | 3584 (-) | 3/3 |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | on | 23,399 | 2,120 | 104 | 95 | 95 | 11.0s | 100s | 9498 (-) | 3/3 |
+| rstrata:h2h@v1.8.7-probe | off | 23,398 | 2,999 | 153 | 112 | 112 | 7.8s | 33s | 3683 (-) | 3/3 |
+| rstrata:h2h@v1.8.7-probe | on | 23,399 | 2,867 | 142 | 128 | 128 | 8.2s | 90s | 11578 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -395,6 +401,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | l0xre:h2h@v0.1.8.2-lazyoff-ram21 | 62,351 | 3,173 | 3,178 | 19.7s |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | 32,970 | 2,228 | 2,232 | 14.8s |
 | llamacpp:h2h@b13569-lazyoff-cr0-ram21 | 62,350 | 2,230 | 2,232 | 28.0s |
+| rstrata:h2h@v1.8.7-probe | 32,971 | 2,893 | 2,903 | 11.4s |
+| rstrata:h2h@v1.8.7-probe | 62,351 | 2,799 | 2,809 | 22.3s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 

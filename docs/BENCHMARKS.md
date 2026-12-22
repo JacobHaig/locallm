@@ -78,6 +78,49 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (07:02): RustingStrata maps its n-gram table and reads it from the SSD, ~20 KiB of faults per generated token: it fails like L0xRE
+
+**Question.** RustingStrata v1.8.7 and v1.8.5 wrote ~150 write tok/s at 01:31 / 01:55 (B-329) with their own file reads at
+0, while the drive read ~500 KiB per generated token. Those runs predate the fault count, so their verdict was "not
+measured" (B-338). Does RustingStrata read its GGUF from the SSD?
+
+**How to read the numbers.** As at 05:47: counted reads per generated token (the server's file reads + its hard faults
+× 4 KiB), `cache_probe.py` on each shard with a fresh seed per look, `mapped_files.py` on the server.
+
+**Inputs.** RustingStrata v1.8.7 (`rstrata:h2h`: UD-IQ4_XS GGUF, 65,536-token context, the runtime's defaults), one
+start at 06:49 after the queue read Basalt's NVFP4 pack through the file cache (32.0 GiB in 11 s); six tasks both ways,
+3 runs each, then ~33K- and ~62K-token prompts twice. 23.2 GiB of RAM available at start, VRAM in use by other apps
+958 MiB. It placed 6,129 of 10,496 experts on the GPU (10,025 MB) and left the rest in its mapping of shard 1.
+
+| When | Shard 1 (weights, 19.11 GiB) | Shard 2 (n-gram table, 10.73 GiB) |
+|---|---|---|
+| 06:49:05, after the eviction | 0 of 2,000 cached (median 102 µs) | 0 of 2,000 (median 106 µs) |
+| 06:50:43, prose to edit done with reasoning off | 1,997 of 2,000; mapped, 16.28 GiB in the working set | 74 of 2,000 (4%); mapped, 0.27 GiB in the working set |
+| 06:55:00 | not probed | 198 of 2,000 (10%) |
+| 07:01:53, after the run | not probed | 312 of 2,000 (16%) |
+
+**What came off the SSD.** 80,039 generated tokens: **0.0 KiB of file reads and 20.4 KiB of hard faults per generated
+token** (0.09 KiB per prompt token in the reading tests). The fault count catches RustingStrata's reads, as it does
+L0xRE's (28 KiB, B-339) and not llama.cpp's (B-341). The table's cached share grew to 16% (~1.7 GiB): rows read on
+demand through the mapping. Verdict: **fails**, "lookup table". The page file grew 12 MiB. Windows' available RAM fell
+from 15.2 GiB after load to 1.6 GiB at the end while free commit stayed at 15.7–19.6 GiB: the mapped GGUF's pages, not
+private memory. The drive (every program) read 38.9 GiB in the tests, 510 KiB a token, of which the fault count covers
+4%; the rest is not attributed, as at 05:47. `matrix.py` now places RustingStrata's table on the SSD (no switch is known),
+so the 01:31 and 01:55 sessions read "lookup table"; `serve.py --stack rstrata` warns.
+
+**Reading results.** ~33K-token prompt at 2,893 read tok/s (11.4 s to the first token), ~62K at 2,799 (22.3 s), the agent
+task's 23,400 tokens at 2,999 (7.8 s).
+
+**Writing results.** 153 / 145 write / total tok/s with reasoning off (per task: prose 126, code 146, JSON 166, edit 173,
+game 155, agent 153), 140 / 136 with it on (124, 136, 158, 143, 137, 142). Every game and agent reply parsed. Within 1–4%
+of the 01:31 run (151 / 143 off, 135 / 132 on).
+
+So no GGUF engine here keeps Qwen4's table off the SSD by default. Only llama.cpp with `--lazy-mode off --cache-ram 0`
+does (06:37), at 118 write tok/s against RustingStrata's 153.
+
+Files: `console-rstrata-v1.8.7-probe.log`, `server-rstrata-h2h_v1.8.7-probe.log`, `queue.log`, `matrix.json`,
+`matrix.md` in [2026-12-21-basalt-010](benchmarks/2026-12-21-basalt-010/).
+
 ## 2026-12-22 (06:37): with the n-gram table held in RAM and its prompt cache off, llama.cpp keeps the SSD out from 21.5 GiB available, at 118 write tok/s; L0xRE needs ~24
 
 **Question.** Only `--lazy-mode off` keeps Qwen4's n-gram table off the SSD in llama.cpp and L0xRE (05:47, B-341). It

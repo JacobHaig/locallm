@@ -259,6 +259,8 @@ def main(argv=None):
         c.warn("Qwen4's n-gram table stays on the SSD, read on demand (--lazy-mode auto; BIBLE B-341). From 21.5 GiB of RAM "
                "available, llama.cpp holds it in RAM with --engine-args=\"--lazy-mode off --cache-ram 0\" (B-342); L0xRE "
                "that way made Windows page at 21.2 GiB.")
+    if a.stack == "rstrata" and c.has_ngram_table(a.model):
+        c.warn("RustingStrata maps Qwen4's n-gram table and reads it from the SSD on demand; no switch is known (BIBLE B-344).")
     cmd += a.engine_args.split()
     if not a.dry_run and not os.path.exists(cmd[0]):
         c.die(f"{cmd[0]} is not installed (python scripts/install.py --stack {a.stack})")

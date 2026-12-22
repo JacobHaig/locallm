@@ -494,6 +494,8 @@ def table_on_ssd(stack, args, model=None):
         # --lazy-mode defaults to auto: tensors over 4 GiB (the table) are mapped and read on demand, --load-mode none
         # or not (BIBLE B-341). llama.cpp's reads go through PrefetchVirtualMemory, which its own counters never see.
         return not re.search(r"--lazy-mode\s+off\b", args)
+    if stack == "rstrata":  # maps the table shard and reads it on demand; no switch known (BIBLE B-344)
+        return True
     return None
 
 
@@ -544,7 +546,7 @@ SELFTEST = {  # docs/benchmarks/2026-12-21-basalt-010/matrix.json: config -> the
     "llamacpp:h2h@b13569-lazyoff": "paging",  # table resident; the page file grew ~5 GiB
     "l0xre:h2h@v0.1.8.2-faults": "lookup table",  # 28 KiB of hard faults a token
     "l0xre:h2h@v0.1.8.2-lazyoff": "none",
-    "rstrata:h2h@v1.8.7": "not measured",  # recorded before faults were counted (B-338)
+    "rstrata:h2h@v1.8.7": "lookup table",  # its own counters at 0; it maps the table and reads it on demand (B-344)
 }
 
 
@@ -556,7 +558,10 @@ def selftest():
         got = [session_ssd(s, cfg).get("ssd") for s in data["results"][name]["sessions"]]
         if got != [want]:
             bad.append(f"{name}: {got}, expected [{want!r}]")
-    print("\n".join(bad) if bad else f"matrix: {len(SELFTEST)} recorded sessions get their no-SSD verdict")
+    old = {"disk_in_tests": {"read_kib_per_token": 0.0}, "engine_args": ""}  # a GGUF engine's pass from before faults were counted
+    if session_ssd(old, CONFIGS["flyx:h2h"]).get("ssd") != "not measured":
+        bad.append("a non-Basalt pass recorded without a fault count is not 'not measured' (B-338)")
+    print("\n".join(bad) if bad else f"matrix: {len(SELFTEST)} recorded sessions and one made-up one get their no-SSD verdict")
     return 1 if bad else 0
 
 

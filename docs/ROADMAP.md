@@ -127,8 +127,8 @@ RAM-reserve items wait for the no-SSD answer.
 0d. **Mapped-file reads (B-325)**: **done**. The check counts each server's hard page faults (B-330) and fails llama.cpp
    and L0xRE without `--lazy-mode off` by placement (B-341: llama.cpp read ~2.5 GiB of its mapped table in one cold run
    with 0 faults counted). With the table in RAM, **llama.cpp `--lazy-mode off --cache-ram 0` passes from 21.5 GiB
-   available at 118 / 111 write / total tok/s** (2 of 2 starts); L0xRE needs ~24 GiB (B-342). Open: RustingStrata's pass
-   (B-329), the drive read ~500 KiB a token under it; probe its GGUF the same way.
+   available at 118 / 111 write / total tok/s** (2 of 2 starts); L0xRE needs ~24 GiB (B-342). RustingStrata reads its table on demand too,
+   20 KiB of faults a generated token, no switch known: fails (B-344).
 0e. **New engine versions on the GPU**: **done**. Strata v0.2.37 writes 107 tok/s at 256K and still reads the SSD
    (B-334); Betelgeuse v0.10.1 runs through its PTX, then crashes on a 1,050-token prompt (B-333); `aime-on`: v0.10.0
    scores AIME 29 of 30 and HumanEval 158 of 164 with reasoning on (B-336), after a HumanEval grader fix (B-337).
