@@ -107,6 +107,10 @@ def main():
         chunks = [f" --prefill {n}" for n in strict_chunks(avail)]
         print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk; a smaller one if Basalt's RAM copy can't cover it)")
     guarded = (a.ssd_guard or a.preset in GUARDED) and not a.dry_run
+    stack = options[options.index("--stack") + 1] if "--stack" in options else "basalt"
+    if guarded and stack in ("betelgeuse", "llamacpp", "l0xre"):
+        common.die(f"the SSD guard can't watch {stack}: it maps its GGUF, and llama.cpp read the n-gram table from it with "
+                   "none of the reads in its counters (BIBLE B-341)")
     for i, chunk in enumerate(chunks):
         guard = ssd_guard.start() if guarded else {}
         once = flags if i == 0 else flags.replace(" --open", "")  # the web page is open from the first start

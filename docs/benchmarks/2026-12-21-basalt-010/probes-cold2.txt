@@ -1,0 +1,38 @@
+llama.cpp b13569 (llamacpp:h2h, -c 65536 --load-mode none -fitt 2048; --lazy-mode left at its default, auto) during the
+gguf-probe step, 2026-12-22. The queue evicted Windows' file cache first (32.0 GiB read in 10 s, queue.log 05:24:53).
+cache_probe.py times 2,000 random 4 KiB buffered reads of a file (under 30 us = cached). A seed's pages stay cached
+after it probes them, so each later look uses a new seed. The shards are in <LOCALLM_HOME>/models/gguf-iq4xs/UD-IQ4_XS/.
+
+05:24:53  after the eviction (queue.log)            shard 2 (n-gram table)   0/2000 cached (0%); median 93.2 us; seed 1
+          the same seed again (calibration)  shard 2                  1999/2000 cached (100%); median 4.6 us; seed 1
+          (so the eviction and the probe both work)
+
+llama-server started 05:25 (ready in 15.7 s, RAM free 14,360 MiB after load); the tests began.
+
+05:28:23  re-probe, seed 1 (pages probed at 05:24)  shard 2                  73/2000 (4%); median 90.7 us
+          (the load pushed those pages out again)   shard 1 (weights)        1187/2000 (59%); median 6.9 us
+05:28:38  fresh pages, seed 2                       shard 2                  74/2000 (4%); median 91.5 us
+          (reasoning off: prose, code, struct, edit, game done; agent running)
+05:32:47  fresh pages, seed 3                       shard 2                  218/2000 (11%); median 90.3 us, p10 9.5
+          (reasoning off done, agent included; reasoning on: prose, code, struct, edit done)
+
+mapped_files.py <llama-server pid> --resident, just before 05:28 (reasoning-off tests):
+private committed: 24.37 GiB
+   19.11 GiB mapped,   0.00 GiB in the working set  Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+   10.73 GiB mapped,   0.15 GiB in the working set  Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+
+faults_by_process.py --seconds 20, between 05:33 and 05:36 (reasoning-on tests):
+20 s: the drive read 425 MiB (21.2 MiB/s)
+      651 hard faults (    2.5 MiB at 4 KiB)  Memory Compression
+       28 hard faults (    0.1 MiB at 4 KiB)  brave.exe
+      (llama-server.exe: none; every other process under 0.1 MiB)
+
+The table shard's cached share grew from 0% to 4% to 11% while llama.cpp answered, with no hard faults and no file reads
+charged to llama-server. Nothing else here opens that file but this probe (inferred). llama.dll carries PrefetchVirtualMemory (3 matches) and the
+string "lazy read enabled": a read the memory manager makes for a prefetch is charged to no process's faults (inferred).
+
+Later looks at the table shard (fresh seeds):
+05:43:08  seed 4 (reasoning on: game done)          shard 2                  489/2000 (24%); median 92.6 us, p10 4.5
+05:47:07  seed 5 (the run over at 05:44:57)         shard 2                  467/2000 (23%); median 93.5 us, p10 5.9
+So ~2.5 GiB of the 10.73 GiB table came into memory during the run: a lower bound on what llama.cpp read from it (a
+page read twice counts once).

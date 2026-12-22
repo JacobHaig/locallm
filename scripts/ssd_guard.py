@@ -4,7 +4,8 @@ With Basalt's n-gram table in RAM (`--ple-io ram`) the model is served from the 
 of the experts covers the GPU cache slots a prompt chunk borrows. When it doesn't, every prompt re-reads experts from the
 model file: 206 GiB in one benchmark start. Once the server has loaded, the guard compares the two in Basalt's engine log,
 then watches what the server processes read (files, and pages read in through faults: a mapped model file) and stops
-them past LIMIT_MIB. Other engines get the read watch only.
+them past LIMIT_MIB. Other engines get the read watch only, and start.py refuses it for GGUF engines (Betelgeuse,
+llama.cpp, L0xRE): llama.cpp read its mapped n-gram table with none of the reads in its counters (BIBLE B-341).
 
   python scripts/start.py strict             # the preset that runs with the guard
   python scripts/start.py daily --ssd-guard  # any preset (daily reads its n-gram table from the SSD: it will stop)

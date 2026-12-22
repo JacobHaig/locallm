@@ -258,7 +258,10 @@ def main():
     p.add_argument("--hold-any-engine", action="store_true",
                    help="hold memory for engines that don't size themselves to it too (they page when it is short)")
     p.add_argument("--out", default=os.path.join("docs", "benchmarks", datetime.date.today().isoformat() + "-matrix"))
+    p.add_argument("--selftest", action="store_true", help="check the no-SSD verdicts against committed sessions (no server)")
     a = p.parse_args()
+    if a.selftest:
+        return selftest()
     os.makedirs(os.path.join(a.out, "games"), exist_ok=True)
     jpath = os.path.join(a.out, "matrix.json")
     data = json.load(open(jpath)) if os.path.exists(jpath) else {"started": time.strftime("%Y-%m-%d %H:%M"), "results": {}}
@@ -487,25 +490,28 @@ def table_on_ssd(stack, args, model=None):
         return not re.search(r"--lazy-mode\s+off\b", args)  # serve.py passes --lazy-mode on
     if stack == "flyx":
         return bool(re.search(r"--ple\s+(disk|auto)\b", args))  # serve.py passes --ple host
-    if stack == "llamacpp":
-        return bool(re.search(r"--lazy-mode\s+on\b", args))  # --load-mode none, no lazy mode: in RAM
+    if stack in ("llamacpp", "l0xre"):
+        # --lazy-mode defaults to auto: tensors over 4 GiB (the table) are mapped and read on demand, --load-mode none
+        # or not (BIBLE B-341). llama.cpp's reads go through PrefetchVirtualMemory, which its own counters never see.
+        return not re.search(r"--lazy-mode\s+off\b", args)
     return None
 
 
 def ssd_class(disk, placed, engine, on_ssd):
     """What came off the SSD in a run: "none" (passes the no-SSD rule), "lookup table" (only Basalt's or Betelgeuse's
-    n-gram rows, the table known to be on the SSD), "weights" (experts placed on the SSD; prompt reads that lend more
-    expert slots than have a RAM copy, so the rest are re-read from the file; any reads with the table in RAM; or reads
-    at expert size), or "unexplained reads" (an engine whose table placement isn't known)."""
+    n-gram rows, the table known to be on the SSD, even when the server's counters see none of it: B-341), "weights"
+    (experts placed on the SSD; prompt reads that lend more expert slots than have a RAM copy, so the rest are re-read from
+    the file; any reads with the table in RAM; or reads at expert size), or "unexplained reads" (an engine whose table
+    placement isn't known)."""
     kib = (disk.get("read_kib_per_token") or 0) + (disk.get("fault_kib_per_token") or 0)  # file reads, and pages read in
     lend, borrow = engine.get("lend_ram_copies"), engine.get("prompt_borrow_slots")
     if kib < 0:  # stored before disk_in_tests checked for a restart: the server's counters reset mid-run
         return "not measured"
     if placed.get("ssd_gib") or kib >= TABLE_KIB or (kib >= NO_SSD_KIB and (on_ssd is False or (lend is not None and borrow and lend < borrow))):
         return "weights"
-    if kib < NO_SSD_KIB:
-        return "none"
-    return "lookup table" if on_ssd else "unexplained reads"
+    if on_ssd:
+        return "lookup table"
+    return "none" if kib < NO_SSD_KIB else "unexplained reads"
 
 
 def session_ssd(session, cfg):
@@ -528,6 +534,30 @@ def session_ssd(session, cfg):
             d["ssd"] = "not measured"
         d["no_ssd"] = None if d["ssd"] == "not measured" else d["ssd"] == "none"
     return d
+
+
+SELFTEST = {  # docs/benchmarks/2026-12-21-basalt-010/matrix.json: config -> the no-SSD verdict its session must get
+    "stq25:long@v0.10.0-ram-2": "none",  # Basalt, table and expert copy in RAM
+    "stq25:long@v0.10.0-ram-1": "weights",  # the same, with too small a RAM copy for the slots a prompt borrows
+    "stq25:long@v0.10.0-direct-1": "lookup table",  # Basalt --ple-io direct
+    "llamacpp:h2h@b13569-cold": "lookup table",  # 0.0 KiB counted, the table read through PrefetchVirtualMemory (B-341)
+    "llamacpp:h2h@b13569-lazyoff": "paging",  # table resident; the page file grew ~5 GiB
+    "l0xre:h2h@v0.1.8.2-faults": "lookup table",  # 28 KiB of hard faults a token
+    "l0xre:h2h@v0.1.8.2-lazyoff": "none",
+    "rstrata:h2h@v1.8.7": "not measured",  # recorded before faults were counted (B-338)
+}
+
+
+def selftest():
+    data = json.load(open(os.path.join(common.REPO, "docs", "benchmarks", "2026-12-21-basalt-010", "matrix.json"), encoding="utf-8"))
+    bad = []
+    for name, want in SELFTEST.items():
+        cfg = CONFIGS[name.split("@")[0]]
+        got = [session_ssd(s, cfg).get("ssd") for s in data["results"][name]["sessions"]]
+        if got != [want]:
+            bad.append(f"{name}: {got}, expected [{want!r}]")
+    print("\n".join(bad) if bad else f"matrix: {len(SELFTEST)} recorded sessions get their no-SSD verdict")
+    return 1 if bad else 0
 
 
 def volume(before, after, tokens, per):
@@ -597,7 +627,9 @@ def save_json(data, path):
 def write_md(data, path):
     f = bench.fmt
     lines = ["Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent) of each task's median write tok/s "
-             "and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out.", "",
+             "and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out. "
+             "\"lookup table\" fails even at 0 KiB: the engine reads its n-gram table from the SSD as started, and llama.cpp's "
+             "reads of its mapped table never reach its counters (BIBLE B-341).", "",
              "| Config | Reasoning | average write tok/s | average total tok/s | tasks | no SSD (reads per token in tests: files + page faults) |",
              "|---|---|---:|---:|---:|---|"]
     for key, e in data["results"].items():
@@ -607,7 +639,7 @@ def write_md(data, path):
             if av["tasks"] == len(bench.ALL):
                 disk = [d for d in (session_ssd(ss, e.get("config", {})) for ss in e.get("sessions", [])
                                     if "read_kib_per_token" in ss.get("disk_in_tests", {})) if d["ssd"] != "not measured"]
-                rank = {"weights": 3, "paging": 2, "unexplained reads": 1}
+                rank = {"weights": 3, "paging": 2, "unexplained reads": 1, "lookup table": 1}
                 kib = lambda d: d["read_kib_per_token"] + (d.get("fault_kib_per_token") or 0)  # noqa: E731
                 worst = max(disk, key=lambda d: (rank.get(d["ssd"], 0), kib(d))) if disk else None
                 ssd = ("yes" if worst["ssd"] == "none" else f"**no**: {worst['ssd']}") + \
@@ -683,6 +715,8 @@ def write_md(data, path):
 
 
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        sys.exit(main())
     with awake.keep_awake() as granted:
         if not granted:
             print("Windows refused the power request: the PC may go to standby during this run", flush=True)

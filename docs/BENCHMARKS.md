@@ -78,6 +78,84 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (05:47): llama.cpp's default reads its n-gram table from the SSD with none of it in its counters; its passes are undone
+
+**Question.** At 03:47 (B-339) and again from a cold file cache at 04:30, llama.cpp b13569 read nothing per generated token
+by its own counters (file reads and hard page faults), yet it holds 10.5 GiB less RAM after load than with `--lazy-mode
+off`, so its 10.73 GiB n-gram table shard is not resident. Was the 04:30 cache really cold, and where do the table's rows
+come from?
+
+**How to read the numbers.** "Counted" is what the no-SSD check sees: the server's file reads plus its hard faults × 4 KiB,
+per generated token. "Table cached" is `cache_probe.py`: 2,000 random 4 KiB reads of the table shard, timed; under 30 µs
+is a page already in RAM (a cached page answers in ~5 µs, one from the SSD in ~90 µs). Each look uses fresh pages
+(a new seed), since a probed page stays cached. After an eviction, any growth is pages read from the SSD since: a lower
+bound, as a page read twice counts once. "Drive" is the whole volume, every program.
+
+**Inputs.** llama.cpp b13569 (`llamacpp:h2h`: UD-IQ4_XS GGUF, 65,536-token context, `--load-mode none -fitt 2048`,
+`--lazy-mode` at its default `auto`, MTP drafts, `--cache-ram` at its default 8 GiB), six tasks with reasoning off and
+on, 3 runs each, then ~33K- and ~62K-token prompts twice. VRAM in use by other apps ~0.95 GB. Before `cold` and `cold2`
+the queue read Basalt's 33 GB NVFP4 pack through the file cache (32.0 GiB in 10 s) to push the GGUF out.
+
+| Run | Start | RAM free at start / after load / at the end | Commit free at start / after load / at the end | Page file during the tests |
+|---|---|---:|---:|---|
+| `faults` (B-339), after L0xRE had read the GGUF | 03:47 | 22.4 / 13.1 / 3.3 GiB | 34.5 / 10.7 / 3.0 GiB | 1,189 → 1,133 MiB |
+| `cold`, after the eviction | 04:30 | 22.2 / 13.0 / 2.5 GiB | 34.5 / 10.6 / 2.8 GiB | 1,137 → 1,114 MiB |
+| `cold2`, after the eviction and a probe | 05:24 | 23.3 / 14.0 / 3.3 GiB | 34.4 / 10.6 / 2.7 GiB | 1,543 → 1,466 MiB |
+
+**What came off the SSD.**
+
+| Run | Generated tokens | Counted per generated token (files + faults) | Drive, every program, in the tests | Table cached (fresh pages) |
+|---|---:|---:|---:|---|
+| `faults` | 75,721 | 0.0 + 0.0 KiB | 20.87 GiB (289 KiB a token) | not probed |
+| `cold` | 102,011 | 0.0 + 0.0 KiB | 26.45 GiB (272 KiB a token) | not probed |
+| `cold2` | 96,474 | 0.0 + 0.0 KiB | 23.98 GiB (261 KiB a token) | 0% after the eviction (05:24); 4% at 05:28; 11% at 05:32; 24% at 05:43; 23% after the run (05:47) |
+
+The eviction and the probe were checked together: right after the eviction 0 of 2,000 table pages were cached (median
+93 µs); the same pages probed again answered from RAM, 1,999 of 2,000 (median 4.6 µs). During `cold2`:
+
+- `mapped_files.py` on the server: the table shard **mapped (10.73 GiB), 0.15 GiB of it in the working set**, shard 1
+  mapped too (19.11 GiB, none resident), 24.37 GiB private. `--load-mode none` does not stop the mapping: `auto` maps
+  tensors over 4 GiB and reads their rows on demand.
+- `faults_by_process.py`, 20 s of the reasoning-on tests: the drive read 425 MiB (21.2 MiB/s); llama-server took no hard
+  faults; Memory Compression 2.5 MiB, every other process under 0.1 MiB.
+- `llama.dll` carries `PrefetchVirtualMemory` and the string "lazy read enabled". A page the memory manager reads for a
+  prefetch is charged to no process's faults, which fits what the counters show (inferred; not traced).
+
+So at least ~2.5 GiB of the table came off the SSD during `cold2` (23% of 10.73 GiB), with nothing counted, and `cold`
+was cold: its zero counts don't mean nothing was read. **llama.cpp's default fails the no-SSD rule**, as L0xRE's default
+does (28 KiB of counted faults a token, B-339): both read the table on demand. The drive's own figure can't stand in for
+the counters: the `--lazy-mode off` runs, which hold the table in RAM, read as much (267–366 KiB a token, 04:51 and 05:08).
+
+**Reading results.** ~33K-token prompt: `cold` 2,192 read tok/s (15.0 s to the first token), `cold2` 2,199 (15.0 s);
+~62K: 2,194 (28.4 s) and 2,199 (28.4 s). The agent task's 23,400-token prompt: 2,146 and 2,139 read tok/s.
+
+**Writing results.**
+
+| Run | Reasoning | Write / total tok/s (six-task average) | Per task, write tok/s: prose, code, JSON, edit, game, agent |
+|---|---|---:|---|
+| `cold` | off | 113 / 105 | 72, 118, 115, 130, 118, 126 |
+| `cold` | on | 94 / 91 | 73, 84, 93, 117, 94, 105 |
+| `cold2` | off | 117 / 110 | 74, 121, 123, 134, 125, 125 |
+| `cold2` | on | 96 / 91 | 70, 85, 93, 129, 99, 102 |
+| `faults` (B-339) | off / on | 119 / 110, 96 / 94 | |
+
+Every game and agent reply parsed but one `cold2` game with reasoning on that hit its token cap (2 of 3).
+
+**What changed.** `matrix.py` now knows llama.cpp and L0xRE keep the table on the SSD unless started with `--lazy-mode
+off`, and a setup whose table is on the SSD by placement fails as "lookup table" even at 0 KiB counted. Seven stored
+sessions change: llama.cpp `faults` and `cold` (from "none"), L0xRE `faults` and its 10 GB profile (from "unexplained
+reads"), and three from 2026-12-21 (from "not measured"). `matrix.py --selftest` (in `make selftest`) pins eight stored
+verdicts, and fails under the old rule. `start.py` refuses `--ssd-guard` for Betelgeuse, llama.cpp and L0xRE: the guard
+watches the same counters. `make fit` lists no llama.cpp setup on any machine now; L0xRE with `--lazy-mode off` (103 / 98,
+05:08) shows only where 24 GiB of RAM is available, until the run below lands.
+
+**Running next** (`gguf-lazyoff`): llama.cpp with `--lazy-mode off --cache-ram 0` (at 04:51, with its 8 GiB prompt cache
+on, the page file grew ~5 GiB), then L0xRE `--lazy-mode off` from the ~21.5 GiB this desktop usually has available.
+
+Files: `console-llamacpp-b13569-cold.log`, `console-llamacpp-b13569-cold2.log`, `probes-cold2.txt`, `cache_probe.py`,
+`mapped_files.py`, `faults_by_process.py`, `queue.log`, `volume-watch.tsv` in
+[2026-12-21-basalt-010](benchmarks/2026-12-21-basalt-010/).
+
 ## 2026-12-22 (04:30): `make strict` live: the chunk picked from free RAM and the step-down both work
 
 **Question.** Since 01:21 (B-328) `make strict` picks its prompt chunk from free RAM at start (16K from 23 GiB available,

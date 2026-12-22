@@ -105,8 +105,9 @@ strata-setup: ## Strata's run configs for strata and strata-64k (needs the GPU, 
 
 ##@ Upkeep -- for the records in docs/
 
-selftest: ## check the accuracy graders and the SSD guard against committed data (no server)
+selftest: ## check the accuracy graders, the no-SSD verdicts and the SSD guard against committed data (no server)
 	@$(PY) scripts/evals.py --selftest
+	@$(PY) scripts/matrix.py --selftest
 	@$(PY) scripts/ssd_guard.py --selftest
 
 scrub: ## user paths out of a run's logs before committing: make scrub DIR=docs/benchmarks/<run>

@@ -175,7 +175,11 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata read
   ~500 KiB a generated token that way with its counter at 0 (BIBLE B-329). `common.server_io()` also returns the servers'
   hard page faults (`common.hard_faults`, NtQuerySystemInformation / `majflt`), and `matrix.py` and the SSD guard count
-  them as reads (4 KiB each, a lower bound); `common.volume_io()` is the whole drive, every program.
+  them as reads (4 KiB each, a lower bound); `common.volume_io()` is the whole drive, every program. Faults miss reads
+  too: llama.cpp b13569 read ~2.5 GiB of its mapped n-gram table in one run with 0 faults and 0 file reads (BIBLE B-341;
+  `PrefetchVirtualMemory`, inferred). `--load-mode none` doesn't stop it: `--lazy-mode auto` maps tensors over 4 GiB.
+  So `matrix.py` fails llama.cpp and L0xRE without `--lazy-mode off` by placement. To see what a mapping reads, evict the
+  file cache (read a bigger file) and time reads of the GGUF (`docs/benchmarks/2026-12-21-basalt-010/cache_probe.py`).
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
   ~12,000 pages/s; 2026-12-15 00:35). llama.cpp-based servers need `--load-mode none` here: with mmap the mapped

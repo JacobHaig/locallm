@@ -1,4 +1,4 @@
-Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent) of each task's median write tok/s and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out.
+Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent) of each task's median write tok/s and total tok/s (output tokens / the whole request, reading included). Configs that ran fewer tasks are left out. "lookup table" fails even at 0 KiB: the engine reads its n-gram table from the SSD as started, and llama.cpp's reads of its mapped table never reach its counters (BIBLE B-341).
 
 | Config | Reasoning | average write tok/s | average total tok/s | tasks | no SSD (reads per token in tests: files + page faults) |
 |---|---|---:|---:|---:|---|
@@ -24,10 +24,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-direct-2 | on | 490 | 446 | 6/6 | **no**: lookup table (26 KiB/token) |
 | flyx:h2h@v0.4.1 | off | 118 | 101 | 6/6 | **no**: paging (0 KiB/token) |
 | flyx:h2h@v0.4.1 | on | 90 | 76 | 6/6 | **no**: paging (0 KiB/token) |
-| l0xre:h2h@v0.1.8.2 | off | 92 | 87 | 6/6 | not measured |
-| l0xre:h2h@v0.1.8.2 | on | 79 | 77 | 6/6 | not measured |
-| llamacpp:h2h@b13569 | off | 108 | 99 | 6/6 | not measured |
-| llamacpp:h2h@b13569 | on | 103 | 99 | 6/6 | not measured |
+| l0xre:h2h@v0.1.8.2 | off | 92 | 87 | 6/6 | **no**: lookup table (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2 | on | 79 | 77 | 6/6 | **no**: lookup table (0 KiB/token) |
+| llamacpp:h2h@b13569 | off | 108 | 99 | 6/6 | **no**: lookup table (0 KiB/token) |
+| llamacpp:h2h@b13569 | on | 103 | 99 | 6/6 | **no**: lookup table (0 KiB/token) |
 | betelgeuse:h2h@c4a4d2f-lazyoff | off | 163 | 155 | 6/6 | **no**: paging (0 KiB/token) |
 | betelgeuse:h2h@c4a4d2f-lazyoff | on | 123 | 120 | 6/6 | **no**: paging (0 KiB/token) |
 | inkling:long@v0.10.0 | off | 236 | 227 | 6/6 | yes (0 KiB/token) |
@@ -66,8 +66,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.10.0-ram-c2048-novision | on | 507 | 459 | 6/6 | yes (0 KiB/token) |
 | llamacpp:h2h@b13569-vram8.5-ncm32 | off | 91 | 85 | 6/6 | **no**: paging (0 KiB/token) |
 | llamacpp:h2h@b13569-vram8.5-ncm32 | on | 73 | 70 | 6/6 | **no**: paging (0 KiB/token) |
-| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | off | 70 | 67 | 6/6 | not measured |
-| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | on | 61 | 59 | 6/6 | not measured |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | off | 70 | 67 | 6/6 | **no**: lookup table (1 KiB/token) |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32 | on | 61 | 59 | 6/6 | **no**: lookup table (1 KiB/token) |
 | flyx:h2h@v0.4.1-2 | off | 129 | 115 | 6/6 | not measured |
 | rstrata:h2h@v1.8.8 | off | 147 | 140 | 6/6 | **no**: paging (0 KiB/token) |
 | rstrata:h2h@v1.8.8 | on | 130 | 126 | 6/6 | **no**: paging (0 KiB/token) |
@@ -78,12 +78,20 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | flyx:h2h@v0.4.2 | off | 119 | 109 | 6/6 | **no**: paging (0 KiB/token) |
 | strata:long@v0.2.37 | off | 107 | 106 | 6/6 | **no**: unexplained reads (29 KiB/token) |
 | strata:long@v0.2.37 | on | 100 | 99 | 6/6 | **no**: unexplained reads (29 KiB/token) |
-| l0xre:h2h@v0.1.8.2-faults | off | 94 | 89 | 6/6 | **no**: unexplained reads (28 KiB/token) |
-| l0xre:h2h@v0.1.8.2-faults | on | 77 | 74 | 6/6 | **no**: unexplained reads (28 KiB/token) |
-| llamacpp:h2h@b13569-faults | off | 119 | 110 | 6/6 | yes (0 KiB/token) |
-| llamacpp:h2h@b13569-faults | on | 96 | 94 | 6/6 | yes (0 KiB/token) |
-| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | off | 70 | 66 | 6/6 | **no**: unexplained reads (30 KiB/token) |
-| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | on | 60 | 58 | 6/6 | **no**: unexplained reads (30 KiB/token) |
+| l0xre:h2h@v0.1.8.2-faults | off | 94 | 89 | 6/6 | **no**: lookup table (28 KiB/token) |
+| l0xre:h2h@v0.1.8.2-faults | on | 77 | 74 | 6/6 | **no**: lookup table (28 KiB/token) |
+| llamacpp:h2h@b13569-faults | off | 119 | 110 | 6/6 | **no**: lookup table (0 KiB/token) |
+| llamacpp:h2h@b13569-faults | on | 96 | 94 | 6/6 | **no**: lookup table (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | off | 70 | 66 | 6/6 | **no**: lookup table (30 KiB/token) |
+| l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | on | 60 | 58 | 6/6 | **no**: lookup table (30 KiB/token) |
+| llamacpp:h2h@b13569-cold | off | 113 | 105 | 6/6 | **no**: lookup table (0 KiB/token) |
+| llamacpp:h2h@b13569-cold | on | 94 | 91 | 6/6 | **no**: lookup table (0 KiB/token) |
+| llamacpp:h2h@b13569-lazyoff | off | 118 | 110 | 6/6 | **no**: paging (0 KiB/token) |
+| llamacpp:h2h@b13569-lazyoff | on | 95 | 92 | 6/6 | **no**: paging (0 KiB/token) |
+| l0xre:h2h@v0.1.8.2-lazyoff | off | 103 | 98 | 6/6 | yes (1 KiB/token) |
+| l0xre:h2h@v0.1.8.2-lazyoff | on | 87 | 85 | 6/6 | yes (1 KiB/token) |
+| llamacpp:h2h@b13569-cold2 | off | 117 | 110 | 6/6 | **no**: lookup table (0 KiB/token) |
+| llamacpp:h2h@b13569-cold2 | on | 96 | 91 | 6/6 | **no**: lookup table (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -170,6 +178,14 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | llamacpp:h2h@b13569-faults | on | 70 | 81 | 93 | 125 | 107 | 2337 (-) | 22s | 2/3 | 37 / 112 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | off | 37 | 73 | 72 | 85 | 74 | 2542 (0) | 33s | 3/3 | 22 / 86 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | on | 37 | 50 | 68 | 79 | 62 | 3257 (1785) | 52s | 3/3 | 22 / 86 |
+| llamacpp:h2h@b13569-cold | off | 72 | 118 | 115 | 130 | 118 | 1960 (-) | 17s | 3/3 | 34 / 107 |
+| llamacpp:h2h@b13569-cold | on | 73 | 84 | 93 | 117 | 94 | 9888 (-) | 105s | 3/3 | 38 / 113 |
+| llamacpp:h2h@b13569-lazyoff | off | 74 | 122 | 121 | 137 | 125 | 1960 (-) | 16s | 3/3 | 37 / 111 |
+| llamacpp:h2h@b13569-lazyoff | on | 66 | 79 | 101 | 132 | 92 | 5417 (-) | 55s | 3/3 | 36 / 111 |
+| l0xre:h2h@v0.1.8.2-lazyoff | off | 59 | 108 | 106 | 119 | 109 | 2370 (0) | 22s | 3/3 | 31 / 108 |
+| l0xre:h2h@v0.1.8.2-lazyoff | on | 60 | 82 | 91 | 105 | 93 | 4170 (2702) | 49s | 3/3 | 32 / 109 |
+| llamacpp:h2h@b13569-cold2 | off | 74 | 121 | 123 | 134 | 125 | 1960 (-) | 16s | 3/3 | 37 / 111 |
+| llamacpp:h2h@b13569-cold2 | on | 70 | 85 | 93 | 129 | 99 | 4839 (-) | 49s | 2/3 | 37 / 113 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -257,6 +273,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | llamacpp:h2h@b13569-faults | on | 23,398 | 2,091 | 102 | 91 | 91 | 11.2s | 127s | 11627 (-) | 3/3 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | off | 23,400 | 2,788 | 80 | 64 | 64 | 8.4s | 52s | 3276 (0) | 3/3 |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | on | 23,400 | 2,774 | 62 | 58 | 26 | 8.4s | 161s | 9298 (5093) | 3/3 |
+| llamacpp:h2h@b13569-cold | off | 23,401 | 2,146 | 126 | 92 | 92 | 10.9s | 41s | 3794 (-) | 3/3 |
+| llamacpp:h2h@b13569-cold | on | 23,400 | 2,080 | 105 | 93 | 93 | 11.2s | 97s | 8906 (-) | 3/3 |
+| llamacpp:h2h@b13569-lazyoff | off | 23,398 | 2,171 | 127 | 91 | 91 | 10.8s | 42s | 3934 (-) | 3/3 |
+| llamacpp:h2h@b13569-lazyoff | on | 23,400 | 2,079 | 101 | 90 | 90 | 11.3s | 105s | 9509 (-) | 3/3 |
+| l0xre:h2h@v0.1.8.2-lazyoff | off | 23,401 | 3,347 | 114 | 94 | 94 | 7.0s | 40s | 3790 (0) | 3/3 |
+| l0xre:h2h@v0.1.8.2-lazyoff | on | 23,400 | 3,331 | 93 | 87 | 36 | 7.0s | 99s | 8475 (4872) | 3/3 |
+| llamacpp:h2h@b13569-cold2 | off | 23,401 | 2,139 | 125 | 91 | 91 | 10.9s | 41s | 3709 (-) | 3/3 |
+| llamacpp:h2h@b13569-cold2 | on | 23,399 | 2,087 | 102 | 88 | 88 | 11.2s | 101s | 9013 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -339,6 +363,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | llamacpp:h2h@b13569-faults | 32,969 | 2,203 | 2,239 | 15.0s |
 | llamacpp:h2h@b13569-faults | 62,348 | 2,209 | 2,234 | 28.2s |
 | l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults | 32,970 | 2,771 | 2,778 | 11.9s |
+| llamacpp:h2h@b13569-cold | 32,971 | 2,192 | 2,225 | 15.0s |
+| llamacpp:h2h@b13569-cold | 62,351 | 2,194 | 2,220 | 28.4s |
+| llamacpp:h2h@b13569-lazyoff | 32,971 | 2,213 | 2,244 | 14.9s |
+| llamacpp:h2h@b13569-lazyoff | 62,351 | 2,223 | 2,245 | 28.1s |
+| l0xre:h2h@v0.1.8.2-lazyoff | 32,971 | 3,348 | 3,358 | 9.8s |
+| l0xre:h2h@v0.1.8.2-lazyoff | 62,350 | 3,172 | 3,177 | 19.7s |
+| llamacpp:h2h@b13569-cold2 | 32,970 | 2,199 | 2,230 | 15.0s |
+| llamacpp:h2h@b13569-cold2 | 62,350 | 2,199 | 2,223 | 28.4s |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 

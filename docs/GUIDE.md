@@ -236,7 +236,13 @@ in RAM, sized from the GGUF's layer table) at 70 write tok/s; llama.cpp set up t
 ([BENCHMARKS](BENCHMARKS.md#2026-12-22-0054-qwen4-on-a-10-gb-card-memory-held-l0xre-keeps-the-ssd-out-at-70-write-toks-with---n-cpu-moe-32-llamacpp-pages)).
 The check then counted a program's own file reads only. Counting page faults too (04:26), L0xRE reads ~30 KiB per
 generated token from the SSD there (its n-gram table, read on demand through a mapping), so the 3080 row is empty again
-([BENCHMARKS 04:26](BENCHMARKS.md#2026-12-22-0426-with-page-faults-counted-l0xre-reads-30-kib-per-generated-token-from-the-ssd-and-fails-full-card-or-10-gb-llamacpp-read-nothing-on-a-warm-cache)). Runs with `--lazy-mode off`, which keeps the table in RAM, are queued.
+([BENCHMARKS 04:26](BENCHMARKS.md#2026-12-22-0426-with-page-faults-counted-l0xre-reads-30-kib-per-generated-token-from-the-ssd-and-fails-full-card-or-10-gb-llamacpp-read-nothing-on-a-warm-cache)).
+llama.cpp reads its table the same way with none of it in its own counters (05:47,
+[BENCHMARKS](BENCHMARKS.md#2026-12-22-0547-llamacpps-default-reads-its-n-gram-table-from-the-ssd-with-none-of-it-in-its-counters-its-passes-are-undone)),
+so for llama.cpp and L0xRE only `--lazy-mode off` (the table read once at load and kept in RAM) can pass. L0xRE passed
+that way at 103 write tok/s from 24.3 GiB of RAM available; a 10 GB card puts more experts in RAM, so it needs more
+(not measured).
+`--ssd-guard` refuses GGUF engines: it watches the same counters.
 
 A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
 doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD

@@ -275,7 +275,7 @@ def gguf_cold():
 
 
 def gguf_probe():
-    """llama.cpp ran "cold" at 04:30 with no reads and no hard faults, yet without `--lazy-mode off` it holds 10.8 GiB less
+    """llama.cpp ran "cold" at 04:30 with no reads and no hard faults, yet without `--lazy-mode off` it holds 10.5 GiB less
     RAM after load, so its n-gram table shard is not resident. Was the eviction real? Evict, time random reads of the
     shard (cache_probe.py: cached pages answer in microseconds), then llama.cpp as at 04:30."""
     shard = os.path.join(common.MODELS, "gguf-iq4xs", "UD-IQ4_XS", "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf")
@@ -285,6 +285,17 @@ def gguf_probe():
         say(f"cache probe after the eviction: {out.stdout.strip() or out.stderr.strip()}")
     matrix("llamacpp-b13569-cold2", "llamacpp:h2h", "b13569", "-cold2", "-fitt 2048", *TASKS, "--prefill", "32768,61000",
            gib=14, runtime="llamacpp-b13569")
+
+
+def gguf_lazyoff():
+    """Only `--lazy-mode off` keeps the n-gram table off the SSD for llama.cpp and L0xRE (B-341: llama.cpp's default read
+    it during cold2 with nothing counted). L0xRE passed that way at 05:08 from 24.3 GiB available; llama.cpp paged ~5 GiB at
+    04:51 with its prompt cache on (--cache-ram, 8 GiB by default). llama.cpp without that cache, then L0xRE from the
+    ~21.5 GiB this desktop usually has available (held by ballast.py)."""
+    matrix("llamacpp-b13569-lazyoff-cr0", "llamacpp:h2h", "b13569", "-lazyoff-cr0", "-fitt 2048 --lazy-mode off --cache-ram 0",
+           *TASKS, "--prefill", "32768,61000", gib=20, runtime="llamacpp-b13569")
+    matrix("l0xre-v0.1.8.2-lazyoff-ram21", "l0xre:h2h", "v0.1.8.2", "-lazyoff-ram21", "--lazy-mode off", *TASKS,
+           "--prefill", "32768,61000", "--hold-ram-avail-gib", "21.5", "--hold-any-engine", gib=22, runtime="l0xre-v0.1.8.2")
 
 
 # start.py's strict preset without Basalt's --open (a browser tab on the user's desktop); everything else as `make strict`
@@ -500,7 +511,7 @@ def evals():
 STEPS = {"placement": placement, "versions": versions, "strict": strict, "stq25": stq25, "chunks": chunks, "rstrata": rstrata,
          "flyx2": flyx2, "flyx3": flyx3, "tiers-gguf": tiers_gguf, "tiers-gguf2": tiers_gguf2, "strict-live": strict_live,
          "strict-chunks": strict_chunks, "strict-auto": strict_auto, "strict-auto-2": strict_auto2, "strict-retry": strict_retry,
-         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "gguf-probe": gguf_probe, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
+         "betelgeuse-v0.10.1": betelgeuse_101, "gguf-faults": gguf_faults, "gguf-cold": gguf_cold, "gguf-probe": gguf_probe, "gguf-lazyoff": gguf_lazyoff, "strata-v0.2.37": strata_237, "inkling-late": inkling_late,
          "engines": engines, "build-main": build_main, "small": small, "small-runs": small_runs, "tiers-small": tiers_small, "aime-on": aime_on, "tiers": tiers,
          "ple-ram": ple_ram, "stq4": stq4, "loops": loops, "evals": evals}
 
