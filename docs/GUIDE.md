@@ -58,6 +58,7 @@ Only one server runs at a time, always at port 8090.
 | **`daily`** | Basalt v0.10.0, with image input | 262,144 tokens | 16 GiB |
 | `low-ram` | the same without image input | 262,144 | 15 GiB |
 | `million` | Basalt v0.8.0 (v0.10.0 not yet run at 1M here) for prompts past 256K tokens; it forgets details past ~550K | 1,048,576 | 16 GiB, 19 for prompts past 500K |
+| `strict` | Basalt v0.10.0 on the Qwen4 STQ 2.5 v3 pack, its n-gram table in RAM, 4K prompt chunks, no image input: reads **nothing** from the SSD (652 write tok/s average, reasoning off) and stops itself if it would. A 135K prompt waits ~20 s. Pack: `gmake install-basalt MODEL=basalt-stq-2.5-v3` (26.5 GB) | 262,144 | ~19 GiB |
 | `stable` | Basalt v0.7.3, the version with the most tests here | 262,144 | 16 GiB |
 | `betelgeuse` / `betelgeuse-long` | Betelgeuse on the GGUF file | 65,536 / 147,456 | 16 GiB |
 | `strata` / `strata-64k` | Strata on its own pack | 262,144 / 65,536 | 16 GiB |
@@ -65,6 +66,12 @@ Only one server runs at a time, always at port 8090.
 Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--vision off"`. Basalt's flags are described in
 `%LOCALAPPDATA%\locallm\runtime\basalt-v0.10.0\docs`. `gmake daily DRY=1` prints the full command without starting
 anything, if you want to see what a preset does or run it yourself.
+
+**The SSD guard.** `strict` runs `scripts/ssd_guard.py` beside the server, and
+`python scripts/start.py <preset> --ssd-guard` adds it to any other preset. Once the model has loaded, the guard checks that
+Basalt's RAM copy covers the expert slots a prompt chunk borrows, then stops the server if it reads more than 256 MiB
+from files. `daily` reads its n-gram table from the SSD (~30 KiB a generated token), so with the guard it stops after a
+few thousand tokens. When `strict` stops, free RAM (`gmake check` lists what holds it) and start it again.
 
 ## Use it
 

@@ -114,10 +114,10 @@ RAM-reserve items wait for the no-SSD answer.
    and with 16 GB of RAM (`--hold-ram-avail-gib`); a 5090 can't be imitated. Candidates to download, in order: Muse Glimmer
    1.5 30B STQ 3.0 / 2.5 (fits a 16 GB card whole; needs Basalt main from `386cf02`), Inkling 2 Mini (Basalt NVFP4-MX8),
    Qwen4 GSQ-RCO IQ3_XXS GGUF. Disk decides how many at once (127 GB free before STQ 4.0, ~95 after).
-0a. **A no-SSD guard for Basalt** (after the queue, which runs `serve.py`): STQ 2.5 v3 with the table in RAM and 4K chunks
-   keeps the SSD out at 652 write tok/s, but in one start of three Basalt kept no RAM copy and read 206 GiB of experts
-   ([B-313](BIBLE.md)). `serve.py --strict` would read the engine facts after load (RAM copy against the slots a chunk
-   borrows, experts on the SSD) and stop the server instead of serving off the SSD; then a `strict` preset, if it holds.
+0a. **The no-SSD guard, live** (after the queue): `make strict` (STQ 2.5 v3, table in RAM, 4K chunks, vision off) with
+   `scripts/ssd_guard.py` (B-314), built and checked against the committed logs. Run it on the desktop as used: a 135K
+   prompt and the six tasks, then a forced failure (`--prefill 16384`) to see it stop. Why: with the table in RAM one start
+   in three kept no RAM copy and read 206 GiB of experts ([B-313](BIBLE.md)).
 1. **Basalt v0.8.0 as `serve.py`'s default too** (above), if it wins: `install.py`, `serve.py`, README, and a re-check of the
    prompt-chunk and RAM-reserve rules, which were measured on v0.7.3.
 2. **The pin-budget question on v0.8.0**: its 45% roof changes how much of the RAM copy Basalt page-locks. Re-check

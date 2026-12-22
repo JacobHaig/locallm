@@ -7,6 +7,7 @@
   python scripts/start.py daily --dry-run                  # print the command only
   python scripts/start.py daily --listen 0.0.0.0           # other devices may connect, with the key it prints
   python scripts/start.py daily --engine-args="--vision off"   # extra engine flags, after the preset's own
+  python scripts/start.py strict                           # nothing read from the SSD; stops itself if it would
 """
 
 import argparse
@@ -18,6 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 import serve  # noqa: E402
+import ssd_guard  # noqa: E402
 
 # --ram-reserve-mib 2048 is Basalt's own default. serve.py raises it when much RAM is free (4.5-8.5% faster writing on
 # v0.7.3), but the value is also the limit under which Basalt refuses requests (docs/BIBLE.md B-263), so for daily use
@@ -33,6 +35,12 @@ PRESETS = {  # name: (what it is for, serve.py options, engine flags)
                 SAFE + " --vision off --open"),
     "million": ("Basalt v0.8.0, 1M context: only for prompts past 256K tokens", V8 + ["--mode", "max"],
                 SAFE + " --conversation-cache-min-free-mib 8192 --open"),
+    # The no-SSD rule (BENCHMARKS 2026-12-21 20:04): the STQ 2.5 v3 pack keeps every expert on the card, its n-gram table sits
+    # in RAM, and 4K prompt chunks borrow few enough expert slots for Basalt's RAM copy to cover them from ~19 GiB free.
+    # Vision off: an image borrows up to 3.53 GiB of slots, more than that copy. Runs with scripts/ssd_guard.py.
+    "strict": ("Basalt v0.10.0, Qwen4 STQ 2.5 v3, 256K: reads nothing from the SSD and stops if it would (~19 GiB free RAM)",
+               V10 + ["--mode", "long", "--model", "basalt-stq-2.5-v3"],
+               SAFE + " --ple-io ram --prefill 4096 --vision off --open"),
     "stable": ("Basalt v0.7.3, 256K context: the fallback, tested far more here", ["--mode", "long"], SAFE),
     "betelgeuse": ("Betelgeuse v0.10.0, 64K context: for GGUF files", ["--stack", "betelgeuse", "--mode", "fast"], ""),
     "betelgeuse-long": ("Betelgeuse v0.10.0, 144K context", ["--stack", "betelgeuse", "--mode", "long"], ""),
@@ -40,6 +48,8 @@ PRESETS = {  # name: (what it is for, serve.py options, engine flags)
     "strata-64k": ("Strata v0.2.32, 64K context: writes short answers faster than at 256K",
                    ["--stack", "strata", "--mode", "fast"], ""),
 }
+
+GUARDED = {"strict"}  # presets that run with scripts/ssd_guard.py
 
 
 def api_key():
@@ -60,6 +70,7 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--listen", default="127.0.0.1")
     p.add_argument("--engine-args", default="")
+    p.add_argument("--ssd-guard", action="store_true", help="stop the server if it reads from the SSD (on for strict)")
     a = p.parse_args()
     if a.list:
         for name, (what, _, _) in PRESETS.items():
@@ -77,6 +88,8 @@ def main():
     print(f"Preset {a.preset}: {what}")
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
+    if (a.ssd_guard or a.preset in GUARDED) and not a.dry_run:
+        ssd_guard.start()
     return serve.main([*options, "--listen", a.listen, f"--engine-args={flags} {a.engine_args}".strip(),
                        *(["--dry-run"] if a.dry_run else [])])
 

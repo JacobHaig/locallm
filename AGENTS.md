@@ -180,6 +180,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 gmake | gmake daily [DRY=1] | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
 gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=docs/benchmarks/<run>   # ARGS="..." adds the script's flags
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
+python scripts/start.py strict | <preset> --ssd-guard   # no SSD reads: stops the server if it would (scripts/ssd_guard.py --selftest)
 python scripts/doctor.py
 python scripts/fit.py [--vram 8.5 --ram 7 --sm 86] [--allow-table] [--all]   # make fit: the measured setup that fits a machine, no weights on the SSD
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
@@ -206,7 +207,7 @@ python scripts/report.py docs/benchmarks/<dir>/matrix.json [--extra docs/benchma
 | Path | What |
 |---|---|
 | `Makefile`, `docs/GUIDE.md` | everyday use: presets, and the walkthrough for the user |
-| `scripts/` | start (presets), claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, save_reports, common |
+| `scripts/` | start (presets), ssd_guard, claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, save_reports, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |

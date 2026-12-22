@@ -27,7 +27,7 @@ DRY ?=
 VERSION ?= latest
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
 MODEL ?=
-PRESETS := daily low-ram million stable betelgeuse betelgeuse-long strata strata-64k
+PRESETS := daily low-ram million strict stable betelgeuse betelgeuse-long strata strata-64k
 DRYRUN = $(if $(DRY),--dry-run)
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
@@ -103,8 +103,9 @@ strata-setup: ## Strata's run configs for strata and strata-64k (needs the GPU, 
 
 ##@ Upkeep -- for the records in docs/
 
-selftest: ## check the accuracy graders against the datasets' own answers (no server)
+selftest: ## check the accuracy graders and the SSD guard against committed data (no server)
 	@$(PY) scripts/evals.py --selftest
+	@$(PY) scripts/ssd_guard.py --selftest
 
 scrub: ## user paths out of a run's logs before committing: make scrub DIR=docs/benchmarks/<run>
 	@$(if $(filter . ./,$(DIR)),$(error make scrub needs DIR=docs/benchmarks/<run>))
