@@ -522,6 +522,10 @@ def session_ssd(session, cfg):
             d["page_file_grew_mib"] = end - start
             if end - start >= PAGED_MIB and d["ssd"] in ("none", "lookup table"):
                 d["ssd"] = "paging"
+        if d["ssd"] == "none" and "fault_kib_per_token" not in d and cfg.get("stack", "basalt") != "basalt":
+            # Recorded before page faults were counted (B-330): an engine that maps its GGUF reads it back through
+            # faults the file counter misses (B-325, B-329). Basalt reads its packs as files (0.0 KiB of faults, B-336).
+            d["ssd"] = "not measured"
         d["no_ssd"] = None if d["ssd"] == "not measured" else d["ssd"] == "none"
     return d
 

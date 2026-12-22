@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import HOME, REPO  # noqa: E402
 
 PROFILE = os.path.expanduser("~")
-EXT = (".log", ".json", ".jsonl", ".md", ".txt", ".html", ".py", ".ps1")
+EXT = (".log", ".json", ".jsonl", ".md", ".txt", ".html", ".py", ".ps1", ".tsv", ".csv")
 
 
 def pattern(path):
@@ -63,7 +63,9 @@ if __name__ == "__main__":
     if not args:
         sys.exit(__doc__)
     for root in args:
-        files = [root] if os.path.isfile(root) else [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs]
+        # A file named on the command line is always handled; a folder's files only by extension (no binaries).
+        files = [root] if os.path.isfile(root) else [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
+                                                     if f.endswith(EXT)]
         for p in files:
-            if p.endswith(EXT) and ((n := fix(p)) or fix is stage):
+            if (n := fix(p)) or fix is stage:
                 print(f"{n:5} {os.path.relpath(p, REPO)}" + (" (staged)" if fix is stage else ""))

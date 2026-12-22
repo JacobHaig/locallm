@@ -55,7 +55,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 STQ 2.5** (dense, DFlash 2, int8 KV) · 135,168-token context, 19.1 GiB free; **no SSD reads** | 124 | 275 | 353 | **428** | 293 | 2,562 (26K); 2,097 (107K) | 1.1 GB |
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 30B STQ 3.0** (dense, `--spec 0`, int8 KV) · 160K, **7 GiB of RAM held**; no SSD reads | 70 | 70 | 70 | 69 | 69 | – (see 16:04) | 0.9 GB |
 | 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` live (table in RAM, 4K chunks, vision off) · 256K, 19.8 GiB free; **no SSD reads** | 288 | 611 | 664 | 949 | 626 | 5,694 (33K); 6,366 (135K) | ~1.9 GB |
-| 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` with 16K chunks · 256K, 23.4 GiB free; **no SSD reads** | 296 | 628 | 684 | **977** | 646 | 10,520 (33K); 11,715 (135K) | – |
+| 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` with 16K chunks · 256K, 23.4 GiB free; **no SSD reads** | 296 | 627 | 684 | **977** | 646 | 10,520 (33K); 11,715 (135K) | – |
 | 2026-12-22 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, 24.3 GiB free; page file unchanged, but drive C: read 521 KiB per generated token (mapped GGUF re-read, B-325) | 126 | 144 | 166 | 174 | 145 | 3,001 (23K); 2,937 (33K); 3,021 (61K) | 0.7 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
@@ -319,7 +319,7 @@ was not run.
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 4K (00:06) | 288 | 611 | 664 | 949 | 626 | refused | 627 over five |
 | 8K | 296 | 626 | 682 | 974 | 644 | 742 | **661 / 600** |
-| 16K | 296 | 628 | 684 | 977 | 646 | 757 | **664 / 608** |
+| 16K | 296 | 627 | 684 | 977 | 646 | 757 | **664 / 608** |
 | NVFP4 `daily` (09:50) | 241 | 448 | 545 | 786 | 472 | 535 | 511 / 478 |
 
 The chunk doesn't change writing (8K and 16K within 1%); total tok/s rises with it because the agent task reads faster.
@@ -365,7 +365,7 @@ Write tok/s per task with reasoning off; every game parsed (6 of 6 per engine).
 
 **No-SSD verdicts.** L0xRE: 0.9 KiB of file reads per generated token, the page file didn't grow: passes. llama.cpp:
 0.0 KiB of file reads, but the page file grew 1,200 MiB during the tests (582 to 1,782 MiB) and available RAM fell from
-5.5 GiB after load to 2.9 GiB: fails ("paging"). Computed: llama.cpp keeps the n-gram table (10.7 GiB) in RAM beside the
+5.4 GiB after load to 2.8 GiB: fails ("paging"). Computed: llama.cpp keeps the n-gram table (10.7 GiB) in RAM beside the
 13.0 GiB of experts, more than the 21.6 GiB a 32 GB PC has available.
 
 **An open question about both passes (B-325).** The read counter is the server's own file reads. Pages of a

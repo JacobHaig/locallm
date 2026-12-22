@@ -72,8 +72,8 @@ anything, if you want to see what a preset does or run it yourself.
 engines: reads slow down, or two minutes pass), the guard checks that Basalt's RAM copy covers the expert slots a prompt
 chunk borrows, then stops the server if it reads more than 256 MiB from files or through page faults (pages of a
 mapped model file, or the page file, read back in). When the copy falls short, `strict` starts
-again with the next smaller chunk (16K, 8K, 4K, 2K): starts at the same free RAM differ by ~1,000 copies, so the RAM
-line alone can't promise a fit. `daily` reads its n-gram table from the SSD (~30 KiB a generated token), so with the guard it stops after a
+again with the next smaller chunk (16K, 8K, 4K, 2K): starts at the same free RAM differ by 1,000–2,000 copies, so the
+RAM line alone can't promise a fit. `daily` reads its n-gram table from the SSD (~30 KiB a generated token), so with the guard it stops after a
 few thousand tokens. When `strict` stops, free RAM (`gmake check` lists what holds it) and start it again.
 
 ## Use it
