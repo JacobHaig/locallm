@@ -54,6 +54,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | Basalt v0.10.0 · **Inkling 2 Mini** NVFP4-MX8 · 256K, 19.9 GiB free; **no SSD reads** | 166 | 233 | 266 | 252 | 239 | 8,041 (26K); 6,617 (106K) | 1.1 GB |
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 STQ 2.5** (dense, DFlash 2, int8 KV) · 135,168-token context, 19.1 GiB free; **no SSD reads** | 124 | 275 | 353 | **428** | 293 | 2,562 (26K); 2,097 (107K) | 1.1 GB |
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 30B STQ 3.0** (dense, `--spec 0`, int8 KV) · 160K, **7 GiB of RAM held**; no SSD reads | 70 | 70 | 70 | 69 | 69 | – (see 16:04) | 0.9 GB |
+| 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` live (table in RAM, 4K chunks, vision off) · 256K, 19.8 GiB free; **no SSD reads** | 288 | 611 | 664 | 949 | 626 | 5,694 (33K); 6,366 (135K) | ~1.9 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -74,6 +75,70 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-22 (00:12): `make strict` live: no SSD reads, a 135K prompt read at 6,366 tok/s, one request refused at Basalt's RAM floor; the guard stops a 16K-chunk start
+
+**Question.** `make strict` (20:04's 4K-chunk setup plus `scripts/ssd_guard.py`) had run only as a dry run. Run as a
+person runs it, does it keep the SSD out and write as fast, and does the guard stop a start that would read the SSD?
+
+**How to read the numbers.** As at 20:04: write tok/s = (output tokens − 1) ÷ seconds from the first to the last output
+token; total tok/s = output tokens ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the first output token,
+with that wait beside it. Higher is better, except the wait. Each figure is the median of 3 runs (reads: 2).
+
+**Inputs.** `start.py strict` through the queue's `strict-live` step, with Basalt's `--open` dropped so no browser tab
+opened; everything else as `make strict`: Basalt v0.10.0, `basalt-stq-2.5-v3`, `long` (262,144-token context, NVFP4 KV,
+DFlash2 drafts of 8), `--ram-reserve-mib 2048 --ple-io ram --prefill 4096 --vision off`. `bench.py` against it: the six
+tasks with reasoning off, then on, then reads of 32,971 and 135,185 tokens. One start at 00:06, 19.8 GiB available
+(Windows), ~1.9 GB of VRAM in use by other apps (`doctor.py`, 23:58). Basalt saw 6.7 GiB free at load: every expert
+placed (`cuda0=11.8GiB ram=2.7GiB`, 0.0 GiB on the SSD), 2,426 of the 3,269 lendable slots with a RAM copy, 1,352
+borrowed per prompt chunk. Then a second start with `--prefill 16384` added (20.9 GiB available, 00:11), which the guard
+should stop. The earlier 4K-chunk start is 20:04's (18.7 GiB available, 0.7 GB of VRAM in use).
+
+**SSD.** The server processes had read 26,711.2 MiB at 00:07:17 (the load: the pack and the table) and 26,712 MiB when
+the run ended at 00:11: about 1 MiB across every test, 135K prompt included. The no-SSD rule holds.
+
+**Reading** (read tok/s, wait to the first token in brackets):
+
+| Prompt size | `make strict`, live | 20:04, 4K chunks | NVFP4 `daily` (09:50, table on the SSD) |
+|---|---:|---:|---:|
+| 23,399 tokens (agent task, reasoning on) | 5,556 (4.2 s) | 5,740 (4.1 s) | 18,435 (1.27 s) |
+| 32,971 tokens | 5,694 (5.8 s) | 6,128 (5.4 s) | 19,259 (1.71 s) |
+| 135,185 tokens | **6,366 (21.2 s)** | 6,574 (20.6 s) | 19,521 (6.93 s) |
+
+**Writing** (write tok/s):
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Reasoning off, live | 288 | 611 | 664 | 949 | 626 | refused | 627 over five tasks |
+| Reasoning off, 20:04 | 293 | 619 | 679 | 962 | 640 | 716 | 652 / 519 (639 over the same five) |
+| Reasoning on, live | 298 | 393 | 560 | 691 | 455 | 428 | **471 / 441** |
+| Reasoning on, 20:04 | 303 | 406 | 626 | 717 | 450 | 485 | 498 / 464 |
+
+Writing is within 2% of 20:04 with reasoning off and 5% below with reasoning on (JSON −10%, agent −12%, one start each;
+the desktop held ~1.2 GB more VRAM tonight). Every game parsed (6 of 6), every agent answer with reasoning on parsed (3 of 3).
+
+**The refusal.** The agent task's first request with reasoning off (00:07:18, a minute after load) was stopped: "RAM
+critical (935 MiB free < 1024 MiB hard floor): request stopped; other programs took 2365 MiB since the engine was ready".
+`bench.py` then leaves that task out. The same 23,399-token prompt passed three times with reasoning on two minutes
+later. Nothing else was started then; Basalt's lend region (2.61 GiB, page-locked) finished filling at 00:06:32, after
+the server first answered, and may be what it counted as other programs (a guess). Its log warns "RAM low: 1.6–1.9 GiB
+free < 2048 MiB guard" for the rest of the run. 20:04's 4K start was refused once the same way. So with ~19–20 GiB
+available, `make strict` runs ~1–2 GiB above Basalt's floor and refuses a request now and then; sending it again works.
+
+**The guard.** With 16K chunks Basalt saw too little RAM to copy what a chunk borrows, and the guard stopped the server
+at 00:12:15, 42 s after the start: "only 3303 of the 4210 expert slots a prompt chunk borrows have a copy in RAM; every
+prompt would re-read the rest from the SSD". Loading had ended at 00:11:50, and two 32K prompts ran before the stop
+(10,413 read tok/s, 3.17 s: 16K chunks read 1.8× faster than 4K); their reads of the uncopied slots weren't measured,
+as the counters left with the stopped process. The guard waited for 10 s without a single file read; in the 4K start
+that took 2–3.5 minutes after load, as Basalt reads ~100 KB now and then while busy. A server that reads all the time
+would never have armed it. Fixed the same night (BIBLE B-320): the guard now arms when Basalt logs its prompt slots at
+the end of loading, or once reads fall under 64 MiB in 10 s, or 120 s after the API first answers.
+`ssd_guard.py --simulate` runs it against three fake servers: it stops the one that loads, rests, then reads 40 MiB/s
+(23 s) and the one that reads 30 MiB/s from the start (40 s; the old code never stopped it), and leaves the one that
+reads 100 KB every 3 s.
+
+Data: `strict-live-off.json`, `strict-live-on.json`, `strict-live-reads.json`, `console-strict-live.log`,
+`console-strict-live-c16384.log`, `queue.log` (in [2026-12-21-basalt-010](benchmarks/2026-12-21-basalt-010/)).
 
 ## 2026-12-21 (20:04): STQ 2.5 v3 with the table in RAM and 4K or 2K prompt chunks writes 652 tok/s without the SSD, in 2 starts of 3
 

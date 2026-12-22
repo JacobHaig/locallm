@@ -9,6 +9,7 @@ then watches what the server processes read and stops them past LIMIT_MIB. Other
   python scripts/start.py daily --ssd-guard  # any preset (daily reads its n-gram table from the SSD: it will stop)
   python scripts/ssd_guard.py                # watch a server that is already running, until it stops
   python scripts/ssd_guard.py --selftest     # the load check against committed engine logs
+  python scripts/ssd_guard.py --simulate     # the read watch against fake servers on port 8099 (~3 min)
 """
 import glob
 import os
@@ -25,7 +26,9 @@ import common  # noqa: E402
 LIMIT_MIB = 256  # file reads after load before the guard stops the server
 PAGED_WARN_MIB = 1024  # page-file growth after load that gets a warning (it may be other programs paging)
 POLL_S = 2
-SETTLE_S = 10  # load is over once the server answers and has read nothing for this long
+SETTLE_S = 10  # load is over once the server answers and has read under SETTLE_MIB in this long (loading reads GB/s)
+SETTLE_MIB = 64
+ARM_AFTER_S = 120  # or this long after the API first answers, whatever it reads (a server that reads all the time)
 URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
 COVER = re.compile(r"(\d+) of the prompt path's \d+ lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
@@ -86,18 +89,16 @@ def stop(why):
 def watch(logs_before, limit_mib=LIMIT_MIB, done=None):
     """Wait for the server to load, check it, then stop it past `limit_mib` of file reads. Returns when it stops."""
     done = done or threading.Event()
-    last, quiet_since = None, None
-    while not done.is_set():  # loading: the read counter climbs at GB/s, then stands still and the API answers
-        io = common.server_io()["read_bytes"]
-        if io and io == last and answers():
-            quiet_since = quiet_since or time.time()
-            if time.time() - quiet_since >= SETTLE_S:
-                break
-        else:
-            quiet_since = None
-        last = io
+    seen, first_up, verdict = [], None, None
+    while not done.is_set():  # loading: the read counter climbs at GB/s; the API can answer before it ends (Basalt)
+        now, io = time.time(), common.server_io()["read_bytes"]
+        seen = [(t, b) for t, b in seen if now - t <= SETTLE_S] + [(now, io)]
+        first_up = first_up or (answers() and now)
+        verdict = load_verdict(added(logs_before))  # Basalt logs its prompt slots as loading ends
+        if first_up and io and (verdict is not None or now - first_up >= ARM_AFTER_S or
+                                (now - seen[0][0] >= SETTLE_S - POLL_S and io - seen[0][1] < SETTLE_MIB * 2**20)):
+            break
         time.sleep(POLL_S)
-    verdict = load_verdict(added(logs_before))
     if verdict and not verdict[0]:
         return stop(verdict[1])
     base, page0, warned = common.server_io()["read_bytes"], common.pagefile_used_mib(), False
@@ -145,9 +146,65 @@ def selftest():
     return 1 if bad else 0
 
 
+FAKE = """import http.server, os, sys, tempfile, threading, time
+load_mib, pause_s, rate_mib, step_s, port = map(float, sys.argv[1:6])
+path = os.path.join(tempfile.mkdtemp(), "weights")
+with open(path, "wb") as f:
+    f.write(os.urandom(2**20) * 16)
+def read(mib):
+    with open(path, "rb", buffering=0) as f:
+        for _ in range(int(mib * 1024 // 64) or 1):
+            if not f.read(65536 if mib >= 1 else int(mib * 2**20)):
+                f.seek(0)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+    def log_message(self, *a): pass
+threading.Thread(target=http.server.HTTPServer(("127.0.0.1", int(port)), H).serve_forever, daemon=True).start()
+read(load_mib); time.sleep(pause_s)
+while True:
+    read(rate_mib * step_s); time.sleep(step_s)
+"""
+
+
+def simulate():
+    """The guard against fake servers on port 8099 (another port: a real server may hold 8090). Each fake answers HTTP
+    and reads its own file: a load, a pause, then a steady read rate. The guard must stop the ones that keep reading
+    and leave the one that reads ~100 KB now and then (Basalt at rest). Takes ~3 minutes."""
+    import subprocess
+    global URL, ARM_AFTER_S
+    URL, ARM_AFTER_S = "http://127.0.0.1:8099/v1/models", 30
+    cases = [("loads, rests, then reads 40 MiB/s", "1024 15 40 0.5", True),
+             ("reads 30 MiB/s from the start (never rests)", "0 0 30 0.5", True),
+             ("loads, then 100 KB every 3 s (Basalt at rest)", "1024 0 0.033 3", False)]
+    real = common.server_pids, common.stop_servers
+    bad = 0
+    try:
+        for name, args, want in cases:
+            proc = subprocess.Popen([sys.executable, "-I", "-c", FAKE, *args.split(), "8099"])
+            stopped = []
+            common.server_pids = lambda: [proc.pid] if proc.poll() is None else []
+            common.stop_servers = lambda: (stopped.append(time.time()), proc.kill())
+            t, done = time.time(), threading.Event()
+            th = threading.Thread(target=watch, args=(engine_logs(), LIMIT_MIB, done), daemon=True)
+            th.start()
+            th.join(ARM_AFTER_S + 60)
+            done.set()
+            proc.kill()
+            ok = bool(stopped) == want
+            bad += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {name}: {'stopped after %.0f s' % (stopped[0] - t) if stopped else 'not stopped'}")
+    finally:
+        common.server_pids, common.stop_servers = real
+    print("simulation passed" if not bad else f"simulation: {bad} failed")
+    return bad
+
+
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
         sys.exit(selftest())
+    if "--simulate" in sys.argv:
+        sys.exit(simulate())
     if not common.server_io()["read_bytes"]:
         common.die("no server of this repo is running")
     logs = engine_logs()
