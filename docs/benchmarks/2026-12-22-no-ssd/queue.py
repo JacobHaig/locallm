@@ -116,8 +116,8 @@ def matrix(name, config, runtime, tag, engine_args, *args, gib=19, tries=3):
         say(f"have {name}")
         return True
     if not DRY:
-        held()
         away()
+        held()  # last: a HOLD made while it waited for the user counts too
     if not DRY and not vram_free():
         return True  # nothing to try again with a smaller chunk
     say(f"start {name}: {config} {runtime} {engine_args} {' '.join(args)}; RAM available {common.ram_available_gib()} GiB")
