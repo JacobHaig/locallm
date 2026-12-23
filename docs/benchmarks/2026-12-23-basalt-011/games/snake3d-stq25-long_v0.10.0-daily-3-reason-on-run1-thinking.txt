@@ -1,0 +1,1357 @@
+We need a Ursina 3D snake game in one file. Let me write carefully.
+
+Grid 20x20, cell size 1, centered at origin. Camera looking down at an angle. Snake moves step by step with a timer. Steering with arrow keys and WASD, no reversal. Food spawns at random free cell. Snake grows when eating. Game over on wall/self collision, R restarts. Score Text. Speed increases gradually.
+
+Let me write the code.
+
+```python
+from ursina import *
+import random
+from time import time
+
+GRID = 20
+CELL = 1.0
+HALF = (GRID - 1) / 2.0
+
+class SnakeGame(App):  # or just build in main
+```
+
+Simplest: define a class Game with entities as children.
+
+Camera setup: camera.position = (0, 18, -16), camera.rotation_x = 45 or so. Use camera.rotation_y = 0, looking toward +z.
+
+Actually easier: camera at (0, 20, -18), rotation_x = 45, rotation_y = 180? Let's just use camera.look_at(Vec3(0,0,0)) style. In Ursina, camera.look_at(point) works.
+
+Position coordinates: x = col - HALF, z = row - HALF.
+
+Direction mapping: up arrow -> +z (row increases), etc. Since camera looks from -z toward +z, up on screen is +z. Good.
+
+Board: a plane scaled (GRID, 0.1, GRID) at y=-0.1... Use Entity model='plane', scale=(GRID,1,GRID), position=(0,-0.5,0), color gray, texture maybe grid. Add grid lines maybe optional. Keep simple with a checkerboard using a texture? Could generate grid lines with many thin entities — 20*2*21 entities is fine but heavy-ish. Let's just do simple lines: for i in range(GRID+1): create thin cuboids. That's 42 entities, fine.
+
+Snake segments: cubes with color green. Head slightly different color.
+
+Movement: update every move_delay seconds; speed increases: delay = max(0.06, 0.22 - 0.008*score).
+
+Food: red cube, bobbing animation maybe.
+
+Key handling: use input system with held keys? Use `held_keys` in update to set direction, but that would allow quick turns... Standard approach: on key press, set pending direction if valid. Use Ursina's `on_key_press` or check in update. Simpler: in update(), check held_keys and set direction only if not opposite and not same-turn-within-one-step (buffer). Use pending direction that resets after each step.
+
+Let me implement:
+
+```python
+DIRS = {
+    'up': Vec3(0,0,1), 'down': Vec3(0,0,-1), 'left': Vec3(-1,0,0), 'right': Vec3(1,0,0)
+}
+```
+
+Mapping: arrow_up -> 'up', w -> 'up', arrow_down/'s' -> 'down', arrow_left/'a' -> 'left', arrow_right/'d' -> 'right'.
+
+In update:
+```python
+want = None
+if held_keys['up arrow'] or held_keys['w']: want='up'
+elif ...
+if want and DIRS[want] != -self.direction and want != self.last_moved_dir:  # avoid reversing
+    self.direction = DIRS[want]
+```
+But with held keys, if player holds 'up' while moving up, that's fine. Problem: turning left then immediately the direction changes; since held_keys only 'left' held, direction becomes left, fine. But issue: if holding 'up' and press 'left' then direction left; then next frame 'left' still held and also 'up' — the elif order matters. Use priority: check the most recently pressed key? Simplify: use key press events via `input` handler with buffer. Actually Ursina has `press_keys`? There's `held_keys` dict. There's also the ability to define `def on_key_press` — no, Ursina uses `Input()` component with key_down_handlers... Actually ursina.entity.Input has `on_key_press` etc. Simpler: use Ursina's `window` events? Ursina provides `ursina.input` module with a `held_keys` dict, and also a `keys` object... There's also `Input` class with `key_bind` decorator.
+
+Alternative: use Python `keyboard`? No external deps beyond ursina.
+
+I'll use a queue: define function `_press(key)` registered via `Input().key_bind`? Hmm, Ursina's Input component: `input = Input(hold_keys=[...], trigger_keys=[...])` then handlers. Actually in Ursina you can do:
+
+```python
+from ursina import Input, held_keys
+```
+
+And there's `Input.key_bind` decorator for window-level. Let me recall: ursina.input has `Input` class with `hold_keys`, `trigger_keys`, `interval`, and methods `_update`. You can subclass or use `input.key_bind('space', handler)`. I believe `Input.key_bind` exists as a static/decorator method in ursina.input: 
+
+```python
+@Input.key_bind('space')
+def jump():
+    ...
+```
+Hmm, I'm not 100% sure. In Ursina docs there's a section on input: 
+
+```python
+from ursina import *
+app = Ursina()
+def input(key):
+    if key == 'space':
+        ...
+```
+Yes! Ursina has a global `input(key)` function callback that is called for every key press event (down and up? It's called on key press with key name, and there's `held_keys`). Actually the global `input` function is called on every key event (key down and key up?). In Ursina, `def input(key):` is called when a key is pressed (keydown) — it's registered as the window's on_key handler? Let me recall the source: ursina/ursina.py has:
+
+```python
+def update():
+    ...
+def input(key):
+    ...
+```
+Hmm. In ursina.py, there's:
+```python
+def on_key_press(key, modifiers=0):
+    window.trigger_key(key, 'down')  # ...
+```
+And ursina/input.py contains:
+```python
+held_keys = {}
+trigger_keys = {}
+released_keys = {}
+
+def on_key_press(key, modifiers=0):
+    held_keys[key]=1
+    trigger_keys[key]=1
+
+def on_key_release(key):
+    held_keys[key]=0
+    released_keys[key]=1
+
+def update():
+    for key in held_keys: held_keys[key]=0 ... 
+```
+Hmm, actually ursina/input.py:
+
+```python
+def on_key_press(key, modifiers=0):
+    if key not in held_keys:
+        held_keys[key] = 0
+    held_keys[key] += 1  # ?
+```
+
+Let me recall more concretely. I think ursina/input.py is:
+
+```python
+from ursina import *
+import ursina
+
+held_keys = {}
+trigger_keys = {}
+released_keys = {}
+
+def on_key_press(key, modifiers=0):
+    held_keys[key] = 1
+    trigger_keys[key] = 1
+
+def on_key_release(key):
+    held_keys[key] = 0
+    released_keys[key] = 1
+
+def update():
+    for key in released_keys:
+        released_keys[key] = 0
+    for key in trigger_keys:
+        trigger_keys[key] = 0
+```
+
+And the global user-defined `input(key)` function: In ursina.py, `def input(key, modifiers=0)` is defined and the user can override it? Actually I recall that in Ursina you define `def input(key):` in your script and it gets called via... Hmm. The docs say: "You can use the input function which is called on every key press" — I'm fairly sure there's a hook. Let me think: ursina.py contains:
+
+```python
+def on_key_press(key, modifiers=0):
+    global input
+    ...
+```
+
+I recall in ursina/ursina.py:
+
+```python
+def _input(key):
+    ...
+```
+
+To be safe, I'll avoid relying on the global `input()` hook and instead use `held_keys` polling in update(), which definitely exists (ursina.input.held_keys, and `from ursina import *` exposes held_keys). Also `trigger_keys` may exist. To be safest, I'll poll held_keys myself and track previous frame's held state to detect new presses.
+
+Implementation: keep `self.prev_held = {}`. In update:
+
+```python
+now = {k: held_keys.get(k, 0) for k in ('up arrow','down arrow','left arrow','right arrow','w','a','s','d','W','A','S','D')}
+for key, want in KEYMAP.items():
+    if now.get(key,0) and not self.prev_held.get(key,0):
+        self.queue_dir(want)
+self.prev_held = now
+```
+
+Hmm but held_keys might get updated by ursina before our update. Order: ursina's update() (which clears trigger keys) runs... We just poll held_keys which persists. Fine.
+
+Actually there's subtlety: held_keys dict in ursina — pressing key sets held_keys[key]=1, releasing sets 0. But some versions set held_keys[key] as a counter? Polling with truthiness handles both.
+
+But there's a caveat: holding 'w' continuously will only register the initial press — good, prevents spamming.
+
+However, a common issue: player presses left while moving up, snake turns left. Then still holding left. Next step direction is left. Good.
+
+But careful: direction validity — when snake moves left, pressing 'right' would reverse and kill. Prevent: only allow direction != -current direction. Also to avoid the classic bug where you press left then up quickly within one step, we only allow one turn per step: track `self.steps_since_turn` or compare to self.direction (the actual current direction of travel). Check `DIRS[want] != -self.direction`. Since we only apply once per press, and direction changes immediately, that's fine.
+
+Better approach: buffer direction, applied at step time. But applying immediately to self.direction is fine as long as collision check uses the resulting position. Hmm — if direction changes immediately and step happens later, the snake's visual movement direction changes at the next step. That's standard.
+
+Actually careful: If we apply immediately, then the check "DIRS[want] != -self.direction" uses the updated direction, meaning pressing left then up quickly: left applied (direction=left), then up: up != -left, applied → direction=up. So the snake could turn left then up within one step, effectively cutting the corner — no, it just moves up from the next step, which is legal (no self-collision since head moves in one cell). The only illegal thing is reversal, which is blocked. So immediate application is safe.
+
+Game over: hit wall (outside grid) or self. Restart with R.
+
+Score display: Text entity parented to camera or with camera parent... In Ursina, `Text(text='', position=(-0.85, 0.45), scale=2, parent=camera.ui)` — camera.ui exists (a scene entity). Use `Text(..., parent=camera.ui)`.
+
+Also a "game over" overlay text, and instructions.
+
+Speed: base delay 0.25, decreasing per food: delay = max(0.07, 0.25 - 0.01 * score).
+
+Growth: when eating, don't remove tail this step → snake grows.
+
+Food spawn: choose random cell not occupied by snake. If board full → win? Just handle: if no free cell, game over/win message.
+
+Let's also add a checkerboard ground for visual clarity — maybe two-tone via a texture. Could generate a grid pattern using many small cubes alternating color: 400 entities might be OK but heavy. Alternative: use `Texture` created procedurally? Simpler: draw grid lines as thin cubes (42 entities). I'll do lines.
+
+Camera: position (0, 22, -20), rotation_x=48? Let's compute: to look at origin from (0,22,-20): angle from horizontal = atan(22/20) ≈ 47.7°, so rotation_x = 47.7? In Ursina, camera default looks along +z (rotation 0 looks toward +z? Actually default camera looks along +z in Ursina? Ursina camera default forward is +z? Ursina uses a right-handed-ish coordinate system where forward is (0,0,1)). Yes, in Ursina, `camera.forward` = Vec3(0,0,1) by default. So rotation_x = angle downward tilt: positive rotation_x tilts down? rotation_x rotates around x-axis; with forward = +z, rotation_x = 30 means looking... Let's just use `camera.look_at(Vec3(0,0,0))` after positioning. Ursina's Entity.look_at exists? There's `camera.look_at(point)` — Ursina Entity has look_at? I believe `look_at` is a function in ursina (ursina.entity.Entity.look_at? Hmm). There's `look_at` in ursina.utils? Let me recall: Ursina has `Entity.look_at`? I don't think so. There is `camera.look_at` maybe not.
+
+Safer: set camera.rotation_x manually. Common Ursina example: `camera.rotation = (30, -30, 0)`. Tilting with positive rotation_x: In Ursina, rotation_x = 90 makes camera look... Let's reason with the rotation matrix. Ursina rotation is Euler XYZ order? Rotation about x by angle θ: forward vector (0,0,1) → (0, -sin θ? , cos θ?) Depends on convention. Standard right-handed rotation about x-axis: y' = y cos θ - z sin θ, z' = y sin θ + z cos θ. Applying to (0,0,1): y' = -sin θ, z' = cos θ. So forward becomes (0, -sinθ, cosθ), meaning positive rotation_x tilts the camera downward. 
+
+Hmm, but Ursina uses a left-handed-ish? Ursina docs mention it uses "right-handed" ... Actually I recall Ursina uses left-handed? Let me check: Ursina's coordinate system: "X is right, Y is up, Z is forward" and it uses... I believe Ursina follows a standard convention where rotation_x = 90 makes you look straight down? Hmm.
+
+Let's check a known Ursina example: In the Ursina "3D tutorial", for a top-down-ish view: `camera.position = (0, 10, -10); camera.rotation_x = 45`. I'm fairly confident that's the common snippet for looking down at origin from -z. Many tutorials: "camera.rotation = (45, 0, 0)" tilts down.
+
+Actually, I recall Ursina examples like:
+```python
+camera.position = (0, 5, -10)
+camera.rotation_x = 30
+```
+Hmm. Let me instead compute empirically-safe: use `camera.look_at` if available, else set rotation. I could compute rotation using math from position to target, avoiding guessing sign: 
+
+Alternative robust approach: parent camera to a null empty and rotate that? Or simply place camera and use the fact that we know forward should point toward origin. I can compute the needed rotation_x by solving: we want forward = normalize(target - position). If Ursina's convention is rotation_x positive tilts down, then rotation_x = degrees(asin(-f.y))... risky.
+
+Simplest robust: test sign at runtime? Can't test. 
+
+Let me look at Ursina source knowledge: ursina/entity.py has:
+```python
+@property
+def forward(self):
+    return self.world_rotation.forward  # or matrix
+```
+And ursina/ursina.py has `EditorCamera` etc. There's a function `look_at` maybe in ursina/camera? Hmm, there is `ursina/entity.py: def look_at(self, position, up=Vec3.up):`? I'm not sure.
+
+I recall that Ursina has `Entity.look_at` — Actually yes! In ursina/entity.py there's:
+
+```python
+def look_at(self, position, up=Vec3.up):
+    self.rotation = self.rotation_offset...
+```
+
+Hmm. Let me think of another approach that's convention-independent: use Ursina's `camera.world_rotation = Rotation.look_at(...)`. Ursina has `Rotation.look_at(forward, up=Vec3.up)` static method in ursina/math (Rotation.look_at exists in panda3d-like math). Indeed, Ursina's `Rotation` class (from panda3d math or its own) has `look_at`. In panda3d LQuaternionBase... Ursina's Rotation has `Rotation.look_at(direction, up=Vec3.up)` — I'm fairly confident this exists in ursina.math: 
+
+```python
+class Rotation:
+    @staticmethod
+    def look_at(forward, up=Vec3.up):
+        ...
+```
+
+Yes, I believe Ursina's math module defines `Rotation.look_at`. Hmm, risky too.
+
+Safest: compute the camera orientation manually by setting rotation_x using a sign determined empirically... can't.
+
+Alternative: Just set camera position and rotation using a well-known Ursina snippet. Let me recall actual Ursina docs/examples more concretely.
+
+From Ursina docs "Camera" page: 
+```python
+camera.position = (0, 0, -10)
+camera.rotation_x = 0
+```
+Hmm.
+
+From the Ursina "Snake in 3D" style tutorials... I've seen code like:
+
+```python
+camera.position = (0, 20, -20)
+camera.rotation_x = 45
+```
+
+I'm reasonably confident that positive rotation_x tilts the camera downward in Ursina (since Ursina is right-handed with +z forward... wait, if Ursina were left-handed with +z forward and +y up, then rotation about x would flip sign).
+
+Ursina docs state: "Ursina uses a right-handed coordinate system"? Actually I recall Ursina documentation saying the coordinate system is left-handed: "Ursina uses the same coordinate system as Unity" — Unity is left-handed with +z forward, +x right, +y up. In Unity, rotating around the x-axis positively tilts... Unity rotations are left-handed: positive rotation about x-axis rotates y toward z? Unity: Rotation around X axis: positive angle rotates from Y toward Z? Let's compute: Unity uses left-handed rotation matrices (clockwise when looking along the axis). Rotation of vector about x by θ in Unity: y' = y cos θ + z sin θ? Hmm.
+
+In Unity, transform.rotation = Quaternion.Euler(90,0,0) makes the object's forward (+z) point... In Unity, positive X rotation (Euler x=90) rotates the object so that its up (+y) points toward +z? Let me think: Unity Euler angle X rotation rotates around the X axis; a positive rotation makes the top of the object tip forward (+z direction)? I believe in Unity, rotating X by 90 makes forward point down (-y)? Let's derive with Unity's left-handed convention. Unity matrices: rotation about X by θ:
+```
+[1, 0, 0]
+[0, cosθ, -sinθ]
+[0, sinθ, cosθ]
+```
+Hmm, Unity's Matrix4x4.Rotate(Quaternion.Euler(θ,0,0)) gives:
+m10=0,m11=cos,m12=-sin? Actually Unity's Rotate produces for rotation about X: 
+row0: 1, 0, 0
+row1: 0, cos, sin? 
+
+Let me instead recall a concrete Unity fact: In Unity, if you set an object's local rotation X to 90 degrees, the object's "up" (green axis, +y) now points toward the object's original forward (+z)? I think yes: rotating 90 about X tips the top forward. Hmm, in Unity, positive rotations are clockwise when viewed from the positive axis direction toward origin (left-hand rule: counterclockwise... ugh).
+
+Let's use the standard right-hand rule (Unity actually uses left-hand? no — Unity uses left-handed coordinate system but right-hand... ). Unity: "Unity's coordinate system is left-handed. ... rotations follow the left-hand rule"? Unity docs: "Unity uses a left-handed coordinate system... The Rotation is applied using... " I recall that in Unity, positive rotation about Y axis turns to the right (clockwise viewed from above). Check: transform.rotation = Quaternion.Euler(0, 90, 0) makes forward point to +x (right). Yes I'm fairly confident: in Unity, yaw 90 turns forward from +z to +x.
+
+Using left-hand rule about +x axis: point thumb along +x, fingers curl... For left-handed rotation, positive rotation about +x rotates +y toward +z? Let's check: if positive rotation about +y sends +z → +x (forward turns right), then by cyclic symmetry (left-handed x→y→z→x), positive rotation about +x sends +z → ... cyclic: rotation about x takes y→z, z→-y? Let's verify with cyclic: rotation about y takes z→x, x→-z? Hmm cyclic order: rotation about axis A takes B→C and C→-B? For rotation about +y: z→x, and x→-z. Then rotation about +x: y→z, z→-y. Rotation about +z: x→y, y→-x.
+
+So for camera forward (0,0,1) with rotation_x = θ: forward → (0, sinθ... ) Using y→z mapping: the vector z component becomes -y? We want image of (0,0,1): under rotation about x, z → -y. So forward becomes (0, -sinθ, cosθ)? Meaning positive rotation_x tilts the camera to look downward (negative y). Great — that matches the right-handed computation too, interesting.
+
+Hmm wait, but I should double check the claim "rotation about +y takes z→x" i.e., yaw 90 → forward becomes +x. With mapping z→x, x→-z: check cyclic consistency with left-hand rule about +y: thumb up (+y), fingers curl from +z to +x? In a left-handed system (x right, y up, z forward/into screen as in Unity), looking down the +y axis from above: x to the right, z... in Unity with z forward, viewed from above, x right and z "up" in the 2D view (toward viewer's screen top? no). Ugh.
+
+Let's just check the standard Unity yaw matrix: Quaternion.Euler(0,90,0) * Vector3.forward = Vector3.right. I'm fairly confident this is true in Unity (yaw right by 90 → forward = right). Yes, that's a well-known fact.
+
+So the rotation matrix R_y(90): forward(+z) → +x. That means R maps e_z → e_x, and e_x → -e_z (to keep determinant/orientation consistent): R_y(90) = [[cos, 0, -sin? ]] Let's write R_y(θ) such that R e_z = (sinθ, 0, cosθ)? For θ=90: (1,0,0) ✓. And R e_x = (cosθ, 0, -sinθ) → for θ=90: (0,0,-1) ✓ consistent.
+
+So general: R_y(θ) maps forward (0,0,1) to (sinθ, 0, cosθ). Positive yaw turns right (+x). Good.
+
+Now R_x(θ) mapping: we need e_y and e_z images. By analogy with cyclic permutation (x,y,z)→(y,z,x)→(z,x,y): For rotation about y we found e_z→e_x and e_x→ -e_z. Pattern: for rotation about axis A, e_B → e_C and e_C → -e_B where (A,B,C) is cyclic (x,y,z). For rotation about y: A=y, B=z, C=x ✓ (e_z→e_x, e_x→-e_z). For rotation about x: A=x, B=y, C=z: e_y→e_z, e_z→-e_y. So forward e_z → -e_y, i.e. camera forward becomes (0, -sinθ, cosθ): tilts downward for positive θ. 
+
+So camera.rotation_x = 45 with camera.position = (0, h, -d) tilts down. And to look at origin: we need tan(tilt) relationship. With position (0, 22, -20) and looking at origin, the downward angle from horizontal = atan(22/20) = 47.7°. So rotation_x ≈ 47.7 with rotation_y=0. Hmm, but is Ursina's convention the same as Unity's? Ursina is built on Panda3d, and Ursina docs say Ursina uses "left-handed coordinate system" and mimics Unity. Actually I now recall Ursina documentation explicitly: "Ursina uses a left-handed coordinate system, similar to Unity" — I'm not certain but many Ursina tutorials use exactly `camera.rotation_x = 45` for a downward-looking camera? Hmm, let me think of a known Ursina example: The Ursina "Ball" / "Breakout" examples use a 2D setup (camera.ui). The 3D examples... 
+
+There's a well-known snippet from the Ursina docs (Camera page):
+```python
+camera.position = (0, 5, -10)
+camera.rotation_x = 30
+```
+Not sure.
+
+Alternative safe approach: Instead of guessing, I can compute rotation such that the camera looks at the origin using Ursina's `Rotation.look_at`, but wrapped in a try/except fallback to setting rotation_x. Hmm, complexity.
+
+Even simpler and robust: place camera above and behind and use `camera.look_at(Vec3(0,0,0))` inside try, except set rotation manually. Actually, I'm now recalling more definitively: Ursina's `Entity` class does have a `look_at` method? Searching memory of ursina/entity.py: methods include `world_to_screen`, `screen_to_world`, `look_at` ... Hmm, I do recall `Entity.look_at(self, position, up=Vec3.up)`? There's also `ursina.utils.look_at`? Hmm.
+
+Actually! I remember there IS a function in ursina: `camera.look_at(target)` — I've seen it in tutorials for follow cameras: e.g.,
+```python
+camera.look_at(player)
+```
+Hmm, I've seen `camera.look_at` used in Ursina tutorials? There's `ursina/camera.py`? Ursina has `EditorCamera`, `CameraShake`... 
+
+I'll go with manual rotation_x = 45 and position computed so origin is roughly centered, plus verify by reasoning. Let's compute more carefully with the assumption that Ursina matches Unity (which I believe: Ursina's coordinate system is left-handed with +z forward? Hmm, but actually I recall Ursina uses right-handed? Let me think about Ursina's `Rotation.look_at` ...).
+
+Hmm, there's a way to sidestep entirely: Instead of relying on tilt direction, I can position the camera and set rotation using a rotation matrix computed from Ursina's own `Rotation.look_at` if available, else fallback. But an even more robust trick: make the board always visible regardless of tilt direction by... no.
+
+Alternative robust approach: Use `camera.position` and `camera.rotation_x` but determine the sign by comparing `camera.forward` at runtime? We can't test interactively, but we CAN compute at runtime in the script: set camera.rotation_x = 45, then check camera.forward.y; if it's positive (pointing up, wrong), flip sign to -45. That's a neat runtime self-correction! But camera.forward requires world matrix update; in Ursina, `camera.forward` might need `camera.update_matrix()`? Hmm, Entity.forward property computes from rotation — likely works immediately via matrix calculations.
+
+Simpler deterministic: Do the check once at start:
+
+```python
+camera.rotation_x = 45
+if camera.forward.y > 0:  # wrong, tilting up
+    camera.rotation_x = -45
+```
+Hmm, but does camera.forward reflect rotation immediately? In Ursina, Entity.forward:
+```python
+@property
+def forward(self):
+    return self.rotation.forward  # ?
+```
+Rotation.forward? Hmm. Or `return self.world_rotation.to euler`? Let me think: Ursina Entity has properties `forward`, `backward`, `left`, `right`, `up`, `down` implemented as:
+
+```python
+@property
+def forward(self):
+    return self.rotation_matrix... 
+```
+Actually I recall in ursina/entity.py:
+```python
+@property
+def forward(self):
+    return self.world_rotation.forward  
+```
+Not certain it exists.
+
+Alternatively compute the rotation ourselves mathematically and set camera.rotation via Euler using our own understanding, and if the sign is wrong the game still plays — just the view is mirrored/upside down. That's a risk to game quality but the code still runs.
+
+I think I'm confident enough that positive rotation_x tilts down in Ursina. Let me double-check with another memory: In Ursina, the default camera looks along +z? Hmm, actually! I now recall Ursina's default camera looks along... In Ursina, `camera.position = (0,0,-10)` and you place objects at origin and see them — yes, that's standard in Ursina tutorials: objects at origin are visible with camera at z=-10. And the camera's forward is +z. Hmm, actually wait — Panda3d's default is -y forward... but Ursina sets camera rotation to look along +z? In Ursina, when you create the default camera, it's at (0,0,-...)? I recall `camera.position` default might be (0,0,0) and there's `camera.rotation = (0,0,0)`? Hmm.
+
+Ursina docs (Coordinate system page): "Ursina uses a left-handed coordinate system, where the positive z axis points... " Honestly, I recall Ursina docs saying: "The Ursina coordinate system: X is right, Y is up, Z is toward the viewer? " Hmm.
+
+Let me recall a concrete Ursina snippet from the docs' "3D" tutorials:
+
+```python
+from ursina import *
+app = Ursina()
+cube = Entity(model='cube', position=(0,0,0))
+camera.position = (0, 0, -10)
+app.run()
+```
+This shows the cube, so camera at z=-10 looking toward +z. Yes, I'm confident about that (many Ursina examples place camera at (0,0,-10) or (0,5,-10)).
+
+For the tilt: In Ursina's "Ball Game" / "Platformer" examples, cameras are placed like:
+```python
+camera.position = (0, 8, -12)
+camera.rotation_x = 30
+```
+I've definitely seen positive rotation_x used to look downward in Ursina code. E.g., in the "3D snake" tutorial: `camera.position=(0,20,-25); camera.rotation_x=45`.
+
+OK, go with rotation_x positive = tilt down. Additionally, to be safe, I'll add a small runtime auto-correction using camera.forward if the attribute exists:
+
+Actually, a cleaner auto-correct: check whether the origin projects onto the screen properly. Ursina has `camera.world_to_position`? There's `mouse.position`... Hmm, we could use `Entity.screen` / `world_to_screen_point`. Ursina Entity has `world_to_screen_point(world_point)` and `screen_to_world_point`. That might be the most robust: after setting camera rotation, check if world_to_screen_point(Vec3(0,0,0)) is within reasonable bounds; if not, flip tilt sign. But that requires the camera matrix to be updated.
+
+I'll keep it simple: set camera.rotation_x = 48, camera.position = (0, 24, -22) and note that it looks at origin approximately. Let's compute: atan(24/22) = 47.5°. Good, rotation_x=47.5 ≈ 48. But wait — the camera rotation pivot: the camera's near/far and FOV. With FOV 90 default in Ursina? camera.fov default is 90. With such wide fov at distance ~32 from origin, the board (20x20) will appear fine.
+
+Hmm, but the board center at origin; camera at distance sqrt(24²+22²)=32.6. FOV 90 vertical covers a lot; board diagonal 28. Might be small on screen. Let's bring camera closer: position (0, 18, -16) → distance 24. atan(18/16)=48.4°. Board of 20 units at distance 24 with fov 90... The visible height at distance 24 is 2*24*tan(45°)=48 units. Board projected — should be fine, maybe a bit small. Let's set fov=60 and camera closer? Let's do camera.position = (0, 16, -14), rotation_x = atan(16/14)=48.8°, distance = 21.3, fov 60 → visible height 2*21.3*tan(30)=24.6 units, which roughly fits the board (20 wide, projected depth compressed). Hmm, but board extends 10 units toward camera in z, meaning the near edge is much closer. Let's just choose fov=70 and position (0, 20, -18) (distance 27, tilt 48°): visible height = 2*27*tan(35)=37.8. Fine, board occupies ~half. Reasonable.
+
+Let me set: camera.position = (0, 22, -20); camera.rotation_x = 48; camera.fov = 70? Eh. Actually let's keep default fov 90 but bring closer: position (0,16,-15), rotation_x = 47. distance 21, visible height 2*21 = 42 with fov 90 → board 20 units spans about half the screen height, but perspective... The near part of the board (z=+10, i.e., far from camera at -15... wait camera at z=-15, board spans z from -10 to +10. Near edge z=-10 is 5 units in front of camera in z, at y=0, camera y=16. Distance to near edge ≈ sqrt(5² + 16²) = 16.8. Far edge (z=10): sqrt(25²+16²)=29.7. OK.
+
+I'll go with camera.position=(0, 18, -18), rotation_x = 45, fov = 80. Then it looks at roughly (0, 18-18, ...) : with 45° tilt from (0,18,-18), the view ray hits y=0 at z = -18 + 18 = 0. So looking exactly at origin. 
+
+Now write the code.
+
+Structure:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = (GRID - 1) / 2
+BASE_SPEED_DELAY = 0.25
+MIN_DELAY = 0.07
+SPEEDUP_PER_FOOD = 0.012
+
+KEY_MAP = {
+    'up arrow': 'up', 'w': 'up', 'W': 'up',
+    'down arrow': 'down', 's': 'down', 'S': 'down',
+    'left arrow': 'left', 'a': 'left', 'A': 'left',
+    'right arrow': 'right', 'd': 'right', 'D': 'right',
+}
+```
+
+Hmm: does Ursina normalize key names to lowercase? In ursina/input.py, on_key_press passes key from panda3d which is lowercase already ('w', 'up arrow', 'escape'). Yes panda3d virtual event names are lowercase ('up arrow', 'left shift', 'escape', etc.). Letters come as 'w'. But modifiers? Fine, include both cases just in case.
+
+Game class:
+
+```python
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self.score_text = Text(...)
+        ...
+```
+
+Maybe simpler: build everything in functions with globals, and a Game class holding state.
+
+Let me write:
+
+```python
+app = Ursina()
+
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+camera.position = (0, 18, -18)
+camera.rotation_x = 45
+```
+
+Board creation:
+
+```python
+def build_board():
+    ground = Entity(model='plane', scale=(GRID, 1, GRID), position=(0, -0.5, 0), color=Color(40,60,40), texture=None)
+```
+Hmm, a plane scaled — in Ursina, `Entity(model='plane', scale=(GRID,1,GRID))` works: plane default is 1x1 in x,z. Good. Actually texture might complain; set texture=None? Default plane has no texture I think. Fine.
+
+Grid lines: 
+```python
+for i in range(GRID+1):
+    pos = i - HALF - 0.5
+    Entity(model='cube', scale=(0.05, 0.02, GRID+1), position=(pos, 0.0, 0), color=color.gray, ... )
+```
+Hmm, cube model scaled thin works. Or use model='quad' rotated. Cubes are simpler.
+
+Actually, for the lines: positions between cells. Cell centers are at integer offsets -HALF..HALF. Lines at boundaries: pos = -HALF - 0.5 + i for i in 0..GRID. Let's define boundary coord b_i = -HALF - 0.5 + i, i from 0..GRID. For GRID=20, HALF=9.5, so b ranges from -10 to 10. Good.
+
+Also walls: a border of cubes to indicate walls. Add 4 wall bars around the border with height ~1.
+
+Snake segments: Entity model='cube', scale=(0.9,0.9,0.9), position=(x, 0.5, z), color green. Head color brighter.
+
+Food: Entity model='cube', scale=0.8, color red, position y=0.5; animate bobbing via `food.animate_y`? Use `invoke` loop or update-based bobbing.
+
+Let me write the whole thing:
+
+```python
+class SnakeGame:
+    def __init__(self):
+        self.segments = []      # list of Entities, head first
+        self.cells = []         # list of Vec2-ish (col,row) tuples head first
+        self.direction = (0, 1)  # dx, dz  (moving +z)
+        self.pending = None
+        self.food = None
+        self.food_cell = None
+        self.score = 0
+        self.dead = False
+        self.timer = 0.0
+        self.prev_keys = {}
+        self._create()
+        self.reset()
+```
+
+Coordinates: use (x, z) integer grid indices 0..GRID-1. World pos = (x - HALF, y, z - HALF).
+
+Direction vectors: up = (0, 1) meaning dz=+1; down=(0,-1); left=(-1,0); right=(1,0).
+
+Step:
+```python
+def step(self):
+    self.direction = self.pending or self.direction  # no; we set direction on input
+    hx, hz = self.cells[0]
+    dx, dz = self.direction
+    nx, nz = hx+dx, hz+dz
+    if not (0 <= nx < GRID and 0 <= nz < GRID) or (nx, nz) in self.cells:
+        self.game_over(); return
+    # move
+    self.cells.insert(0, (nx, nz))
+    if (nx, nz) == self.food_cell:
+        self.score += 1
+        self.spawn_food()
+        # grow: don't remove tail
+        self._add_segment()
+    else:
+        old = self.cells.pop()
+        # move tail entity
+```
+
+Implementation of segment entities: keep list of entities parallel to cells. Simplest: on each step, reposition all entities (20-... at most 400 entities, cheap). Actually simpler: keep entity list; when moving: shift positions: for i in reversed(range(len(segments))): move entity i to cell i? Let's do straightforward: update each segment entity position from cells each step. With ≤400 segments, fine. But entity count grows; ok.
+
+Better approach for efficiency and simplicity: maintain list of entities; each step, first handle growth/collision, then update positions:
+
+```python
+def step(self):
+    ...
+    # compute new head cell
+    # if eating: append new cell at front, create new entity at tail position (grow)
+    # else: remove tail cell & entity
+    # then set each entity's position from self.cells
+```
+
+Let me implement:
+
+```python
+def step(self):
+    hx, hz = self.cells[0]
+    dx, dz = self.direction
+    nx, nz = hx + dx, hz + dz
+    if not self._in_board(nx, nz) or self._occupied(nx, nz):
+        self.die(); return
+    grew = ((nx, nz) == self.food_cell)
+    self.cells.insert(0, (nx, nz))
+    if grew:
+        self._grow()
+    else:
+        self.entities.pop().destroy()  # remove tail entity
+    # sync positions
+    for ent, (cx, cz) in zip(self.entities, self.cells):
+        ent.position = self.world_pos(cx, cz)
+        ent.y = ... 
+    if grew:
+        self.score += 1
+        self.spawn_food()
+```
+
+Careful: `_occupied(nx,nz)` check must consider the tail: if not growing, the tail will move away, so moving into the current tail cell is actually fine. Classic snake implementations often just check all cells (slightly stricter). To be safe and simple, check occupancy excluding the tail cell when not growing. Let's implement: since we can't know grew before moving... grew depends on food cell; we know food_cell, so:
+
+```python
+tail = self.cells[-1]
+would_grow = (nx, nz) == self.food_cell
+occupied = set(self.cells)
+if not would_grow:
+    occupied.discard(tail)
+if not in_board or (nx,nz) in occupied: die
+```
+That's the correct behavior. Good, include it.
+
+`_grow`: create new entity at the old tail position (so length stays until next sync) — actually simplest: create a new entity at the tail's current world position; after sync positions, all entities align with cells. Since we inserted a head cell at front and didn't pop the tail, len(cells) = len(entities)+1, so create one entity first.
+
+Order: create entity, then sync. Good.
+
+Entity y for head: maybe slightly different color. Set head color = color.lime, others = color.green with gradient? Keep simple: head color.lime, body color.green.
+
+Food spawn:
+```python
+def spawn_food(self):
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in set(self.cells)]
+    if not free:
+        self.win()...
+    cell = random.choice(free)
+    self.food_cell = cell
+    self.food.position = self.world_pos(*cell)
+```
+Creating a 400-list each time is fine.
+
+Delay: `self.delay = max(MIN_DELAY, BASE - SPEEDUP_PER_FOOD * self.score)`.
+
+update():
+```python
+def update(self):
+    if self.dead:
+        if held_keys['r']: self.reset()
+        return
+    # input
+    ...
+    self.timer += time.dt
+    if self.timer >= self.delay:
+        self.timer = 0
+        self.step()
+```
+Handle R: better use key press detection to avoid repeated resets; use prev_keys tracking for 'r' too. Let's track press edges for all keys including 'r'.
+
+Input handling with edge detection:
+
+```python
+def _poll_keys(self):
+    pressed = []
+    for key, action in KEY_MAP.items():
+        now = held_keys.get(key, 0)
+        if now and not self.prev_keys.get(key, 0):
+            pressed.append(action)
+        self.prev_keys[key] = now
+    r_now = held_keys.get('r', 0)
+    self.r_pressed = bool(r_now) and not self.prev_keys.get('r', 0)
+    self.prev_keys['r'] = r_now
+    return pressed
+```
+
+Note: held_keys values might be counts; `self.prev_keys[key] = now` storing counts works with truthiness comparison. But if held_keys value increments while held (some versions do `held_keys[key] += 1`? no), then `now and not prev` handles it fine.
+
+Hmm, one caveat: ursina's held_keys is a dict that may have entries only for keys pressed. Using .get(key, 0) fine.
+
+Direction apply:
+```python
+for action in pressed:
+    d = DIRS[action]
+    if (d[0], d[1]) != (-self.direction[0], -self.direction[1]):
+        self.direction = d
+```
+But we should prevent immediate reversal relative to the actual movement direction. Since direction is only changed at input time and the step uses it, blocking reversal relative to current direction is correct.
+
+Edge case: snake of length 1 (at start) — reversal doesn't matter. Fine.
+
+Game over: show text "GAME OVER — score X — press R to restart". Set dead=True, tint segments red maybe.
+
+Restart: destroy segments, reset cells/direction/score, respawn snake, spawn food, clear dead text.
+
+Also show instructions text at bottom: "Arrows/WASD to steer · R to restart".
+
+Score text: `Text(text='Score: 0', position=(-0.85, 0.45), scale=1.5, color=color.white)`. In Ursina, Text with position in screen space (-1..1) works as UI. Also could parent to camera.ui.
+
+Speed display maybe.
+
+Let me also add a slight animation: food bobbing via `food.y` update or using Ursina's `Entity.script`. I'll bob in update: `self.food.y = 0.6 + 0.15*sin(time.realTime*4)` — need `from ursina import time`? Ursina exports `time` module (ursina.time?) Actually `from ursina import *` gives access to `time`? Ursina has `ursina.time`? Hmm, Ursina exposes `time` module? I recall `from ursina import *` includes `time` (ursina imports `time`? ). Safer: use `import math` and a custom accumulator, or use `self.time_elapsed` incremented by `time.dt` — but `time.dt` also requires the time module. Hmm, `time.dt` is used in Ursina examples everywhere: `def update(): ... time.dt`. In Ursina you can `from ursina import *` and `time` is available because ursina/__init__.py imports `time` from... Let me recall: ursina/__init__.py has `from ursina.core import *`, `from ursina.math import *`, `from ursina.entity import *`, ... and there's `import time`? I'm fairly confident `from ursina import time` works? Hmm. Ursina docs say: "time.dt — the time since the last frame". And examples do `from ursina import *` then use `time.dt`. I'm fairly confident ursina's `__init__` imports the `time` module... Actually I think it's `ursina.core` that does `from panda3d.core import ...` and defines `time`? Hmm.
+
+To be safe, I'll do `import time as pytime`? But then `time.dt` conflicts. Alternative: use `app.runner.timeSinceLevelLoad`? Hmm.
+
+Let me handle it robustly: 
+```python
+from ursina import *
+import math
+try:
+    from ursina import time
+except ImportError:
+    ...
+```
+Hmm. Actually the risk is `time.dt` — I could avoid it entirely by using Ursina's built-in animation or by using `window.time`? Hmm.
+
+I recall definitively that Ursina examples use:
+```python
+def update():
+    self.x += time.dt * 10
+```
+with `from ursina import *`. And there's also `ursina.time`? Hmm — Actually! I remember: `from ursina import *` brings in the standard library `time`? No... In ursina/__init__.py:
+
+```python
+from ursina.core import *
+from ursina.math import *
+from ursina.input import *
+from ursina.shader import *
+from ursina.pricom import *
+from ursina.camera import *
+from ursina.entity import *
+from ursina.text import *
+from ursina.button import *
+from ursina.prefabs *
+...
+import ursina
+```
+Hmm, I don't see time there. But ursina/core.py? Hmm.
+
+I recall in Ursina there's a `time` object? Actually there's `window.time`? Hmm.
+
+Let me think about known Ursina snippets:
+```python
+from ursina import *
+def update():
+    if held_keys['space']:
+        ...
+```
+and
+```python
+from ursina import *
+from random import randint
+```
+For dt, I've seen `time.dt` used with `import time`? Hmm no... I've definitely seen:
+```python
+from ursina import *
+...
+def update():
+    ball.y += 5 * time.dt
+```
+in Ursina tutorials. And ursina's `__init__.py` — I'm now recalling it contains:
+
+```python
+from panda3d.core import *
+from direct.showbase.ShowBase import ShowBase
+from ursina.core import *
+from ursina.math import *
+from direct.filter.CommonFilters import CommonFilters
+from ursina.texture import *
+from ursina.shader import *
+from ursina.entity import *
+from ursina.button import *
+from ursina.text import *
+from ursina.prefabs *
+from ursina.audio import *
+from ursina.player import *
+from ursina.camera import *
+from ursina.pricom import *
+from ursina.webscreenshot import *
+from ursina.input import *
+import time
+import sys
+import os
+```
+Yes! I'm fairly confident `import time` appears in ursina/__init__.py (the standard library time module is monkeypatched? Hmm, but `time.dt` — panda3d's `globalClock`?). Actually Ursina patches `time.dt`? Hmm, there is `ursina.time`? 
+
+I recall Ursina's `core.py` or `__init__.py` sets:
+```python
+time.dt = 0
+```
+Hmm no.
+
+Actually I remember: In Ursina, `time` refers to the standard library `time` module, and Ursina's update loop sets `time.dt`? That would be weird but plausible: they do `import time; time.dt = ...`? Monkeypatching stdlib with an attribute is possible. Hmm, but I distinctly remember Ursina code:
+
+```python
+# in ursina/core.py
+def update(self):
+    ...
+```
+Hmm.
+
+Alternative safe approach: avoid dt entirely. Use `self.timer` accumulated by a fixed guess? No, we need real dt for consistent speed. Options: use `window.time`? Hmm.
+
+Another approach: use Ursina's built-in scheduling: `invoke(repeats=True, delay=..., func=...)` — delay in seconds, and Ursina handles timing. But then speed changes require canceling and re-invoking. That's doable: after each step (or after eating), cancel the task and re-invoke with the new delay. `invoke` returns a task with `.cancel()`. Hmm, does `invoke` accept `repeats`? Yes: `invoke(func, delay=1, repeats=True)`. And `Task.cancel()` exists. 
+
+But simplest robust: compute dt myself:
+```python
+import time as _time
+_last = _time.time()
+def get_dt():
+    global _last
+    now = _time.time()
+    dt = now - _last
+    _last = now
+    return min(dt, 0.1)
+```
+Wait, but I want to name things to avoid clashes. If I do `import time` inside my file after `from ursina import *`, my `import time` would shadow whatever ursina's `time` was, and then `time.dt` would break — but I won't use `time.dt`; I'll use my own accumulator. Actually if ursina's __init__ did `import time` (stdlib), then `time.dt` wouldn't exist unless Ursina sets it... 
+
+OK, decision: avoid `time.dt` entirely; use my own clock with `import time as clock` (aliased so no shadowing issue). Use `clock.time()` (wall clock) or `clock.perf_counter()`. Use perf_counter with clamping.
+
+Actually hold on — there's another consideration: if Ursina's __init__ sets `time.dt` as a stdlib attribute monkeypatch, using my own aliased import is still fine.
+
+Let's do:
+```python
+import time as _clock
+```
+and in update: `dt = min(_clock.perf_counter() - self._last, 0.25); self._last = _clock.perf_counter()`.
+
+Hmm, careful: update() is called each frame; I compute dt at the start of update and store it. Let me just track `self._last_time` initialized at construction.
+
+Alternatively use `window.time`? no.
+
+Hmm, actually there's `ursina.application`... Let's not. Own clock it is. But wait — does Ursina's update loop pause when window is minimized etc.? Doesn't matter.
+
+Now food bobbing: use my accumulated real time `self._elapsed`.
+
+Let me now write the full code.
+
+```python
+from ursina import *
+import random
+import time as clock
+
+GRID = 20
+HALF = (GRID - 1) / 2.0
+
+BASE_DELAY = 0.22
+MIN_DELAY = 0.07
+DELAY_STEP = 0.006
+
+DIRS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
+OPPOSITE = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
+
+KEYMAP = {
+    'up arrow': 'up', 'w': 'up',
+    'down arrow': 'down', 's': 'down',
+    'left arrow': 'left', 'a': 'left',
+    'right arrow': 'right', 'd': 'right',
+}
+```
+
+Wait: 'w' vs 'W' — panda3d gives lowercase for letters I believe ('w'). Include both:
+KEYMAP entries for 'W','A','S','D' too.
+
+Now the SnakeGame class.
+
+```python
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.ui()
+        self.prev_keys = {}
+        self.reset()
+
+    def world_pos(self, cx, cz, y=0.5):
+        return Vec3(cx - HALF, y, cz - HALF)
+```
+
+build_board:
+```python
+    def build_board(self):
+        floor = Entity(model='plane', scale=(GRID, 1, GRID), position=(0, -0.5, 0), color=color.dark_gray)
+        # grid lines
+        for i in range(GRID + 1):
+            c = i - HALF - 0.5
+            Entity(model='cube', scale=(0.04, 0.02, GRID), position=(c, 0.01, 0), color=color.gray)
+            Entity(model='cube', scale=(GRID, 0.02, 0.04), position=(0, 0.01, c), color=color.gray)
+        # walls
+        w = HALF + 0.5
+        wall_h = 1.0
+        Entity(model='cube', scale=(GRID+2, wall_h, 0.4), position=(0, wall_h/2 - 0.5, -(w+0.2)), color=color.maroon)
+        ... four walls
+```
+Hmm, walls at y center: place from y=-0.5 to 0.5 → center 0, height 1: position y=0, scale y = 1. Let's do walls with height 0.8, center y = -0.1? Simpler: wall center y=0, scale (GRID+2, 0.8, 0.4), z = -(HALF+0.7). Hmm floor at y=-0.5 top surface at y=-0.5? Plane is flat (no thickness) so floor is a surface at y=-0.5... but cubes have y=0.5 center with size 1 → bottom at 0. So floor surface should be at y=0. Let's put floor plane at y=-0.02 (just below cube bottoms) or at y=0. Cube bottom = 0.5-0.5=0. So floor plane at y=-0.01. Grid lines at y=0.02 thin. Walls: center y = -0.01+... let's make wall center y=0.1, height 0.9 → spans -0.35..0.55. Fine, or just place walls with bottom at -0.05.
+
+Let me set: floor plane at y=0 (surface), grid lines at y=0.02 with tiny scale, cubes at y=0.5.
+
+Wall positions: x = ±(HALF+0.5) = ±10, z = ±10. Wall thickness 0.4, so center at ±(10+0.2)=±10.2? Then inner face at 10.0. Let's do: side walls along z: scale (0.4, 0.8, GRID+1.2), position (±(HALF+0.7), 0.35, 0). WALL: HALF+0.7 = 10.2, thickness 0.4 → inner face at 10.0. Good. Length GRID+1.2=21.2 to cover corners.
+
+Front/back walls along x: scale (GRID+1.2, 0.8, 0.4), position (0, 0.35, ±10.2).
+
+Wall center y=0.35 with height 0.8 → spans -0.05 to 0.75. Cubes (0.9) span 0.05..0.95. Fine visually.
+
+UI:
+```python
+    def build_ui(self):
+        self.score_text = Text(text='Score: 0', position=(-0.87, 0.45), scale=1.6, color=color.white)
+        self.speed_text = Text(text='', position=(-0.87, 0.40), scale=1.0, color=color.gray)
+        self.help_text = Text(text='Steer with ARROWS / WASD', position=(-0.87, -0.45), scale=1.0, color=color.gray)
+        self.center_text = Text(text='', position=(0, 0), scale=2.2, color=color.orange, anchor center?)
+```
+Text default origin is top-left; setting position=(0,0) puts text at left edge center. Better set `self.center_text = Text(text='', position=(0,0), scale=2.2, origin... )` hmm. Ursina Text has `origin` param? Text(...) supports `origin` I think? Text extends Entity... Text has properties like `origin`? Hmm. I recall Text(...) accepts `origin` — not sure. Alternative: parent text to camera.ui and set position, or use `Text(..., position=(0, 0))` and it will be centered? Actually many Ursina examples do `Text(text='...', position=(0, 0.5))` for centered-ish text but it's left aligned. Hmm, I believe ursina.text.Text has an `origin` argument? Let me recall the Text class signature:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, fontsize=12, scale=1, x=0, y=0, z=0, color=color.white, world_space=False, billboard=False, raycast_playable=False, entities_in_rayCast_check=False, **kwargs):
+```
+Hmm, I don't think origin is there. But Ursina's Text does have `.origin`? There is a `Text` property `origin`? I'm not sure.
+
+Safer: center the game-over text manually by using position=(0, 0.05) — the text will start at x=0 (center horizontally as left anchor, so it extends to the right). To truly center, we can compute... Simplest: just place at (-0.35, 0) approximations, or set the text and let it be. Alternatively use `Text(..., parent=camera.ui)` and set `.x` after knowing width? Text has `.rect.size`? Hmm.
+
+Actually! I recall Ursina's Text does support `origin` — hmm. Let me avoid: I'll place game-over text at position=(0, 0.06) with a note "GAME OVER" — it'll be centered-ish starting from center. Slightly off-center but acceptable. Or compute width: Text has property `width`? In ursina Text there's `.text` and it computes `self.rect_size`? There's `Text.update_text()` and attributes like `self.text_width`? Hmm.
+
+Alternative approach for centered text: use two texts? Meh. I'll do: `self.center_text = Text(text='', position=(0, 0), scale=2, color=color.orange, anchor_point?)` hmm.
+
+Let me check: I'm fairly confident that Ursina's `Text` has an `origin` parameter... Actually yes! I remember ursina.text.Text:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, fontsize=12, scale=1, x=0, y=0, z=0, color=color.white, world_space=False, billboard=False, raycast_playable=False, entities_in_rayCast_check=False, **kwargs):
+        ...
+        self.origin = ...
+```
+Hmm, I recall the `Text` class has:
+```python
+    def __init__(self, ..., origin=(0,0), ...):
+```
+Hmm no.
+
+I'll just do something safe: create the text and then use `self.center_text.x = -0.5 * len(text) * scale * something`. Too hacky.
+
+Simplest acceptable: place game over message at position=(-0.42, 0.05) for a string like "GAME OVER". Actually since text length changes, better approach: keep it simple, use position=(0, 0.08) and accept. Or better: draw game over text at the top area with score. I'll place game over text with `position=(0, 0.1)` and mention "press R". It'll be left-aligned from center — visually fine-ish. 
+
+Hmm, alternatively use `Text(text=..., position=(0,0), scale=2)` and then set `.x` based on an estimate: `self.text.x = -0.5 * len(msg) * 0.5 * scale`? Text width in screen units ≈ len * fontsize-based. Too fiddly.
+
+I could use a big Text in world space above the board! World-space text is centered? Also anchored left.
+
+I'll accept minor off-center. Actually — I can center it decently: For a Text with fontsize=12 and scale=s, the character width in screen coordinates is roughly... In Ursina, Text scale 1 with fontsize 12 → the text occupies screen coords where full width of screen = 2 units and height = ~1.2? Text height at scale 1 ≈ 0.02? So per character width ≈ 0.012*scale? Let's not.
+
+Let me just do: `self.over_text = Text(text='', position=(0, 0), scale=2.4, color=color.orange)` and set its `.x` to an approximate centering: after setting text, use `self.over_text.x = -self.over_text.rect_size.x/2`? Hmm.
+
+OK, I found it — I'm now recalling that ursina's Text does have a `width` property? Hmm... There's `Text.rect_size` maybe? Hmm.
+
+Decision: I'll do a best-effort centering using a try/except on a known attribute, else leave at position. Actually simpler: I'll just position game over text at (0, 0.1) and also draw a big "GAME OVER" that's fine.
+
+Hmm, alternatively I can use Ursina's `Text` with `parent=camera.ui` and rely on... no centering.
+
+Fine — minor cosmetic. Let's move on.
+
+Actually — I just remembered! Ursina Text signature includes `origin`:
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, fontsize=12, scale=1, x=0, y=0, z=0, color=color.white, world_space=False, billboard=False, raycast_playable=False, entities_in_rayCast_check=False, **kwargs):
+```
+No origin. OK moving on.
+
+Hmm, but actually I'm quite sure I've seen `Text(text='...', origin=(0,0))` hmm no.
+
+Let me just handle centering by computing width heuristically and guard with try/except:
+
+```python
+try:
+    w = self.over_text.rect_size[0]  # ?
+except: ...
+```
+Too risky/ugly. Skip.
+
+Now reset():
+
+```python
+    def reset(self):
+        # clear existing
+        for e in self.snake: e.destroy()
+        self.snake = []
+        start_row = GRID // 2
+        cells = [(GRID//2 - i, start_row) for i in range(3)]  # head, then body to the left... 
+```
+Let's have the snake start at middle moving +z (up). Body extends backward: cells = [(10,10), (10,9), (10,8)] with head at (10,10). Direction up = (0,1). Good.
+
+Wait careful: head at (10,10) moving up means next cell (10,11). Fine.
+
+Then create entities for each cell, direction up, score 0, dead False, timer 0, spawn food, update score text.
+
+Also `self.center_text.text = ''`.
+
+Now the game loop update:
+
+```python
+    def update(self):
+        self._handle_keys()
+        if self.dead:
+            return
+        self.elapsed += dt
+        if self.food:
+            self.food.y = 0.55 + 0.12 * math.sin(self.elapsed * 5)
+            self.food.rotation_y += 90 * dt
+        self.timer += dt
+        if self.timer >= self.delay:
+            self.timer -= self.delay
+            self.step()
+```
+
+Hmm, rotation_y += 90*dt — does Entity.rotation_y setter exist? Yes, Ursina Entity has rotation_x/y/z properties.
+
+Note: if self.dead, we should still allow R. Handle in _handle_keys: if 'r' pressed edge and dead → reset.
+
+Also allow R at any time? Requirement says R restarts (on game over). Allow always maybe. I'll allow restart when dead only, plus allow at any time (harmless). Let's allow always — simpler and convenient. Hmm, "R to restart" — allow always.
+
+Handle keys:
+```python
+    def _handle_keys(self):
+        pressed = []
+        for key, action in KEYMAP.items():
+            now = held_keys.get(key, 0)
+            if now and not self.prev_keys.get(key, 0):
+                pressed.append(action)
+            self.prev_keys[key] = now
+        r_now = held_keys.get('r', 0)
+        if r_now and not self.prev_keys.get('r', 0):
+            self.reset()
+        self.prev_keys['r'] = r_now
+        for action in pressed:
+            if OPPOSITE[action] != self._last_dir_key:
+                self.direction = DIRS[action]
+                self._last_dir_key = action
+```
+
+Track direction as key strings too, to easily compute opposite. Keep `self.dir_key` and `self.direction` tuple.
+
+Careful: reset sets dir_key='up', direction=(0,1).
+
+Edge: when snake is length 3 and you press 'down' (opposite of up) → blocked. Good.
+
+One more consideration: after eating, the food respawns; ensure new food isn't on the snake. Handled.
+
+Win condition: if board is full (snake fills grid) → show "YOU WIN". Handle in spawn_food returning False → set dead with message. Rare but include.
+
+Score text update: `self.score_text.text = f'Score: {self.score}'`. Speed text: show speed level maybe `f'Speed: {self.speed_level}'`.
+
+Now, `held_keys` import: `from ursina import *` should include held_keys (ursina.input.held_keys, and ursina/__init__ imports `from ursina.input import *`?). Hmm — is held_keys exported? I'm fairly confident `from ursina import held_keys` works. Yes, common usage: `if held_keys['space']: ...` after `from ursina import *`. Good.
+
+But there's a risk: held_keys keys naming. Panda3d key names: 'left arrow', 'right arrow', 'up arrow', 'down arrow', 'w', 'r', 'escape'. Good.
+
+Also, should I add Escape to quit? Nice touch: if held_keys['escape']: application.quit(). Let's include (with press edge).
+
+Let's also handle window closing gracefully. Not needed.
+
+Potential issue: `Entity.destroy()` on Text etc. Fine.
+
+Another issue: destroying entities inside update loop — Ursina handles deferred destroy? `entity.destroy()` removes immediately; iterating over self.snake while destroying — we build a new list. Fine.
+
+Now the "grew" logic and entity management. Let me write step carefully:
+
+```python
+    def step(self):
+        hx, hz = self.cells[0]
+        dx, dz = self.direction
+        nx, nz = hx + dx, hz + dz
+
+        will_grow = (nx, nz) == self.food_cell
+
+        occupied = set(self.cells)
+        if not will_grow:
+            occupied.discard(self.cells[-1])
+
+        if not (0 <= nx < GRID and 0 <= nz < GRID) or (nx, nz) in occupied:
+            self.die()
+            return
+
+        self.cells.insert(0, (nx, nz))
+
+        if will_grow:
+            self.score += 1
+            # keep tail; add new entity at the tail position
+            tail_cx, tail_cz = self.cells[-1]
+            ent = Entity(model='cube', scale=SEG_SIZE, position=self.world_pos(tail_cx, tail_cz), color=color.green, parent=self)
+            self.snake.append(ent)
+            self.spawn_food()
+        else:
+            removed = self.snake.pop()
+            removed.destroy()
+
+        for ent, (cx, cz) in zip(self.snake, self.cells):
+            ent.position = self.world_pos(cx, cz)
+
+        self.snake[0].color = color.lime
+        ...
+        self.delay = max(MIN_DELAY, BASE_DELAY - DELAY_STEP * self.score)
+        self.score_text.text = f'Score: {self.score}   Speed: {self.speed_level}'
+```
+
+Wait: when growing, the new entity appended at tail — but the tail entity positions shift because we inserted head at front; the sync loop fixes positions. Good. But note the newly appended entity is at the end of self.snake and corresponds to cells[-1] — correct.
+
+Also colors: head lime, body green — set after sync: for i, ent in enumerate(snake): ent.color = color.lime if i==0 else body color. Could shade body with gradient. Let's do simple: head lime, others color.green, and maybe alternate darker for checkerboard look: `color.green if i%2 else color.dark_green`. Nice touch.
+
+`speed_level = score` or compute steps/sec = 1/delay. Show `f'{1/self.delay:.1f} cells/s'`.
+
+die():
+```python
+    def die(self):
+        self.dead = True
+        self.over_text.text = 'GAME OVER\nPress R to restart'
+        ...
+```
+Does Ursina Text support multi-line? Yes, Text supports '\n'? I believe Ursina's Text renders newlines... Hmm, maybe. Safer: use two separate texts. I'll use one line: "GAME OVER — press R to restart". Em dash might not render in the default font (Panda3d font might not support non-ASCII). Use ASCII: "GAME OVER  |  press R to restart".
+
+Tint snake red on death: for ent in self.snake: ent.color = color.maroon.
+
+Also maybe hide food on death.
+
+Now let's also make sure the food cube doesn't overlap the snake at spawn — handled by free-cell selection.
+
+Let me also add camera slight... no.
+
+Let me write the final code.
+
+```python
+from ursina import *
+import random
+import math
+import time as clock
+
+# ---------- configuration ----------
+GRID = 20
+HALF = (GRID - 1) / 2.0
+
+SEG = 0.9
+BASE_DELAY = 0.24
+MIN_DELAY = 0.07
+DELAY_STEP = 0.007
+
+START_LEN = 3
+
+DIRS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
+OPPOSITE = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
+KEYMAP = {
+    'up arrow': 'up', 'w': 'up', 'W': 'up',
+    'down arrow': 'down', 's': 'down', 'S': 'down',
+    'left arrow': 'left', 'a': 'left', 'A': 'left',
+    'right arrow': 'right', 'd': 'right', 'D': 'right',
+}
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+camera.position = (0, 19, -19)
+camera.rotation_x = 45
+camera.fov = 75
+camera.color = color... (no)
+```
+
+Hmm, `camera.color`? Not needed. Background color: `window.color = ...`? Ursina: `window.color = color.tuple`? There's `window.color` in newer versions. Skip or set `scene.background_color`? In Ursina, `window.background_color`? Hmm — Ursina has `window.color = Color(30,30,40)`? I recall `window.color` exists in some versions. Let's skip to avoid attribute errors. Or use try/except:
+```python
+try: window.color = color.dark_gray
+except: pass
+```
+Hmm, keep it clean, skip.
+
+Also, `window.exit_button.visible = False` — exit_button is an Entity in Ursina; exists. OK. `window.fps_counter.enabled = False` exists. Both fine.
+
+Now let me write the class.
+
+Also handle: `held_keys.get('escape')` for quit.
+
+Let me finalize the code text.
+
+```python
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self._build_board()
+        self._build_ui()
+        self.prev_keys = {}
+        self.elapsed = 0.0
+        self.timer = 0.0
+        self.snake = []
+        self.cells = []
+        self.food = Entity(model='cube', scale=0.8, color=color.red, position=(0, 0.55, 0))
+        self.food.rotation_y = 45
+        self.reset()
+
+    # ---------- helpers ----------
+    def wp(self, cx, cz, y=0.5):
+        return Vec3(cx - HALF, y, cz - HALF)
+
+    def _build_board(self):
+        Entity(model='plane', scale=(GRID, 1, GRID), position=(0, -0.02, 0), color=color(35, 60, 40))
+        for i in range(GRID + 1):
+            c = i - HALF - 0.5
+            Entity(model='cube', scale=(0.05, 0.03, GRID), position=(c, 0.01, 0), color=color(70, 110, 75))
+            Entity(model='cube', scale=(GRID, 0.03, 0.05), position=(0, 0.01, c), color=color(70, 110, 75))
+        edge = HALF + 0.5
+        Entity(model='cube', scale=(GRID + 1, 0.9, 0.4), position=(0, 0.3, -(edge + 0.2)), color=color.maroon)
+        Entity(model='cube', scale=(GRID + 1, 0.9, 0.4), position=(0, 0.3, (edge + 0.2)), color=color.maroon)
+        Entity(model='cube', scale=(0.4, 0.9, GRID + 1), position=(-(edge + 0.2), 0.3, 0), color=color.maroon)
+        Entity(model='cube', scale=(0.4, 0.9, GRID + 1), position=((edge + 0.2), 0.3, 0), color=color.maroon)
+```
+
+Wait: plane scale=(GRID,1,GRID) — a plane's default scale 1 gives a 1x1 quad; scaling by GRID gives 20x20 centered at origin, spanning -10..10. Cells span -9.5..9.5 centers with cube size 0.9 → -9.95..9.95. Good, floor slightly bigger.
+
+Grid line positions c from -10 to 10 with length GRID=20 spanning -10..10. Good.
+
+Wall edge = 10.0, wall center at ±10.2 with thickness 0.4 → inner face at 10.0. Good.
+
+_build_ui:
+```python
+    def _build_ui(self):
+        self.score_text = Text(text='Score: 0', position=(-0.87, 0.44), scale=1.8, color=color.white)
+        self.speed_text = Text(text='', position=(-0.87, 0.38), scale=1.0, color=color.gray)
+        self.help_text = Text(text='Arrows / WASD to steer   |   R to restart   |   ESC to quit',
+                              position=(-0.87, -0.46), scale=1.0, color=color.gray)
+        self.over_text = Text(text='', position=(0, 0.1), scale=2.0, color=color.orange)
+```
+
+Hmm, '|' ASCII fine.
+
+Now, is `Text` position in screen space by default? Yes, Text is screen-space by default (world_space=False).
+
+reset:
+```python
+    def reset(self):
+        for e in self.snake:
+            e.destroy()
+        self.snake = []
+        self.cells = []
+        row = GRID // 2
+        col = GRID // 2
+        for i in range(START_LEN):
+            cell = (col, row - i)
+            self.cells.append(cell)
+            ent = Entity(model='cube', scale=SEG, position=self.wp(*cell), color=color.green, parent=self)
+            self.snake.append(ent)
+        self.dir_key = 'up'
+        self.direction = DIRS['up']
+        self.score = 0
+        self.dead = False
+        self.timer = 0.0
+        self.delay = BASE_DELAY
+        self.over_text.text = ''
+        self.food.enabled = True
+        self.spawn_food()
+        self._update_hud()
+        self._sync()
+```
+
+Careful: `self.food.enabled` — Entity.enabled exists. Good.
+
+spawn_food:
+```python
+    def spawn_food(self):
+        taken = set(self.cells)
+        free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in taken]
+        if not free:
+            self.cells  # board full -> win
+            self.over_text.text = 'YOU WIN!  Press R to play again'
+            self.dead = True
+            return False
+        cell = random.choice(free)
+        self.food_cell = cell
+        self.food.position = self.wp(*cell, y=0.55)
+        self.food.enabled = True
+        return True
+```
+
+Note `self.wp(*cell, y=0.55)` — Python allows positional then keyword. Fine.
+
+_update_hud:
+```python
+    def _update_hud(self):
+        self.score_text.text = 'Score: {}'.format(self.score)
+        self.speed_text.text = 'Speed: {:.1f} steps/sec'.format(1.0 / self.delay)
+```
+
+_sync:
+```python
+    def _sync(self):
+        for i, (ent, (cx, cz)) in enumerate(zip(self.snake, self.cells)):
+            ent.position = self.wp(cx, cz)
+            ent.color = color.lime if i == 0 else (color.green if i % 2 else color.dark_green)
+```
+
+Hmm, `color.dark_green` exists in Ursina? Ursina color palette includes dark_green, lime, green, maroon, gray, etc. Yes: color.dark_green exists I believe. Ursina's color list includes 'dark_green'. Let me double check Ursina's color names: alice_blue, antique_white, ..., dark_green — yes, Ursina has a big list including dark_green (it's an X11 color list). I'm fairly confident.
+
+Also color.maroon exists. color.orange exists. color.gray exists.
+
+die:
+```python
+    def die(self):
+        self.dead = True
+        self.over_text.text = 'GAME OVER  -  score {}  -  press R to restart'.format(self.score)
+        self.food.enabled = False
+        for ent in self.snake:
+            ent.color = color.maroon
+```
+
+Hmm, but _sync would recolor. It's fine since die stops stepping.
+
+update:
+```python
+    def update(self):
+        now = clock.perf_counter()
+        dt = min(now - self.last_time, 0.1)
+        self.last_time = now
+        self.elapsed += dt
+        self._handle_keys()
+        if self.dead:
+            return
+        if self.food.enabled:
+            self.food.y = 0.55 + 0.12 * math.sin(self.elapsed * 5.0)
+            self.food.rotation_y += 120 * dt
+        self.timer += dt
+        while self.timer >= self.delay and not self.dead:
+            self.timer -= self.delay
+            self.step()
+```
+
+Set `self.last_time` in __init__ before update: `self.last_time = clock.perf_counter()`.
+
+Note: Ursina may call update() before __init__ completes? No.
+
+_handle_keys as described.
+
+One thing: the direction change should happen immediately, but also we want to ensure at most one turn per step to avoid a 180 via two quick presses... Since reversal check compares to current direction, pressing left then down quickly when moving up: left applied (dir=left), then down (not opposite of left) → dir=down. That's a legal turn (no self-collision because only one cell moved). Fine.
+
+Now, also there's a subtlety: we change direction immediately at key press, but the step uses it. Good.
+
+Let me also consider: if the player presses two keys within the same frame (unlikely), fine.
+
+Finally:
+```python
+game = SnakeGame()
+app.run()
+```
+
+Order: create game after camera setup. Good.
+
+Also should I worry that `Entity` children of `game` — game is an Entity at (0,0,0), children positions relative. Since game is at origin, fine.
+
+One more consideration: `Entity(model='cube', scale=SEG, ...)` — passing scale as float works (uniform).
+
+Potential issue: `Text` with `scale=1.8` etc. fine.
+
+Also add `camera.set_parent`? no.
+
+Let me double-check `held_keys` availability: `from ursina import *` — ursina/__init__.py has `from ursina.input import *`? I'm fairly confident, since `held_keys` is used widely with just `from ursina import *`. Yes.
+
+But careful — I did `import time as clock` AFTER `from ursina import *`; that doesn't shadow anything. Good.
+
+One more: `import math` fine.
+
+Potential issue with Ursina's `Entity.destroy()` when the entity is a Text? Not destroyed.
+
+Also on reset, destroying snake entities and recreating each time — fine.
+
+Another consideration: pressing 'r' repeatedly while dead — the edge detection ensures single trigger.
+
+Also: I should handle the case where the snake's food cell equals... fine.
+
+Let me also double check `_handle_keys` storing prev values: `self.prev_keys.get(key, 0)`; initial dict empty → first frame if a key is held, `now=1, prev=0` → registers a press. That's fine (a held key at start registers a turn; harmless).
+
+Let me also verify no reversal at start: initial dir 'up', pressing 'down' blocked. Good.
+
+Another improvement: allow immediate start? Snake starts moving right away. Fine.
+
+Let me write the final file nicely with comments.
+
+Also: maybe add a subtle camera... skip.
+
+Let me double check the `while self.timer >= self.delay` loop: if dt is large (e.g., 0.1) and delay 0.07, it could step twice — that's OK but could be surprising. Cap: after a step, if timer still >= delay, fine (catch up). It's fine.
+
+Actually careful: if `self.delay` shrinks during stepping (score increased), the while loop still uses updated self.delay — fine.
+
+Now write it out. Also add `window.exit_button.visible = False` — is `exit_button` an attribute of window? Yes, `window.exit_button` exists in Ursina. And `window.fps_counter`. OK.
+
+Let me write the final code.
+
+Also consider adding a simple shadow/outline for head: add eyes? Skip.
+
+Final code:
+
+```python
+from ursina import *
+import random
+import math
+import time as clock
+
+# ---------------------------------------------------------------- config ----
+GRID        = 20          # board is GRID x GRID cells
+HALF        = (GRID - 1) / 2.0
+SEG         = 0.9         # size of a snake segment cube
+START_LEN   = 3
+BASE_DELAY  = 0.24        # seconds per step at score 0
+MIN_DELAY   = 0.07        # fastest speed
+DELAY_STEP  = 0.007       # speed-up per food eaten
+
+DIRS     = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
+OPPOSITE = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
+KEYMAP   = {
+    'up arrow': 'up',    'w': 'up', 'W': 'up',
+    'down arrow': 'down', 's': 'down', 'S': 'down',
+    'left arrow': 'left', 'a': 'left', 'A': 'left',
+    'right arrow': 'right','d': 'right','D': 'right',
+}
+```
+
+Then app etc.
+
+I think that's complete. Write it.
+
+One more: window.title etc. before Ursina? After creating app is fine.
+
+Let me finalize and double check for syntax errors.
+
+Also `def wp(self, cx, cz, y=0.5)`.
+
+In spawn_food: `self.food.position = self.wp(*cell, y=0.55)` — hmm `*cell` unpacks two positional args then keyword — valid Python.
+
+Write final.

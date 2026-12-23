@@ -1,0 +1,447 @@
+We need a complete Ursina 3D snake game. Carefully write it in a single file.
+
+Key elements:
+- Grid 20x20, cell size e.g. 1. Position: x = col - 9.5 or something, z = row.
+- Camera positioned above at an angle, facing downward.
+- Movement via tick timer. Direction changes via arrow keys/WASD, can't turn to the opposite direction.
+- Food spawns at random empty cell.
+- Score Text.
+- Speed increases based on score.
+- Game over, restart with R.
+
+Implement as a class with setup. Use self.tick action with variable delay — more simply: use scheduled function or `self.tick`. Easiest: use run_once with delay based on speed.
+
+Write code:
+
+```python
+import random
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController
+
+GRID = 20
+CELL = 1.0
+
+class SnakeGame(App):
+    def __init__(self):
+        super().__init__()
+        ...
+```
+
+Setup: scene.clear(), camera position (0, 20, -15), rotation (35, 0, 0) looking at origin. Board: gray plane 20x20, walls optional.
+
+Cells: convert grid coords (cx, cy in 0..19) to world coords: x = cx - 9.5, z = cy - 9.5.
+
+Snake: list of (x, z) grid tuples, head first. Render each segment as a cube Entity.
+
+Direction handling: keys set pending direction; verify it's not the opposite direction.
+
+Tick: use run_once with delay = base_speed (e.g. 0.2 - min(score*0.005, 0.12)).
+
+Food: random empty cell.
+
+On wall collision or self-collision, game_over: display text, freeze. R restarts: reset everything.
+
+Score text is UI Text at top-left.
+
+Use a SnakeGame class inheriting from ursina.Ursina? Ursina's App pattern: `class MyGame(App): def __init__(self): super().__init__(); ...`. App has input handling via self.input(key). More simply: write plain functions with an app instance and use held_keys or key events via Entity input. Simplest approach: define a Game class and use `self.input(key)` inside the Ursina App class.
+
+Actually ursina.App exists: from ursina import App; app = Game(); app.run(). Does App provide input events? Ursina has Input handlers globally — can check held_keys in update. But steering is preferably a single key press, not held. Check held_keys in update and use debounce, or use an `on_key_press`-style handler. Simpler: inside update(), check held_keys and compare against current direction to prevent immediate reversal; if a direction change is allowed, set pending. This works fine with held keys — direction only changes once per frame anyway. Use pending direction that gets applied on tick.
+
+Direction vectors: (1,0), (-1,0), (0,1), (0,-1). Prevent opposite: if (d[0]+nd[0]==0 and d[1]+nd[1]==0), skip.
+
+Code:
+
+```python
+import random
+from ursina import *
+
+GRID = 20
+OFF = GRID / 2 - 0.5  # offset so cells are roughly centered: world = idx - 9.5
+
+def grid_to_world(cx, cz):
+    return Vec3(cx - 9.5, 0, cz - 9.5)
+
+def game():
+    app = Ursina()
+    window.title = '3D Snake'
+    window.exit_button.visible = False
+    window.fps_counter.enabled = False
+
+    camera.position = (0, 22, -16)
+    camera.rotation = (40, 0, 0)
+
+    # board
+    floor = Entity(model='plane', scale=(GRID, 1, GRID), texture_scale=(GRID, GRID), color=color.gray.dark, position=(0, -0.5, 0))
+```
+
+Hmm, plane texture_scale might need a texture; a plain color plane is fine. Add grid lines? Skip; add walls around the border.
+
+Walls: 4 thin cubes.
+
+Snake segments: list of Entities, cubes colored green, head lighter.
+
+Food: red cube at a cell position, slightly rotated for looks.
+
+Score text, message text.
+
+Game state dict: snake (list of tuples), dir, pending_dir, food, alive, score.
+
+step() function: compute new head from dir; check wall (0<=x<GRID), check self collision (excluding tail if not growing — simply: check against body excluding tail unless eating). Standard: new_head in snake -> if eating don't remove tail. Simpler check: collision = new_head in snake; if eating food, collision with the cell the tail moves away from... simply: body = snake[:-1] (tail moves) check new_head in body; but if eating, tail stays. Handle: if new_head == food: grow (don't pop tail); collision check against snake[:-1] if not eating, else against snake... Actually when eating, new head can't equal tail's cell? Can't eat tail's cell? Food never spawns on snake, so tail cell can't contain food. So if new_head == food, collision check against snake[:-1] is fine. If not eating, tail cell frees up, so new_head == tail is OK. So:
+
+```
+if new_head in snake[:-1]: game over (but if eating, tail stays; food cell can't be tail so fine)
+```
+
+Wait if eating, snake keeps its full body, and tail stays. new_head==food is not in snake, fine. Collision check `new_head in snake[:-1]` is OK.
+
+Update entities: easier to just rebuild visuals: destroy segment models and recreate each step? Performance-wise at this scale fine, but keep entities: prepend a new entity, pop tail if not growing. Keep entities in parallel list.
+
+Speed: delay = max(0.06, 0.25 - score*0.008). Use run_once.
+
+Restart with R: reset function.
+
+Update loop for input:
+
+```
+def update():
+    if held_keys['up arrow'] or held_keys['w']: set_dir(0,1)
+    ...
+    if held_keys['r'] and not game_state['alive']: restart()
+```
+
+set_dir ignores opposite.
+
+Message text: "GAME OVER - press R to restart" initially visible? Toggle visibility.
+
+Write full code.
+
+Camera facing down at an angle: position (0, 18, -14), rotation_x = 45 → looks at origin? atan(18/14) ≈ 52°. Use position (0, 20, -14), rotation (55, 0, 0). That's fine.
+
+Lighting: use directional light or default. Ursina default has a light. Add `DirectionalLight(rotation=(50,-30,0))` optional.
+
+Full code:
+
+```python
+import random
+from ursina import *
+
+GRID = 20
+
+class SnakeGame:
+    def __init__(self):
+        self.app = Ursina()
+        ...
+```
+
+Let me write it function-based:
+
+```python
+def main():
+    app = Ursina()
+    window.title = '3D Snake'
+    window.color = color.dark_gray
+    window.fps_counter.enabled = False
+    window.exit_button.visible = False
+
+    camera.position = (0, 20, -15)
+    camera.rotation = (50, 0, 0)
+
+    Entity(model='plane', scale=(GRID, GRID), color=color.gray.dark, position=(0, -0.05, 0), rotation=(90,0,0))
+```
+
+Ursina's plane model is on the xz plane by default (plane is horizontal). Actually Ursina's 'plane' primitive is on the xy plane facing +z? The default cube/plane model 'plane' faces z. Common usage: Entity(model='plane', scale=(20,20), rotation_x=90). To be safe: use a thin cube: Entity(model='cube', scale=(GRID, 0.1, GRID), y=-0.05, color=color.gray.dark). Cube scale works fine.
+
+Walls: color.light_gray, thin cubes with height 0.5.
+
+Segments: helper cube(x,z) = Entity(model='cube', position=grid_to_world(x,z)+ (0,0.5,0)? Cube center at y=0.5 so bottom on floor; scale (0.9,0.9,0.9)? Scale (0.9, 0.9, 0.9), position y=0.5? Use y=0.45.
+
+Food: red cube, spin via update: food.rotation_y += time.dt*90.
+
+Score text: Text(text='Score: 0', position=(-0.85, 0.45), scale=1.5, color=color.white).
+
+Message text centered, initially visible=False.
+
+State and functions as closures or a class. Let's make it a class SnakeGame with methods: reset, tick, step, spawn_food, game_over, update. Then app.run() — but Ursina() starts its own run loop; if I make the class a plain object and assign handlers: app.update = self.update etc. Simpler: subclass Ursina's App:
+
+```python
+from ursina import App
+
+class SnakeGame(App):
+    def __init__(self):
+        super().__init__()
+        self.setup()
+        self.reset()
+
+game = SnakeGame()
+```
+
+App automatically runs window with app.run()? When you create an App, it runs: actually `App` class: `class MyGame(App): def __init__(self): super().__init__() ...` then `game = MyGame(); game.run()`. Yes, App.run() exists. Use it.
+
+App has self.input(key) callback and self.update(). Use update with held_keys.
+
+Write:
+
+```python
+import random
+from ursina import *
+
+GRID = 20
+
+class SnakeGame(App):
+    def __init__(self):
+        super().__init__()
+        window.title = '3D Snake'
+        window.exit_button.visible = False
+        window.fps_counter.enabled = False
+
+        camera.position = (0, 20, -15)
+        camera.rotation = (50, 0, 0)
+
+        Entity(model='cube', scale=(GRID, 0.2, GRID), position=(0, -0.1, 0), color=color.gray.dark)
+        # walls
+        wall_color = color.gray
+        Entity(model='cube', scale=(GRID+0.6, 0.6, 0.3), position=(0, 0.3, -GRID/2-0.15), color=wall_color)
+        ... 4 walls
+        DirectionalLight(rotation=(50, -30, 0))  # maybe skip, default light exists
+
+        self.score_text = Text(...)
+        self.message_text = Text(text='', position=(0,0)... center), visible=False
+
+        self.food = Entity(model='cube', scale=0.8, color=color.red)
+        self.segments = []
+        self.reset()
+
+    def cell_pos(self, cx, cz):
+        return Vec3(cx - (GRID-1)/2, 0.5, cz - (GRID-1)/2)
+
+    def reset(self):
+        for e in self.segments: destroy(e)
+        self.segments = []
+        start = [(10,10),(9,10),(8,10)]
+        for (x,z) in start:
+            self.segments.append(Entity(model='cube', scale=0.9, position=self.cell_pos(x,z), color=color.green))
+        self.segments[0].color = color.green.light
+        self.direction = Vec3(1,0,0)... use tuple/dir vector
+```
+
+Direction as (dx, dz). pending_dir.
+
+step():
+
+```python
+def step(self):
+    self.direction = self.pending_dir
+    hx, hz = self.snake[0]
+    nx, nz = hx + self.direction[0], hz + self.direction[1]
+    if not (0 <= nx < GRID and 0 <= nz < GRID) or (nx, nz) in self.snake[:-1]:
+        self.end_game(); return
+    eating = (nx, nz) == self.food_cell
+    self.snake.insert(0, (nx, nz))
+    new = Entity(..., position=self.cell_pos(nx,nz), color=...)
+    self.segments.insert(0, new)
+    if eating:
+        self.score += 1
+        self.score_text.text = f'Score: {self.score}'
+        self.spawn_food()
+        # keep tail
+    else:
+        self.snake.pop()
+        destroy(self.segments.pop())
+    delay = max(0.07, 0.22 - self.score * 0.006)
+    invoke(self.step, delay)
+```
+
+Note: collision check `(nx,nz) in self.snake[:-1]` — but if eating, tail stays; food cell can't be the tail cell, so fine.
+
+Head color lighter, tail maybe different; keep simple.
+
+spawn_food: pick random empty cell; if none, player wins → treat as victory? Just end_game with victory message.
+
+end_game: alive=False, message text "GAME OVER  (R to restart)", visible=True.
+
+update():
+
+```python
+def update(self):
+    self.food.rotation_y += time.dt * 120
+    if self.alive:
+        d = self.direction
+        if (held_keys['right arrow'] or held_keys['d']) and d != (-1,0):
+            self.pending_dir = (1,0)
+        elif ...
+    else:
+        if held_keys['r']:
+            self.reset()
+```
+
+Also allow W/S/A/D uppercase — held_keys uses lowercase 'w','a','s','d'.
+
+Note: pending direction compared with current direction, not pending — fine.
+
+reset(): also message_text.visible=False, alive=True, direction=(1,0), pending=(1,0), score=0.
+
+R could restart anytime; requirement says R restarts on game over. Allow R always — simpler and acceptable; maybe restrict to game over only. Allow always.
+
+Ursina's App: constructor signature `App(window_title=..., full_screen=..., debug=...)`, then we call super().__init__(). window etc. available. app.run() at the end.
+
+grid_to_world center: (GRID-1)/2 = 9.5, so cell 0 → -9.5, cell 19 → 9.5. Good.
+
+Camera: position (0,20,-15), rotation 50° around x-axis: looking toward +z and downward. Line of sight: from -z toward +z, pitch down 50°. Should see the board fine.
+
+Writing the final code. Add DirectionalLight for aesthetics; Ursina default lighting exists without it. Add it anyway.
+
+Food spin: save food entity; check alive? Spin even when dead — harmless.
+
+Victory condition: spawn_food returns False → win message. Fine.
+
+Code:
+
+```python
+import random
+from ursina import *
+
+GRID = 20
+
+class SnakeGame(App):
+    def __init__(self):
+        super().__init__()
+        window.title = '3D Snake'
+        window.exit_button.visible = False
+        window.fps_counter.enabled = False
+
+        camera.position = (0, 20, -15)
+        camera.rotation = (50, 0, 0)
+
+        DirectionalLight(rotation=(50, -30, 0))
+
+        Entity(model='cube', scale=(GRID, 0.2, GRID), y=-0.1, color=color.gray.dark)
+        h, v = GRID / 2 + 0.15, color.gray
+        Entity(model='cube', scale=(GRID + 0.6, 0.6, 0.3), y=0.2, z=-h, color=v)
+        Entity(model='cube', scale=(GRID + 0.6, 0.6, 0.3), y=0.2, z=h, color=v)
+        Entity(model='cube', scale=(0.3, 0.6, GRID + 0.6), y=0.2, x=-h, color=v)
+        Entity(model='cube', scale=(0.3, 0.6, GRID + 0.6), y=0.2, x=h, color=v)
+
+        self.score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=1.4, color=color.white)
+        self.message_text = Text(text='', position=(0, 0.02), scale=2, color=color.white, visible=False)
+
+        self.food = Entity(model='cube', scale=0.8, color=color.red)
+
+        self.segments = []
+        self.snake = []
+        self.reset()
+
+    def cell_pos(self, cx, cz):
+        return Vec3(cx - (GRID - 1) / 2, 0.5, cz - (GRID - 1) / 2)
+
+    def reset(self):
+        for e in self.segments:
+            destroy(e)
+        self.segments = []
+        self.snake = [(10, 10), (9, 10), (8, 10)]
+        for i, (cx, cz) in enumerate(self.snake):
+            ent = Entity(model='cube', scale=0.9, position=self.cell_pos(cx, cz),
+                         color=color.green.light if i == 0 else color.green)
+            self.segments.append(ent)
+        self.direction = (1, 0)
+        self.pending = (1, 0)
+        self.score = 0
+        self.score_text.text = 'Score: 0'
+        self.message_text.visible = False
+        self.alive = True
+        self.spawn_food()
+        invoke(self.step, 0.5)
+
+    def spawn_food(self):
+        free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in self.snake]
+        if not free:
+            self.end_game('YOU WIN!  (R to restart)')
+            return False
+        self.food_cell = random.choice(free)
+        self.food.position = self.cell_pos(*self.food_cell)
+        return True
+
+    def end_game(self, msg):
+        self.alive = False
+        self.message_text.text = msg
+        self.message_text.visible = True
+
+    def step(self):
+        self.direction = self.pending
+        hx, hz = self.snake[0]
+        nx, nz = hx + self.direction[0], hz + self.direction[1]
+        if not (0 <= nx < GRID and 0 <= nz < GRID) or (nx, nz) in self.snake[:-1]:
+            self.end_game('GAME OVER  -  press R to restart')
+            return
+        eating = (nx, nz) == self.food_cell
+        self.snake.insert(0, (nx, nz))
+        head = Entity(model='cube', scale=0.9, position=self.cell_pos(nx, nz), color=color.green.light)
+        self.segments.insert(0, head)
+        if eating:
+            self.score += 1
+            self.score_text.text = f'Score: {self.score}'
+            if self.spawn_food():
+                pass
+        else:
+            self.snake.pop()
+            destroy(self.segments.pop())
+        if self.alive:
+            delay = max(0.07, 0.22 - self.score * 0.006)
+            invoke(self.step, delay)
+
+    def update(self):
+        self.food.rotation_y += time.dt * 120
+        if not self.alive:
+            if held_keys['r']:
+                self.reset()
+            return
+        if (held_keys['right arrow'] or held_keys['d']) and self.direction != (-1, 0):
+            self.pending = (1, 0)
+        elif (held_keys['left arrow'] or held_keys['a']) and self.direction != (1, 0):
+            self.pending = (-1, 0)
+        elif (held_keys['up arrow'] or held_keys['w']) and self.direction != (0, -1):
+            self.pending = (0, 1)
+        elif (held_keys['down arrow'] or held_keys['s']) and self.direction != (0, 1):
+            self.pending = (0, -1)
+
+if __name__ == '__main__':
+    SnakeGame().run()
+```
+
+Edge cases: if eating and snake grows, head might equal old tail? Already checked above, fine.
+
+Another issue: if reset is called via R while a step is scheduled — old invoke might still fire after reset, causing double stepping. Guard: keep a generation counter, or invoke with a token. Simple: save self.step_token; inside step compare. Or use self.tick action: `self.tick(cooldown=delay, repeat=True)`? Ursina's Action supports tick. But variable speed is better with invoke. Add generation counter:
+
+```
+self.gen = 0
+reset: self.gen += 1; gen = self.gen inside step closure?
+```
+
+Simpler: inside step, check a flag self.step_id. Implementation:
+
+```
+def step(self):
+    if not self.alive: return
+    ...
+```
+
+But after reset, alive is True again and an old pending invoke fires one extra step — minor glitch (snake moves twice quickly once). To be safe, track token:
+
+```
+self._step_token = 0
+def reset(self):
+    self._step_token += 1
+    token = self._step_token
+    invoke(self._step, 0.5, token=token)?
+```
+
+invoke doesn't easily pass kwargs... invoke supports *args? `invoke(fn, delay, *args)`? Ursina's invoke: `invoke(function, delay=0, repeat=False, *args, **kwargs)` — yes, passes args. Implement _step(token): if token != self._step_token, return.
+
+Add it.
+
+Also food spin on game over — fine.
+
+Direction check uses current self.direction; since pending is applied each step, fine.
+
+Also add a note: keys 'w' etc. in held_keys are lowercase. Done.
+
+Output only the code block.

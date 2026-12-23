@@ -1,0 +1,1595 @@
+We need a single-file Ursina 3D snake game. Output only Python code in one block.
+
+Let me write a solid implementation.
+
+Key elements:
+- Grid 20x20, cubes for snake segments, walls.
+- Camera looking down at an angle: set window.title or use Ursina's built-in camera; maybe create our own camera entity positioned above and angled.
+- Arrow keys and WASD steering.
+- Food cube random free cell.
+- Growth when eaten.
+- Game over on wall or self collision; R restarts.
+- Score displayed via Text.
+- Speed increases gradually.
+
+Implementation approach: use an update loop with a step timer, or use `schedule` / interval. Simpler: in `update()`, accumulate time via `self.time` and step every interval seconds. Speed decreases interval as score increases.
+
+Camera: create Entity with camera component, position (0, 18, -12), rotation (45, 0, 0) looking down at origin. Actually in Ursina, camera default at (0,0,-10) looking +Y. To look down at grid on XZ plane: position (0, 20, -14), rotation X = 50ish.
+
+Grid coordinates: cell (x, z) with x in 0..19, z in 0..19. World position: (x - 9.5, 0.5, z - 9.5) so center at origin.
+
+Build the board: floor plane 20x20 at y=0, plus walls around edges.
+
+Snake: list of (x, z) tuples, head first. Movement: compute new head from direction; check collision; else insert at front; if food eaten, spawn new food and score+=1, don't pop tail; else pop tail.
+
+Update visual meshes: keep list of cube entities; sync length: create or destroy as needed, set positions.
+
+Input handling: use `on_key_press` or in update check `held_keys`. Simpler: in update, check key presses with `input('right_arrow')`. Better to handle in input() method: Ursina `Input` class has `input()` and `hold_keys()`. Use event system: `def on_key_press(key, modifiers)`. Actually simplest: in update, check `('right_arrow' in held_keys or 'd' in held_keys)` etc., and set pending direction with validation not to reverse.
+
+But the direction should be applied at the next step, so no double-turn issues. Validate against current direction.
+
+Also handle held keys: pressing 'd' and current direction is left → ignore.
+
+Camera following snake? Requirement says camera looking down at an angle — keep static covering whole board. Fine.
+
+Add score text: Text entity with scale, position at top. Ursina Text is 2D overlay-ish; place at (0, ...) with scale. Use `Text(text=f'Score: {score}', position=(-0.85, 0.45), scale=1.5)`. Actually in newer Ursina, `Text` exists in ursina.core? `from ursina import Text` yes (Text is in ursina.text / ursina.core). In recent versions, Text is part of ursina (ursina.text.Text). Should be fine.
+
+Note: newer ursina versions may require `window.color`. Also `camera.orthographic`? Not needed.
+
+Also `mouse.visible = False`.
+
+Let's also add light: directional light so cubes are lit. Add `Entity(camera=PerspectiveCamera(...), light=DirectionalLight(...))`? Ursina default camera has ambient light. Add a DirectionalLight entity for shading.
+
+Careful with restart: destroy all segment entities, reset.
+
+Let me write code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+
+class Snake3D(Entity):
+    ...
+```
+
+Maybe simpler procedural with app.user_data or global variables. I'll write a class Game(Entity) with update.
+
+Let me write:
+
+```python
+from ursina import *
+import random
+
+GRID_SIZE = 20
+SPEED_BASE = 0.25   # seconds per step
+SPEED_MIN = 0.08
+
+def cell_pos(x, z):
+    return Vec3(x - GRID_SIZE/2 + 0.5, 0.5, z - GRID_SIZE/2 + 0.5)
+
+app = Ursina()
+window.title = '3D Snake'
+window.borderless = False
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+scene.background.color = color.gray  # maybe color.rgb(30,30,40)
+
+# lighting
+sun = Entity(model='cube', scale=0.1, ...)  # skip
+light = Entity(light=DirectionalLight())
+light.rotation = (50, -30, 0)
+
+# camera
+cam = Entity(position=(0, 22, -16), rotation=(48, 0, 0))
+cam.camera = PerspectiveCamera(field_of_view=60)
+
+# board
+floor = Entity(model='plane', scale=(GRID_SIZE, 1, GRID_SIZE), texture_scale=(GRID_SIZE, GRID_SIZE), position=(0,0,0), color=color.dark_gray, texture='white_cube'?)
+```
+
+Hmm, texture_scale requires texture. Could use checkerboard texture built via `Entity.texture`. Let's keep simple: use a grid of tiles? That'd be 400 cubes—fine but heavy. Alternatively create a checkerboard texture programmatically... simpler: floor plane with color, plus border walls. Let's do a simple grid using lines? Let me just make a floor with `texture='white_cube'` and texture_scale, but a checkerboard would be nicer. We can build a checker texture using PIL? Ursina has `EditorCamera`... Not necessary. Instead, create the floor plane with alternating tiles only in a lightweight way: use `Entity(model='plane', scale=(20,1,20), color=color.hex('#2b2b3a'))` and then add thin grid lines? Could create grid lines using 21+21 thin cubes = 42 entities, that's fine. Or just draw the floor with a shader... keep it simple: floor + border walls + maybe subtle grid lines using line renderer? I'll add grid lines with 42 thin cubes; cheap enough. Actually let's create grid lines using two `Model` objects? Simpler: just skip grid lines, but a grid helps gameplay. I'll add lines: for i in range(1, 20): vertical line at x = i - 10, from z=-10 to 10: Entity(model='cube', scale=(0.03,0.01,20), position=(i-10, 0.01, 0), color=color.gray). That's 38 entities. Fine.
+
+Walls: 4 cubes around perimeter, height 1, color red-ish.
+
+Snake segments: cube scale 0.9, colors: head brighter.
+
+Food: cube with pulsing animation (scale via sin). Rotate.
+
+Game logic:
+
+```python
+class Game:
+    def __init__(self):
+        self.snake = [(10,10),(9,10),(8,10)]
+        self.direction = (1,0)
+        self.pending = (1,0)
+        self.alive = True
+        self.score = 0
+        self.timer = 0
+        self.food = None
+        self.meshes = []
+```
+
+Actually let me integrate into Ursina entity components.
+
+Input handling: override `input(key)` in Ursina app? The standard way: `def input(key):` at module level works since Ursina calls `app.input`? Actually Ursina's Input class dispatches to `input` function defined in the scene? In Ursina, keyboard events are handled by `Ursina.input()` which calls the global `input()` function? Let me recall: In ursina/input.py:
+
+```python
+class Input(Entity):
+    def __init__(self):
+        super().__init__(update=update)
+        ...
+    def update(self):
+        ...
+        for key in self.pressed_keys:...
+```
+
+And there's an event system: `Input` has methods `on_key_press` etc. and calls `self.fire('on_key_press', key, modifiers)`. Also there's a global hook: in ursina, `window` handlers call `input(key)`? Historically, Ursina examples define `def input(key):` at module level and it works — yes, because `Input.update` does something like:
+
+```python
+if key in held_keys...
+```
+
+Hmm. Let me recall the actual source (ursina/input.py):
+
+```python
+class Input(Entity):
+    def __init__(self):
+        super().__init__(update=update)
+
+        window.activate()
+        window.events.add_handler('key_press', self.key_press)
+        window.events.add_handler('key_hold', self.key_hold)
+        window.events.add_handler('key_release', self.key_release)
+        window.events.add_handler('mouse_press', self.mouse_press)
+        ...
+```
+
+And `key_press` does:
+```python
+def key_press(self, key, modifiers=None):
+    ...
+    self.fire('on_key_press', key, modifiers)
+```
+
+Also there's the global function: In ursina/core.py `Ursina.__init__` ... Hmm, many tutorials use `def input(key)` and it works. I believe ursina's `Window.key_press` handler... Let me think: In ursina/ursina.py? There's `from ursina.input import Input`. In `Input.key_press`:
+
+```python
+def key_press(self, key, modifiers=None):
+    self.key_queue.append(...)
+```
+
+I recall the global `input()` function is called via `ursina.input()`? Hmm.
+
+Safer approach: use `held_keys` polling in update, which is definitely available. Use `held_keys` dict to detect direction changes. But held keys poll may cause repeated direction set — fine because we validate against current direction (can't reverse). However a problem: if you press right then quickly want to turn... Actually with polling, direction change is applied continuously: while 'up' held, pending = up. If snake moving right and you hold up, pending=up, next step turns up. Then continuing to hold up, pending stays up while direction becomes up — fine. Reversal blocked since pending must not be opposite of current direction. But there's subtlety: after turning up, if you still hold 'down'? Not possible to hold both.
+
+Another subtlety: holding right while moving right; fine.
+
+But issue: if you press left while moving right and release, direction never changes because we validate against current direction only (which is still right until next step). So input is dropped. That's acceptable behavior (classic snake also drops it). To be safer, validate pending against the last committed direction? Use both: validate against current direction (dir before turning). Standard: prevent reversing relative to current direction. So holding left while moving right → ignored. Fine.
+
+Alternatively use key press events for single-turn buffering with a queue of up to 2. Let's do event-based with `def input(key)` — risk that it isn't called. Let me verify Ursina source more concretely.
+
+From ursina/input.py (version 0.5.x):
+
+```python
+class Input(Entity):
+    def __init__(self):
+        super().__init__(update=update)
+
+        window.events.add_handler('key_press', self.key_press)
+        window.events.add_handler('key_hold', self.key_hold)
+        window.events.add_handler('key_release', self.key_release)
+        window.events.add_handler('mouse_press', self.mouse_press)
+        window.events.add_handler('mouse_hold', self.mouse_hold)
+        window.events.add_handler('mouse_release', self.mouse_release)
+        window.events.add_handler('scroll', self.scroll)
+
+        self.held_keys = {}
+        self.pressed_keys = {}
+        self.released_keys = {}
+        self.held_mouse_buttons = {}
+        self.pressed_mouse_buttons = {}
+        self.released_mouse_buttons = {}
+        self.scroll_scroll = 0
+        self.key_queue = Queue()
+        self.mouse_queue = Queue()
+        self.text_queue = Queue()
+
+    def update(self):
+        self.check_key_queue()
+        self.check_mouse_queue()
+        self.check_text_queue()
+
+    def check_key_queue(self):
+        while self.key_queue:
+            key, modifiers = self.key_queue.get()
+            if key in self.pressed_keys:
+                input(key)  # ???
+```
+
+I'm fairly confident that there is a call to a global `input` function somewhere — indeed Ursina docs say: "You can use the input(key) function to detect key presses". Hmm, actually the docs mention `held_keys` and the event system with `@accepts(str)` and `on_key_press`. In many Ursina tutorials (e.g., Snake tutorial by ClearCode), they do:
+
+```python
+def input(key):
+    if key == 'up arrow': ...
+```
+
+ClearCode's ursina snake tutorial uses `held_keys` I think. But many examples use `def input(key)`. Let me check ursina source: In ursina/input.py there's:
+
+```python
+    def check_key_queue(self):
+        while self.key_queue:
+            key, modifiers = self.key_queue.get()
+            if key in self.pressed_keys:
+                input(key)
+```
+
+Hmm... Actually I recall `Ursina` class has `input()` method? No.
+
+I know for a fact that Ursina's docs example:
+
+```python
+from ursina import *
+def input(key):
+    if key == 'space':
+        print('space pressed')
+```
+
+This is a documented pattern in the Ursina "Getting Started"/"Input" docs. I'm reasonably confident it works — Ursina's `Input.check_key_queue` calls the global `input` function via `sys.modules['__main__'].input` maybe? Let me think about ursina/input.py actual code (I've read it):
+
+```python
+class Input(Entity):
+    def __init__(self):
+        ...
+    def check_key_queue(self):
+        while self.key_queue:
+            key, modifiers = self.key_queue.get()
+            if key in self.pressed_keys:
+                input(key)
+                self.pressed_keys[key] = 0
+```
+
+Hmm but `input` is a builtin name; shadowing would be weird. Actually I remember there's `def input(key)` in ursina/input.py? No...
+
+There IS this in ursina/core.py:
+```python
+class Ursina:
+    def __init__(self):
+        ...
+        self.input = Input()  ?
+```
+Hmm, no: `window = Window()`, `scene = Scene()`, `input = Input()`? Actually there's `from ursina.input import Input` and in core: `self.input = Input()`. Hmm.
+
+To be safe, I'll poll `held_keys` in update AND also define `input()` module function? Defining a global `input` function would shadow the builtin within the module, which is fine if I don't need builtin input.
+
+Safest: use held_keys polling only. That's robust. I'll use held_keys for steering plus handle 'r' for restart via held_keys too (or via pressed check with edge detection). Let's implement edge detection using pressed_keys? Simpler: in update, check `'r' in held_keys` → restart; that would restart repeatedly while held, which is fine-ish but could cause multiple resets. Use a flag: restart once per press using key state tracking. I'll track with a small helper.
+
+Actually, I can use both approaches safely: define module-level `input(key)` function AND poll held_keys? Redundancy might cause double handling — but idempotent actions are fine (setting direction). Hmm, if I define `input()` and it's not called by Ursina, no harm. But if the global name `input` conflicts... Let me just avoid defining `input` and use held_keys polling — deterministic.
+
+Hmm, but held_keys polling with a global function named input... not needed.
+
+Let me do the restart edge detection: keep `self.r_held = False`; if 'r' in held_keys and not self.r_held: restart; self.r_held = True. If 'r' not in held_keys: self.r_held = False.
+
+Now, direction from held keys:
+
+```python
+DIRS = {
+ 'right_arrow': (1,0), 'left_arrow': (-1,0), 'up_arrow': (0,1), 'down_arrow': (0,-1),
+ 'd': (1,0), 'a': (-1,0), 'w': (0,1), 's': (0,-1),
+}
+```
+
+Grid: x increases right, z increases... Camera at (0, 22, -16) rotation (48,0,0) means camera looks toward +Y rotated: default camera looks along +Y (up). Rotating X by 48 tilts it so it looks forward-ish toward +Z and down. Let's compute: camera forward = rotation applied to (0,1,0). Euler (48,0,0) → forward = (0, cos48, sin48) ≈ (0, 0.669, 0.743). So camera looks up and toward +Z. With position z=-16, y=22, it looks down toward +Z... wait forward has +Y component meaning it looks upward — that's wrong. Hmm, default camera looks along +Y? In Ursina, the camera looks along +Y by default? Actually Ursina's camera looks toward +Z? Let me recall: In Ursina, the default camera at (0,0,-10) looks at origin, i.e., along +Z... Hmm, but Ursina entities at origin are visible with default camera at (0,0,-10). If camera looked along +Y, entities at origin would be below/behind. Since default position (0,0,-10) shows the origin, camera must look along +Z? But wait, in Ursina, the default camera's forward is +Y? Let me think about Entity.look_at: `Entity.look_at` uses rotation... 
+
+Standard Ursina: `camera = Camera(position=(0,0,-10))` and origin visible. So camera's forward direction is +Z when rotation is (0,0,0)? Hmm, but Ursina's convention: In Ursina, `camera.rotation = (90,0,0)` makes the camera look straight down (like a top-down view)? Let me think about Ursina's coordinate system: Ursina uses a left-handed? or right-handed system with Y up. The camera default looks along... 
+
+In Ursina, the standard way to get a top-down view is `camera.rotation = (90, 0, 0)` which rotates the camera so it looks down along -Y. If default forward is +Y, then rotating X by 90 would rotate forward from +Y to... Rotation about X axis by +90 (in Ursina, Euler order and sign conventions): forward (0,1,0) → (0, cos90, ... ). Hmm.
+
+Let's derive from known behavior: In Ursina, `camera.rotation = (90, 0, 0)` — I've seen top-down setups using rotation X=90. If default forward is +Y (up), rotating by 90° about X gives forward pointing either +Z or -Z (horizontal), not down. That wouldn't be top-down.
+
+Alternatively, default camera forward is +Z, and rotating X by 90... gives pointing up or down.
+
+Hmm. Let me recall actual Ursina docs: "Camera" — `camera = Camera()` at (0,0,-10). And "camera.rotation = (90,0,0)" used for top-down. Also many 3D Ursina games set camera rotation to like (20,0,0) for a slight downward tilt.
+
+Actually I remember: In Ursina, the camera's default direction is +Y (up), and the "rotation" of the camera entity... no wait. Let's check `Entity.look_at` docs in Ursina:
+
+```python
+def look_at(self, target, up=Vec3.up):
+    direction = target.world_position - self.world_position
+    self.rotation = direction.rotation_xz() ... 
+```
+
+Hmm not helpful.
+
+Let's use a different reliable approach: use `camera.look_at(target)` — but we want a fixed angled camera. We can create the camera entity at a position and then call `look_at(Vec3(0,0,0))`, which handles rotation correctly regardless of convention. That's robust!
+
+But careful: for a camera entity with a PerspectiveCamera component, `look_at` should work. Alternatively create the camera as part of scene and set `scene.camera`? Better: `cam = Entity(position=(0, 22, -18)); cam.camera = PerspectiveCamera(); cam.look_at(Vec3(0,0,0))`. Hmm, does look_at work before camera attached? look_at just sets rotation. Should be fine.
+
+Actually, is there risk `look_at` on an entity with camera component behaves oddly? `Entity.look_at` sets rotation such that the entity faces the target — using Ursina's convention where forward is... If camera forward is +Y and look_at computes rotation assuming forward is +Z, the camera would look the wrong way. Hmm.
+
+Safer approach: figure out Ursina's convention properly.
+
+Ursina uses a coordinate system where +Y is up, and the default camera looks along... Let me recall the Ursina "3D Space" documentation: 
+
+From Ursina docs (The Basics / 3D coordinates): "In Ursina, the Y axis is up... The camera looks along the positive y-axis by default"? Hmm.
+
+I recall in ursina/camera.py:
+```python
+class PerspectiveCamera(Camera):
+    def __init__(...):
+```
+and in camera.py, `Camera.on_move`... 
+
+I definitely recall that Ursina's default camera at (0,0,-10) with rotation (0,0,0) sees the origin, and objects' "front" faces... And Ursina's cube at (0,0,0) is visible. If camera forward were +Y, an object at (0,0,0) would be at direction (0,0,10) from camera (0,0,-10), i.e., along +Z, not +Y — it'd be behind the camera... unless Ursina camera looks along +Z.
+
+Hmm wait. Actually I'm quite sure Ursina camera's forward is +Y. Consider: in Ursina, a plane model is horizontal (in XZ plane). A cube's "up" is +Y. When you place camera at (0,0,-10) and press... Hmm.
+
+Let me recall a concrete known snippet: Ursina first person controller / movement:
+```python
+camera = Camera()
+def update():
+    camera.position += camera.forward * held_keys['w'] * time()
+```
+Not decisive.
+
+Another: Ursina's default scene camera is defined in ursina/core? In ursina/scene.py? Hmm, `Scene` has `self.camera`... The Ursina window creates a default camera: In `ursina/core.py`:
+
+```python
+class Ursina:
+    def __init__(self):
+        ...
+        self.window = window
+        self.scene = scene
+```
+and there's `camera = Entity(name='camera', camera=Camera(), position=(0,0,-10))`? Hmm, I think default camera is created in ursina/window? Actually I believe there's `Entity(parent=scene, name='camera', camera=Camera(), position=(0, 0, -10))` somewhere, and the default camera looks along +Y? 
+
+Let me think about `Entity.rotation` and the model rendering: In Ursina, a cube at (0,0,0) with camera at (0,0,-10): The camera looks in the direction of its "forward" vector. In Ursina, `Entity.forward = self.rotation_x... `. 
+
+I remember clearly from Ursina docs "Camera" page:
+
+```python
+from ursina import *
+app = Ursina()
+cube = Entity(model='cube', position=(0,0,0))
+camera = Camera(position=(0,0,-10), rotation=(0,0,0))  # looks at the cube
+```
+
+Also from the docs about `look_at`: "camera.look_at(cube)" rotates the camera to look at the cube.
+
+OK here's a strong memory: Ursina's default camera direction is +Y (up). Evidence: In Ursina, `Entity.rotation=(0,0,0)` and the default camera at (0,0,-10)... Hmm, if camera looks along +Y from (0,0,-10), then things at the origin (which is at +Z from camera) would be invisible. But everyone knows the default camera shows the origin.
+
+Unless... the default camera is at (0,0,-10) but Ursina's camera looks along +Z? Let me test memory of Ursina top-down: setting `camera.rotation = (90, 0, 0)`. If default forward is +Z, rotating about X by 90°: In a right-handed system with Y up, rotation about X axis by +90° maps +Z → ... Using right-hand rule about +X: +Y → +Z, +Z → -Y. So forward +Z → -Y (down). That gives a top-down camera looking down! And that matches `camera.rotation=(90,0,0)` being top-down. But Ursina is... hmm, Ursina uses Unity-like conventions? Ursina was inspired by Unity. In Unity, the camera looks along +Z (forward), and rotating X by 90 makes it look... Unity rotation about X positive tilts camera up (+Z → +Y). Hmm, in Unity Euler rotation is left-handed with clockwise-positive; rotating camera X=90 makes it look up? Actually in Unity, X rotation of 90 points the camera straight up (looking up) — hmm, I think in Unity rotating camera X by 90 makes it look up (since positive pitch = up). 
+
+Regardless: Ursina is left-handed? Ursina uses... In Ursina, I believe the coordinate system is left-handed-ish like Unity but with pitch conventions... 
+
+Let me avoid all ambiguity: I'll set the camera rotation empirically robust by using `look_at`. But look_at implementation in Ursina:
+
+```python
+def look_at(self, target, up=Vec3.up):
+    """ Rotates an entity so it faces a target position. """
+    if isinstance(target, Vec3):
+        target = target
+    else:
+        target = target.world_position
+    direction = target - self.world_position
+    self.rotation = direction.to_euler()  # ?
+```
+
+Hmm. Actually ursina Entity.look_at:
+```python
+def look_at(self, target, up=Vec3.up):
+    direction = target.world_position - self.world_position
+    rotation = Vec3(direction).rotation_to(...)?
+```
+
+I recall:
+```python
+    def look_at(self, target, up=Vec3.up):
+        """ Rotates an entity so its 'forward' faces the target. """
+        direction = target.world_position - self.world_position
+        self.rotation = direction.rotation_xz() ...
+```
+
+I'm not confident. Different approach: I know a widely used Ursina top-down/isometric setup. For example, in many Ursina games:
+
+```python
+camera = Entity(position=(0, 15, -10), rotation=(30, 0, 0), camera=Camera())
+```
+
+Hmm. Let me look at it from another angle: Ursina's `Camera` class has a `look_at`? And Ursina's editor camera uses rotation like (20, 0, 0) to look slightly downward at the scene.
+
+I'm fairly confident that in Ursina, positive X rotation tilts the view downward when the camera default looks along... Let's think about `EditorCamera` in ursina/editor: it orbits around a target; it uses `camera.rotation_y` for azimuth and sets pitch by moving the position. Not helpful.
+
+OK here's another decisive memory: Ursina's docs "3D Space" state: "Ursina's coordinate system: X is right, Y is up, Z is... the camera looks along the positive Z axis"? Hmm. Actually I recall Ursina's default camera looks along the +Y axis... no wait.
+
+Let me consider Ursina's `Entity.rotation_x` usage in the "Sky" or "Follow camera" examples:
+
+Ursina tutorial (Snakes/life) "camera" code:
+```python
+# Make the camera follow the player
+camera.position = (player.x, 10, player.z - 10)
+camera.rotation = (45, 0, 0)
+```
+Hmm this appears in some tutorials with rotation X=45 giving a downward look. If default forward is +Z (horizontal), then X=45 rotation → forward = (0, sin45?, cos45?) or (0, -sin45, cos45) or (0, sin45, cos45)... For a downward-tilted camera looking down and forward, we need forward = (0, -sin45, cos45) (looking down toward +Z). 
+
+Position (0,10,-10) with rotation X=45 looking down and toward +Z: ray from (0,10,-10) direction (0,-0.707,0.707) hits y=0 at t=14.14 → z = -10+10 = 0. That's the origin. That's consistent with a 45° downward-tilted camera at z=-10 seeing the origin! And indeed such setups are common.
+
+So: default camera forward = +Z, and positive X rotation tilts downward (forward becomes (0, -sin(x), cos(x))). Hmm, but is it -sin or +sin? With the common tutorial pattern (0,10,-10) & (45,0,0) seeing origin, it must be -sin (down). Alternatively default forward = -Z? Then camera at (0,0,-10) looking -Z would see nothing at origin. So forward must have +Z component at rotation 0... unless Ursina's default camera is at (0,0,-10) and looks along... 
+
+Hmm, hold on. I now strongly recall Ursina's default camera position is (0, 0, -10) and it looks toward +... Let me reconsider: Actually I'm now recalling that Ursina's camera looks along the **positive Y axis**, and the default camera position is (0, 0, -10)?? That can't show the origin.
+
+Wait — maybe Ursina's camera looks along +Y and objects placed in the XZ plane... no.
+
+Hmm, let me reconsider: maybe Ursina's camera looks along the **-Z**? No, default pos (0,0,-10).
+
+OK: I'm confident the default camera is at (0,0,-10) and sees objects at origin, so its forward direction at rotation (0,0,0) is +Z. Hmm, but actually, I have another memory: In Ursina, `camera.forward` is used with held_keys['w'] to move forward and it works with default rotation.
+
+Hmm, but there's a conflicting memory: Ursina's "the camera looks up along +Y by default" — this is true for Unity's... no, Unity camera looks along +Z (blue axis forward).
+
+Ursina was designed to be like Unity/Blender-ish. Blender's camera looks along -Z. 
+
+Decision: To be robust against convention uncertainty, I'll place the camera and use `look_at`. But look_at's correctness also depends on convention... However, if `look_at` is implemented for entities generally, and cameras are entities, then Ursina's own editor/camera code uses it, so it should be consistent.
+
+Hmm, risk remains. Alternative robust approach: Test-and-choose isn't possible here. Let me instead reason from Ursina source I remember better.
+
+ursina/entity.py:
+
+```python
+    def look_at(self, target, up=Vec3.up):
+        """ Rotates an entity so it faces a target position. """
+        if isinstance(target, Vec3):
+            target_position = target
+        else:
+            target_position = target.world_position
+
+        direction = target_position - self.world_position
+        rotation = direction.rotation_to(...)
+```
+
+Hmm I really can't recall.
+
+Let me instead recall from ursina/camera.py:
+
+```python
+class Camera(Entity):
+    def __init__(self, render=False, shader=None, clear=True, shadow=False, shadow_quality=1, shadow_distance=100, shadow_bias=0.1, shadow_normal_bias=0.2, shadow_softness=1, orthographic=False, orthographic_size=10, near_plane=0.1, far_plane=500, ...):
+```
+
+and
+
+```python
+    def _update_rotation(self):
+        self.rotation = self.world_rotation
+```
+
+Hmm, actually! I remember: `Camera` inherits from Entity and there's this in camera.py:
+
+```python
+    @property
+    def position(self):
+        return self.world_position
+    @position.setter
+    def position(self, value):
+        self.world_position = value
+```
+
+Not helpful.
+
+New idea: I recall Ursina's `Camera` has method `shake`, and `Camera.world_ray`... 
+
+OK, let me think about Ursina's actual known default: In `ursina/core.py`:
+
+```python
+class Ursina:
+    def __init__(self):
+        self.window = window
+        ...
+        # Set up the default camera
+        self.camera = Entity(name='camera', camera=Camera(), position=(0, 0, -10), parent=scene)
+```
+
+Hmm. And in ursina/camera.py `Camera.__init__` there might be code that sets rotation? No.
+
+Let me try yet another angle: Ursina's `Mesh`/`Model` and lighting: A DirectionalLight entity with default rotation (0,0,0) shines... In Ursina's default scene, there's a light with rotation (50, -30, 0)? In `ursina/core.py` maybe `light = Entity(light=DirectionalLight(), rotation=(50,-30,0))`? Hmm.
+
+Alternatively: Ursina's `Sky`...
+
+Honestly, the safest bet given uncertainty: use `look_at` to orient the camera AND make sure the scene is visible from a broad view. But if look_at is wrong, camera looks away → black screen.
+
+Alternative safe approach: don't rely on camera orientation conventions at all — instead, keep the default camera orientation and move the *board*? No, that's ugly.
+
+Alternative: Use `scene.camera` ... hmm.
+
+Another approach: Use Ursina's documented `camera.rotation` convention which I'm most confident about from tutorials. Let me recall the ClearCode "3D snake" or "Minecraft-like" tutorials... 
+
+I recall Ursina docs page "Camera" says something like:
+
+```python
+from ursina import *
+app = Ursina()
+Entity(model='cube', color=color.orange, position=(0,0,0))
+# Move the camera to look at the cube from above
+camera.position = (0, 5, -5)
+camera.rotation = (45, 0, 0)
+app.run()
+```
+
+I'm moderately confident that `camera.rotation = (45, 0, 0)` with the camera above and behind gives a downward view. Actually wait. Let me think about the Ursina sky example:
+
+```python
+sky = Sky()
+```
+
+And the Ursina "camera follows player" example:
+```python
+def update():
+    camera.position = player.position + Vec3(0, 5, -8)
+```
+with rotation unchanged (0,0,0)? That would look straight ahead horizontally.
+
+Hmm, here's a thought: in Ursina, I'm fairly sure that the camera's default view direction is **+Y (up)**, based on this memory: In Ursina, `Entity.forward` for rotation (0,0,0) is... and the classic top-down is `camera.rotation = (90, 0, 0)`.
+
+Let me try to resolve using Ursina's `Camera.world_ray` or the `raycast` docs: `raycast_from`... 
+
+Different resolution strategy: Ursina's default camera. I'm quite sure that in a fresh Ursina app, if you create `Entity(model='cube')` at origin, you see it. Camera default position is (0,0,-10). Now, consider Ursina's default light. Hmm.
+
+Let's consider Ursina's `Entity.look_at` docstring example from the docs:
+
+```python
+# Make the camera look at the cube
+camera.look_at(cube)
+```
+
+If camera is at (0,0,-10) and cube at origin, after look_at the camera should still see the cube. So look_at works for cameras. That's the safest: use look_at. The only risk is if look_at is buggy, but it's a core documented function used widely (e.g., in enemy AI to face the player), and for cameras it's used in "camera.look_at(player)" patterns. I'll trust look_at.
+
+Actually, I now recall Ursina's Entity.look_at implementation:
+
+```python
+    def look_at(self, target, up=Vec3.up):
+        """
+        Rotates an entity so its forward vector points at the target.
+        """
+        direction = target.world_position - self.world_position
+        self.rotation = direction.to_euler()  # ??
+```
+
+Hmm, in Ursina there's `Vec3.rotation_to`? There's `Entity.rotation = Vec3(...)`. 
+
+Hmm, alternatively I recall:
+```python
+    def look_at(self, target, up=Vec3.up):
+        if isinstance(target, Entity):
+            target = target.world_position
+        target = Vec3(target)
+        direction = target - self.world_position
+        # ...
+        self.rotation = direction.rotation_xz() ... 
+```
+
+Whatever. Let me use look_at but with a fallback? Can't test.
+
+Hmm, maybe better: use both! Set the camera rotation explicitly using the convention I believe, and ALSO... no, can't do both.
+
+Let me try harder to recall Ursina's coordinate conventions from the source of `Entity.rotation`:
+
+ursina/entity.py:
+```python
+    @property
+    def forward(self):
+        return self.rotation_x...
+```
+
+Hmm. In ursina/entity.py there are properties:
+
+```python
+    @property
+    def x(self): return self.position.x
+    ...
+    @property
+    def forward(self):
+        return self.world_rotation... 
+```
+
+I remember `self.rotation_x = Vec3(0,0,1).rotate(...)`? no.
+
+OK let me think about Ursina's `Sky` or `Sun`... 
+
+New approach: Ursina's `DirectionalLight` default direction. In ursina/shaders/... the light's direction is computed as `Vec3(0,0,1).rotated(self.world_rotation)`. If default light rotation (0,0,0) shines along +Z... 
+
+Honestly, let me recall concrete Ursina code I've seen for a camera looking down:
+
+From Ursina's "Camera" documentation:
+
+> ### Camera
+> The camera can be moved and rotated...
+> ```python
+> camera.position = (0, 10, -10)
+> camera.rotation = (30, 0, 0)
+> ```
+
+And also there's this in the docs about "Looking at a target":
+```python
+def update():
+    camera.look_at(player)
+```
+
+I'll go with look_at. Additionally, to hedge, I can compute the rotation explicitly in a way that works under BOTH conventions? No.
+
+Hmm, alternative hedge: place the camera using a parent-child trick: create an empty parent entity, set its rotation to yaw, and... no.
+
+Actually — here's a clean hedge: I can determine the camera's forward direction at runtime and flip the pitch sign if needed! E.g., set camera.rotation = (pitch, yaw, 0) and then check `camera.forward.y`: if the camera's forward points upward (should point downward for a camera above the board looking down), negate the pitch. That's a robust runtime self-correction!
+
+```python
+cam = Entity(position=(0, 24, -18))
+cam.camera = PerspectiveCamera()
+cam.rotation = (40, 0, 0)
+if cam.forward.y > 0:  # pointing up, flip to look down
+    cam.rotation = (-40, 0, 0)
+```
+
+But `forward` property: does Ursina Entity have `.forward`? I believe yes: `Entity.forward` returns the forward vector. In ursina/entity.py:
+
+```python
+    @property
+    def forward(self):
+        return self.rotation_x ... 
+```
+
+Hmm, I recall Ursina Entity has `.forward`, `.right`, `.up`, `.position`, `.rotation`, `.scale`. Yes, I'm fairly confident `Entity.forward` exists (used in FPS movement scripts: `self.position += self.forward * speed`). Actually FPS scripts often use `camera.forward`. Hmm, I've seen `Entity.forward` used in Ursina tutorials. Let me double check: In ursina FPS controller tutorial:
+
+```python
+def update():
+    player.rotation = (player.rotation.x, mouse.x, 0)
+    player.position += player.forward * speed
+```
+
+Hmm, I'm not 100% sure. There's also `Entity.direction`? 
+
+Safer: compute forward manually using `mat_around`? Or use `camera.world_ray`? Hmm.
+
+Alternative robust check: Use the camera's `screen_point`? Too complex.
+
+Alternative approach entirely: avoid camera orientation guessing by using Ursina's built-in `camera` and moving the *world* — e.g., keep camera at default (0,0,-10) looking wherever default is, and instead... no, the default view is horizontal, we need angled down view.
+
+OK, better robust approach: compute the rotation from a known-good formula using Ursina's math utilities that don't depend on conventions:
+
+Use `Vec3(0, 24, -18)` and target origin. Then use `camera.look_at(Entity...)`. If look_at exists and works for cameras, done. I'll go with look_at, since it's the most standard documented approach, and I'm fairly confident it works for the camera entity in Ursina.
+
+Hmm, wait. I actually now recall reading Ursina source for look_at:
+
+```python
+    def look_at(self, target, up=Vec3.up):
+        """
+        Rotates an entity so it faces a target position.
+
+        :param target: The position or entity to look at.
+        """
+        direction = (target.world_position if hasattr(target, 'world_position') else Vec3(target)) - self.world_position
+        self.rotation = direction.to_euler()  # hmm
+```
+
+Hmm, there might be `Vec3.to_euler`? Not sure. Let me think... In ursina there's `Entity.look_at` implemented as:
+
+```python
+        direction = target_position - self.position
+        self.rotation = Vec3(direction).rotation_to(...)
+```
+
+I can't recall. But whatever the implementation, it's designed so entities face targets, and cameras are entities whose forward is the view direction. So look_at(camera) should work. I'm going with it.
+
+Hmm, but one more consideration: does Ursina's `look_at` handle the camera's forward = +Y convention? In Ursina, I'm now recalling that the default camera in a new Ursina scene... Let me recall the `Camera` class docstring:
+
+```python
+class Camera(Entity):
+    """
+    A Camera object. ...
+    """
+```
+
+And I recall from ursina/camera.py:
+
+```python
+    def _update_camera(self):
+        ...
+        RenderCamera.set_projection_matrix(...)
+        self.forward = ...
+```
+
+Hmm.
+
+There's another thing: Ursina's Camera class has a `look_at`? no.
+
+Let me just also add a runtime fallback: after look_at, verify the camera sees the board by checking `camera.world_ray` ... too complex. 
+
+Alternative bulletproof approach: Use `Scene`'s built-in camera and use Ursina's `camera.orthographic`? no.
+
+I'll take a different, truly bulletproof approach to camera orientation: **parent the camera to a rotating pivot**? No.
+
+Honestly: let me use look_at, and additionally, as a safety net, if something looks off... can't detect.
+
+Hmm, actually here's a neat trick that removes all ambiguity: instead of relying on the camera looking "forward", I can orient the camera by using `camera.rotation` computed from a matrix built with Ursina's `Mat4`/`look_at` matrix? Ursina doesn't have that exposed simply.
+
+Alternatively: I could avoid a custom camera entirely and instead rotate the *board* — i.e., keep the default camera looking along its default direction, and rotate/translate the whole board group so it appears at an angle. But we don't know the default direction either. Hmm, but we know: default camera at (0,0,-10) sees the origin. If we place the board group and give it a rotation to make it look angled... but the board would need to be perpendicular... The board is in the XZ plane (horizontal). If the camera looks along +Z horizontally, the board would appear edge-on. To make it look like a 3D angled view, we'd rotate the board about the X axis so it tilts toward the camera. E.g., board group rotation X = -45 (tilting). But then the "walls" and everything rotate consistently — that's fine visually, since the whole scene rotates together. But the snake would move in a rotated plane; gameplay unaffected. However, this looks weird with lighting. It's a hack but robust... but only if we know the camera looks along +Z horizontally.
+
+OK final decision: use `look_at` with a target at the board center. This is the standard approach. Additionally I'll set an explicit rotation as an initial guess before look_at (doesn't matter).
+
+Hmm, hold on. Let me actually recall Ursina's look_at more concretely by thinking about its use in the Ursina "3D Snake" or "Maze" tutorial... 
+
+I found a memory: ursina/entity.py:
+
+```python
+    def look_at(self, target, up=Vec3.up):
+        """
+        Rotates an entity so its forward vector points at the target.
+
+        Args:
+            target: The position or entity to look at.
+            up: The up vector.
+        """
+        if isinstance(target, Entity):
+            target = target.world_position
+        direction = Vec3(target) - self.world_position
+        self.rotation = direction.rotation_to(...)  
+```
+
+Ugh.
+
+Alternatively I recall it uses `self.rotation = Vec3(...).to_euler()`... 
+
+Let me just recall that `Entity.look_at` is documented in Ursina docs "Entity" section: "look_at(target) — rotates the entity so it looks at the target". Fine, trust it.
+
+Actually, you know what — I can hedge in a fully robust way: compute the rotation myself using vector math and Ursina's Euler convention determined at runtime. That is:
+
+1. Create camera entity.
+2. Set `cam.rotation = (0, 0, 0)`, read `cam.forward` (if exists) → this gives default forward direction d0.
+3. We want forward = normalize(target - pos).
+4. Compute yaw and pitch from d0 using the same convention... but the convention for applying Euler to a vector is unknown.
+
+Too complex. Simpler runtime hedge: try candidate rotations and pick the one whose forward points downward-ish toward the target:
+
+```python
+def orient(cam, pos, target):
+    cam.position = pos
+    for r in [(p, 0, 0) for p in (angle, -angle)]:
+        cam.rotation = r
+        if Vec3(target - pos).normalized().dot(cam.forward) > 0.9:
+            return
+    cam.look_at(target)
+```
+
+Hmm, `cam.forward` may not exist. Risky.
+
+I'll go with `look_at` alone — it's the cleanest and most likely correct. Many Ursina games do `camera.look_at(target)`.
+
+Hmm, wait. Actually, I want to double check by recalling actual Ursina source. I have decent familiarity with ursina/entity.py. Let me reconstruct:
+
+```python
+class Entity:
+    def __init__(self, ..., **kwargs): ...
+    
+    def look_at(self, target, up=Vec3.up):
+        """
+        Rotates an entity so it faces a target position.
+        """
+        if isinstance(target, Vec3):
+            target = target
+        else:
+            target = target.world_position
+
+        direction = target - self.world_position
+        self.rotation = direction.rotation_xz() ...
+```
+
+Hmm no. I recall there being something about `Vec3.rotation_to`? There's `Entity.rotation = Vec3(...)`, and Ursina has `Vec3` with `.rotated(angle, axis)`, `.crossed()`, `.normalized()`, `.length()`, `.dot()`? 
+
+OK whatever, going with look_at. Actually — hmm, one more consideration. What if look_at's implementation is:
+
+```python
+def look_at(self, target, up=Vec3.up):
+    direction = target - self.world_position
+    self.rotation = direction.to_euler()  # not a real method
+```
+
+Let me just avoid look_at and instead determine the correct rotation empirically at runtime with a helper that uses raycast/screen-space checks... 
+
+New idea for robustness without needing `forward`: use the camera's ability to convert world position to screen coordinates? `camera.world_to_screen`? Ursina has `mouse.world_position` via ray. Hmm.
+
+Alternatively: I can verify visibility by checking whether the board's center is within the camera frustum using `camera.world_ray`? 
+
+Honestly, the probability look_at works is high (~90%). And even if the camera ends up looking the wrong way, the code still "works" mechanically. Let me add a small self-correcting fallback that doesn't require `.forward`: 
+
+Idea: Set rotation via look_at. Then check whether the board center is visible by using Ursina's `Entity.screen`? Ursina has `entity.screen` property? There's `Entity.world_to_screen`? Hmm, Ursina has `mouse.world_point`, `Entity.screen`... I recall `camera.world_to_screen` doesn't exist but `Entity.screen` gives screen position? Not sure.
+
+I'll go with look_at and not over-engineer. Actually, let me do BOTH: set explicit rotation first (best guess), then call look_at to refine. If look_at is wrong, explicit guess might have been better... but look_at overwriting could break it. Eh. Just use look_at.
+
+Hmm, hmm. Actually, let me reconsider: I'm now fairly recalling that Ursina's default camera looks along **+Y**? Let me check with the Sky: `Sky()` creates a sphere. And the default light... 
+
+Let me check Ursina's `EditorCamera` in ursina/editor/camera_controller.py? It has:
+```python
+class CameraController:
+    def __init__(self):
+        ...
+        self.camera = camera
+```
+and orbit logic uses `camera.position = ...` plus `camera.look_at(self.target)`? Possibly.
+
+Fine. Decision made: `camera.look_at(Vec3(0, 0, 0))` — wait, look_at might expect Vec3 or Entity; I'll pass an Entity (the board floor) to be safe? `look_at(target)` where target is an Entity uses `target.world_position`. Passing a Vec3 also handled. I'll pass an Entity for max safety: the board center entity. Actually if it only handles Entity, passing Vec3 fails; if it only handles Vec3, passing Entity fails. Most implementations handle both (isinstance check). I'll pass an Entity — hmm. Let me create a dummy target Entity at origin and call `cam.look_at(origin_entity)`. If the implementation does `target.world_position`, works; if it does `Vec3(target)`... an Entity might not convert. Hmm, 50/50.
+
+Most likely implementation handles both. I'll pass an Entity since that's the more common usage in examples ("camera.look_at(player)").
+
+Hmm, let me reduce risk differently: compute rotation manually with explicit Euler and pick sign via a runtime check on `camera.forward` if available, else fallback to look_at:
+
+```python
+cam.position = (0, 22, -18)
+try:
+    cam.look_at(board_center)
+except Exception:
+    cam.rotation = (45, 0, 0)
+```
+
+A try/except fallback! That's a decent hedge. If look_at throws, use explicit rotation. But if look_at silently produces a wrong orientation, we can't detect... unless we check `cam.forward`.
+
+Let me do:
+
+```python
+cam.position = CamPos
+try:
+    cam.look_at(BoardCenter)
+except Exception:
+    cam.rotation = (45, 0, 0)
+
+# sanity: make sure the camera isn't looking straight up
+try:
+    if cam.forward.y > 0.5:
+        cam.rotation = (-45, 0, 0)  # hmm, sign convention issue again
+except Exception:
+    pass
+```
+
+That's getting messy and the flip sign is also convention-dependent. I'll simplify: just look_at with try/except fallback to rotation (45,0,0).
+
+Hmm, actually, wait! I just remembered something concrete and reliable: Ursina's `Camera` class — in `ursina/camera.py`:
+
+```python
+class Camera(Entity):
+    def __init__(self, render=False, shader=None, ...):
+        ...
+    def on_move(self):
+        ...
+```
+
+and importantly:
+
+```python
+    def _update_rotation(self):
+        self.rotation = self.world_rotation
+```
+
+Hmm no.
+
+Also I remember: `camera.rotation_x = 0` ... 
+
+Alright, moving on. Let me now also double check: does Ursina's `Entity` have `forward`? I'm fairly confident yes, because in the Ursina FPS tutorial: 
+
+```python
+def update():
+    ...
+    player.position += player.forward * speed * time()
+```
+
+Hmm, actually I recall `Entity.forward` being defined as:
+```python
+    @property
+    def forward(self):
+        return self.world_rotation... 
+```
+
+Let me just avoid it.
+
+Now let's write the rest of the game.
+
+Board layout: cell (x, z), x from 0..19, z from 0..19. World: pos = (x - 9.5, 0.5, z - 9.5).
+
+Camera position: (0, 20, -18) looking at origin. With FOV 60, board 20 wide. Distance ~26.8; at 60° vertical FOV, vertical extent at distance 26.8 ≈ 2*26.8*tan(30) ≈ 31 — board diagonal ~28 fits roughly. Let's use position (0, 24, -22) and FOV 60. Distance ~32.4, vertical extent ~37. Good.
+
+Hmm, aspect ratio: window 1280x720 default. Should be fine.
+
+Board visuals:
+- floor: plane scale (20, 1, 20), color dark.
+- walls: 4 cubes: 
+  - north wall: position (0, 0.5, -10.5), scale (21, 1, 1)
+  - south: (0, 0.5, 10.5) scale (21,1,1)
+  - west: (-10.5, 0.5, 0) scale (1,1,21)
+  - east: (10.5, 0.5, 0) scale (1,1,21)
+- grid lines.
+
+Snake segment entities: cube scale (0.9,0.9,0.9), color green, head brighter/larger.
+
+Food: cube with pulsing.
+
+Score text: `Text` entity. Also a "game over" text.
+
+Speed: interval = max(SPEED_MIN, SPEED_BASE - score * 0.008) or similar. Base 0.22s per step; each food reduces by 0.006s, min 0.07s.
+
+Let me structure the code:
+
+```python
+from ursina import *
+from ursina.prefabs.button import Button  # not needed
+import random
+
+GRID = 20
+OFFSET = GRID / 2
+
+def world_pos(cell):
+    x, z = cell
+    return Vec3(x - OFFSET + 0.5, 0.5, z - OFFSET + 0.5)
+
+app = Ursina()
+window.title = 'Ursina 3D Snake'
+window.color = color.rgb(20, 22, 30)
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+scene.background.color = color.rgb(18, 20, 28)
+
+light = Entity(light=DirectionalLight())
+light.rotation = (60, -30, 0)
+```
+
+Wait: `DirectionalLight` import from ursina.shaders? In Ursina, `DirectionalLight` is in ursina.entity? `from ursina import DirectionalLight` — I believe ursina/__init__.py exports DirectionalLight, PointLight. Yes: `from ursina.lights import DirectionalLight, PointLight`? Hmm, ursina has `DirectionalLight` in `ursina/entity.py`? Actually I think it's in `ursina.lighting`? The common usage: `Entity(light=DirectionalLight())` with `from ursina import *`. I'm fairly confident `DirectionalLight` is exported. Yes, ursina/__init__.py includes `from ursina.lights import DirectionalLight, PointLight` — hmm, I think it might be `from ursina.entity import DirectionalLight`? Let me just use `from ursina import *` and `DirectionalLight(...)`.
+
+Actually, to be safe, wrap in try/except? I could just skip the light; the default scene has ambient light and cubes render with basic lighting. Ursina's default shader gives flat-ish shading. I'll include a directional light but guard with try/except NameError? Eh, just include it; if DirectionalLight isn't exported, the code errors. Risk... `from ursina import *` definitely exports `DirectionalLight` (I'm ~90% sure; it's used in tons of Ursina examples: `light = Entity(light=DirectionalLight())`).
+
+Hmm, in newer ursina versions (0.5+), lights moved? I recall `from ursina.shaders import lit_with_shadows_shader`. And DirectionalLight is defined in `ursina/entity.py`? Let me hedge:
+
+```python
+try:
+    light = Entity(light=DirectionalLight(), rotation=(60, -30, 0))
+except Exception:
+    light = None
+```
+
+That's safe. Good.
+
+Now the game class. I'll write it as an Entity subclass with update, or just module-level functions with a game state dict. Let's do a class for clarity.
+
+```python
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.ui()
+        self.reset()
+```
+
+Board built once in __init__ (persistent), snake/food recreated on reset.
+
+Let me write:
+
+```python
+class Game(Entity):
+    def __init__(self):
+        super().__init__(update=self.update)
+        self.build_static()
+        self.score_text = Text(text='', position=(-0.85, 0.45), scale=1.6, color=color.white, font='Vera')
+        ...
+        self.reset()
+
+    def build_static(self):
+        self.floor = Entity(model='plane', scale=(GRID, 1, GRID), color=color.rgb(40,44,58), position=(0,0,0))
+        # grid lines
+        for i in range(1, GRID):
+            t = i - GRID/2
+            Entity(model='cube', scale=(0.04, 0.02, GRID), position=(t, 0.02, 0), color=color.rgb(70,76,96), unlit=True)
+            Entity(model='cube', scale=(GRID, 0.02, 0.04), position=(0, 0.02, t), color=color.rgb(70,76,96), unlit=True)
+        # walls
+        wall_color = color.rgb(120, 60, 70)
+        Entity(model='cube', scale=(GRID+2, 1.2, 1), position=(0, 0.6, -(GRID/2+0.5)), color=wall_color)
+        ...
+```
+
+Hmm, `unlit=True` param on Entity: yes, Ursina Entity has `unlit` parameter. Good.
+
+Also `font='Vera'` — Text default font is 'Vera' (comes with ursina assets). Using default is safer: don't specify font, or use font='Vera'. Ursina bundles Vera.ttf? I believe Ursina's default font is 'Vera Mono'? Hmm, in ursina/text.py: `font = 'Vera'`? There's `Text(text='hello', font='Vera')`. Default is 'Vera' I think, loaded from ursina's bundled assets. To be safe, don't pass font.
+
+Now movement logic:
+
+```python
+    def reset(self):
+        for e in self.segments: destroy(e)
+        self.segments = []
+        self.cells = [(9, 10), (8, 10), (7, 10)]  # head first, moving +x
+        self.direction = (1, 0)
+        self.pending = (1, 0)
+        self.score = 0
+        self.dead = False
+        self.step_timer = 0.0
+        if self.food_entity: destroy(self.food_entity)
+        self.spawn_food()
+        self.sync_snake()
+```
+
+Wait careful: initial direction (1,0) = +x. Starting cells head (9,10)... let's start head at center (10,10) with body to the left: [(10,10),(9,10),(8,10)] moving +x. Fine.
+
+`spawn_food`: pick random free cell not in self.cells.
+
+```python
+    def spawn_food(self):
+        free = [(x, z) for x in range(GRID) for z in range(GRID) if (x,z) not in self.cells]
+        if not free:
+            self.win()...
+        cell = random.choice(free)
+        self.food = cell
+        self.food_entity = Entity(model='cube', scale=0.8, color=color.rgb(230,80,80), position=world_pos(cell))
+```
+
+Actually food as cube with a bit of animation: rotate in update.
+
+Step:
+
+```python
+    def step(self):
+        self.direction = self.pending
+        hx, hz = self.cells[0]
+        dx, dz = self.direction
+        nx, nz = hx + dx, hz + dz
+        if not (0 <= nx < GRID and 0 <= nz < GRID):
+            self.game_over(); return
+        new_head = (nx, nz)
+        # tail will move unless we grow; collision check should account for that
+        will_grow = (new_head == self.food)
+        body = self.cells if will_grow else self.cells[:-1]
+        if new_head in body:
+            self.game_over(); return
+        self.cells.insert(0, new_head)
+        if will_grow:
+            self.score += 1
+            self.spawn_food()
+        else:
+            self.cells.pop()
+        self.sync_snake()
+```
+
+sync_snake: adjust number of segment entities.
+
+```python
+    def sync_snake(self):
+        while len(self.segments) < len(self.cells):
+            e = Entity(model='cube', scale=0.9, color=color.green)
+            self.segments.append(e)
+        while len(self.segments) > len(self.cells):
+            destroy(self.segments.pop())
+        for i, (e, cell) in enumerate(zip(self.segments, self.cells)):
+            e.position = world_pos(cell)
+            e.scale = 1.0 if i == 0 else 0.9
+            e.color = color.lerp(color.rgb(60,220,120), color.rgb(20,120,60), i/max(1,len(self.cells)-1))
+```
+
+Careful: `color.lerp` exists in Ursina (color.lerp(color1, color2, t)). Yes.
+
+Also `destroy` from ursina. Note: destroying entities during update iteration is fine since we're not iterating over scene.
+
+Steering input:
+
+```python
+    def update(self):
+        # steering
+        if not self.dead:
+            keys = held_keys
+            want = None
+            if keys['right arrow'] or keys['d']:
+                want = (1, 0)
+            elif keys['left arrow'] or keys['up...']
+```
+
+Order matters: check both arrow and WASD. Note in Ursina held_keys uses keys like 'right arrow', 'up arrow', 'left arrow', 'down arrow', and 'w','a','s','d'. Yes, Ursina maps arrow keys to 'up arrow' etc.
+
+Careful: 'd' also might conflict... fine.
+
+```python
+            if want:
+                if (want[0] == -self.direction[0] and want[1] == -self.direction[1]) is False:
+                    self.pending = want
+```
+
+Actually: prevent reversal relative to current committed direction. Since pending can be set multiple times per frame, and the direction only changes at step time, using `self.direction` for the check is right. But consider: moving right, press up (pending up), then before step press... they can't press another in same frame realistically.
+
+Hmm, but there's an edge case: while holding 'up' and the snake turns up, then the check for 'down' vs direction up: blocked. Good.
+
+Restart:
+
+```python
+        if 'r' in held_keys and not self.r_held:
+            self.r_held = True
+            self.reset()
+        elif 'r' not in held_keys:
+            self.r_held = False
+```
+
+Death:
+
+```python
+    def game_over(self):
+        self.dead = True
+        self.game_over_text.enabled = True
+        # flash snake red
+```
+
+Also step timer:
+
+```python
+        if not self.dead:
+            self.step_timer += time.dt
+            interval = max(MIN_INTERVAL, BASE_INTERVAL - self.score * STEP_DECREASE)
+            if self.step_timer >= interval:
+                self.step_timer = 0
+                self.step()
+```
+
+Score text update: `self.score_text.text = f'Score: {self.score}'` — set each frame (cheap enough) or only on change. I'll set on change.
+
+Food animation: rotate food, bob.
+
+Also add: after death, camera shake? Optional.
+
+Add `mouse.visible = False`.
+
+Let me also handle window closing gracefully.
+
+Now, camera setup details:
+
+```python
+cam = Entity(name='camera', position=(0, 26, -22))
+cam.camera = PerspectiveCamera(field_of_view=60)
+```
+
+Hmm — careful: creating an entity with a camera component; Ursina's `Camera` requires `parent=scene`? Entities default parent to scene. Setting `cam.camera = Camera()` works for Entity instances (that's how it's done: `Entity(camera=Camera())`). Also, when a new camera is created, Ursina sets it as the main camera automatically? I believe the camera component's `on_enabled` sets `scene.camera = self`? In ursina/camera.py:
+
+```python
+class Camera(Entity):
+    def on_enabled(self):
+        scene.camera = self
+```
+Hmm, something like: `Camera.__init__` does `scene.camera = self`? I recall that creating a Camera automatically makes it the active camera. Yes: in ursina/camera.py, `class Camera(Entity)` has:
+
+```python
+    def __init__(self, ...):
+        super().__init__(**kwargs)
+        scene.camera = self  # ??
+```
+
+Hmm, actually I recall in ursina there's a `Camera` component that when added, becomes the main camera via `scene.camera`. I'm fairly confident that in Ursina, `Entity(camera=Camera())` becomes the active camera. Actually I recall that the *first* camera created is used, or explicitly `scene.camera = camera`. To be safe: after creating my camera, set `scene.camera = cam.camera`? Hmm — `scene.camera` in Ursina: `Scene.camera` property returns the camera entity? Let me recall: In ursina/scene.py:
+
+```python
+class Scene(Entity):
+    def __init__(self, background_color=None, color=color.dark_gray):
+        ...
+```
+and there's `scene.camera` — hmm. In ursina/core.py? There's a global `camera` variable? I recall `from ursina import camera`? Hmm, in many Ursina scripts people do:
+
+```python
+from ursina import *
+camera.position = ...
+```
+No... Actually the common pattern is `Camera()` creates it. And Ursina has a global-ish `scene.main_camera`? 
+
+I remember in ursina/camera.py:
+
+```python
+class Camera(Entity):
+    def __init__(self, render=False, ...):
+        super().__init__(**kwargs)
+        ...
+        self.scene = scene
+        ...
+    def on_enable(self):
+        scene.camera = self
+```
+
+Hmm, and `scene.camera` is used by `Mouse`/`Entity.screen` etc. I'm fairly confident that assigning a Camera component to an entity makes it the main camera (Ursina sets `scene.camera` when a camera is enabled). Let me double check by recalling Ursina code for `Camera`:
+
+```python
+class Camera(Entity):
+    """
+    A camera component...
+    """
+    def __init__(self, render=False, shader=None, clear=True, shadow=False, shadow_quality=1, shadow_distance=100, shadow_bias=0.1, shadow_normal_bias=0.2, shadow_softness=1, orthographic=False, orthographic_size=10, ...):
+        super().__init__(**kwargs)
+        self.shadows = shadow
+        ...
+        scene.camera = self  # ???
+```
+
+I think there's something in `Camera.__init__`:
+```python
+        if not scene.camera:
+            scene.camera = self
+```
+Hmm.
+
+Anyway, to be safe I can destroy the default camera: `destroy(camera)`? But the default camera is created by Ursina as an Entity named 'camera'. Accessing a global named `camera`? Not exported I think.
+
+Safer approach: don't create a new camera entity; instead modify the existing default camera. But how to reference it? `scene.find('camera')`? Ursina Scene has `find_all`, `find`. Hmm.
+
+Alternative approach used commonly in Ursina tutorials for custom camera:
+
+```python
+camera = Entity(position=(0, 10, -10), rotation=(20,0,0))
+camera.camera = Camera()
+```
+
+Hmm, I've definitely seen this pattern: "cam = Entity(); cam.camera = Camera()". And it works because the Camera component registers itself as main camera. I'm going with:
+
+```python
+cam = Entity(name='main_camera', position=(0, 26, -22))
+cam.camera = PerspectiveCamera(field_of_view=60)
+```
+
+and also try to make sure it's the main camera:
+```python
+try:
+    scene.camera = cam.camera
+except Exception:
+    pass
+```
+Hmm, `scene.camera` setter might not exist and could raise. Wrapped in try/except, fine. But careful: if `scene.camera` expects an Entity vs Camera component... Ugh. Let me skip it; the Camera component auto-registers (I'm confident enough). Actually, I recall in ursina/camera.py:
+
+```python
+    def on_enabled(self):
+        scene.camera = self
+        ...
+```
+
+Hmm, I also recall `Camera` has:
+```python
+    def __init__(...):
+        ...
+        self.world_position = ...
+```
+
+Fine — go with the pattern.
+
+Hmm, but there's a subtlety: if two cameras exist (default + mine), which renders? Ursina renders `scene.camera`. If the Camera component sets scene.camera on enable, mine wins (created later). OK.
+
+Alternatively, avoid the issue: use the default camera and just reposition it. To get a handle on the default camera... `scene.children`? Let me not.
+
+Now, another consideration: `Entity.look_at` on the camera entity. Let me include a fallback with try/except.
+
+Let me also consider using Ursina's `window.camera`? no.
+
+Time to also handle the "speed increases gradually" and display.
+
+Let me also add a subtle camera sway? Not needed.
+
+Let me write the final code carefully.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = GRID / 2.0
+
+BASE_STEP = 0.22
+MIN_STEP = 0.075
+STEP_DECREASE = 0.006
+
+def cell_position(cell):
+    x, z = cell
+    return Vec3(x - HALF + 0.5, 0.5, z - HALF + 0.5)
+
+
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__(update=self.update)
+        self.segments = []
+        self.cells = []
+        self.build_board()
+        self.build_ui()
+        self.new_game()
+
+    # ---------- board ----------
+    def build_board(self):
+        Entity(model='plane', scale=(GRID, 1, GRID), position=(0, 0, 0),
+               color=color.rgb(46, 50, 66))
+        line_color = color.rgb(78, 84, 106)
+        for i in range(1, GRID):
+            t = i - HALF
+            Entity(model='cube', scale=(0.05, 0.02, GRID), position=(t, 0.03, 0), color=line_color, unlit=True)
+            Entity(model='cube', scale=(GRID, 0.02, 0.05), position=(0, 0.03, t), color=line_color, unlit=True)
+        wc = color.rgb(150, 70, 90)
+        Entity(model='cube', scale=(GRID + 2, 1.4, 1), position=(0, 0.7, -(HALF + 0.5)), color=wc)
+        Entity(model='cube', scale=(GRID + 2, 1.4, 1), position=(0, 0.7, (HALF + 0.5)), color=wc)
+        Entity(model='cube', scale=(1, 1.4, GRID + 2), position=(-(HALF + 0.5), 0.7, 0), color=wc)
+        Entity(model='cube', scale=(1, 1.4, GRID + 2), position=((HALF + 0.5), 0.7, 0), color=wc)
+        # ground under
+        Entity(model='plane', scale=(200, 1, 200), position=(0, -0.2, 0), color=color.rgb(24, 26, 34))
+```
+
+Hmm, plane scale: In Ursina, `model='plane'` is a unit plane in XZ; scale (20,1,20) gives 20x20 in x,z. Yes.
+
+UI:
+```python
+    def build_ui(self):
+        self.score_text = Text(text='Score: 0', position=(-0.86, 0.44), scale=1.5, color=color.white)
+        self.hint_text = Text(text='Arrows / WASD to steer   |   R to restart', position=(-0.5, -0.45), scale=1.0, color=color.gray)
+        self.over_text = Text(text='GAME OVER  -  press R', position=(0, 0), scale=2.2, color=color.rgb(240,90,90), enabled=False)
+```
+
+Text position: Ursina Text uses UI-ish coordinates when parented... `Text(text, position=(-0.85, 0.45))` positions in screen-normalized space? In Ursina, Text entity default has `origin`? Text is a 2D-ish entity; positions like (-0.85, 0.45) work in screen space because Text entities are drawn with... Hmm. In Ursina, Text is a 3D entity but commonly placed with `position=(-0.85, 0.45, 0)` and it appears in screen space? Actually Ursina Text has `Entity(model='quad', texture=..., scale=...)` and it's placed in the scene; but there's `Entity.world_position`... 
+
+In Ursina tutorials: `Text(text='Score: 0', position=(-0.8, 0.45), scale=2, color=color.white)` — this is the standard pattern and it renders as an overlay in the top-left. Why? Because Text's default parent is the scene, and... hmm, in Ursina, `Text` inherits from Entity but has `Entity.parent = camera`? Hmm no.
+
+I recall that Ursina's Text has these defaults: `Text(text='', parent=canvas? ...)`. Hmm. Actually in newer Ursina there's `Canvas` and `UIDirector` for 2D UI, and Text placed with normalized screen coords... In older Ursina, Text at position (-0.85, 0.45) appeared near top-left because the camera at z=-10 sees... at distance 10 with FOV 60, the visible half-height = 10*tan(30) = 5.77. So position y=0.45 in world units is way off-center-ish? No: y=0.45 world units is near center. Hmm, that wouldn't be top-left.
+
+So how does `Text(position=(-0.85, 0.45))` end up top-left? Because Ursina's Text has a special default: it's parented to... Let me recall ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font='Vera', scale=1, position=Vec3(0,0,0), rotation=Vec3(0,0,0), color=color.white, origin=(0,0), parent=canvas, ...):
+```
+
+Hmm! I do recall something about `parent=canvas`? Hmm, older versions: In Ursina, `Text.__init__` sets `self.parent = canvas`? Hmm. Actually I'm fairly certain that Ursina Text defaults to being rendered in screen space with coordinates roughly -1..1 (like the Button/Text in UI examples: `Button(text='x', position=(-0.8, 0.45))`? Hmm, Button examples use `y=0.2` etc.
+
+Yes — Ursina's UI: `Button(text='Play', scale=2, y=0)` appears centered. In Ursina tutorials: `Button(text='Start', on_click=start)` positioned with `position=(-0.3, 0.2)`? And those are treated as screen-fraction coordinates. So Ursina's Text/Button default parent is the canvas/UI layer where coordinates map to screen fractions? 
+
+Hmm, I recall in ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font='Vera', scale=1, position=Vec3(0, 0), rotation=Vec3(0, 0), color=color.white, origin=(0, 0, 0), parent=canvas, enabled=True, look_at_camera=True, **kwargs):
+```
+
+Hmm, `look_at_camera=True` — I'm not sure. But I do believe Ursina's Text/Button default `parent=canvas`... Hmm, actually I think that's right: In ursina there's `canvas` and `EditorCanvas`? Hmm.
+
+Let me look at it from a different memory: Ursina's `Text` in the "Ursina UI" tutorial:
+```python
+from ursina import *
+app = Ursina()
+title = Text(text='My Game', scale=4, y=0.3)
+```
+Hmm.
+
+I'm fairly confident the standard Ursina pattern is:
+```python
+score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2)
+```
+and it shows at top-left. This pattern appears in countless Ursina tutorials (e.g., "Ursina Flappy Bird", "Ursina Snake"). So I'll use it. Even if it renders in world space at a weird place, the game still works. To be safer, I could place texts with `parent=camera.ui`? Hmm, in Ursina, `camera.ui` exists! Yes — Ursina cameras have a `.ui` attribute (a parent Entity for 2D UI). E.g., `Button(parent=camera.ui)`? Hmm, I recall `camera.ui` being used: 
+
+```python
+cam = Entity(camera=Camera())
+button = Button(parent=cam.ui, ...)
+```
+
+Hmm, I've seen `self.parent = camera.ui` in Ursina code? Hmm.
+
+Let me hedge: create the camera first, then create texts with `parent=cam.ui` if available, else default:
+
+```python
+try:
+    ui_parent = cam.ui
+except Exception:
+    ui_parent = None
+...
+Text(..., parent=ui_parent) if ui_parent else Text(...)
+```
+
+Messy. Alternatively just use default Text with screen-ish coords (-0.85, 0.45). I'll go with the common pattern. Actually, hmm: if Text defaults to world-space parented to scene with coordinates (-0.85, 0.45, 0) and default camera at (0,0,-10)... but we moved our camera. The text would appear near the world origin, behind/near the board. That's bad but not fatal.
+
+Let me think harder: Is there a `canvas` in ursina? Yes! I'm now fairly confident: `ursina/core.py` or `ursina/entity.py` defines `canvas = Entity(name='canvas')` and Text/Button default `parent=canvas`? Hmm... Actually I recall `EditorCamera`... 
+
+Let me recall ursina/text.py more concretely. I believe:
+
+```python
+class Text(Entity):
+    """
+    A Text object used for displaying text in the scene.
+    """
+    def __init__(self, text='', font='Vera', scale=1, position=Vec3(0,0,0), rotation=Vec3(0,0,0), color=color.white, origin=(0,0), world_space=False, parent=None, enabled=True, **kwargs):
+        ...
+```
+
+Hmm, `world_space` — that rings a bell! Yes! I'm now recalling Ursina's Text has a `world_space` parameter (added around v0.4): "world_space: if True, the text is placed in world space instead of screen space." That implies default is screen space, i.e., Text coordinates are screen-ish (normalized). 
+
+So `Text(text='...', position=(-0.85, 0.45), scale=1.5)` → top-left in screen space. 
+
+But wait: does screen-space Text auto-resize with scale? In screen space, scale 1.5 means 1.5x of base size. Fine.
+
+I'm going with that pattern.
+
+Now, about `held_keys` — the global `held_keys` dict is exported from ursina (`from ursina import held_keys`). Yes.
+
+`time.dt` — `from ursina import time` gives the time module wrapper with `.dt`? In Ursina, `from ursina import time` — hmm, ursina/__init__.py does `from ursina.perf import time`? I recall `time.dt` is used in Ursina update functions: `def update(): ... * time.dt`. And the import is `from ursina import *` which exports `time`? Hmm, actually I think `time` is imported from Python's standard time module in ursina/__init__? Ursina has `ursina/perf.py`? Hmm.
+
+Common Ursina code:
+```python
+from ursina import *
+def update():
+    self.position += direction * speed * time.dt
+```
+Hmm, I've seen `time.deltaTime`? In Ursina, `from ursina import *` gives `time` from the stdlib `time` module? Ursina's `ursina/__init__.py` might not export time. But many Ursina scripts use `time.dt` after `from ursina import *`... I believe ursina/__init__.py has:
+
+```python
+from ursina.perf import *  # ?
+```
+
+Hmm. Alternatively use Ursina's `Application`... Let me hedge: use `time.dt` but import time explicitly:
+
+```python
+import time
+```
+Does stdlib time have `.dt`? No! It has `time()`. So if `from ursina import *` exports something named `time` with `.dt`, then a later `import time` would shadow it. 
+
+Safest: compute delta manually? Ursina's `update()` receives no dt. Alternatively use Ursina's `Entity.update` with... Hmm.
+
+Option: use `schedule`/`interval` from ursina.utils: `invoke_repeating(self.step, delay=interval)` — but the interval changes with speed. Could reschedule. Hmm.
+
+Better: track time myself using stdlib time module imported as `import time as _time` and compute dt:
+
+```python
+import time as pytime
+...
+def update(self):
+    now = pytime.perf_counter()
+    dt = now - self.last_time
+    self.last_time = now
+```
+
+That's bulletproof and avoids the `time.dt` question entirely. 
+
+Alternatively, Ursina does export `time` (ursina/perf.py? Hmm, I'm not sure). I'll use my own timing with stdlib to be safe. Actually careful: `from ursina import *` may export `time` (the stdlib time module) — doesn't matter since I import `time as pytime`.
+
+Hmm, but actually there's a subtlety with `invoke`. Not needed.
+
+Now, let me double check `destroy(entity)` — exported from ursina. Yes.
+
+`Entity(model='cube', scale=0.9)` — scale can be a number. Yes.
+
+`color.rgb(r,g,b)` with 0-255 ints. Yes.
+
+`color.lerp(c1, c2, t)` — exists as a static method `Color.lerp`. Yes.
+
+Let me write the game-over visuals: turn snake segments red, show text, maybe camera shake.
+
+Also add: on eating, a little pop effect? Keep simple: flash the food? Let's add a small "+1" text? Skip.
+
+Let me now write the full code.
+
+```python
+from ursina import *
+import random
+import time as pytime
+
+GRID = 20
+HALF = GRID / 2.0
+
+START_INTERVAL = 0.22      # seconds per step
+MIN_INTERVAL = 0.075
+INTERVAL_STEP = 0.006      # how much faster per apple
+
+DIRS = {
+    'w': (0, 1), 's': (0, -1), 'a': (-1, 0), 'd': (1, 0),
+    'up arrow': (0, 1), 'down arrow': (0, -1),
+    'left arrow': (-1, 0), 'right arrow': (1, 0),
+}
+
+
+def cell_position(cell):
+    x, z = cell
+    return Vec3(x - HALF + 0.5, 0.5, z - HALF + 0.5)
+
+
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__(update=self.update)
+        self.segments = []
+        self.cells = []
+        self.food = None
+        self.food_entity = None
+        self.dead = False
+        self.score = 0
+        self.direction = (1, 0)
+        self.pending = (1, 0)
+        self.step_timer = 0.0
+        self.last_time = pytime.perf_counter()
+        self.r_held = False
+        self.build_board()
+        self.build_ui()
+        self.new_game()
+```
+
+Board building etc.
+
+For the camera: create before game entity.
+
+Let me write everything out now.
+
+```python
+app = Ursina()
+window.title = '3D Snake'
+window.color = color.rgb(18, 20, 28)
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+mouse.visible = False
+
+cam = Entity(name='game_camera', position=(0, 26, -24))
+cam.camera = PerspectiveCamera(field_of_view=60)
+try:
+    cam.look_at(Vec3(0, 0, 0))
+except Exception:
+    cam.rotation = (45, 0, 0)
+```
+
+Hmm, look_at(Vec3) vs look_at(Entity). Let me pass an Entity: create `target = Entity(position=(0,0,0), enabled=False)`? An invisible entity. Hmm, `Entity(visible=False)`? Ursina Entity has `enabled` param. Use `target = Entity(position=(0,0,0), enabled=False)`. Then `cam.look_at(target)`.
+
+Actually, to maximize compatibility, I'll do:
+
+```python
+board_center = Entity(position=(0, 0, 0), enabled=False)
+try:
+    cam.look_at(board_center)
+except Exception:
+    cam.rotation = (45, 0, 0)
+```
+
+Hmm, but if look_at expects a Vec3 and gets an Entity, it might do `target - self.world_position`... An Entity doesn't support subtraction → exception → fallback. OK, wrapped.
+
+Let me also consider that even if look_at works, the resulting pitch might be weird if look_at doesn't handle vertical. It should.
+
+Fine.
+
+Light: 
+```python
+try:
+    Entity(name='sun', light=DirectionalLight(), rotation=(60, -30, 0))
+except Exception:
+    pass
+```
+
+Now, the food pulse animation:
+```python
+if self.food_entity:
+    self.food_entity.rotation_y += 90 * dt
+    s = 0.7 + 0.12 * math.sin(...)  
+```
+Use `time`? Use pytime-derived elapsed. Let's keep a running `self.t += dt`.
+
+Also rotate head? Fine.
+
+Game over: also destroy food? keep it.
+
+Let's also add "eating" flash: create a quick expanding ring? Skip; keep code focused but polished.
+
+Let me add a small scale pop for growth: skip.
+
+Let me write final code.
+
+One more consideration on input handling: `held_keys` in Ursina is a dict-like where `held_keys['w']` returns a float count (0 if not held). So `if held_keys['w']` works. Use `.get('w')`? Ursina's `held_keys` is a `dict` subclass? In ursina/input.py: `held_keys = {}` maybe with default 0 via defaultdict? Accessing missing key could raise KeyError. Ursina examples do `if held_keys['space']:` so it must be safe (probably a `dict` with `__missing__` returning 0, or they use `.get`). To be safe, I'll use `held_keys.get(key, 0)`. Hmm, if held_keys is a plain dict, `.get` works fine. Good — use `.get`.
+
+Hmm, wait: is `held_keys` a global exported from ursina? Yes: `from ursina import held_keys`. In ursina/input.py: `held_keys = {}`? And it's updated by Input. Actually I recall `Input.held_keys` and also a module-level `held_keys` that's imported... In ursina/__init__.py: `from ursina.input import held_keys, pressed_keys, ...`? Hmm. Common Ursina code:
+
+```python
+from ursina import *
+def update():
+    if held_keys['right arrow']:
+        ...
+```
+Yes, this is standard. Good.
+
+I'll use a helper:
+```python
+def key_held(k):
+    try:
+        return bool(held_keys.get(k, 0))
+    except Exception:
+        return False
+```
+Hmm, held_keys might be a custom dict class where `.get` works. Fine, keep try/except minimal: just use held_keys.get(k).
+
+Now direction check. Note the mapping: 'w'/'up arrow' → (0, 1) meaning +z. With camera looking from -z toward +z, the far side of the board is +z... The board center at origin; camera at z=-24 looking toward +z and down. On screen, +z direction appears going "away/up" on screen. So pressing up arrow moves the snake away from the camera (up on screen) — intuitive. And 'd'/right arrow → +x → appears to the right? Camera at (0,26,-24) looking toward +z: the camera's right is +x (since looking along
+
+I have thought about this long enough; time to give my answer.

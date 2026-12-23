@@ -1,0 +1,289 @@
+We need to make a 3D snake game with Ursina. Single file, complete, playable. Grid is 20x20, camera is placed at an angle from above, snake body segments are cubes, food cubes, score text, R to restart, speed increases gradually.
+
+Let's try writing this.
+
+Ursina details:
+- from ursina import *
+- app = Ursina()
+- Camera at position (0, 20, -20) looking at origin, or rotation (55, 0, 0) etc.
+- Board: a plane, maybe with a grid. Simple: a grey Entity plane with size (20, 20).
+- Grid coordinates: cells are (x, z), x is 0..19, z is 0..19. World position: x-9.5, z-9.5 (centered on origin).
+- Snake: list of positions; head is an Entity cube with a color. Body is cubes.
+- Input: in Ursina, the arrow keys are 'up arrow', 'down arrow', 'left arrow', 'right arrow'; for WASD use 'w','a','s','d'. Use input(key).
+- Prevent reversing direction.
+- Food spawns in a random empty cell.
+- Score: Text entity — place it attached to the camera, or parent it. Use Entity(text=..., parent=camera.ui) to place at the top-left of the screen.
+- Speed: move interval decreases; use a time-based update with an accumulate variable.
+- On game over: show a game-over text, R to restart — implement reset by destroying entities and reinitializing. Easiest way: on R, delete all dynamic entities and rebuild them.
+
+Implementation:
+
+```python
+from ursina import *
+
+GRID = 20
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+board = Entity(model='plane', texture=None, color=color.dark_gray, scale=(GRID, 1, GRID))
+# maybe grid lines
+for i in range(GRID+1):
+    p = i - GRID/2
+    Entity(model='quad', scale=(GRID, 0.02), rotation=(90,0,0), position=(0,0.01,p), color=color.gray)  # hmm
+```
+
+Grid lines: it's easier to make thin cubes. For 20 lines in each direction, that's fine.
+
+Camera: camera.position = (0, 25, -25); camera.rotation_x = 50. Look at origin: distance from camera is... setting rotation_x=50 will roughly look at the origin. Board is 20x20; camera at (0,25,-25) looking down with a 50-degree angle covers it nicely. Actually let me calculate: direction (0, -sin50, cos50)... at pitch 50, camera faces z and downward. From (0,25,-25), going 50° downward: tan(50)≈1.19, distance to z=0 is 25, drop is 25*1.19≈29.8, so it lands around y=-4.8 — slightly past the center. Well, whatever; let's just set camera.rotation_x = 55, position (0, 28, -28). Good enough.
+
+Lighting: Ursina's default point light follows the camera. No problem.
+
+Snake entities: head is slightly bigger, or maybe a different color. Keep a list `snake_entities`.
+
+Game logic in update():
+
+```python
+state variables: snake (list of tuples, head first), direction, next_direction, pending move timer.
+move_interval starts at 0.25, decreases by 0.005 per food, minimum 0.08.
+timer accumulates time.time() or dt.
+```
+
+Steering: in input, set the desired direction if not the reverse. To avoid multiple reversals within one step, queue the direction? Simpler: track direction, set next_dir from input; at move time, if not reverse, direction = next_dir.
+
+Movement: new_head = head + direction. Wall check (0..19). Collision with body (except tail if not growing... simply: check collision with body cells excluding tail? Classic: tail moves unless growing. To keep it simple: check collision with snake[:-1] excluding tail? Simpler: check collision with body; food is eaten first, then tail moves. Let's do this: compute new head; if it's in snake (full list) → game over. Otherwise prepend head; if new head == food position: score+=1, spawn food, don't remove tail, increase speed. Otherwise remove tail.
+
+Edge case: if the head moves into where the tail currently is but the tail moves — that's technically fine, but the simple approach is acceptable.
+
+Rendering: instead of creating/deleting entities per move, we could reposition them, but simple create/delete is enough.
+
+Game over: show text "GAME OVER - press R to restart". On r: destroy dynamic entities, reset variables.
+
+Food spawn: pick randomly from empty cells:
+
+```python
+def spawn_food():
+    free = [ (x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake ]
+    if not free: win... just spawn food anyway / game wins. Handle: if no free cells, game_over with win message.
+    food_pos = random.choice(free)
+    food = Entity(model='cube', position=(fx, 0.5, fz), color=color.red, scale=0.9)
+```
+
+Position helper: `def pos(cell): return (cell[0]-GRID/2+0.5, 0.5, cell[1]-GRID/2+0.5)`.
+
+Score text: parent=camera.ui, position at top-left of the screen. Text entity:
+
+```python
+score_text = Text(text='', position=(-0.85, 0.45), scale=1.5, parent=camera.ui)
+```
+
+Game over text: parent=camera.ui, centered.
+
+Input handling with both arrows and WASD in input(key).
+
+Direction vectors: arrows: up=(0,1) (z+), down=(0,-1), left=(-1,0), right=(1,0). Note: camera at negative z looking in +z direction — is screen up direction +z? Camera at z=-28 looking in +z direction: the on-screen "up" direction (away from camera) is +z. So pressing up arrow → move in +z. Good.
+
+Direction reversal check: (dx,dz) vs (-dx,-dz).
+
+Grid lines: create thin planes:
+
+```python
+for i in range(GRID + 1):
+    v = i - GRID/2
+    Entity(model='plane', scale=(0.05, GRID), rotation=(90, 0, 0), position=(v, 0.02, 0), color=color.gray)  # plane scale is (x, y?) actually plane is on xz plane; scale=(0.05,1,GRID)?
+```
+
+Plane model is flat on xz plane; scale=(sx, 1, sz). So lines: Entity(model='plane', scale=(0.05, 1, GRID), position=(v, 0.02, 0), color=color.gray). And horizontal ones: scale=(GRID, 1, 0.05), position=(0,0.02,v). Good.
+
+Restart function: destroy all snake entities, food, game over text, reset variables, spawn snake, food, update score.
+
+Initial snake: 3 segments at (10,10),(9,10),(8,10) with direction (1,0) pointing right.
+
+Speed: move_interval = max(0.08, base - score*0.008).
+
+Also pause with 'escape' maybe? Not needed.
+
+Writing the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+app = Ursina()
+window.title = '3D Snake'
+window.fps_counter.enabled = False
+window.exit_button.visible = False
+
+# Board
+board = Entity(model='plane', texture=None, color=color.rgb(40, 60, 40), scale=(GRID, 1, GRID))
+for i in range(GRID + 1):
+    v = i - GRID / 2
+    Entity(model='plane', scale=(0.04, 1, GRID), position=(v, 0.02, 0), color=color.gray)
+    Entity(model='plane', scale=(GRID, 1, 0.04), position=(0, 0.02, v), color=color.gray)
+
+# Camera
+camera.position = (0, 26, -26)
+camera.rotation = (52, 0, 0)
+
+score_text = Text(text='', position=(-0.85, 0.45), scale=1.4, color=color.white, parent=camera.ui)
+message_text = Text(text='', position=(0, 0), scale=2, color=color.white, parent=camera.ui)
+
+def cell_pos(cell):
+    return (cell[0] - GRID / 2 + 0.5, 0.5, cell[1] - GRID / 2 + 0.5)
+
+# state
+snake = []
+segments = []
+direction = (1, 0)
+next_direction = (1, 0)
+food_pos = None
+food = None
+score = 0
+move_timer = 0.0
+move_interval = 0.22
+game_over = False
+
+def make_segment(cell, is_head=False):
+    e = Entity(model='cube', scale=0.9, position=cell_pos(cell),
+               color=color.green if is_head else color.lime)
+    segments.append(e)
+    return e
+
+def spawn_food():
+    global food_pos, food
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in snake]
+    if not free:
+        end_game('YOU WIN! Press R to restart')
+        return
+    food_pos = random.choice(free)
+    food = Entity(model='cube', scale=0.9, position=cell_pos(food_pos), color=color.red)
+
+def update_score():
+    score_text.text = f'Score: {score}'
+
+def end_game(msg):
+    global game_over
+    game_over = True
+    message_text.text = msg + '\nPress R to restart'
+```
+
+Hmm, Text with \n — does Ursina support multiple lines with text? Text uses an asset; does it support newlines? Does Ursina's Text support multi-line via '\n'? I think ursina's Text can handle newlines (it splits lines). Safer to use two Texts, or a single message. Let's use message = 'GAME OVER — press R to restart'.
+
+Restart:
+
+```python
+def restart():
+    global snake, direction, next_direction, score, move_timer, move_interval, game_over, food_pos, food
+    for e in segments:
+        destroy(e)
+    segments.clear()
+    if food:
+        destroy(food)
+        food = None
+    snake = [(10, 10), (9, 10), (8, 10)]
+    for i, c in enumerate(snake):
+        make_segment(c, is_head=(i == 0))
+    direction = (1, 0)
+    next_direction = (1, 0)
+    score = 0
+    move_timer = 0.0
+    move_interval = 0.22
+    game_over = False
+    message_text.text = ''
+    spawn_food()
+    update_score()
+```
+
+update():
+
+```python
+def update():
+    global move_timer
+    if game_over:
+        return
+    move_timer += time.dt
+    if move_timer >= move_interval:
+        move_timer = 0
+        step()
+
+def step():
+    global direction, next_direction, food_pos, score, move_interval
+    if not (next_direction[0] == -direction[0] and next_direction[1] == -direction[1]):
+        direction = next_direction
+    head = snake[0]
+    new = (head[0] + direction[0], head[1] + direction[1])
+    if not (0 <= new[0] < GRID and 0 <= new[1] < GRID) or new in snake:
+        end_game('GAME OVER')
+        return
+    snake.insert(0, new)
+    make_segment(new, is_head=True)
+    # re-color old head? head color: make previous head a body color
+    segments[1].color = color.lime  # previous head becomes body
+    if new == food_pos:
+        score += 1
+        update_score()
+        move_interval = max(0.08, move_interval - 0.006)
+        destroy(food)
+        food = None
+        spawn_food()
+    else:
+        tail = snake.pop()
+        destroy(segments.pop())
+```
+
+Wait: when new==food, spawn_food is called while snake contains the new head — good. Note that end_game inside spawn_food when there are no empty cells — no problem.
+
+Edge: reverse check — when direction is (1,0), next_direction can't be (-1,0). The check `next_direction[0]==-direction[0] and next_direction[1]==-direction[1]` is always true only for strict opposites since one of the components is always zero. Simpler: `if (next_direction[0] + direction[0], next_direction[1] + direction[1]) != (0,0)`. Either works.
+
+Input:
+
+```python
+def input(key):
+    if game_over:
+        if key == 'r':
+            restart()
+        return
+    if key in ('up arrow', 'w'):
+        set_dir(0, 1)
+    elif key in ('down arrow', 's'):
+        set_dir(0, -1)
+    elif key in ('left arrow', 'a'):
+        set_dir(-1, 0)
+    elif key in ('right arrow', 'd'):
+        set_dir(1, 0)
+    elif key == 'r':
+        restart()
+```
+
+set_dir sets next_direction.
+
+Allow R to restart during play too? Fine.
+
+Call restart() before app.run().
+
+One issue: the global declaration for food in restart — destroy(food) when food is None. OK.
+
+Also, head color when it becomes body — I set segments[1].color = lime after making the new head. But note the order of segment addition: make_segment appends to the end, so segments[0] is the oldest, and the new head is at segments[-1]. Previous head was segments[-2] before appending. Let's do it this way: before adding the new head, if len(segments)>0: segments[-1].color = lime. Then append the new head. Cleaner:
+
+```python
+if segments:
+    segments[-1].color = color.lime
+snake.insert(0, new)
+make_segment(new, is_head=True)
+```
+
+But make_segment appends to segments; order doesn't matter much.
+
+Also, in Ursina Text: parent=camera.ui, position is normalized -0.5..0.5. Fine.
+
+Direction keys: Ursina's key names: 'right arrow', 'left arrow', 'up arrow', 'down arrow' — yes.
+
+Also window.resolution etc. as defaults are fine. Add lighting? The default point light follows the camera, so cubes should be visible.
+
+Maybe add sky: Sky() is optional. Let's leave it plain.
+
+Let me finalize the code.

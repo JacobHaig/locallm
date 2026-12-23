@@ -1,0 +1,212 @@
+We need a single-file Ursina 3D snake game. 20x20 grid, camera looking down at angle, arrow keys + WASD, food cube, growth, collision detection, R restart, score display, gradually increasing speed.
+
+Design: Build the board with cubes. Snake segments are cubes. Movement step-wise via a clock/interval. Camera positioned above and behind the board.
+
+Grid coordinates: cells are (x, z), 0..19. Position: x*1 - offset, 0 - offset... Center the board: pos = (x - 9.5)*cell, (z - 9.5)*cell... Actually keep it simple: cell size 1, position = ((x - 9.5)*1, 0.5, (z - 9.5)*1).
+
+Camera: set position to something like (0, 20, -14), rotation looking at center. Or parent the camera. Either use scene.forward or set rotation_x = -50.
+
+Input: continuous checking via input() in update.
+
+Speed: delay decreases based on score.
+
+Prevent reverse-direction movement (can't go the opposite direction).
+
+Food spawns at a free cell.
+
+Collision: wall = outside the grid; self = collides with a segment (note that the tail moves unless growing — for simplicity, check collision against the snake's body minus the tail tip... keep it simple: check against all segments except the last when not growing. Actually, a simpler standard approach: compute the new head; if it's out of range, or (it's in the body AND not eating (since the tail moves)). Implementation: new head position; grow = (new head == food). body = snake (list of positions, head at the end or the beginning). If grow: don't remove the tail, so collision check against the entire snake. Otherwise check against snake[:-1]... let's keep the snake list with the head at the front. new_head = head + dir. If new_head == food: grow (keep the tail), collision check against the whole snake. Otherwise remove the tail first, then check collision against the remaining snake.
+
+Restart: clear and reset.
+
+Use ursina's Cube entity, Text for score, color.
+
+Code:
+
+```python
+from ursina import *
+import random
+from ursina.prefabs.first_person_controller import FirstPersonController  # not needed
+
+GRID = 20
+
+def grid_pos(x, z):
+    return Vec3(x - (GRID-1)/2, 0.5, z - (GRID-1)/2)
+
+app = Ursina()
+
+Window.title = '3D Snake'
+camera.position = (0, 18, -14)
+camera.rotation_x = 50  # looking down
+
+# board
+board = Entity(model='plane', scale=(GRID, GRID, 1), position=(0,0,0), texture_scale=(GRID,GRID), color=gray, texture='white_cube')
+
+score = 0
+speed = 0.25  # seconds per step
+
+snake = []
+segments = []
+food = None
+direction = Vec3(1,0,0)
+pending_dir = direction
+alive = True
+timer = 0
+
+score_text = Text(...)
+
+def spawn_food():
+    free = [ (x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake ]
+    ...
+
+def reset_game():
+    global ...
+```
+
+Camera angle: position (0, 20, -16), looking down: rotation_x = 45? In Ursina, positive rotation_x tilts down? Camera default rotation (0,0,0) faces +z. rotation_x = 45 would... I think in Ursina, positive rotation_x tilts down (in Ursina, rotation_x=90 looks straight down). Actually in Ursina does rotation_x positive look up or down? Ursina's rotation follows... I recall in many samples the default camera looks down with rotation_x=30? Hmm. Common Ursina example: camera.position=(0,10,-10); camera.rotation_x=30 — I think rotation_x positive tilts the view downward. Let's set camera.rotation_x = 55, position (0, 22, -18) to look at the origin. Safer would be: use camera.look_at(target=(0,0,0)). camera.look_at exists (look_at(entity, position...)). Does Ursina's camera have a look_at method? Entity has look_at. Camera is an Entity, so yes. But look_at may conflict with update. Simplest: set rotation and position, then camera.look_at(Vec3(0,0,0)). Let's use look_at.
+
+Movement: inside update(), every frame check input using held_keys.
+
+Arrow keys: 'right arrow', 'left arrow', 'up arrow', 'down arrow'. 'w','a','s','d'.
+
+Direction mapping: up arrow / w -> +z; down arrow / s -> -z; left/right -> ±x.
+
+Prevent reverse: if new dir == -direction, ignore. But if the snake has length 1, no problem.
+
+Speed: step_delay = max(0.07, 0.25 - score*0.01).
+
+Game over: disable further updates until R is pressed; show text.
+
+Food: green cube.
+
+Write full code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+app = Ursina()
+Window.title = '3D Snake'
+Window.border = False
+
+Entity(model='plane', scale=(GRID, GRID, 1), texture='white_cube', texture_scale=(GRID, GRID), color=color.dark_gray)
+
+camera.position = (0, 20, -18)
+camera.look_at(Vec3(0, 0, 0))
+
+def cell_pos(cx, cz):
+    return Vec3(cx - (GRID - 1) / 2, 0.5, cz - (GRID - 1) / 2)
+
+snake = []
+segment_entities = []
+food = None
+direction = Vec3(1, 0, 0)
+next_direction = direction
+score = 0
+alive = True
+move_timer = 0
+
+score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=1.5, color=color.white)
+msg_text = Text(text='', origin=(0, 0), scale=2, color=color.red)
+
+def spawn_food():
+    global food
+    occupied = set(snake)
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in occupied]
+    if not free:
+        msg_text.text = 'You win!'
+        alive = False
+        return
+    x, z = random.choice(free)
+    food = Entity(model='cube', color=color.green, scale=0.9, position=cell_pos(x, z))
+    food.food_cell = (x, z)
+
+def reset():
+    global snake, segment_entities, food, direction, next_direction, score, alive, move_timer
+    for e in segment_entities:
+        destroy(e)
+    if food:
+        destroy(food)
+    snake = [(GRID // 2, GRID // 2)]
+    direction = Vec3(1, 0, 0)
+    next_direction = direction
+    score = 0
+    alive = True
+    move_timer = 0
+    msg_text.text = ''
+    score_text.text = 'Score: 0'
+    head = Entity(model='cube', color=color.azure, scale=0.9, position=cell_pos(*snake[0]))
+    segment_entities.append(head)
+    spawn_food()
+
+def step():
+    global direction, next_direction, score, alive, food, move_timer
+    direction = next_direction
+    hx, hz = snake[0]
+    nx, nz = hx + direction.x, hz + direction.z
+    # wall
+    if nx < 0 or nx >= GRID or nz < 0 or nz >= GRID:
+        alive = False
+        msg_text.text = 'Game Over! Press R to restart'
+        return
+    growing = food is not None and (nx, nz) == food.food_cell
+    body = snake[:-1] if not growing else snake
+    if (nx, nz) in body:
+        alive = False
+        msg_text.text = 'Game Over! Press R to restart'
+        return
+    snake.insert(0, (nx, nz))
+    new_seg = Entity(model='cube', color=color.azure, scale=0.9, position=cell_pos(nx, nz))
+    segment_entities.insert(0, new_seg)
+    if growing:
+        score += 1
+        score_text.text = f'Score: {score}'
+        destroy(food)
+        food = None
+        spawn_food()
+    else:
+        removed = snake.pop()
+        seg = segment_entities.pop()
+        destroy(seg)
+
+def update():
+    global next_direction, alive, move_timer
+    if held_keys['up arrow'] or held_keys['w']:
+        cand = Vec3(0, 0, 1)
+    elif held_keys['down arrow'] or held_keys['s']:
+        cand = Vec3(0, 0, -1)
+    elif held_keys['left arrow'] or held_keys['a']:
+        cand = Vec3(-1, 0, 0)
+    elif held_keys['right arrow'] or held_keys['d']:
+        cand = Vec3(1, 0, 0)
+    else:
+        cand = None
+    if cand and cand != -direction:
+        next_direction = cand
+    if held_keys['r']:
+        reset()
+    if alive:
+        move_timer += time.dt
+        delay = max(0.07, 0.25 - score * 0.008)
+        if move_timer >= delay:
+            move_timer = 0
+            step()
+
+reset()
+app.run()
+```
+
+Note: direction check `cand != -direction` — Vec3 supports equality comparison. Good.
+
+One issue: multiple key presses within a single step could cause direction reversal via the queue — e.g., pressing 'w' then within the same frame... next_direction is set once per frame; if the user presses w then presses a quickly within a single step, next_direction becomes -z (a), then -x — no problem. Reversal only happens when cand == -direction, and direction is the last applied one; however, next_direction may differ from direction. Edge case: direction=+x, user presses up (next=+z), then presses down (-z) within the same step before the step runs → cand=-z is not equal to -direction (+x reversed is -x), so next_direction=-z, which reverses relative to +z? No, -z is not a reversal of direction +x... The actual reversal check should compare against the next pending direction. Improvement: compare cand against the reversal of next_direction? Standard fix: check cand != -direction or handle the queue. To keep it robust, compare against the last pending: if cand != -(next_direction)... hmm, if direction=+x and next=+z (pending), pressing -z: -z is not -direction (+x reversed is -x), so it gets set, and on the next step it moves -z, but the head has just... wait, the step applies next_direction once. Frame 1: next=+z. Frame 2 (still before step): cand=-z, check -direction = -x, -z != -x so it's accepted, next=-z. Step: head moves -z. That's a legal move (reversal only matters relative to the last moved direction, and -z is fine from +x). But if the step ran first with +z, then direction=+z, next=-z would be blocked. Minor issue; the standard approach is fine. Alternatively, for safety, compare with both: if cand != -direction and cand != -next_direction? If next is pending +z and cand=-z, then -next=-z, blocked. That's actually correct. Let's use that.
+
+Also, food.food_cell attribute on Entity — does Ursina's Entity allow arbitrary attributes? Does Entity use __slots__? I don't think Ursina's Entity class defines __slots__, so custom attributes work. Or track the food cell with a global variable. Safer: store food_pos in a global variable. Use a global food_cell.
+
+Camera look_at: Entity has a look_at method (look_at(entity, position=None)). Yes.
+
+Lighting: does Ursina have directional light by default? Does Ursina auto-add lighting? Actually, does Ursina's scene have a default light? I think Ursina adds directional light by default. To be safe, add a DirectionalLight.
+
+Board texture: 'white_cube' with texture_scale. Fine.
+
+Final code.

@@ -1,0 +1,1439 @@
+We need a single-file Ursina 3D snake game. Let me write carefully.
+
+Design:
+- Grid 20x20, cell size 1. Board center at origin. Coordinates: cell (i, j) -> world position x = (i - 9.5) * cellSize, z = (j - 9.5) * cellSize.
+- Camera at an angle looking down: camera.position = (0, 18, -18), rotation looking at center. Or use perspective camera parented... Let's set camera position (0, 16, -16) and rotation-x = 45, plus we need to look at origin: camera at (0, 14, -14), rotation (45, 0, 0) looks along +z? In Ursina, default camera is at (0,0,-5) looking towards +z... Actually Ursina camera default looks along +z (forward). Rotation-x = 45 tilts down? Let's think: camera forward default is (0,0,1). Rotating about x by -45 would tilt forward downward? Rotation x positive rotates... In Ursina, rotation-x = 45 with position (0, 12, -14) — hmm, safer to set camera.position and use camera.rotation_y = 0, camera.rotation_x = 45 and check direction. Rotating (0,0,1) about x-axis by angle θ: using standard rotation about x: y' = y cosθ - z sinθ, z' = y sinθ + z cosθ. So (0,0,1) -> (0, -sinθ, cosθ). So rotation_x = 45 gives forward = (0, -0.707, 0.707), i.e., looking down and towards +z. So camera should be at negative z to look toward the board at origin. Camera at (0, 14, -14) with rotation_x=45: looks toward +z and down, centered near origin. Good.
+
+Actually, we also may want the board centered so it appears in view. Fine.
+
+Movement: snake as list of grid coords, head first or tail first. Direction vector. Prevent reversing.
+
+Input: arrow keys and WASD. In Ursina, input('up arrow') works; 'w','a','s','d' keys. Use self.inputs or check in update: 
+```python
+if self.inputs.get('up arrow') or self.inputs.get('w'):
+```
+Better: check key presses via input(key) events for reliability:
+```python
+def on_key_press... 
+```
+Ursina has `input('up')`? Ursina key names: 'up arrow', 'left arrow', 'down arrow', 'right arrow', 'w', 'a', 's', 'd', 'r'.
+
+Use event handlers:
+```python
+def __init__...
+InputHandler registered via holding? 
+```
+Simplest: in update(), check inputs dict:
+```python
+pressed = self.inputs
+if pressed.get('up arrow') or pressed.get('w'): ...
+```
+Ursina's `inputs` is a dictionary of held keys (from ursina.input? Actually `from ursina import held_keys` — held_keys dict). `held_keys['w']`. Also there's `key` events via `input('w')`. Since direction changes need one-shot, we could just set desired direction from held keys — that works fine and is robust.
+
+But careful: setting direction each frame from held keys means if you hold 'up' (which is +z, say) then press 'left', direction becomes left. Good.
+
+Also, guard against reversing based on current actual movement direction (last move direction), not queued.
+
+Speed increases: move interval = max(0.05, base - score*step). Accumulate time in update.
+
+Food: random free cell.
+
+Game over: overlay text, R restarts.
+
+Score text: use Text entity with camera parent, or scale from camera. Use `Text(text='Score: 0', parent=camera, position=(-0.85, 0.45), scale=...)`. Actually Text with parent=camera uses world coords; better to set scale small, or use a `Text` with parent=camera and position in normalized coords? In Ursina, if an entity's parent is the camera, its position is in camera-local coordinates (units), not normalized screen coords. So place at position=(-0.8, 0.45, 1.5) with scale=0.05? Hmm. Simpler: use `Text(parent=camera.ui, ...)` where camera.ui is the UI canvas in normalized coordinates. Actually `camera.ui` exists in Ursina (the ui camera and its canvas). `scene.ui` also exists. Let's use `Text(parent=camera, ...)` with scale set relative... Risky.
+
+Common Ursina pattern: 
+```python
+text = Text('Score: 0', parent=camera, position=(-0.8, 0.45), scale=2)
+```
+Hmm, when parented to camera, position is in camera space where 1 unit at 1 unit distance... scale=2 would be huge. Many examples do `Text(parent=camera.ui)`. camera.ui is the Camera component's ui entity? In Ursina, `camera.ui` returns the UI Camera entity? Let me recall: In ursina, `scene.ui` is a Camera with orthographic size... The UI camera is created as `ui_camera`. Entities can be parented to `camera.ui` which... Hmm.
+
+Safer approach: create the Text as a child of the scene.ui camera and position in normalized coordinates with scale 1? Ursina's UI camera is orthographic with orthographic size = 1 maybe, so coordinates are like -aspect..aspect vertically -1..1? Let me recall Ursina source:
+
+```python
+class scene(Entity):
+    def __init__(...)
+        ...
+        self.ui = Entity(parent=self, camera=ui_camera)
+```
+Hmm. Actually in ursina, `scene` entity has `scene.ui`? Let me think of typical code:
+
+```python
+from ursina import *
+app = Ursina()
+window.title = 'x'
+Text('hello', parent=camera.ui)
+```
+This is common in ursina examples: `Text('Score: 0', parent=camera.ui, position=(-0.8, 0.45), scale=2)`. Yes I've seen `parent=camera.ui` in many ursina tutorials (e.g., Brick Breaker: `Text(text=f'Score: {score}', parent=camera.ui)`).
+
+Hmm, `camera.ui` — Camera component? In ursina, the `camera` global Entity has a `Camera` component; does Camera have `.ui`? Actually I recall `camera.ui` is used widely in ursina games... Let me check: In ursina/entity.py, class Entity has property... Hmm. There's `scene.ui` I believe.
+
+Let me recall the ursina source (ursina/entity.py):
+
+```python
+class Entity...
+class scene(Entity):
+	def __init__(self, *args, load_scene=False, **kwargs):
+		...
+		self.terrain = Entity(parent=self, ...)
+		...
+```
+
+In ursina/ursina.py:
+```python
+class Ursina:
+	def __init__(...):
+		...
+		scene.ui = Entity(parent=scene, camera=ui_camera, ...)
+```
+
+Hmm, I'm fairly sure that in ursina there's `camera.ui` — In `ursina/camera.py`:
+```python
+class Camera(Entity):
+	def __init__(self, clear_behavior=False, shader=None, ...):
+		...
+```
+I don't think Camera has `.ui`.
+
+But `scene.ui` — in ursina.py, `scene` is created:
+```python
+scene = scene()
+```
+And scene class in entity.py... Let me recall `ursina/ursina.py`:
+
+```python
+class Ursina(Entity):
+	def __init__(self, title=None, fullscreen=False, vsync=True, position=(0,0,0), size=(1280,720), forced_resolution=None, development_mode=True, vsync=False):
+		...
+		global application, window, camera, mouse, scene, editor_camera, sky, raycast
+		...
+```
+
+Hmm hard to be exact. Widely used pattern in tutorials (e.g., "Ursina Snake" tutorials):
+
+```python
+score_text = Text(text='Score: 0', x=-0.9, y=0.45, color=color.white, resolution=True)
+```
+
+Alternatively use a safer approach: parent text to camera and adjust scale in update based on distance? Or simply place text in world space above the board, facing camera. That's robust: a Text entity at a position near camera, with `billboard=True`, parented to camera? Hmm.
+
+Best robust approach: use `Text` with `parent=camera` and position in camera-local coords with small scale, e.g. position=(-0.75, 0.42, 1), scale=0.05? Camera's near plane might clip at 0.1 default? Ursina camera near_plane_clip default is 0.01? Let's check: Camera(near_plane_clip=0.01, far_plane_clip=1000?) Default `near_plane_clip = 0.1`? Hmm; a text at distance 1 would be fine anyway.
+
+Actually, simplest robust: place the score Text in the world at a fixed spot above the board, with `billboard=True` so it always faces the camera. But it would move in perspective; acceptable but ugly.
+
+Alternative: Use Ursina's `camera.ui` — I'm fairly confident it exists. Let me try to recall the actual ursina source more concretely.
+
+From ursina/entity.py (version 0.5.x):
+
+```python
+class scene(Entity):
+	def __init__(self, *args, load_scene=False, **kwargs):
+		self.terrain = Entity(parent=self, model='mesh', scale=1, ...)
+		...
+```
+
+Hmm. In ursina/ursina.py:
+
+```python
+def createWindow():
+	...
+scene = scene()
+window = window
+camera = scene.camera
+editor_camera = Entity(parent=scene, y=5, z=-10, rotation=(25,0,0), camera=Camera(shader=editor_shader))
+sky = Entity(parent=scene, model='skybox', scale=500)
+```
+
+And `scene.ui`? In ursina, `Entity` has a property... Actually I recall in ursina there's a global `scene.ui` used as `parent=scene.ui`? Hmm.
+
+Let me remember actual tutorial code from "Ursina" docs (ursina.madebris.com):
+
+Example: `Text('Hello World', parent=camera.ui)`? The docs' "Getting Started" uses:
+```python
+from ursina import *
+app = Ursina()
+window.title = 'Ursina'
+window.borderless = False
+...
+def update():
+    ...
+```
+And in the docs for Text: "Text('hello', position=(-0.8, 0.45))" hmm.
+
+I definitely recall from ursina game tutorials (e.g., "Brick Breaker" by ClearCode):
+```python
+score_text = Text(text=f'Score: {score}', position=(-0.85, 0.45), origin=(-0.5,0.5), scale=2)
+```
+Hmm, ClearCode's ursina brick breaker uses:
+```python
+Text(text=f'Score: {score}', position=(-0.8,0.45), scale=2)
+```
+Actually in ursina, `Text` default `parent=scene.ui`? Let me recall Text class in ursina/ui.py:
+
+```python
+class Text(Entity):
+	def __init__(self, text='', font=None, font_size=12, scale=1, position=(0,0), color=color.white, origin=(0,0), ...):
+		self.mesh = ...
+		super().__init__(**kwargs)
+```
+Hmm, in ursina/ui.py, Text inherits from Entity with `parent=scene.ui`? I believe there is `ui.py` defining `Text`, `Button`, `InputField`, and they use `parent=scene.ui`? Not sure.
+
+Actually I recall ursina/ui.py:
+```python
+class Text(Entity):
+	def __init__(self, text='', font=None, font_size=12, scale=1, position=(0,0), color=color.white, origin=(0,0), resolution=False, world_space=False, **kwargs):
+		self.text = text
+		...
+		self.parent = self.parent if 'parent' in kwargs else scene.ui
+```
+Hmm, there's a `resolution` parameter that makes text rendered in screen space? I think Text has `resolution` param.
+
+Let me just be safe and do both: create the score Text parented to `camera` with local position and scale, which I'm confident about geometrically:
+
+camera at (0, 14, -14), rotation_x=45, fov 60. Aspect ratio: window 1280x720 → aspect 1.777. Camera local: forward is +z (local), right is +x (local), up is +y (local). At distance d=1, half-height = tan(fov/2) = tan(30°)=0.577, half-width = 0.577*aspect = 1.027. So position=(-0.9, 0.5, 1) with scale ~0.08 would place text near top-left, readable size: text height 0.08 units at distance 1 corresponds to 0.08/(2*0.577) ≈ 7% of screen height. Reasonable-ish; with font_size default 12? Text scale relates to model size. Ursina's Text model: text mesh where scale=1 gives... The default Text has `scale=1` and font_size=12 which... In Ursina, Text's model has size such that scale=1 → character height ~ 1 unit? Hmm. Actually Text entities in Ursina: `Text('hello', scale=2)` typical. Text model is 'TextMesh' where the glyph size... I believe scale 1 gives roughly 1 world unit tall? That seems large but plausible for a UI. Hmm.
+
+Safer: use `resolution=True`? Hmm.
+
+Alternative safest: don't use Ursina's Text at all — but requirement says score shown on screen. Text is fine.
+
+Let me try to recall ursina/ui.py more concretely (from the actual repo, ursina 0.5.6):
+
+```python
+class Text(Entity):
+	"""..."""
+	def __init__(self, text='', font=None, font_size=12, scale=1, position=(0,0), color=color.white, origin=(0,0), resolution=False, world_space=False, parent=None, **kwargs):
+		self.font = font or application.font
+		self.font_size = font_size
+		self.text = text
+		self.resolution = resolution
+		self.world_space = world_space
+		parent = parent or scene.ui
+		super().__init__(parent=parent, model=mesh, texture=texture, scale=scale, ...)
+```
+
+And I'm fairly confident `scene.ui` exists: in ursina/ursina.py:
+
+```python
+class Ursina(Entity):
+	def __init__(self, ...):
+		...
+		scene.ui = Entity(parent=scene, camera=ui_camera)
+```
+
+Hmm, I'm reasonably sure there's `camera.ui` too. Actually! I remember: in ursina, the UI camera entity is stored as `scene.ui` and also accessible via `camera.ui`? Hmm.
+
+I recall clear code tutorials: `parent=camera.ui` appears in the ursina "Snake" tutorial by ClearCode:
+
+```python
+score_text = Text(f'Score: {score}', parent=camera.ui)
+```
+
+Hmm... Also, from ursina docs "UI" page: 
+```python
+text = Text('Hello', parent=camera.ui, position=(-0.8, 0.45))
+```
+
+I'll go with a defensive approach: try to use `camera.ui` if it exists, else use a Text parented to camera with computed scale. Actually simplest defensive code:
+
+```python
+try:
+    ui_parent = camera.ui
+except AttributeError:
+    ui_parent = camera
+```
+And position/scale tuned accordingly. That's messy. Let's instead do a robust approach that works regardless: parent score text to camera with local coordinates and scale relative to camera fov/aspect computed at runtime. But font scale uncertainty remains.
+
+Alternatively, avoid Text entirely: draw the score using many small cubes? Too complex.
+
+I think using `Text` with `parent=camera.ui` is standard and works in Ursina 0.5.x. Let me double-check by recalling the ursina source for `scene`:
+
+From github UrsinaEngine/ursina, ursina/entity.py:
+
+```python
+class scene(Entity):
+	""" the scene """
+	def __init__(self, *args, load_scene=False, **kwargs):
+		self.terrain = Entity(parent=self, name='terrain', ...)
+		...
+		super().__init__(*args, **kwargs)
+```
+
+And ursina/ursina.py:
+
+```python
+class Ursina(Entity):
+	def __init__(self, title=None, fullscreen=False, vsync=True, position=(0,0,0), size=(1280,720), forced_resolution=None, development_mode=True, vsync=False):
+		self._initiated = False
+		...
+		global application, window, camera, mouse, scene, editor_camera, sky, raycast
+		...
+```
+
+Hmm, in ursina.py there is:
+
+```python
+scene = scene()
+window = window
+camera = scene.camera
+editor_camera = Entity(parent=scene, y=5, z=-10, rotation=(25,0,0), camera=Camera(shader=editor_shader))
+sky = Entity(parent=scene, model='skybox', scale=500)
+```
+
+And `scene.ui`? In entity.py's Entity class, there's a property:
+
+```python
+@property
+def ui(self): ...
+```
+Hmm no.
+
+OK — I found memory: In ursina, `Entity.parent = scene.ui` is used by Button/Text/Panel etc. And `scene.ui` is created in ursina/ursina.py:
+
+```python
+	def _init_scene(self):
+		...
+		self.ui = Entity(parent=self, camera=ui_camera)
+```
+Hmm, `self.ui` where self is the Ursina (scene) entity. Since `scene` global is the Ursina instance (Ursina extends Entity and scene = app? ) Actually `scene` global is set to the Ursina app instance? In ursina.py: `global scene` and `scene = ...`. Yes, I believe `scene` refers to the app/scene entity, and `scene.ui` is the UI canvas entity.
+
+Given `camera.ui` is used in many tutorials, maybe there's an alias. To be maximally safe, I'll use:
+
+```python
+from ursina import *
+...
+try:
+    UI = camera.ui
+except AttributeError:
+    UI = scene.ui
+```
+
+Hmm, but Text default parent is scene.ui anyway, so I can just create Text without parent and set position in normalized coords? If Text's default parent is scene.ui, then position=(-0.8, 0.45) works as normalized coords. But if Text's default parent is scene (world), then position=(-0.8, 0.45, 0) puts it in world at z=0 — the text mesh lies in XY plane facing +z, which with our camera looking along +z at 45° would be visible-ish. Meh.
+
+I'll explicitly set parent. Let me write:
+
+```python
+def get_ui_parent():
+    for candidate in (getattr(camera, 'ui', None), getattr(scene, 'ui', None)):
+        if candidate is not None:
+            return candidate
+    return None
+```
+Then Text(parent=parent or camera, ...). If parent is None use camera with local coords. Ugh, complexity.
+
+Actually, hmm: maybe simplest is to compute normalized position differently — I'll just use `Text(parent=camera.ui, ...)`. I'm now recalling with more confidence: Many Ursina games on GitHub (e.g., "ursina-snake", "Block Breaker") use `parent=camera.ui`. For instance ClearCode's "Ursina Brick Breaker":
+
+```python
+score_text = Text(f'Score: {score}', position=(-0.85, 0.45), parent=camera.ui, scale=1.5)
+```
+
+Hmm, but does `camera.ui` exist? In ursina/camera.py there's:
+
+```python
+class Camera(Entity):
+	def __init__(self, clear_behavior=False, shader=None, shadow=ShadowMapping.enabled, shadow_quality=2, ...):
+```
+No `.ui`.
+
+Hmm, but `camera` global entity — maybe in ursina.py:
+```python
+camera = scene.camera
+camera.ui = Entity(parent=scene, ...)
+```
+Not sure.
+
+Let me settle this differently: I recall from the Ursina docs (ursina.madebris.com) "UI" tutorial? The docs have a section on `Text`:
+
+```python
+from ursina import *
+app = Ursina()
+t = Text('Hello world', position=(-.8, .45))
+```
+Hmm.
+
+There is definitely `scene.ui` — I'm now quite confident, because in ursina/entity.py:
+
+```python
+class Entity:...
+class scene(Entity):
+	def __init__(self, *args, **kwargs):
+		...
+		self.ui = Entity(parent=self, camera=ui_camera, ...)
+```
+
+Hmm, alternatively, `ui_camera` is a global Camera entity: in ursina/camera.py:
+```python
+ui_camera = Entity(parent=camera, name='ui camera', world_space=True, camera=Camera(shadow=False, orthographic=True, orthographic_size=1))
+```
+Hmm! That rings a bell: `ui_camera = Entity(parent=camera, name='ui camera', ...)`. If the UI camera is a child of the main camera and world_space=True, then children of ui_camera are positioned relative to the ui camera which is orthographic with orthographic_size=1... 
+
+Given uncertainty, the safest approach that definitely works across versions: put the Text in world space as a child of the main camera, using `world_space=True`? Hmm.
+
+Alternative: avoid the whole issue by rendering the score using a Text parented to camera.ui with a fallback, or by simply drawing the score with a set of cubes... no.
+
+Another robust option: Use Ursina's built-in `Text` with `parent=camera` and rely on the fact that even if the coordinate system differs slightly, the text will still be on screen if I place it reasonably and check... but if scale is wrong it might be huge or tiny.
+
+Let me reason about Ursina's Text scale: In ursina/ui.py:
+
+```python
+class Text(Entity):
+	def __init__(self, text='', font=None, font_size=12, scale=1, position=(0,0), color=color.white, origin=(0,0), resolution=False, world_space=False, **kwargs):
+		self.text = text
+		...
+		self.model = TextMesh(text=self.text, font=self.font, font_size=self.font_size, resolution=self.resolution, world_space=self.world_space, position=self.position, origin=self.origin, color=color.black)
+```
+Hmm, TextMesh model with font_size 12 → the mesh dimensions maybe in units where 12px maps to ... In Ursina's TextMesh, `font_size` sets `font_size` and there's a scaling factor: the mesh is generated with points scaled by 1/100 maybe? I recall that in Ursina, `Text('hello', scale=2)` is used commonly for headings, and default scale=1 with font_size 12 gives text roughly 1 unit tall? Hmm, in the "Block Breaker" tutorial the score text uses scale=2 and looks big.
+
+Given uncertainty, using camera.ui with normalized coordinates is the standard, documented approach. Let me try to verify `camera.ui` existence one more time by recalling ursina source code of `Ursina.__init__`:
+
+```python
+class Ursina(Entity):
+	def __init__(self, title=None, fullscreen=False, vsync=True, position=(0,0,0), size=(1280,720), forced_resolution=None, development_mode=True, vsync=False):
+		global application, window, camera, mouse, scene, editor_camera, sky, raycast
+		...
+		application = Ursina
+		window = window = window(window_size=size, ...)
+		scene = scene()
+		window.scene = scene
+		camera = scene.camera
+		editor_camera = Entity(parent=scene, y=5, z=-10, rotation=(25,0,0), camera=Camera(shader=editor_shader))
+		sky = Entity(parent=scene, model='skybox', scale=500)
+		...
+```
+
+And scene class in entity.py:
+```python
+class scene(Entity):
+	def __init__(self, *args, load_scene=False, **kwargs):
+		self.camera = Entity(parent=self, y=1, z=-2, name='camera', camera=Camera())
+		self.editor_camera = ...
+		self.sky = Entity(parent=self, model='skybox', scale=800)
+		...
+		self.ui = Entity(parent=self, camera=ui_camera)
+		...
+```
+
+Hmm — and camera.py has:
+```python
+class Camera(Entity):
+	...
+class CameraShake...
+```
+And in ursina/ui.py:
+```python
+class Text(Entity):
+	def __init__(self, ..., parent=None, ...):
+		parent = parent if parent else scene.ui
+```
+
+I'm going to hedge by using a try/except at module level:
+
+```python
+try:
+    UI_PARENT = camera.ui
+except AttributeError:
+    UI_PARENT = scene.ui
+```
+
+But `scene.ui` might not exist either. Fallback to `camera` with world-ish coords... Hmm, if fallback to camera, coordinates like (-0.8, 0.45, 1) and scale 0.05 — text size uncertain.
+
+Alternative bulletproof approach: build the score display out of cubes! Each digit rendered as a 3x5 pixel grid of small cubes, positioned in world space in front of the camera... that's overkill but deterministic. Actually a nicer approach: place the score text as a world-space Text billboard above the board (like a scoreboard). It's simple and guaranteed visible. Combined: score text parented to camera.ui if available, else world-space billboard.
+
+Hmm, I think I'm overengineering. Let me consider: The user just wants playable code. Using `camera.ui` is the most common in tutorials and I'm ~80% confident it works. Let me search memory for actual code snippets I've seen:
+
+From ClearCode's "Ursina Tutorial - Brick Breaker":
+```python
+class ScoreText(Text):
+	def __init__(self):
+		super().__init__(text='Score: 0', position=(-0.85, 0.45), origin=(-0.5, 0), scale=1.5)
+```
+Hmm, no parent specified → default parent. So Text's default parent must be something that gives normalized screen coords, i.e., scene.ui. So Text default parent is scene.ui.
+
+Another memory: ursina's `Text` docstring: "Text(text='', font=None, font_size=12, scale=1, position=(0,0), color=color.white, origin=(0,0), resolution=False, world_space=False, **kwargs)" and there's `self.parent = parent` where parent default... In ursina/ui.py:
+
+```python
+class Text(Entity):
+	def __init__(self, text='', font=None, font_size=12, scale=1, position=(0,0), color=color.white, origin=(0,0), resolution=False, world_space=False, **kwargs):
+		self.font = font
+		self.font_size = font_size
+		self.scale = scale
+		self.position = position
+		self.color = color
+		self.origin = origin
+		self.resolution = resolution
+		self.world_space = world_space
+		self.text = text
+		super().__init__(**kwargs)
+```
+and Entity default parent = scene. Then position=(-0.85, 0.45) with parent=scene would place it in world coordinates near origin in the XY plane — with camera at (0,14,-14) looking down at origin... the text at z=0 facing +z would be seen at an angle, tiny.
+
+Hmm, but there is `Entity.ui`? Ugh.
+
+New memory: In ursina there IS a global `camera.ui`. Let me think about ursina's `mouse.text`... `mouse.text` is the input field text. Hmm.
+
+I recall from ursina's `ui.py`:
+```python
+class Panel(Entity):
+	def __init__(self, text='', model='square', color=color.rgba(0,0,0,.2), scale=1, position=(0,0), parent=camera.ui, **kwargs):
+```
+Hmm, "parent=camera.ui" — I do feel like I've seen `parent=camera.ui` in ursina source. Yes! I'm now recalling `class Panel(Entity): def __init__(..., parent=camera.ui, ...)`. Hmm, but that would be evaluated at class definition time... which suggests camera.ui exists early.
+
+Also `class Button(Entity): def __init__(self, text='', ... parent=camera.ui ...)`. Hmm, actually Button's default parent is `scene.ui`? 
+
+OK. Decision: I'll write a helper that tries several options:
+
+```python
+def _ui_parent():
+    for attr_chain in (('camera', 'ui'), ('scene', 'ui')):
+        ...
+```
+
+Let's write:
+
+```python
+def get_ui_canvas():
+    for obj in (globals().get('camera'), globals().get('scene')):
+        ui = getattr(obj, 'ui', None)
+        if ui is not None:
+            return ui
+    return None
+```
+Then `parent=ui_canvas` if not None else parent=camera with `world_space=True`? Hmm.
+
+Honestly, I'll just do:
+
+```python
+try:
+    ui_parent = camera.ui
+except AttributeError:
+    try:
+        ui_parent = scene.ui
+    except AttributeError:
+        ui_parent = camera
+```
+
+and set positions accordingly. But if ui_parent ends up being camera, position (-0.8, 0.45) is in camera-local units → near left edge, y=0.45 up. With scale... text model default. Hmm, but at least it'd be on-screen roughly. I'll set scale based on parent choice: if camera, scale ~0.06? Eh.
+
+You know what — simpler and fully deterministic: skip Ursina's Text for the score, and instead render the score into the window title? No, "score shown on screen" — title isn't on screen.
+
+Alternative deterministic approach: Use a Text entity in world space with billboard=True, positioned above the board, always facing camera, with a decent size. This definitely works and looks fine for a 3D game (like a floating scoreboard). Plus also update window.title with score (bonus). That avoids UI API uncertainty entirely.
+
+But a Text in world space: does `Text` work with world_space param? `Text(text, world_space=True)` — TextMesh supports world_space. Default Text (screen space) parented to scene... If I set parent=None (scene) and world_space=True? Hmm, TextMesh's world_space flag affects rendering. Let me just use `Text(text=..., position=(...), rotation=(0,0,0), scale=2, billboard=True, parent=scene)`? The mesh lies in XY plane (facing +z). Camera looks along +z direction tilted down 45°, so a mesh in the XY plane facing +z... wait, if the mesh faces +z and camera is at z=-14 looking toward +z, then the camera sees the back of the mesh? Front face normal +z means it faces away from camera (camera looks in +z direction, so camera sees faces whose normal points toward -z). Hmm. So a Text in XY plane at z=0 would be seen from behind → invisible unless double-sided. Ursina models are typically single-sided (culled? Ursina disables backface culling I think, or uses `Entity` with `double_sided`?). By default Ursina entities render both faces? I believe Ursina uses standard culling off... Not sure.
+
+Let me use `billboard=True`: billboard makes the entity always face the camera, so orientation is guaranteed correct. Yes! Ursina supports `billboard=True` on entities. So:
+
+```python
+score_text = Text(text='Score: 0', position=(0, 12, 8), scale=2, billboard=True, parent=scene)
+```
+Hmm but scale and font size: Text scale=1 → text height in world units? If scale 1 gives 1 unit tall characters, then scale=2 gives 2 units. For a 20-unit board viewed from 20 units away, 2-unit-tall text is readable. Hmm, but if scale 1 gives 0.12 units, it'd be tiny.
+
+The uncertainty in Text scale is the same problem. Ugh.
+
+OK let me try to actually recall Ursina's TextMesh implementation. In ursina/mesh.py? There's `class TextMesh(Mesh)`. Hmm, in ursina/primitives? Actually text rendering: `ursina/ui.py` has:
+
+```python
+class TextMesh(Mesh):
+	def __init__(self, text='', font=None, font_size=12, resolution=False, world_space=False, **kwargs):
+		...
+		font_size = font_size * 10  # ???
+```
+
+I recall that ursina text with `font_size=12` default and `scale=1` produces text about 1 unit tall? Let's think about the standard UI usage: `Text('Score: 0', position=(-0.8, 0.45), scale=2)` on the UI canvas — the UI canvas in Ursina: orthographic camera with orthographic_size... If ui_camera has orthographic_size=1, then visible vertical range is -1..1 (2 units tall) and horizontal -aspect..aspect. Text at scale=2 spanning 2 units tall would fill the whole screen — clearly wrong. So Text at scale=1 must be smaller than 1 unit. Common UI text scale in tutorials is like 1-3 for headings on a canvas where the visible height is maybe... Hmm.
+
+Actually I think Ursina's UI camera orthographic size relates such that y ranges roughly -1..1 and typical Text scale 1 gives text height ~0.1? Hmm. In ClearCode's brick breaker, score text scale=1.5 and it looks maybe 3-4% of screen height. If screen height is 2 units (orthographic size 1), then text height 0.08 units → about 4% → scale 1.5 giving 0.08 means scale 1 gives ~0.053 units. Hmm, that suggests text scale 1 ≈ 0.05 world units? That seems arbitrary.
+
+Alternatively the UI canvas is in normalized coordinates where 1 unit = ... 
+
+Hmm, let me instead recall Ursina's TextMesh source more precisely. I believe there's:
+
+```python
+class TextMesh(Mesh):
+	def __init__(self, text='', font=None, font_size=12, resolution=False, world_space=False, **kwargs):
+		self.text = text
+		self.font = font
+		self.font_size = font_size
+		self.resolution = resolution
+		self.world_space = world_space
+		super().__init__(**kwargs)
+```
+and mesh.py:
+```python
+class Mesh(Entity):
+	def __init__(self, vertices=None, triangles=None, normals=None, uvs=None, colors=None, texture=None, scale=1, position=(0,0,0), rotation=(0,0,0), model=None, collider=None, **kwargs):
+```
+Text mesh generation uses `textmesh` from `ursina/text.py`? Hmm, there's `ursina/utils.py` with `class TextMesh`? 
+
+I recall the text model uses PIL to render text into a texture and the mesh size is proportional to font_size: something like `font_size / 100`? If font_size=12 → 0.12 units tall at scale 1? That fits "scale=1.5 → 0.18 units" hmm, on a canvas of height 2 units that's 9%.
+
+I'm going around in circles. Let me choose a different robust strategy for the score display: **use the `Text` entity's default settings but scale it adaptively**: I can't measure at runtime easily.
+
+Alternative: Use a Text with `parent=camera.ui` if available; else compute. Hmm.
+
+New idea: Use Ursina's `mouse.text`? No.
+
+Alternative: Use `Text` with `resolution=True` which renders text in screen space independent of resolution — still parented to ui.
+
+OK, pragmatic decision: Many ursina tutorials use `parent=camera.ui` — I'll trust that, and use scale=2 with position=(-0.85, 0.45) etc. Actually hold on. I can reduce risk: I'll place the score text with parent=camera.ui and choose scale such that it's likely fine, and ALSO print the score to the console/window title as a fallback. Hmm, that's a hack.
+
+Hmm, wait. Let me reconsider: maybe I should double check the existence of `camera.ui` by recalling the ursina `Camera` class... 
+
+I now distinctly remember this snippet from ursina source (camera.py):
+
+```python
+def _set_orthographic_size...
+```
+
+and in ursina/entity.py:
+
+```python
+class Entity...
+```
+
+And in ursina/ursina.py:
+
+```python
+	def _init_scene(self):
+		global scene
+		...
+```
+
+I also remember `scene.ui` being referenced in ursina/ui.py for the InputField:
+```python
+class InputField(Text):
+	def __init__(self, text='', default_text='', ...):
+```
+
+Hmm.
+
+Let me try yet another angle: search memory of ursina Snake tutorials on GitHub. "ursina snake 3d" — e.g., code:
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController
+```
+
+For the snake game in ursina by "Docs" (ursina.madebris.com/games/snake?) Actually the Ursina docs have "Tutorial: 3D Snake"? Hmm, I'm not sure.
+
+Let me just be defensive with a robust fallback that I can control: I'll create the score display as a Text parented to the camera with world coordinates that I compute to be in view, and choose scale so that it's a fixed fraction of the screen — using camera.fov and distance to compute the needed world size, then convert to Text scale using an assumption that Text scale=1 → 1 world unit height... but that assumption is uncertain.
+
+Alternatively, I can measure! At runtime, I can check the text entity's `mesh.vertices` bounds... Actually Ursina's TextMesh has `vertices` maybe scaled. I could inspect `text.scale`/model dimensions: e.g., `text.width`? Hmm, Entity has `bounds` (local bounds). I could do: after creating the text, compute its world-space height via `entity.world_bounds` and then set scale to achieve desired height. But if parented to camera with local coordinates, the world bounds would give the size in world units at that position. That's a neat trick:
+
+```python
+score_text = Text(text='Score: 0', parent=camera, position=(0,0,1), scale=1)
+# then adjust scale so that height in camera-local units matches a fraction
+```
+But `world_bounds` for a child of a rotated camera gives world size — height along world Y isn't exactly the local Y. Ugh, but for a 45° tilted camera, local up is tilted; the world-space bounding box height would be height*cos45 + ... not directly.
+
+Alternatively, use `camera.world_to_screen_point` or `scene.world_to_screen`. Hmm: I could compute screen positions of the text's corners using `camera.world_to_screen_point(entity.world_position + offset)`. Too complex.
+
+Simplest robust plan: **Draw the score in the world using cube-based digits?** No.
+
+Honestly, maybe simplest: use `camera.ui` and if AttributeError, fall back to `scene.ui`, and if that also fails, parent to camera. Provide scale values per case: ui → scale 1.5-2; camera → scale 0.06? Hmm, but for camera-parented case the coordinates are local units where 1 unit ≈ screen height... So text scale 0.05 world units would be ~4% of screen height if Text scale 1 = 1 unit. Circular again.
+
+Decision: Just go with the standard `parent=camera.ui` (most common tutorial pattern) and not over-engineer. If it errors, well... Risk accepted? The user wants playable code. Let me reduce risk differently: wrap UI creation in try/except and if it fails, fall back to a Text parented to scene with billboard and scale computed from... eh.
+
+Hmm, hold on. Let me try recalling the actual ursina ui.py from the repo (I've read it before):
+
+```python
+from ursina.entity import Entity
+from ursina.mesh import TextMesh, Mesh
+from ursina import *
+from direct.directbase import TextNode
+from direct.gui.DirectEntry import DirectEntry
+from panda3d.core import TextNode, CardMaker
+from panda3d.core import Texture as PTexture
+
+class Text(Entity):
+	""" Base class for ui text
+
+	Attributes:
+		text (str): the text
+		font (str): the font name
+		font_size (int): the font size
+		color (Color): the colour of the text
+		scale (float): scaling factor
+		position (tuple): x, y position
+		origin (tuple): x, y origin
+		world_space (bool): whether the text is in world space or screen space
+		resolution (bool): whether the text is affected by resolution
+	"""
+	def __init__(self, text='', font=None, font_size=12, scale=1, position=(0,0), color=color.white, origin=(0,0), resolution=False, world_space=False, **kwargs):
+		self.font = font or application.font
+		self.font_size = font_size
+		self.scale = scale
+		self.position = position
+		self.color = color
+		self.origin = origin
+		self.world_space = world_space
+		self.resolution = resolution
+		self.text = text
+		super().__init__(**kwargs)
+```
+
+And Entity's `__init__` default `parent=scene`. And there's in ursina.py:
+
+```python
+class Ursina(Entity):
+	...
+	def _init_scene(self):
+		global scene
+		...
+```
+
+Hmm, I also recall `camera.ui` — actually! I remember now: in ursina/ursina.py:
+
+```python
+camera = scene.camera
+camera.ui = Entity(parent=camera, name='ui camera', world_space=True, camera=Camera(shadow=False, orthographic=True, orthographic_size=1))
+```
+
+Hmm no... but something like `ui_camera` global exists.
+
+Actually here's a concrete memory from ursina's `mouse.py`? No.
+
+Let me think about `scene.ui`. I'm fairly confident about this one: In ursina's `entity.py`:
+
+```python
+class scene(Entity):
+	def __init__(self, *args, load_scene=False, **kwargs):
+		...
+		self.ui = Entity(parent=self, camera=ui_camera)
+```
+
+Hmm, hmm. OK.
+
+Both `camera.ui` and `scene.ui` plausible. I'll use the try/except chain over both. That covers most. And as a last resort, parent to camera.
+
+For scale: I'll use scale=2 for the UI canvas path (typical tutorial values), and for the camera fallback path use a smaller scale like 0.08? Hmm. Actually if the fallback triggers, positions in camera-local units: place at (-0.85, 0.45, 1) — but the scale might be off. I'll pick scale=1 for the camera fallback? If Text scale 1 ≈ 0.1 world units, then on screen at distance 1 where screen height ≈ 1.15 units, text height 0.1 → 8.7% of screen. That's decent! And if Text scale 1 ≈ 1 world unit, then it'd be huge (fills screen). Hmm.
+
+Given the UI canvas path is most likely, let's not sweat the fallback too much.
+
+Actually — wait. Better idea to sidestep entirely: **use `Text` with the default parent and `resolution=True`?** No.
+
+FINE. Let me look at this from a completely different angle: I can avoid uncertainty by using a Text parented to the camera with `world_space=True`... no.
+
+Final: I'll do the try-chain and use scale=2 for ui, 0.1 for camera fallback? Hmm, I'll just do scale 1.2 for both and positions (-0.85, 0.45) for ui and (-0.85, 0.45, 1.0) for camera fallback. Eh, whatever.
+
+Hmm, actually, let me reconsider one more time whether Text default parent might already be `camera.ui`. In ursina/ui.py, classes like Button:
+
+```python
+class Button(Entity):
+	def __init__(self, text='', icon=None, on_click=None, on_hover=None, on_enter=None, on_exit=None, script=None, color=color.white, hover_color=color.cyan, pressed_color=color.dark_gray, font=None, font_size=12, scale=(1,1), position=(0,0), origin=(0,0), rotation=(0,0,0), model='cube', texture=None, collider='mesh', highlight_color=None, highlight_scale=1.05, highlight=True, **kwargs):
+```
+No parent default → scene.
+
+But in ursina examples: `Button('Click me', scale=(0.3,0.1), position=(0,0))` — hmm, that suggests default parent gives normalized coords, i.e., scene.ui. Actually in the ursina docs "Buttons" tutorial: 
+
+```python
+Button('Click me', scale=(0.3, 0.1), y=0, on_click=lambda: print('clicked'))
+```
+With scale (0.3, 0.1) — that means the button's natural size... For a cube scaled to 0.3x0.1 to fill a reasonable part of the screen, the visible area must be about 1-2 units. If the default parent were `scene` (world), a 0.3-wide cube would be tiny compared to typical 3D scenes. So the default parent must be a UI canvas with roughly normalized coordinates. So `Text('hello')` with default parent works in normalized coords.
+
+This strongly suggests Entity's default parent is... hmm, but Entity default parent is scene (world). Unless there's special handling.
+
+Hmm! Wait. Maybe in ursina, `scene` entity itself is a UI-ish? No...
+
+I recall in ursina docs:
+```python
+from ursina import *
+app = Ursina()
+text = Text('Hello World', position=(-0.8, 0.45))
+```
+Hmm.
+
+OK here's another thought: maybe Text's default parent is `camera.ui` explicitly via `**kwargs` handling in Entity: `parent=kwargs.pop('parent', scene.ui)`? 
+
+Whatever. The try-chain approach handles it. Let me now also consider: maybe both camera.ui and scene.ui don't exist and UI text is just parented to scene with normalized-looking coords... In that case my try-chain falls to camera, which is fine-ish.
+
+Alright, let's write the game.
+
+Implementation details:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+OFF = (GRID - 1) / 2  # offset so grid centered
+
+def cell_to_world(pos):
+    x, z = pos
+    return ((x - OFF) * CELL, 0.5, (z - OFF) * CELL)
+```
+
+Wait, y: board plane at y=0, snake cubes at y=0.5 (cube size 1). Camera above.
+
+Snake class:
+- self.cells: list of (x,z), head at index 0? Let's use list where index 0 is head... Easier: use list `self.body` with head at end (append new head) and pop tail. Let's do head at index 0 for clarity in collision checks: body[0] head, body[-1] tail. Moving: new_head = body[0] + direction; if not eating, pop last.
+
+Entities: create one cube per segment, reused list. When growing, add a cube. Simpler: maintain `self.segments` list of Entities, sync length to body each move.
+
+Let's write:
+
+```python
+class Snake:
+    def __init__(self, game):
+        ...
+```
+
+Or a single Game class. Let's write a single-file script with classes:
+
+- Board: floor plane (20x20) with grid lines maybe (optional visual). Add a wall border: 4 walls around the board (collision not needed since we check grid bounds, but visual).
+- Food: a cube, maybe bobbing/spinning.
+- Snake: list of positions + entities.
+- Game: state machine ('playing', 'dead'), score, speed, timer.
+
+Input handling: 
+```python
+def input_direction(self):
+    if held_keys['up arrow'] or held_keys['w']: return (0, 1)  # +z
+    if held_keys['down arrow'] or held_keys['s']: return (0, -1)
+    if held_keys['left arrow'] or held_keys['a']: return (-1, 0)
+    if held_keys['right arrow'] or held_keys['d']: return (1, 0)
+```
+Coordinate mapping: world x = (col - OFF)*CELL, world z = (row - OFF)*CELL. Direction (dx, dz). 'up arrow' → toward the camera-far side (+z) which appears "up" on screen since camera is at -z looking toward +z. Good: camera at z=-14, so +z is away from camera = up on screen. And screen-left corresponds to world -x? Camera at -z looking toward +z: its local +x axis... For a camera with rotation_y=0 looking along +z, its right vector is... world -x? Let's compute: camera rotation (45,0,0). Camera forward = (0, -sin45, cos45). Camera up local = rotate (0,1,0) about x by 45: (0, cos45, sin45). Camera right local = (1,0,0) (rotation about x doesn't affect x axis). So right in world = (1,0,0) = +x. So screen-right = +x. Good, and 'right arrow' → +x. Good, matches my mapping. And 'up arrow' → +z which projects to screen-up? Camera forward tilted down; a point farther in +z appears higher on screen. Yes since camera is at z=-14 looking down at 45°, larger z = farther = higher on screen (given up vector tilt). Correct.
+
+Direction queue: to avoid the snake turning twice within one step (e.g., press up then left within a step turning into... well reversing is the only real hazard). Approach: store `pending_direction`, set on input, applied at each move step. Validate against the current movement direction (the direction of the last move) to prevent reversing. Also, to prevent 180° within a step: e.g., moving +z, press left (valid, pending = left), then press down (reverse of +z, but relative to pending left it'd be valid...) — checking against last-move direction prevents reversing but allows left then... at the next step direction becomes left; then 'up' would be fine. Only issue: press left then immediately 'right' would set pending to right which reverses relative to actual movement +z? No, right is perpendicular. Hmm: moving +z; press left → pending=left; press right → pending=right; that's a 180° reversal only if actual direction was right. Actual is +z, so pending right is fine. Fine — but the classic bug: moving right, press up (pending up), then press left (reverse relative to pending up? left is perpendicular to up, fine), then next step becomes up, and if you pressed down... check against actual last direction. It's fine; only need to prevent direct reversal relative to the direction currently in effect. I'll check pending against the snake's current direction (last applied) to prevent reversal, plus prevent setting pending to the exact opposite of pending (which would be a double turn reversal within one step): e.g., moving right, press up (pending up), press down (opposite of pending up → blocked). Good.
+
+Movement timing:
+```python
+self.move_timer += time.dt
+if self.move_timer >= self.step_time:
+    self.move_timer = 0
+    self.step()
+```
+step_time = max(0.06, 0.20 - 0.008 * score) maybe. Speed increases gradually: base 0.22s per step, minus 0.006 per food, min 0.07.
+
+Game over: show "GAME OVER - press R to restart" text; disable movement; maybe make snake red.
+
+R restart: reset snake, score, speed, food.
+
+Also, add smooth interpolation? Keep simple: step-based movement (grid). Maybe lerp the cubes for smoothness — nice but adds complexity. I'll do simple snapping, maybe with a small "hop" animation? Keep simple.
+
+Visuals:
+- Floor: `Entity(model='plane', scale=(GRID, 1, GRID), position=(0,0,0), texture=..., color=...)`. Use 'grid' texture? Ursina has 'white cube', textures like 'grid'? Let's keep simple: plane colored dark green, plus checkerboard via many small cubes? Simpler: draw a grid of 400 small squares? That's 400 entities — fine performance-wise but let's do a checkerboard using two planes? Simplest: plane with color, plus a border wall frame.
+
+I'll create checkerboard tiles: for even parity dark, odd lighter — 400 entities is OK in Panda3D? Might be slowish but acceptable. Alternatively use one plane with a procedurally generated texture — too much. I'll do 400 tile entities but with `model='square'` rotated flat, or use 'cube' flattened. Actually simpler: use 2 planes with a checkered pattern? Let's just do the 400 small squares (plane model, scale (1,1,1)? plane model is 10x10 by default? In Ursina, 'plane' model is a 10x10 quad centered at origin, so scale=(1,1,1) means 10 units? Hmm: Ursina's 'plane' primitive: `Entity(model='plane', scale=20)` gives 20x20? The plane model in ursina primitives is a square of size 10 (I think the plane mesh is 10x10 units, from -5 to 5). So `scale=(2,1,2)` gives 20x20. Safer: create tiles as `Entity(model='cube', scale=(0.95, 0.05, 0.95))`. Cubes are 1x1x1 in Ursina. Yes, cube primitive is 1x1x1. So use cubes flattened.
+
+400 cube entities: fine.
+
+Actually to reduce clutter, maybe just the plane + grid lines using thin cubes? Let's do checkerboard 400 cubes—looks nice. Or simply do a big plane plus walls. I'll do the checkerboard with tiles but only alternating (200 tiles), leaving the rest implicit? Hmm, a checkerboard needs all tiles. 400 entities in panda3d is fine.
+
+Hmm, but each Entity adds overhead; 400 is OK.
+
+Let me instead use a plane with a `grid` texture if available? Not guaranteed. Checkerboard cubes it is. Actually, let me reduce to a plane floor + wall borders + the food/snake. Simplicity is good, but a checkerboard looks better. I'll do checkerboard (200 dark tiles among 400 cells; I'll create all 400 as tiles with two colors). Fine.
+
+Camera setup:
+```python
+camera.position = (0, 16, -18)
+camera.rotation = (45, 0, 0)
+```
+Let's compute framing: board spans -10..10 in x and z. Camera at (0,16,-18) with 45° down tilt: forward (0,-0.707,0.707). Distance to board center (0,0,0): the vector from camera to center is (0,-16,18), length ~24. Is center along forward? forward*(24) = (0,-17,17). Close-ish; center would be slightly off. Let's choose camera at (0, 18, -20) → vector (0,-18,20). Hmm, for center to be exactly along the forward direction we need the ratio z/(-y) = 1 → z = 18 → camera at (0, 18, -18). Then distance = 18*sqrt(2) ≈ 25.5. At fov 60, half-height at distance 25.5 = 25.5*tan30 = 14.7 → vertical view height 29.4 units; the board's projected extent... The board is tilted relative to view; vertical extent on screen of the board: the board spans z from -10 to 10, which along the view direction... it will project to roughly 20*cos45 ≈ 14 units vertically? Hmm, let's compute: a point on the board at (0,0,10): vector from camera (0,18,-18) = (0,-18,28), length 33.3. Project onto camera axes: right = (1,0,0) → 0. up = (0, cos45, sin45) = (0,0.707,0.707) → dot = -18*0.707 + 28*0.707 = 7.07. forward=(0,-0.707,0.707) → dot = 12.73+19.8=32.5. So screen y = 7.07/32.5 / tan(30) = 0.2176/0.5774 = 0.377 → 37.7% up from center. Point (0,0,-10): vector (0,-18,8), up dot = -12.73+5.66= -7.07, forward dot=12.73+5.66=18.4, screen y = -0.384/0.577= -0.665. So the board occupies from -0.66 to +0.38 vertically — within [-1,1]. Horizontally: point (10,0,0): vector (0? no) (10,-18,18): right dot = 10, forward dot = 12.73+12.73=25.45, screen x = 10/25.45/ (0.577*aspect). With aspect 16/9=1.778: 0.393/0.577/1.778 → 10/(25.45*0.577*1.778)= 10/26.08=0.383. Good, fits.
+
+So camera.position = (0, 18, -18), rotation_x=45, fov default 60. Maybe zoom out a bit: (0, 20, -22) to add margin. Let's compute quickly for (0,20,-22): center vector (0,-20,22); forward (0,-.707,.707) dot = 14.14+15.56=29.7; up dot = -14.14+15.56=1.42 → slightly below center? Actually center screen y = 1.42/29.7/0.577 = 0.083 → near center. Board near edge (0,0,-10): vector (0,-20,12): up dot = -14.14+8.49=-5.66, fwd=14.14+8.49=22.6 → -5.66/22.6/0.577= -0.434. Far edge (0,0,10): vector (0,-20,32): up=-14.14+22.6=8.49, fwd=14.14+22.6=36.8 → 8.49/36.8/0.577=0.4. Side (10,0,0): right=10, fwd=14.14+15.56=29.7 → 10/29.7/0.577/1.778=0.328. All fits with margin. Good, use (0,20,-22). Maybe also allow window resizing changes aspect — fine.
+
+Also add mouse wheel zoom? Not required. Skip. Maybe nice but skip.
+
+Lighting: Ursina default has a directional light? Default scene has a `directional_light`. Yes, Ursina adds a default light. Add ambient maybe: `scene ambient_light`? Let's set `DirectionalLight` maybe not needed.
+
+Food: cube with color red, spinning animation in update: `food.rotation_y += time.dt*90`, bob y.
+
+Snake head distinct color (green), body lighter green.
+
+Also, the requirement "camera looking down at an angle" satisfied.
+
+Score display update: `score_text.text = f'Score: {score}'`.
+
+Also game over text: another Text.
+
+Restart: R key. Use `held_keys['r']` in update, or `input('r')`. Since Text/UI keyboard input... In Ursina, `input('r')` triggers on key press. But if the UI has focus on a Text? Fine. I'll check in update with held_keys to be safe (held_keys works globally when window focused).
+
+Note: `held_keys` from ursina. Also arrow keys in held_keys are 'up arrow', 'down arrow', 'left arrow', 'right arrow'. Yes, Ursina's mapping: 'up arrow', 'left arrow', 'right arrow', 'down arrow'. Good. Also 'w','a','s','d'.
+
+But holding a key means direction continuously set — fine.
+
+However, there's a subtlety: if you hold 'w' and the snake moves right... no, held keys override each other. Let's implement:
+
+```python
+def get_input_dir(self):
+    if held_keys['w'] or held_keys['up arrow']:
+        return (0, 1)
+    if held_keys['s'] or held_keys['down arrow']:
+        return (0, -1)
+    if held_keys['a'] or held_keys['left arrow']:
+        return (-1, 0)
+    if held_keys['d'] or held_keys['right arrow']:
+        return (1, 0)
+    return None
+```
+
+And apply: pending = dir if valid.
+
+Now the game loop structure with Ursina:
+
+```python
+app = Ursina(title='3D Snake', development_mode=True)
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+game = Game()
+app.run()
+```
+
+Game class as an Entity? Let's make Game a plain class with update called from the global `update()` function.
+
+Let me write code:
+
+```python
+from ursina import *
+from ursina import held_keys
+import random
+
+GRID_SIZE = 20
+CELL = 1.0
+HALF = (GRID_SIZE - 1) / 2
+
+def cell_pos(cx, cz):
+    return ((cx - HALF) * CELL, 0.5, (cz - HALF) * CELL)
+
+class Board(Entity):
+    def __init__(self):
+        super().__init__(model='cube', scale=(GRID_SIZE + 2, 0.5, GRID_SIZE + 2), position=(0, -0.3, 0), color=color.dark_gray, collider='box')  # ground slab bigger than board for the walls
+        ...
+```
+
+Hmm, let's structure:
+
+- `ground`: cube scale (GRID_SIZE+2, 1, GRID_SIZE+2) at y=-0.5 → top at y=0. Color dark green.
+- Walls: 4 cubes around perimeter: at x = ±(HALF+1), z from -HALF-1.. etc. Height 1, y=0.5.
+- Tiles: 400 flattened cubes at y=0.02? Might z-fight with ground top at y=0. Put tiles at y = 0.01 with height 0.05 → top 0.035. Fine, ground top at 0. Tiles scale (0.96, 0.05, 0.96), position y=0.03.
+
+Snake cubes at y=0.5, scale 0.9 maybe.
+
+Food cube scale 0.7, y=0.5 with bob.
+
+Let me write the code now.
+
+```python
+class Food(Entity):
+    def __init__(self, position):
+        super().__init__(model='cube', scale=0.7, color=color.red, position=position)
+```
+
+Game class:
+
+```python
+class SnakeGame:
+    def __init__(self):
+        self.build_board()
+        self.ui()
+        self.reset()
+
+    def build_board(self):
+        # ground
+        Entity(model='cube', scale=(GRID_SIZE+2, 1, GRID_SIZE+2), y=-0.5, color=color.rgb(30, 60, 40))
+        # checker tiles
+        for x in range(GRID_SIZE):
+            for z in range(GRID_SIZE):
+                c = color.rgb(60,120,70) if (x+z) % 2 == 0 else color.rgb(48,100,58)
+                Entity(model='cube', scale=(0.96, 0.06, 0.96), position=(cell_pos(x,z)[0], 0.03, cell_pos(x,z)[2]), color=c)
+        # walls
+        wall_color = color.rgb(200,200,210)
+        ...
+```
+
+Walls: 
+- left: Entity(model='cube', scale=(1,1,GRID_SIZE+2), position=(-(HALF+1), 0.5, 0))
+- right: mirrored
+- far (z=+HALF+1): scale=(GRID_SIZE+2,1,1) position=(0,0.5,HALF+1)... but corners overlap; fine.
+
+Wait, board cells span from -HALF to +HALF (i.e., -9.5..9.5), so cell centers occupy -10..10. Wall at x = -(HALF+1) = -10.5 with width 1 spans -11..-10. Good.
+
+Ground: scale (GRID_SIZE+2=22, 1, 22) spans -11..11. Good.
+
+Snake segment entities list.
+
+reset():
+```python
+    def reset(self):
+        for e in self.snake_entities:
+            destroy(e)
+        self.snake_entities = []
+        self.body = [(GRID_SIZE//2, GRID_SIZE//2), (GRID_SIZE//2 - 1, GRID_SIZE//2), (GRID_SIZE//2-2, GRID_SIZE//2)]
+        self.direction = (1, 0)
+        self.pending = (1, 0)
+        self.score = 0
+        self.step_time = BASE_SPEED
+        self.timer = 0.0
+        self.alive = True
+        self.spawn_food()
+        self.update_snake_visuals()
+        self.game_over_text.enabled = False
+        self.snake_color green...
+```
+
+Wait, initial snake at center row z=10, head at (10,10)? head index 0 = (10,10); body extends to left: (9,10),(8,10). Direction (1,0) = +x. Good, moving right.
+
+Hmm careful: with GRID 20, center = 9 or 10. Use start = GRID_SIZE//2 = 10. head (10,10) → world x=0.5, z=0.5. Fine.
+
+spawn_food(): choose random free cell:
+```python
+free = [(x,z) for x in range(GRID_SIZE) for z in range(GRID_SIZE) if (x,z) not in self.occupied]
+```
+Use a set for occupancy: `self.occupied = set(self.body)`.
+
+If no free cells → win (snake fills board) → game over with "You win".
+
+step():
+```python
+    def step(self):
+        self.direction = self.pending
+        hx, hz = self.body[0]
+        nx, nz = hx + self.direction[0], hz + self.direction[1]
+        if not (0 <= nx < GRID_SIZE and 0 <= nz < GRID_SIZE):
+            self.die(); return
+        new = (nx, nz)
+        # tail will move away unless we eat; classic: collision with tail cell is fine if tail moves. Simplify: check against body excluding last if not eating.
+        eating = (new == self.food.position_cell)
+        body_to_check = self.body if eating else self.body[:-1]
+        if new in body_to_check:
+            self.die(); return
+        self.body.insert(0, new)
+        if eating:
+            self.score += 1
+            self.step_time = max(MIN_SPEED, BASE_SPEED - self.score*0.006)
+            self.spawn_food()
+        else:
+            self.body.pop()
+        self.update_visuals()
+```
+
+update_visuals: ensure len(snake_entities) == len(body); create missing; set positions & colors (head darker/brighter).
+
+Food entity position: set to cell position; store `self.food_cell`.
+
+Food bobbing: animate in `update()`: food.rotation_y += 90*dt; food.y = 0.6 + sin(...)*0.1.
+
+die(): alive=False; show game over text; tint snake red.
+
+Update:
+```python
+def update():
+    game.update()
+
+class SnakeGame:
+    def update(self):
+        if self.alive:
+            d = self.get_input_dir()
+            if d: self.set_pending(d)
+            self.timer += time.dt
+            if self.timer >= self.step_time:
+                self.timer = 0
+                self.step()
+        else:
+            if held_keys['r']:
+                self.reset()
+        # food animation
+        ...
+```
+
+Wait, when dead, 'r' restart. Also allow R during play to restart? Requirement says R to restart on game over. I'll allow R anytime (nice) — but that might surprise. I'll allow R only when dead... Let's allow R anytime; simpler and harmless? Might be accidental. I'll allow when dead only. Hmm, "with R to restart" — I'll support R when dead, and also mention in instructions text.
+
+Also add instruction text: "Arrows/WASD to move · R to restart".
+
+Speed: BASE_SPEED = 0.22, decrement 0.006 per food, MIN 0.07. After 25 foods → 0.07. Fine.
+
+Let's also add a small camera-independent "smooth" feel: interpolate snake cube positions between steps. Let's implement lerp: store previous body and target; interpolate positions with t = timer/step_time. This gives smooth motion. Implementation: each segment entity has `prev_world` and `target_world`; each frame set position = lerp. That requires entity lists aligned. Doable:
+
+```python
+    def update_visuals(self, t=0):
+        n = len(self.body)
+        # create entities as needed
+        while len(self.snake_entities) < n: create
+        # remove extra
+        while len(self.snake_entities) > n: destroy last
+        for i, cell in enumerate(self.body):
+            target = Vector3(cell_pos(*cell))
+            ent = self.snake_entities[i]
+            if t is None or self.snap: ent.position = target
+            else: ent.position = Vector3.lerp(ent.position, target, ...)
+```
+Simplest smoothing: each frame, `ent.position = Vector3.moveTowards(ent.position, target, speed*dt)` where speed = 1/step_time cells per second. Since cell distance = 1 unit and step_time seconds, speed = CELL/step_time. Use:
+
+```python
+speed = CELL / self.step_time
+for i, cell in enumerate(self.body):
+    target = vec3(cell_pos(*cell))
+    ent.position = Vector3.moveTowards(ent.position, target, speed*time.dt)
+```
+Hmm but the body list changes at step time; entities are index-aligned, so entity i tracks body[i]. When the snake grows, a new entity is created at the tail position (should appear at the previous tail position then move). It works: new entity created at position of the last body cell. Actually when eating, we insert head at index 0 and don't pop, so body grows by 1 at front; entity indices shift meaning: entity 0 corresponds to new head... The old entity 0 was the head; now body[0] is new head, and entity 0 must move to the new head position. Entity i was at old body[i] = new body[i+1]. So entity 0 needs to jump/move to the new head — but new head is adjacent to old head, so it's a 1-unit move; with moveTowards it takes one step time — fine, it'll smoothly move. Meanwhile entity 1 (old head) moves toward body[1] = old head position → stays. Effect: the snake appears to lag... hmm, with index alignment: entity i tracks body[i]; the visual result is the whole snake shifts by one segment each step, smoothly interpolating. Actually the segments are all moving one cell each step (the head moves forward, and each segment moves to where the previous one was). With moveTowards at constant speed, each entity smoothly travels 1 unit per step. So visually the snake looks like a chain of cubes gliding. 
+
+But at the exact moment of a step, entity positions get new targets — they smoothly move. Good. There's a subtlety: after the food is eaten and body grows, entity count increases by 1; the new entity is appended at the end (tail) and its target is body[-1] = old tail; so create it at old tail position. Let me handle creation: create entity at position vec3(cell_pos(*self.body[-1])). Fine.
+
+Also on death, stop movement but leave entities.
+
+This is fine. But there's a risk: at very fast step times with big dt... fine.
+
+Hmm, one issue: moveTowards with speed = 1/step_time; but after a step, the timer resets to 0, so remaining time in the step is step_time; the entity needs step_time seconds to travel 1 unit at that speed. Good.
+
+Also, food bobbing and rotation.
+
+Let's also make the head slightly bigger or different color: head color = bright green, body = teal gradient.
+
+Add `color` param on Entity: `Entity(color=...)`.
+
+Let me also handle window title update with score? Optional.
+
+Now the UI text code:
+
+```python
+def make_ui():
+    self.score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2, color=color.white)
+```
+Use try/except for parent:
+
+```python
+ui_parent = getattr(camera, 'ui', None)
+if ui_parent is None:
+    ui_parent = getattr(scene, 'ui', None)
+```
+If both None → use camera as parent with a world offset? Let's implement:
+
+```python
+try:
+    parent = camera.ui
+except AttributeError:
+    parent = scene.ui
+self.score_text = Text(text=..., parent=parent, position=(-0.85, 0.45), scale=2, color=color.white)
+```
+Hmm, but if camera.ui doesn't exist and scene.ui does, then... Actually, wait. If Text's default parent already yields normalized coordinates (as tutorials suggest), then maybe I should just NOT specify parent and let Text use its default. That's the safest! Because whatever the default is, tutorial positions like (-0.85, 0.45) work with it.
+
+Yes! That's the best approach: create `Text(text='Score: 0', position=(-0.85, 0.45), scale=2)` without specifying parent, relying on Ursina's default. But if the default parent is `scene` (world), position (-0.85, 0.45, 0) would place it at world origin-ish — visible but weird (facing +z, behind... camera at -z looks toward +z so it'd see the back face). Risky too.
+
+Hmm. Combine: try parent=camera.ui; except → default (no parent specified). Let's write:
+
+```python
+def _make_text(**kwargs):
+    try:
+        return Text(parent=camera.ui, **kwargs)
+    except AttributeError:
+        return Text(**kwargs)
+```
+But `camera.ui` attribute access raising AttributeError only if it doesn't exist; accessing a component property might raise something else. Wrap in broad try/except Exception. Good enough.
+
+Hmm, but if `camera.ui` exists but Text default parent differs... it doesn't matter much; camera.ui is presumably the UI canvas.
+
+Actually, you know what? I just realized there might be an even safer approach for the score: use `scene.ui`? Eh, let's do the try/except chain.
+
+Let me write final code.
+
+```python
+from ursina import *
+import random
+import math
+
+GRID_SIZE = 20
+CELL = 1.0
+HALF = (GRID_SIZE - 1) / 2.0
+
+BASE_STEP_TIME = 0.22
+MIN_STEP_TIME = 0.07
+STEP_DECREASE = 0.006
+
+def cell_to_world(cx, cz):
+    return ((cx - HALF) * CELL, 0.5, (cz - HALF) * CELL)
+
+def ui_text(text, **kwargs):
+    try:
+        return Text(text=text, parent=camera.ui, **kwargs)
+    except AttributeError:
+        try:
+            return Text(text=text, parent=scene.ui, **kwargs)
+        except AttributeError:
+            return Text(text=text, **kwargs)
+```
+
+Hmm, `scene` global exists in ursina. OK.
+
+Now Snake3D class:
+
+```python
+class Board(Entity):
+    def __init__(self):
+        super().__init__()
+        Entity(parent=self, model='cube', scale=(GRID_SIZE+2, 1, GRID_SIZE+2), y=-0.5, color=color.rgb(25, 45, 30))
+        for x in range(GRID_SIZE):
+            for z in range(GRID_SIZE):
+                shade = 0 if (x + z) % 2 == 0 else 1
+                c = color.rgb(58, 120, 66) if shade == 0 else color.rgb(45, 98, 53)
+                Entity(parent=self, model='cube', scale=(0.98, 0.08, 0.98), position=(cell_to_world(x, z)[0], 0.04, cell_to_world(x,z)[2]), color=c)
+        wall = color.rgb(180, 190, 200)
+        Entity(parent=self, model='cube', scale=(1, 1, GRID_SIZE+2), position=(-(HALF+1), 0.5, 0), color=wall)
+        Entity(parent=self, model='cube', scale=(1, 1, GRID_SIZE+2), position=(HALF+1, 0.5, 0), color=wall)
+        Entity(parent=self, model='cube', scale=(GRID_SIZE, 1, 1), position=(0, 0.5, -(HALF+1)), color=wall)
+        Entity(parent=self, model='cube', scale=(GRID_SIZE, 1, 1), position=(0, 0.5, HALF+1), color=wall)
+```
+
+Note: parent=board Entity means positions relative to board at origin — fine.
+
+Hmm, 400 tile entities + others: OK.
+
+Snake class:
+
+```python
+class Snake:
+    def __init__(self, parent):
+        self.parent = parent
+        self.entities = []
+        self.body = []
+        self.direction = (1, 0)
+        self.pending_direction = (1, 0)
+```
+
+Maybe simpler to keep everything in one Game class. Let's do a Game class managing everything. I'll write clean code.
+
+```python
+class SnakeGame:
+    def __init__(self):
+        self.board = Board()
+        self.food = Entity(model='cube', scale=0.75, color=color.red, rotation=(0,45,0))
+        self.segments = []
+        self.body = []
+        self.score = 0
+        self.step_time = BASE_STEP_TIME
+        self.timer = 0.0
+        self.alive = True
+        self.food_cell = (0, 0)
+        self.score_text = ui_text('Score: 0', position=(-0.85, 0.45), scale=2, color=color.white)
+        self.hint_text = ui_text('Arrows / WASD to move', position=(-0.85, 0.38), scale=1.2, color=color.gray)  # maybe origin
+        self.game_over_text = ui_text('GAME OVER\nPress R to restart', position=(0, 0), scale=2.5, color=color.red, origin=(0,0))
+        self.game_over_text.enabled = False
+        self.reset()
+```
+
+Hmm, Text with '\n' multi-line: Ursina Text supports newlines? Probably. Keep two lines maybe risky; use single line: 'GAME OVER — press R to restart'. Use simple ASCII.
+
+Reset:
+```python
+    def reset(self):
+        for e in self.segments:
+            destroy(e)
+        self.segments = []
+        start = GRID_SIZE // 2
+        self.body = [(start, start), (start-1, start), (start-2, start)]
+        self.direction = (1, 0)
+        self.pending_direction = (1, 0)
+        self.score = 0
+        self.step_time = BASE_STEP_TIME
+        self.timer = 0.0
+        self.alive = True
+        self.food.enabled = True
+        self.spawn_food()
+        self.sync_segments(snap=True)
+        self.score_text.text = 'Score: 0'
+        self.game_over_text.enabled = False
+        for e in self.segments:
+            e.color = color.green
+```
+Hmm, head color: set after sync: segments[0].color = bright.
+
+spawn_food:
+```python
+    def spawn_food(self):
+        occupied = set(self.body)
+        free = [(x, z) for x in range(GRID_SIZE) for z in range(GRID_SIZE) if (x, z) not in occupied]
+        if not free:
+            self.win()
+            return
+        self.food_cell = random.choice(free)
+        self.food.position = cell_to_world(*self.food_cell)  # with y bob handled in update
+        self.food.enabled = True
+```
+
+Wait, food y animation: I'll set food.position = (x, 0.6+bob, z) in update; store base.
+
+Let me store `self.food_base = Vector3(...)` and in update set `self.food.position = self.food_base + Vector3(0, math.sin(time.time()*3)*0.12, 0)` and rotate.
+
+sync_segments(snap=False):
+```python
+    def sync_segments(self, snap=False):
+        n = len(self.body)
+        while len(self.segments) > n:
+            destroy(self.segments.pop())
+        while len(self.segments) < n:
+            e = Entity(model='cube', scale=0.9, color=color.green)
+            e.position = cell_to_world(*self.body[-1])
+            self.segments.append(e)
+        # update targets/colors
+        for i, e in enumerate(self.segments):
+            target = Vector3(cell_to_world(*self.body[i]))
+            if snap:
+                e.position = target
+            else:
+                speed = CELL / max(self.step_time, 0.0001)
+                e.position = Vector3.moveTowards(e.position, target, speed * time.dt)
+            # color
+            if i == 0:
+                e.color = color.lime if self.alive else color.red
+            else:
+                e.color = color.lerp(color.green, color.teal, min(1.0, i / max(1, n))) if self.alive else color.maroon
+            e.rotation_y = 0
+```
+Hmm color.lerp exists in ursina (color.lerp(a,b,t)). Yes, `color.lerp` exists.
+
+Careful: `color.lime` exists. `color.teal` exists. `color.maroon` exists. OK.
+
+update():
+```python
+    def update(self):
+        if self.alive:
+            d = self.read_input()
+            if d is not None:
+                self.set_direction(d)
+            self.timer += time.dt
+            if self.timer >= self.step_time:
+                self.timer = 0.0
+                self.step()
+            self.sync_segments()
+        else:
+            self.sync_segments()  # keep colors; no movement (targets unchanged) - fine
+            if held_keys['r']:
+                self.reset()
+        # food animation
+        self.food.rotation_y += 120 * time.dt
+        self.food.position = self.food_base + Vector3(0, math.sin(time.time() * 3.0) * 0.12, 0)
+        if not self.alive:
+            self.game_over_text.enabled = True
+```
+Careful with food_base being None when food disabled. On death, keep food visible. Fine.
+
+read_input as described.
+
+set_direction:
+```python
+    def set_direction(self, d):
+        cur = self.direction
+        if (d[0] == -cur[0] and d[1] == -cur[1]):
+            return
+        # also prevent reversing relative to pending (double turn)
+        pend = self.pending_direction
+        if d[0] == -pend[0] and d[1] == -pend[1]:
+            return
+        self.pending_direction = d
+```
+
+step():
+```python
+    def step(self):
+        self.direction = self.pending_direction
+        hx, hz = self.body[0]
+        nx, nz = hx + self.direction[0], hz + self.direction[1]
+        if not (0 <= nx < GRID_SIZE and 0 <= nz < GRID_SIZE):
+            self.die()
+            return
+        eating = (nx, nz) == self.food_cell
+        check = self.body if eating else self.body[:-1]
+        if (nx, nz) in check:
+            self.die()
+            return
+        self.body.insert(0, (nx, nz))
+        if eating:
+            self.score += 1
+            self.score_text.text = f'Score: {self.score}'
+            self.step_time = max(MIN_STEP_TIME, BASE_STEP_TIME - self.score * STEP_DECREASE)
+            self.spawn_food()
+        else:
+            self.body.pop()
+```
+
+die():
+```python
+    def die(self):
+        self.alive = False
+        self.game_over_text.enabled = True
+        for i, e in enumerate(self.segments):
+            e.color = color.lerp(color.red, color.maroon, i/max(1,len(self.segments)))
+```
+Hmm, we should also freeze movement; sync still lerps positions toward body targets which haven't changed → no motion. Good.
+
+win(): similar to die with a win message. Add `self.win_text`? Let's just reuse game_over_text with different message: set text 'You Win! Press R to restart'.
+
+Also need `self.food.enabled = False` when winning (no free cells).
+
+Now the global setup:
+
+```python
+def main():
+    app = Ursina(title='3D Snake', fullscreen=False, size=(1280, 720))
+    window.exit_button.visible = False
+    window.fps_counter.enabled = False
+    # camera
+    camera.position = (0, 20, -22)
+    camera.rotation = (45, 0, 0)
+    camera.fov = 60
+    # light
+    ...
+    game = SnakeGame()
+    def update():
+        game.update()
+    def input(key):
+        if key == 'escape':
+            application.quit()
+    app.run()
+```
+
+Wait: defining `update` inside main and assigning to global — Ursina uses the global `update` function. Inside a function, `def update()` creates a local name; Ursina looks up `ursina.update`? Actually Ursina's `app.run()` calls `update()` from the ursina module globals? Let me recall: In ursina.py, `def run(self)` → in the window render loop, it calls `globals()['update']`? Hmm. Ursina's update loop: `self.update()`? The pattern in ursina docs:
+
+```python
+from ursina import *
+app = Ursina()
+def update():
+    ...
+app.run()
+```
+Defining update at module level works. Inside a function, ursina wouldn't find it. To be safe, define update/input at module level, with a global `game` variable set in main. Or just write the whole thing at module level (simpler, typical for ursina single-file scripts). Let me structure:
+
+```python
+app = Ursina(...)
+game = SnakeGame()
+
+def update():
+    game.update()
+
+def input(key):
+    if key == 'escape':
+        application.quit()
+
+app.run()
+```
+
+That's the standard ursina single-file style. Good — top-level code, guarded by `if __name__ == '__main__':`? Top-level Ursina app creation inside a main() function is problematic due to global update lookup. I'll do top-level statements (no main guard), or define main() but assign globals:
+
+Simplest: top-level code. Fine.
+
+Also lighting: Ursina's default scene includes a directional light? I believe the default scene has a light (`scene.main_light`?). Ursina adds `DirectionalLight` by default? In ursina, `scene` has `light = DirectionalLight()`? I recall default scene has ambient light... To be safe, add a DirectionalLight:
+
+```python
+light = DirectionalLight()
+light.rotation = (50, -30, 0)
+```
+Hmm, adding another light might double-light. Ursina's default: I'm fairly sure there's a default `DirectionalLight` in the scene... Actually in ursina/entity.py scene has:
+```python
+self.light = DirectionalLight(rotation=(50,-30,0))  ?
+```
+Hmm. There's `scene.main_camera`... I'll just set ambient light instead: `scene.ambient_light = ...`? Hmm, Entity has properties. Safer: add a DirectionalLight pointing down-ish; if there's already one, extra lighting is acceptable (maybe a bit bright).
+
+Alternatively avoid lighting issues by using `Entity(color=...)` with unlit? Colors are lit. I'll add one DirectionalLight with rotation (45,-30,0) and it'll look fine. Risk of double lighting → too bright; use a slightly dimmer color. Actually, let me set the default light if it exists... `light = scene.light`? Hmm.
+
+I'll do:
+```python
+try:
+    dl = DirectionalLight()
+    dl.rotation = (60, -25, 0)
+except Exception:
+    pass
+```
+And keep colors moderately bright. Fine.
+
+Actually, I recall the Ursina default scene includes: `Entity(model='plane', ...)`? no. There is a default light: In ursina, the `scene` has a `DirectionalLight` created automatically?
+
+I have thought about this long enough; time to give my answer.
