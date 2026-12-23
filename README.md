@@ -100,9 +100,9 @@ against 5 of 60 on the NVFP4 pack ([19:32](docs/BENCHMARKS.md#2026-12-22-1932-on
 |---|---:|---:|---:|---:|
 | MATH-500, first 50 | 45 (5 of 5 starts) | 47–50 (5 starts) | 46 | 50 |
 | HumanEval, first 50 | 48 | 49 | 49 | 49 |
-| MATH-500, all 500 | in the queue | in the queue | 472 (94.4%) | **498 (99.6%)** |
-| HumanEval, all 164 | in the queue | in the queue | 152 (92.7%) | 153 and 158 |
-| AIME 2025, 30 hard problems | in the queue | in the queue | 12 | **29** |
+| MATH-500, all 500 | 462 (92.4%) | in the queue | 472 (94.4%) | **498 (99.6%)** |
+| HumanEval, all 164 | 148 (90.2%) | in the queue | 152 (92.7%) | 153 and 158 |
+| AIME 2025, 30 hard problems | 16 | in the queue | 12 | **29** |
 
 All on Basalt v0.10.0. The STQ 2.5 v3 pack is more compressed: its answers sit further from the full-precision model's (KLD 0.166 against
 0.072 for NVFP4), so the full sets decide whether that costs right answers. These sets are public and likely in the training data: they

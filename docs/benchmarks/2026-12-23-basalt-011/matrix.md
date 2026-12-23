@@ -61,3 +61,14 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.11.0-daily-3 | 135,184 | 6,726 | 6,758 | 20.1s |
 | stq25:long@v0.10.0-daily-3 | 32,971 | 6,159 | 6,197 | 5.4s |
 | stq25:long@v0.10.0-daily-3 | 135,184 | 6,693 | 6,718 | 20.2s |
+
+Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
+
+| Config | Reasoning | Set | right | accuracy | write tok/s | overall tok/s | tokens / answer (think) | hit max_tokens | failed |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| stq25:long@v0.11.0-evals-off | off | humaneval | 148/164 | 90.2% | 952 | 260 | 174 (0) | 0 | 0 |
+| stq25:long@v0.11.0-evals-off | off | math500 | 462/500 | 92.4% | 701 | 451 | 323 (0) | 9 | 0 |
+| stq25:long@v0.11.0-evals-off | off | aime25 | 16/30 | 53.3% | 674 | 579 | 1368 (0) | 1 | 0 |
+| stq25:long@v0.10.0-evals-off | off | humaneval | 148/164 | 90.2% | 963 | 264 | 174 (0) | 0 | 0 |
+| stq25:long@v0.10.0-evals-off | off | math500 | 462/500 | 92.4% | 681 | 441 | 323 (0) | 9 | 0 |
+| stq25:long@v0.10.0-evals-off | off | aime25 | 16/30 | 53.3% | 654 | 562 | 1368 (0) | 1 | 0 |
