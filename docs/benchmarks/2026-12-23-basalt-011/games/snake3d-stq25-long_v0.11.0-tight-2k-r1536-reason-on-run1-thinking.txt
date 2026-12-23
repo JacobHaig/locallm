@@ -1,0 +1,712 @@
+We need to write a 3D snake game using Ursina. Single file, playable.
+
+Let me think about Ursina API:
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController
+import random
+```
+
+Create app, WindowPanel or Text for score. Camera position looking down at angle. Grid 20x20. Cells from -10..9 or 0..19 offset.
+
+Snake movement step by step: use a clock/interval, or update loop with accumulator.
+
+Controls: arrow keys and WASD. Direction changes, no reversing.
+
+Food cube at random free cell. Snake grows. Game over on wall or self hit. R restarts. Score shown. Speed increases gradually.
+
+Let me write:
+
+```python
+from ursina import *
+from ursina.shaders import lit_with_shadows_shader
+import random
+
+GRID = 20
+CELL = 1
+
+class Snake3D:
+    ...
+```
+
+Simpler: write procedural.
+
+Camera: `camera.position = (0, 18, -18)` looking at origin — `camera.rotation = (30, 0, 0)` roughly. Let's set camera at (0, 20, -20) with rotation_x = 45. Actually board spans -10..10 in x and z. Let's use cell coords: x = (gx - GRID/2 + 0.5) * CELL, z = (gy - GRID/2 + 0.5)*CELL.
+
+Let me set camera position (0, 22, -14), rotation_x = 45. Fine.
+
+Board: ground plane 20x20 with texture? Use a `Entity` model='plane', scale=(20,1,20), color maybe. Add grid lines? Could add grid lines as entities but that's 40+ entities—fine, but simpler: use a ground with texture from ursina ('white_cube'?) Hmm. Ursina has built-in textures: 'white_cube', 'grid' maybe? There's `ursina.textures.grid`? Let me think: Ursina has built-in textures like 'white_cube', 'brick', 'grid'? Actually Ursina built-in textures include: 'background', 'white_cube', 'brick', 'grid_default'? I recall `texture = load_texture('white_cube')`. There's also `colors` dict.
+
+Safer: build grid lines manually with thin entities, or just use a colored plane plus border walls. I'll add grid lines programmatically using entities with model='cube', scale=(0.02, 0.01, 20) — that's 21+21 = 42 entities, acceptable. Actually let's do it to make it look nice.
+
+Also add walls around the border to make it visually clear.
+
+Movement: use `invoke.repeating` with a function that steps, but speed changes. Better: accumulate time in update:
+
+```python
+def update():
+    global acc
+    acc += time.dt
+    if acc >= step_delay:
+        acc = 0
+        step()
+```
+
+Speed increases: step_delay = max(0.06, base - score*0.008) or something.
+
+Input handling: in Ursina, key handling — use `held_keys` in update, or use `on_key_press`. Ursina's input: `held_keys` list. Arrow keys map to 'right arrow', 'left arrow', 'up arrow', 'down arrow'. WASD map to 'w','a','s','d'. We need to set direction relative to grid, and prevent reversing.
+
+Camera looking down along +z axis, so 'up arrow' = increase y grid... Let's define direction vector as (dx, dz) in grid coordinates.
+
+Let's set up: camera at (0, h, -d) looking toward +z. So screen-up = +z, screen-right = +x. Hmm, but with rotation_x=45 camera looks along direction rotated: forward = (0, sin(-45)?...). Let's think: default camera forward is +z in Ursina (camera looks along local +z). rotation_x = 45 tilts down. So world forward = (0, -sin(45), cos(45)) => moves toward +z and down. Good. So screen up ≈ +z, screen right = +x.
+
+So: up arrow -> dz = +1; down -> dz = -1; right -> dx=+1; left -> dx=-1.
+
+But since camera is fixed and the world axes are fixed, this works.
+
+Actually maybe nicer to keep the snake moving in world coordinates directly.
+
+Let me write the code.
+
+```python
+from ursina import *
+import random
+
+GRID_SIZE = 20
+CELL = 1.0
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+scene.background_color = color.gray  # or rgb
+```
+
+Ground:
+
+```python
+ground = Entity(model='plane', texture_scale=(GRID_SIZE, GRID_SIZE), scale=(GRID_SIZE, 1, GRID_SIZE), color=color.dark_gray, texture='white_cube')
+```
+
+Hmm, texture_scale with 'white_cube' will tile. Actually a plane with white_cube texture scaled 20x20 gives grid-ish look because of texture borders? Not really grid lines. Let's just do grid lines.
+
+Grid lines function:
+
+```python
+for i in range(GRID_SIZE + 1):
+    Entity(model='cube', scale=(0.03, 0.02, GRID_SIZE), position=(-GRID_SIZE/2 + i, 0.02, 0), color=color.gray)
+    Entity(model='cube', scale=(GRID_SIZE, 0.02, 0.03), position=(0, 0.02, -GRID_SIZE/2 + i), color=color.gray)
+```
+
+Wait plane centered at origin spans -10..10 in x and z. Cell centers: x = -GRID_SIZE/2 + gx + 0.5, z = -GRID_SIZE/2 + gy + 0.5. So lines at integers from -10 to 10.
+
+Walls:
+
+```python
+wall_mat = color.rgb(80,80,120)
+Entity(model='cube', scale=(GRID_SIZE+0.4, 1, 0.4), position=(0, 0.5, -GRID_SIZE/2 - 0.2), color=...)
+```
+etc. Actually walls should be at boundary; the collision is grid-based anyway.
+
+Snake body: list of entities. Head separate color.
+
+Food: cube with pulsing animation maybe (scale sine).
+
+Text: `Text(text='Score: 0', position=(-0.85, 0.45), scale=1.5)`. And a message text for game over: `Text(text=..., origin=(0,0), ...)` visible only when game over.
+
+Restart with R: reset state — remove entities, re-init.
+
+Let me write full code carefully.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = GRID / 2
+
+app = Ursina()
+window.title = '3D Snake — Ursina'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+scene.background_color = color.rgb(25, 28, 40)
+
+# ---- camera ----
+camera.position = (0, 20, -16)
+camera.rotation = (48, 0, 0)
+```
+
+Hmm, need to check camera view covers the board. Board is 20x20 centered at origin. Camera at y=20, z=-16, rotation_x=48. Distance from center ~ sqrt(400+256)=25.6. FOV default 90? Ursina default camera fov=90. Should be fine-ish. Let's compute: camera at (0,20,-16) looking down 48 degrees. The forward direction: (0, -sin48, cos48) = (0, -0.743, 0.669). Ray hits y=0 at t = 20/0.743 = 26.9, then z = -16 + 26.9*0.669 = 2.0. So it looks at (0, 0, 2) — center of board roughly (center is 0,0). Slight offset, ok. Let's tune: to look at origin, need z offset such that... let's pick position (0, 22, -20), rotation_x = 50. forward (0,-0.766,0.643). t=22/0.766=28.7, z=-20+18.5=-1.5. Good enough. Maybe (0, 22, -18), rot 52: forward (0,-0.788,0.616), t=27.9, z=-18+17.2=-0.8. Good.
+
+I'll use camera.position=(0, 22, -18), camera.rotation=(52,0,0). Hmm but does it see the whole board? With fov 90 vertical... at distance ~28, the vertical extent... The board's far edge at z=10 is 28 away-ish. Probably fine. Let's not overthink; maybe make camera fov 60 and position a bit further: (0, 26, -24), rotation 50. Eh.
+
+Let me just set camera.rotation_x = 45, position (0, 24, -20) and mention nothing. Fine.
+
+Actually, more robust: use `Entity()` camera parent? Let's keep simple.
+
+Now main code:
+
+```python
+score_text = Text(text='Score: 0', position=(-0.86, 0.45), scale=1.6, color=color.white)
+speed_text = Text(text='', position=(-0.86, 0.40), scale=1.0, color=color.gold)
+msg_text = Text(text='', position=(0,0), origin=(0,0), scale=2.4, color=color.orange)
+help_text = Text(text='Arrows / WASD to steer   •   R to restart', position=(0,-0.46), origin=(0,0), scale=1.0, color=color.gray)
+```
+
+Game state:
+
+```python
+class Game:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        for e in self.entities:
+            destroy(e)
+        self.entities = []
+        self.cells = [(GRID//2 - i, GRID//2) for i in range(3)]  # head first? 
+```
+
+Let's define snake as list of grid coords, index 0 = head. Start: head at (10,10), body (9,10), (8,10). Direction = (1,0) moving +x.
+
+Entities: for head, a cube with color green bright; body darker.
+
+Let me create entities list where entities[0] is head.
+
+```python
+    def spawn_food(self):
+        free = [(x,y) for x in range(GRID) for y in range(GRID) if (x,y) not in self.cells]
+        if not free:
+            self.win()
+            return
+        self.food_cell = random.choice(free)
+        self.food = Entity(model='cube', scale=0.8, position=self.cell_pos(self.food_cell)+vec3(0,0.5,0), color=color.red, texture='white_cube')
+```
+
+Wait, position y: cube center at 0.5 so it sits on the ground.
+
+cell_pos(cell) -> Vec3(-HALF + cell[0] + 0.5, 0.5, -HALF + cell[1] + 0.5).
+
+Step:
+
+```python
+    def step(self):
+        if self.dead: return
+        dx, dy = self.dir
+        hx, hy = self.cells[0]
+        nx, ny = hx+dx, hy+dy
+        if not (0 <= nx < GRID and 0 <= ny < GRID) or self.is_body(nx,ny):
+            self.die()
+            return
+        grow = (nx, ny) == self.food_cell
+        new_cell = (nx, ny)
+        # move entities
+        ...
+```
+
+Collision check for self: The tail moves away unless growing, so if not growing, the tail cell is free. Simplest: check collision against cells excluding the last one if not growing. But we know grow after computing food. Let's do:
+
+```python
+body_to_check = self.cells if grow else self.cells[:-1]
+if (nx,ny) in body_to_check: die
+```
+
+Then:
+- If grow: keep all entities, prepend new head entity, shift colors? Easier: rebuild colors each step. Actually simplest approach: keep a list of entities representing segments; on move, create new head entity at new position, and if not growing, destroy the tail entity. That's clean.
+
+Wait but the entity positions: head entity moves? Simpler: each step, spawn a new entity for the new head position, and remove the tail entity (if not growing). Then the visual is a chain of cubes. That works well.
+
+Head color: make the newest entity brighter (color green) and mark it as head. Let's track: entities list of dicts? Let's just keep list `self.segs` of entities, each with color. On step:
+
+```python
+new_seg = Entity(model='cube', scale=0.9, position=pos, color=color.green, texture='white_cube')
+self.segs.insert(0, new_seg)
+# recolor
+for i, s in enumerate(self.segs):
+    s.color = head_color if i==0 else body_color
+if not grow:
+    destroy(self.segs.pop())
+```
+
+Recoloring 20+ entities per step is cheap. Alternatively keep just old head color change. Fine.
+
+Also add slight y bob? Not necessary.
+
+Also, food pulse animation: in update, food.scale = 0.7 + 0.15*sin(time.time()*5). Also rotate.
+
+Game over: dead = True, show message "GAME OVER — Score X. Press R". Also make snake turn red maybe.
+
+R key restart: in `input` function or `key_hold`. Ursina: `def input(key): if key == 'r': game.reset()`. Also maybe 'return'.
+
+Also Esc to quit — default handled? Ursina default input handles escape? I think window.close on escape isn't default... Actually Ursina's default `input` handles 'escape' -> window.close? Hmm, I recall in Ursina examples, you write `def input(key): if key == 'escape': quit()`. Let's add it.
+
+Direction handling: buffer of pending direction to avoid multiple turns within one step reversing into itself. Use `self.pending_dir` set from input, applied at step start, with check that it's not opposite of current dir.
+
+Let's implement:
+
+```python
+def key_directions():
+    ...
+```
+
+In update():
+
+```python
+def update():
+    # steering
+    if 'right arrow' in held_keys or 'd' in held_keys: game.try_turn((1,0))
+    ...
+```
+
+But held_keys with 'd' also triggers if typing... fine.
+
+try_turn: new dir must not be reverse of current dir (self.dir). But with buffering, if you press right then up quickly within one step, the second check should be against the pending dir. Let's check against pending dir:
+
+```python
+def try_turn(self, d):
+    cur = self.pending_dir
+    if (d[0] == -cur[0] and d[1] == -cur[1]): return
+    if d == cur: return
+    self.pending_dir = d
+```
+
+And at step start: self.dir = self.pending_dir. Hmm but then the reversal check should compare with current dir too. Since pending can only be set to non-reverse of pending, and pending equals dir after step, it's fine (except within a single step: dir=(1,0), pending=(1,0), press up -> pending=(0,1), press down -> reverse of pending, blocked. Good.)
+
+Speed: base delay 0.22 s, decreasing by 0.008 per food, min 0.07.
+
+```python
+@property
+def delay(self):
+    return max(0.07, 0.22 - 0.008 * self.score)
+```
+
+Accumulator in update.
+
+Also nice: camera slight follow? Keep static.
+
+Let me also add lighting: `DirectionalLight()` and shadows might slow. Use `scene.shader = lit_with_shadows_shader`? That requires importing. Simpler: use unlit default and just colors — cubes default shader is 'lite_shaders'? In Ursina, default shader for entities is 'lit' I think; entities with a DirectionalLight look shaded. Default scene has no light unless you add one. Ursina's default materials use the "lite" shader which works with directional light. Without light, colors still show (maybe as full color). I'll add a DirectionalLight and enable shadows maybe. Let's add:
+
+```python
+sun = DirectionalLight()
+sun.rotation = (50, -30, 0)
+```
+And set `scene.shader = lit_with_shadows_shader` with `DirectionalLight(shadows=True)`. Shadows require importing from ursina.shaders import lit_with_shadows_shader. That's fine, adds nice look. But shadow maps might slow slightly; grid of 400 cells is fine.
+
+Hmm, but the entities created with default material: they use scene shader. Should be fine.
+
+I'll keep it simple: add DirectionalLight(shadows=True) and scene.shader = lit_with_shadows_shader. Risk: `lit_with_shadows_shader` import name — yes, `from ursina.shaders import lit_with_shadows_shader` exists in Ursina. Also `basic_lighting_shader`, `lit_with_shadows_shader`. Good.
+
+Actually to reduce risk, I could avoid shaders entirely and just use DirectionalLight without shadows. Default scene shader is 'lite_shader'? In Ursina, `Entity` default shader is `ursina.shaders.lite_shader` I believe. And DirectionalLight works with the 'lite' shader by default. Shadows off. That's safe. Let's do that — plain colors with lighting.
+
+Hmm, actually to keep colors vivid and predictable, maybe just skip the light and use flat colors. Cubes will look flat-shaded per-face? Without normals-based lighting, a cube might appear uniform color which looks flat but fine. With a light it looks better. I'll include a DirectionalLight (no shadows) — safe.
+
+Also, add `sky` maybe. Keep simple.
+
+Let me write the final code.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = GRID / 2.0
+
+app = Ursina()
+window.title = '3D Snake'
+window.borderless = False
+window.exit_button.visible = False
+window.fps_counter.enabled = True   # maybe keep, or disable
+scene.background_color = color.rgb(20, 24, 34)
+
+camera.position = (0, 24, -21)
+camera.rotation = (50, 0, 0)
+camera.fov = 60
+```
+
+Check FOV 60 at distance: camera (0,24,-21), rot 50: forward (0,-0.766,0.643); t=24/0.766=31.3; z=-21+20.1=-0.9 → looks near origin. Vertical fov 60 → half 30 degrees. The board extends from z=-10 (near edge) to z=10. Distance from camera to near edge center (0,0,-10): sqrt(576+121)=26.4; direction to it: (0,-24,11)/norm → angle relative to forward... Let's compute angle between forward f=(0,-0.766,0.643) and vector to near edge v=(0,-24,11)/26.4=(0,-0.909,0.417). dot = 0.696+0.268=0.964 → angle 15.4°. Fine, within 30°. Far edge (0,0,10): v=(0,-24,31)/39.1=(0,-0.614,0.793); dot=0.470+0.510=0.980 → 11.5°. Good, whole board visible vertically. Horizontally: fov 60 vertical, aspect ~16/9 → horizontal half-angle ~ atan(tan(30)*1.777)= atan(1.026)=45.7°. Corner (10,0,10) from camera: v=(10,-24,31) norm=40.2 → (0.249,-0.597,0.771); dot with f = 0.457+0.496=0.953 → 17.6°, but the horizontal component: need to project. It's within. Fine.
+
+Let's set fov = 60, position (0,24,-21), rotation (50,0,0). Good.
+
+Now writing Game class.
+
+Also, we should handle window resize: `Text` anchored positions fine.
+
+Also handle: on game over, freeze. And R restarts.
+
+Let me write the whole file.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = GRID / 2.0
+START_LEN = 4
+BASE_DELAY = 0.22
+MIN_DELAY = 0.07
+SPEEDUP_PER_FOOD = 0.008
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+scene.background_color = color.rgb(18, 22, 34)
+
+camera.position = (0, 24, -21)
+camera.rotation = (50, 0, 0)
+camera.fov = 60
+
+light = DirectionalLight()
+light.rotation = (55, -25, 0)
+
+# --- board ---
+def build_board():
+    board = Entity(model='plane', scale=(GRID, 1, GRID), texture='white_cube',
+                   color=color.rgb(60, 90, 60), double_sided=True)
+    line_color = color.rgb(90, 130, 95)
+    for i in range(GRID + 1):
+        Entity(model='cube', scale=(0.04, 0.02, GRID), position=(-HALF + i, 0.01, 0), color=line_color)
+        Entity(model='cube', scale=(GRID, 0.02, 0.04), position=(0, 0.01, -HALF + i), color=line_color)
+    wall = color.rgb(120, 130, 160)
+    h = 1.2
+    Entity(model='cube', scale=(GRID + 0.8, h, 0.4), position=(0, h/2, -HALF - 0.2), color=wall)
+    Entity(model='cube', scale=(GRID + 0.8, h, 0.4), position=(0, h/2,  HALF + 0.2), color=wall)
+    Entity(model='cube', scale=(0.4, h, GRID + 0.8), position=(-HALF - 0.2, h/2, 0), color=wall)
+    Entity(model='cube', scale=(0.4, h, GRID + 0.8), position=( HALF + 0.2, h/2, 0), color=wall)
+
+build_board()
+```
+
+Note: `Entity(model='plane', ...)` — plane is double sided? Setting `double_sided=True` works.
+
+UI:
+
+```python
+score_text = Text(text='Score: 0', position=(-0.87, 0.45), scale=1.5, color=color.white)
+speed_text = Text(text='Speed: 1.0x', position=(-0.87, 0.40), scale=1.0, color=color.gold)
+help_text = Text(text='Arrows / WASD to turn     •     R to restart     •     ESC to quit', position=(0, -0.45), origin=(0,0), scale=1.0, color=color.gray)
+message = Text(text='', position=(0, 0.05), origin=(0,0), scale=2.2, color=color.orange)
+```
+
+Hmm scale 2.2 for text may be big; use 1.8? Ursina Text scale 1 is default size on screen; scale 2 is fairly large but ok. Let's use 1.6 for message.
+
+Game class:
+
+```python
+class SnakeGame:
+    def __init__(self):
+        self.acc = 0.0
+        self.reset()
+
+    def reset(self):
+        self.clear()
+        self.score = 0
+        self.dead = False
+        self.won = False
+        self.cells = []
+        mid = GRID // 2
+        for i in range(START_LEN):
+            self.cells.append((mid - i, mid))
+        self.dir = (1, 0)
+        self.pending = (1, 0)
+        self.segs = []
+        for idx, c in enumerate(self.cells):
+            self.segs.append(self.make_seg(c, head=(idx == 0)))
+        self.spawn_food()
+        self.acc = 0.0
+        score_text.text = f'Score: {self.score}'
+        speed_text.text = f'Speed: {self.speed_multiplier():.1f}x'
+        message.text = ''
+```
+
+make_seg(cell, head): position y = 0.5 (cube scale 0.9 centered at 0.5 sits on ground at y=0.05). Let's use scale 0.9 and y=0.5. Actually cube centered at 0.5 with half-size 0.45 → bottom at 0.05. Fine.
+
+Colors: head color.rgb(120, 255, 120)? Body gradient: alternate stripes? Let's do body color varying: `color.lerp(color.green, color.dark_green, i/len)`. Simpler: head bright green, body green with slight darkening based on index. I'll do:
+
+```python
+def seg_color(i, n):
+    if i == 0: return color.rgb(180, 255, 120)
+    t = i / max(1, n)
+    return color.lerp(color.rgb(60, 200, 90), color.rgb(20, 110, 60), t)
+```
+
+Recolor each step.
+
+Now step logic:
+
+```python
+    def delay(self):
+        return max(MIN_DELAY, BASE_DELAY - SPEEDUP_PER_FOOD * self.score)
+```
+
+update:
+
+```python
+def update(self):
+    # steering
+    if 'right arrow' in held_keys or 'd' in held_keys: game.turn((1, 0))
+    elif 'left arrow' in held_keys or 'a' in held_keys: game.turn((-1, 0))
+    elif 'up arrow' in held_keys or 'w' in held_keys: game.turn((0, 1))
+    elif 'down arrow' in held_keys or 's' in held_keys: game.turn((0, -1))
+
+    if game.food:
+        game.food.rotation_y += time.dt * 90
+        s = 0.75 + 0.12 * math.sin(time.time() * 6)
+        game.food.scale = (s, s, s)
+
+    if game.dead:
+        return
+    game.acc += time.dt
+    if game.acc >= game.delay():
+        game.acc = 0
+        game.step()
+```
+
+Need `import math`.
+
+Food scale: food entity scale set as scalar → scale becomes (s,s,s). Fine.
+
+Now the step:
+
+```python
+    def step(self):
+        self.dir = self.pending
+        hx, hy = self.cells[0]
+        dx, dy = self.dir
+        nx, ny = hx + dx, hy + dy
+        if nx < 0 or ny < 0 or nx >= GRID or ny >= GRID:
+            self.die('Crashed into the wall!')
+            return
+        grow = (nx, ny) == self.food_cell
+        body = self.cells if grow else self.cells[:-1]
+        if (nx, ny) in body:
+            self.die('Bited yourself!')
+            return
+        self.cells.insert(0, (nx, ny))
+        seg = self.make_seg((nx, ny), head=True)
+        self.segs.insert(0, seg)
+        if grow:
+            self.score += 1
+            score_text.text = f'Score: {self.score}'
+            speed_text.text = f'Speed: {self.speed_mult():.2f}x'
+            destroy(self.food)
+            self.food = None
+            self.spawn_food()
+        else:
+            self.segs.pop()
+        self.recolor()
+```
+
+Wait: when grow, the new head is inserted at index 0 and the old head keeps its position (previous cell) — correct, snake grows by one.
+
+recolor: set colors for all segments.
+
+Hmm careful: `self.cells.insert(0, ...)` and `self.segs.insert(0, seg)` consistent.
+
+die(msg):
+
+```python
+    def die(self, msg):
+        self.dead = True
+        for s in self.segs:
+            s.color = color.rgb(220, 70, 70)
+        message.text = f'GAME OVER — {msg}\nScore: {self.score}\n\nPress R to restart'
+```
+
+Multi-line text in Ursina: Text supports newlines? I think Ursina's Text supports `\n`. Yes, it handles multiline. Good.
+
+win: if no free cells → message 'YOU WIN'.
+
+clear(): destroy all segs, food.
+
+```python
+    def clear(self):
+        for s in self.segs: destroy(s)
+        self.segs = []
+        if self.food: destroy(self.food); self.food = None
+```
+
+Careful in reset: self.segs may not exist on first call → set self.segs=[] and self.food=None at start of reset before clear. Let's do:
+
+```python
+def reset(self):
+    if hasattr(self, 'segs'): self.clear()
+```
+
+Or initialize `self.segs = []`, `self.food = None` in `__init__` before reset. Then reset calls clear which handles empty lists. But careful: `self.food` referenced in clear → need it defined. I'll define in __init__.
+
+Also on restart, we should reset acc, dead, message.
+
+Input function:
+
+```python
+def input(key):
+    if key == 'r':
+        game.reset()
+    if key == 'escape':
+        application.quit()
+```
+
+Note Ursina's key names for arrow keys: 'right arrow', 'left arrow', 'up arrow', 'down arrow'. Yes in Ursina, input keys use e.g. 'up arrow'. Let me verify: Ursina's Input class maps pygame/ursina keys to strings like 'left shift', 'up arrow', 'escape', 'space', 'enter', 'a'. Yes, in Ursina docs, examples use `if key == 'up arrow'`. Good.
+
+held_keys contains 'right arrow', 'a', 'd', etc. Good.
+
+One nuance: `window.fps_counter.enabled = False` — attribute exists. Also `window.exit_button.visible = False`.
+
+Also add camera slight tilt/shake? Skip.
+
+Additional nice touch: checkerboard pattern for board using two planes? Let's do checkerboard: create 400 entities? Too many? 400 small cubes is fine performance-wise but adds clutter. Alternative: use texture_scale with a checkerboard texture — Ursina has built-in textures? There is `ursina.textures.checkers`? Hmm. I recall Ursina has built-in texture 'white_cube', 'brick', 'grid'? Let me think: ursina has `ursina.textures` module with functions like `load_texture`, and built-in images bundled: 'white_cube', 'brick', 'background', 'sky'... I'm not certain about 'grid'. To be safe, skip textures and use grid lines.
+
+Actually a nice checkerboard can be done with a loop creating 400 flat quads... skip. Grid lines + green board is fine.
+
+Let me also make sure `color.lerp` exists: yes, Ursina `color.lerp(c1, c2, t)`.
+
+Also `color.rgb(r,g,b)` returns Color. Good.
+
+Let me also handle the case where the snake fills the board (win).
+
+Now also consider: on game over, still allow R. Also allow 'return'/space? Fine.
+
+One more consideration: `held_keys` reading — in Ursina, held_keys is a set-like of key names. Yes.
+
+Also note: `update` in Ursina — module-level `def update()` works. I'll define `def update():` at module level and use the global `game`.
+
+Potential problem: The `Entity(model='plane', scale=(20,1,20))` plane default is oriented in xz? In Ursina, 'plane' model is a quad facing... The plane model in Ursina lies flat (xz plane) I believe. Yes, `Entity(model='plane')` is a horizontal plane in Ursina (used for ground). Actually, hmm: In Ursina, `model='plane'` creates a plane that is horizontal? Let me recall: In the Ursina "cube" tutorial (Brick game), ground is `Entity(model='plane', scale=(200,1,200), texture='brick')` — that's a ground plane, horizontal. Yes, Ursina's plane model is horizontal (facing up). Good.
+
+Also I should ensure the plane renders (single-sided facing up is fine since camera above).
+
+Let's also add `scene.fog`? no.
+
+Write final code with careful ordering: define game after UI text and board.
+
+Also, `DirectionalLight()` default position/rotation — set rotation.
+
+One more: shadows — skip.
+
+Let me finalize speed display: multiplier = BASE_DELAY / delay.
+
+Let me write the code.
+
+```python
+from ursina import *
+import math
+import random
+
+# ---------------------------------------------------------------- settings
+GRID = 20          # board is GRID x GRID cells
+HALF = GRID / 2.0
+START_LEN = 4
+BASE_DELAY = 0.22  # seconds per step at the start
+MIN_DELAY = 0.07   # fastest step
+SPEEDUP = 0.008    # seconds shaved off per apple
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+scene.background_color = color.rgb(18, 22, 34)
+
+camera.position = (0, 24, -21)
+camera.rotation = (50, 0, 0)
+camera.fov = 60
+
+sun = DirectionalLight()
+sun.rotation = (55, -30, 0)
+```
+
+Then board, UI, class, instance, update, input, app.run().
+
+Note: `app.run()` at end.
+
+Also for high-DPI/resizing, fine.
+
+Let me double-check the `Text` `position` for bottom help text: (0,-0.45) with origin (0,0) centers horizontally. Good.
+
+Final check on the `turn` function name conflicts with `Entity.turnOn`? It's a method of the game class, fine.
+
+Write it out.
+
+One thing: in `recolor`, computing color per segment each step — with n up to 400, fine.
+
+Also, maybe add a subtle "eating" pop: skip.
+
+Let me also handle the head entity slightly bigger: head scale 1.0, body 0.9? Make head cube scale 1.0 and add "eyes"? Skip eyes for simplicity... could add two small black cubes parented to head. That's a nice touch: `Entity(parent=head, ...)` — but head entity rotation stays identity, so children offset works. Let's add eyes:
+
+```python
+head = Entity(model='cube', ...)
+e1 = Entity(parent=head, model='cube', scale=0.16, position=(0.28, 0.18, 0.32), color=color.black)
+e2 = Entity(parent=head, model='cube', scale=0.16, position=(-0.28, 0.18, 0.32), color=color.black)
+```
+
+But eyes should face the direction of travel. We could rotate head entity by direction. Let's rotate head: rotation_y based on dir. Since the head entity is created fresh each step, set rotation_y = atan2. For dir (1,0) → facing +x → rotation_y = 90 (since default forward is +z; rotating 90° about y turns forward to +x? Rotating about y by +90: forward (0,0,1) → (sin? ) Let's compute: rotation_y = θ rotates vector: x' = x cosθ + z sinθ, z' = -x sinθ + z cosθ (for right-handed? Ursina uses rotation about y such that positive y rotation turns +z toward +x). Let's just derive: In Ursina, `Entity(rotation_y=90)` — a cube's local +z axis maps to... Using standard rotation matrix Ry(θ): x' = x cosθ + z sinθ; z' = -x sinθ + z cosθ. For (0,0,1), θ=90: x' = 1, z' = 0 → +x. So rotation_y=90 maps forward to +x. Good.
+
+dir mapping to rotation_y: dir (1,0) [i.e., +x] → 90; dir (-1,0) → -90 or 270; dir (0,1) [+z] → 0; dir (0,-1) → 180.
+
+I'll compute `rot = {1:90, -1:-90}` ... simpler:
+
+```python
+def dir_yaw(d):
+    dx, dy = d
+    if dx > 0: return 90
+    if dx < 0: return -90
+    if dy > 0: return 0
+    return 180
+```
+
+Eyes at local positions: forward is +z local, so eyes at z=+0.34, x=±0.28, y=+0.2. Good.
+
+Also the head scale: if head scale=1.0 and eyes are children with scale relative... children scale multiplied by parent scale. Set eyes scale 0.16.
+
+But careful: if I set head entity's `scale` after creating children, children inherit. Fine.
+
+Also destroy head destroys children automatically? In Ursina, destroying a parent destroys children (children are removed). Yes, `destroy()` on a parent destroys its children too.
+
+OK. Let's write final.
+
+Potential issue: `Entity(parent=head, model='cube', ...)` — position is in local space? In Ursina, `position` of a child is world position unless... Actually Ursina children: position is relative to parent? In Ursina, entities have world position by default; setting position on a child sets its local position (I believe Ursina children positions are relative to parent... hmm). Ursina docs: "Entity(parent=...) — position is relative to parent"? In Ursina's brick tutorial: `Entity(parent=self, model='cube', texture=..., position=(x, 1, y))` where the parent is at position 0, so it doesn't matter.
+
+I recall Ursina computes world position = parent.world_position + local rotation applied to position... Yes, Ursina Entity.position is local relative to parent (there's `world_position` property). So using local positions is correct.
+
+Fine. Let's write the code now.
+
+Also handle the case in `spawn_food` when no free cells → win.
+
+Let me write it:
+
+```python
+    def spawn_food(self):
+        occupied = set(self.cells)
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in occupied]
+        if not free:
+            self.dead = True
+            message.text = f'YOU WIN!\nScore: {self.score}\n\nPress R to play again'
+            return
+        self.food_cell = random.choice(free)
+        self.food = Entity(model='cube', scale=0.8, position=self.cell_pos(self.food_cell) + vec3(0, 0.5, 0),
+                           color=color.rgb(230, 60, 60))
+```
+
+Hmm `vec3(0,0.5,0)` addition to Vec3 works. cell_pos returns Vec3.
+
+Now, food y position 0.5, cube scale 0.8 → bottom at 0.1. Fine, and it pulses.
+
+Alright, also make food rotate.
+
+Final code writing. I'll include a small comment header.
+
+Also, on restart while food exists: clear destroys it.
+
+Edge: `game.reset()` inside `input` while `update` running — fine.
+
+Let me finalize speed multiplier text: `speed_mult = BASE_DELAY / self.delay()`.
+
+Write the code.
+
+One more thought about `held_keys` and elif chain: if both right and up pressed, only right applies. Fine.
+
+Also add smoothing: none.
+
+Final answer code.

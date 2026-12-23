@@ -13,9 +13,9 @@ daily    v0.11.0 against v0.10.0, three alternating starts each: six tasks, reas
 evals    All of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 off. Right answers, and 694 different texts as a loop test.
          AIME with reasoning on twice more: the first run got 24 of 30 against 27-29 on NVFP4.
 recall   60 records copied back out of ~135K tokens on v0.11.0, 10 runs (v0.10.0: 96.7%, BIBLE B-365).
-spec32   v0.11.0's wider verification (`--spec 32`, for repeating text), one start.
+spec32   v0.11.0's wider verification (`--spec 32`, for repeating text), three starts.
 tight    ~18.2 GiB of RAM available, what the user's apps left on 2026-12-22 21:23, when `daily` didn't start (B-370): v0.11.0 as it is, with a
-         1,024 MiB reserve, and with 2K chunks and 1,536 MiB.
+         1,024 MiB reserve, and with 2K chunks and 1,536 or 1,024 MiB.
 long400  A 400K-token window: v0.10.0 read ~414K tokens in 68 s with nothing off the SSD and was stopped at ~555K (B-368). Six tasks, long reads,
          recall at ~270K and ~385K tokens.
 small    Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 (f4f4a07's results: B-309).
@@ -59,10 +59,10 @@ JOBS = [
     job("evals", f"{NEW}-evals-on", 19.5, "stq25:long", NEW, SETUP, *ALL_EVALS, "--reasoning", "on"),
     *(job("evals", f"{NEW}-aime-on-{i}", 19.5, "stq25:long", NEW, SETUP, *NONE, "--evals", "aime25", "--reasoning", "on") for i in (2, 3)),
     job("recall", f"{NEW}-recall", 19.5, "stq25:long", NEW, SETUP, *NONE, "--longctx", "131072", "--prefill-runs", "10"),
-    job("spec32", f"{NEW}-spec32", 19.5, "stq25:long", NEW, SETUP + " --spec 32", *TASKS, *READS),
+    *(job("spec32", f"{NEW}-spec32{i}", 19.5, "stq25:long", NEW, SETUP + " --spec 32", *TASKS, *READS) for i in ("", "-2", "-3")),
     *(job("tight", f"{NEW}-tight-{name}", 18.4, "stq25:long", NEW, f"--vision off {flags}", *TASKS, *READS, *hold(18.2))
       for name, flags in (("4k", "--ram-reserve-mib 2048 --prefill 4096"), ("4k-r1024", "--ram-reserve-mib 1024 --prefill 4096"),
-                          ("2k-r1536", "--ram-reserve-mib 1536 --prefill 2048"))),
+                          ("2k-r1536", "--ram-reserve-mib 1536 --prefill 2048"), ("2k-r1024", "--ram-reserve-mib 1024 --prefill 2048"))),
     *(job("long400", f"{NEW}-long400-{i}", 21, "stq25:max", NEW, LONG400, *TASKS, "--prefill", "131072,370000") for i in (1, 2)),
     job("long400", f"{NEW}-long400-recall", 21, "stq25:max", NEW, LONG400, *NONE, "--longctx", "262144,370000", "--prefill-runs", "5"),
     *(job("small", f"{NEW}-{c}", gib, f"{c}:long", NEW, "", *TASKS, *READS, "--evals", "math500,humaneval", "--eval-limit", "50")

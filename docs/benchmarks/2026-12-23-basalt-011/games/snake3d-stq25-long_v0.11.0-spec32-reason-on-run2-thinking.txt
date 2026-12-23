@@ -1,0 +1,378 @@
+We need to produce a single Python file using Ursina. Implement a 3D snake game on a 20x20 grid, camera positioned at an angle, arrow keys/WASD for controls, food appears at empty cells, snake grows, game over when hitting wall/self, R to restart, score display, speed increases.
+
+Let's write this carefully.
+
+Ursina basics: from ursina import *
+
+Create a window, camera at, say, (0, 18, -12), rotation looking at the board. Use Entity with a model='cube'.
+
+Grid coordinates: cells (x,z) with x in range 0..19, z in range 0..19. Position: (x - 9.5)*1, 0.5? Cube size 1... let's use cube size 0.9, y=0.5.
+
+Movement: snake is a list of (x,z) tuples, head at front. Direction vector. Step timer: accumulate time; move interval decreases as score increases.
+
+Input: arrow keys and WASD set desired direction; prevent reversing.
+
+Use Ursina's Input class or key handling in update via held_keys. More simply: in update() check held_keys['up arrow'], etc. However there's the problem of pressing the opposite direction within one tick; handle via queue of pending directions.
+
+Simplest: on key press (via Ursina's 'input' function override, or check held_keys in update and compare with current direction to set direction). Use held_keys check: if held_keys['right arrow'] or held_keys['d']: set direction to (1,0), but disallow reversal. Since we move step by step, checking held_keys in update at the moment of the move is fine.
+
+Better approach: set pending_direction on input; validate against current direction when moving.
+
+Camera: position (0, 20, -14), rotation looking at the origin: rotation_x = atan2(20, 14)? Actually, Ursina camera default looks in +z direction. To look down at the board, set camera rotation_x = 35, and place it at z = -18, y=14 or so. Let's compute: place camera at (0, 16, -16), rotation_x = 42? The angle from horizontal to look down at (0,0,0): height 16, distance 16 → angle 45°. rotation_x=45 would make it look 45° down... Ursina: rotation_x=0 looks horizontal in +z direction. So rotation_x=45 points 45° downward. Good.
+
+Board: floor entity plane or cube scaled to 20x20. Grid lines optional; can add checkerboard tiles for clarity. Add a simple floor: Entity model='cube', scale=(20,0.1,20), position=(0,-0.05,0), color gray. Checkerboard: 400 entities—acceptable but heavy. Instead alternate colors for a simple grid of tiles? 400 entities is fine in Ursina but may be slow. Use 2 planes... More simply: make floor a single color and give food and snake contrast. Or draw grid lines with a Grid primitive? Not built in. Go with simple floor plus border walls (4 wall entities) to show boundaries.
+
+Score display: Text entity on screen: Text(text='Score: 0', position=(-0.85,0.45), scale=1.2). Update .text.
+
+Game over text: show "GAME OVER - press R".
+
+Speed: base interval 0.22s, decrease by 0.005 per food, minimum 0.08.
+
+Collision: wall check if x or z is outside 0..19; self-collision check if in snake body (excluding tail if not growing? More simply: check against new position and body cells except tail cell that will move — but growth complicates this. Standard: compute new head; if in snake[:-1] (body without tail, tail moves) — but when eating, tail stays. Handling: eat = new_head == food_pos. If eat, check new_head is in snake (whole). Otherwise check new_head is in snake[:-1].)
+
+Food spawn: random empty cell: loop random choice until not in snake.
+
+Restart: reset snake, direction, score, regenerate segments, clear game_over flag, respawn food.
+
+Implementation details: snake segments are entities; reuse entities instead of recreating each step for efficiency: when moving, update the position of existing entities; add a new head entity, remove tail entity. Maintain snake_entities list parallel to snake cells. Head entity colored green, body darker.
+
+Write update logic:
+
+```python
+class MyGame:
+    def __init__(...):
+```
+
+Or use functions in Ursina's global scope. Use functions.
+
+Code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+BASE_SPEED = 0.22
+MIN_SPEED = 0.08
+
+app = Ursina()
+
+camera.position = (0, 17, -14)
+camera.rotation = (46, 0, 0)
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+sky = Sky()  # optional, skip to avoid complexity
+
+floor = Entity(model='plane', scale=(GRID,1,GRID), texture_scale=(GRID,GRID)... )
+```
+
+More simply: floor = Entity(model='cube', scale=(GRID, 0.2, GRID), y=-0.1, color=color.gray.dark).
+
+Walls: 4 entities.
+
+Snake initial state: center, length 3, direction (1,0) (+x direction).
+
+pos_to_world(x, z): (x - GRID/2 + 0.5, 0.5, z - GRID/2 + 0.5)
+
+Segments: cube of scale (0.9,0.9,0.9).
+
+Food: yellow cube, maybe animate slight rotation and bobbing.
+
+Input handling:
+
+```python
+def input(key):
+    global pending_dir
+    if game_over: 
+        if key == 'r': restart()
+        return
+    if key in ('up arrow','w'): pending = (0,1)
+    ...
+```
+
+Note: pending validated against direction at move time: pending is valid if not reverse of current direction. Save pending as tuple, and at move time: if pending is not opposite of direction, then direction = pending.
+
+Movement:
+
+```python
+def step():
+    global direction, pending, score, game_over, speed_timer...
+    if pending and (pending[0] != direction[0] or pending[1] != direction[1]) and not opposite:
+        direction = pending
+    pending = None
+    new = (snake[0][0]+direction[0], snake[0][1]+direction[1])
+    if out of range: die()
+    eating = new == food.position_grid
+    if eating: check whole body; else check snake[:-1]
+    ...
+```
+
+Wait, about the reversal check: pending is opposite of direction → ignore. Opposite means (dx,dy) == (-dir). Check: pending[0] == -direction[0] and pending[1] == -direction[1] → ignore.
+
+Update: add head entity to front, move entities: simplest way is to reassign entity positions each step: entities correspond to segments; new position of segment i = snake[i]. When growing, create entity at tail.
+
+Implementation:
+
+```python
+def add_segment():
+    e = Entity(model='cube', scale=0.9, color=color.green, position=pos_to_world(*snake[-1]))
+```
+
+Head color: color the first entity brighter green; but entities are added to the front. Maintain list seg_entities; head entity is seg_entities[0]. When adding head entity... Actually easier: keep entity per cell and each step set entity positions: entity for segment i is at snake[i]. On move: unshift new cell to snake; if not eating, pop tail cell and destroy corresponding entity. Then set positions: for i, cell in enumerate(snake): seg_entities[i].set world position. seg_entities[0] = new entity for head, others existing? Hmm.
+
+Alternative simpler way: entities follow the snake: maintain entity list where entity[0] is head mesh. Each step: create new head entity at new cell and add to list front; color: previous head becomes body color? If we color by index, each entity's color changes. Just: create head entity bright green; recolor entity that was head to darker color? Recolor 1 entity per step — cheap. Then if not eating, remove tail entity.
+
+Let's do that.
+
+Game loop timing: accumulate in update(dt): timer += dt; if timer >= interval: timer = 0; step().
+
+Score text update: score_text.text = f'Score: {score}'.
+
+Game over: game_over_text visible; freeze movement. R to restart.
+
+Also disable window exit button, maybe.
+
+Food bob animation: food.y = 0.5 + sin(time*3)*0.1; food.rotation_y += time*90. Use time.time() or time from ursina? There's a time function: `from time import time`? Ursina has a `time` variable updated per frame. Just use `time`.
+
+Edge case: if snake fills board — ignore.
+
+Write restart(): clear entities, reset variables.
+
+Also prevent immediate death at start.
+
+Write the final code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+BASE_INTERVAL = 0.22
+MIN_INTERVAL = 0.08
+SPEEDUP = 0.006
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+camera.position = (0, 17, -13)
+camera.rotation = (48, 0, 0)
+
+Env = Entity()
+
+floor = Entity(model='plane', texture='white_cube', scale=(GRID, 1, GRID), color=color.dark_gray)
+```
+
+Hmm, 'plane' model with texture? floor = Entity(model='cube', scale=(GRID,0.2,GRID), y=-0.1, color=color.color(0,0,0.3))? color.dark_gray works.
+
+Add checkerboard via grid of tiles: 400 cubes... maybe skip. Or add grid lines with Line? Skip; walls define the bounds.
+
+Walls:
+
+```python
+def make_wall(x, y, z, sx, sz):
+    return Entity(model='cube', position=(x, 0.5, z), scale=(sx, 1, sz), color=color.maroon)
+```
+
+North wall (z=-10.5): scale (GRID+1,1,0.5). Actually floor covers -10..10; walls are just outside: positions at ±(GRID/2+0.25).
+
+Snake entities:
+
+```python
+def cell_pos(x, z):
+    return Vec3(x - GRID/2 + 0.5, 0.5, z - GRID/2 + 0.5)
+```
+
+Global state variables: snake (list of (x,z) head first), seg_entities, direction, pending, score, food_pos, food entity, interval, game_over, timer.
+
+setup():
+
+```python
+def spawn_food():
+    global food_pos
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake]
+    food_pos = random.choice(free)
+    food.position = cell_pos(*food_pos)
+```
+
+Building 400-item list each spawn is fine.
+
+init_game():
+
+Clear entities: destroy all children of Env? Track list all_segments = [floor, walls...] — create snake entities under Env parent and destroy.
+
+```python
+def reset_game():
+    global snake, direction, pending, score, interval, game_over, timer, speedup
+    for e in segments: destroy(e)
+    segments.clear()
+    snake = [(GRID//2, GRID//2), (GRID//2 - 1, GRID//2), (GRID//2 - 2, GRID//2)]
+    ...
+```
+
+Wait, direction +x, head on left. Head is (10,10)? Body is (9,10),(8,10), head is (10,10), moving in +x. OK.
+
+Entities: create entity per segment; color head green.light, body green.dark; then update colors in step.
+
+Actually simpler coloring: each step set segments[i].color? That's O(n) recolor per step; n up to 400 — recoloring all is somewhat costly but fine? Recoloring sets color property each time, causing shader update; better to only recolor the changed ones. Let's do this: on move, new head entity bright green; old head entity → body color; others unchanged.
+
+Game over handling: set game_over True, show text.
+
+input(key) function: Ursina calls input(key) on key press (down event? Actually 'input' is called when a key is pressed... Ursina's input is called on key press; there's also input_up). Good.
+
+update():
+
+```python
+def update():
+    global timer
+    if game_over:
+        return
+    timer += time.dt
+    if timer >= interval:
+        timer = 0
+        step()
+    food.rotation_y += time.dt * 120
+    food.y = 0.55 + sin(time * 3) * 0.15
+```
+
+Note: `time` from ursina — `time.dt` exists; `time` is also a module. In ursina, `from ursina import *` exposes `time` (ursina.utilities.time? actually time is an object with dt). Yes, ursina.time exists.
+
+step():
+
+```python
+def step():
+    global direction, pending, score, interval, game_over
+    if pending is not None:
+        if not (pending[0] == -direction[0] and pending[1] == -direction[1]):
+            direction = pending
+    pending = None
+    hx, hz = snake[0]
+    nx, nz = hx + direction[0], hz + direction[1]
+    if not (0 <= nx < GRID and 0 <= nz < GRID):
+        return die()
+    eating = (nx, nz) == food_pos
+    body = snake if eating else snake[:-1]
+    if (nx, nz) in body:
+        return die()
+    # add head
+    head = Entity(model='cube', scale=(0.95,0.95,0.95), color=color.green.light, position=cell_pos(nx,nz), parent=Env)
+    segments.insert(0, head)
+    segments[1].color = color.green.dark
+    snake.insert(0, (nx, nz))
+    if eating:
+        score += 1
+        score_text.text = f'Score: {score}'
+        interval = max(MIN_INTERVAL, BASE_INTERVAL - score*SPEEDUP)
+        spawn_food()
+    else:
+        tx, tz = snake.pop()
+        destroy(segments.pop())
+```
+
+Wait, order: entity list corresponds to snake list by index (entity[0] is head). After insert at both fronts, popping tail: pop last from snake and pop last from segments. Correct.
+
+die():
+
+```python
+def die():
+    global game_over
+    game_over = True
+    game_over_text.enabled = True
+```
+
+restart_text too.
+
+Input:
+
+```python
+def input(key):
+    global pending, game_over
+    if game_over:
+        if key == 'r':
+            reset_game()
+        return
+    if key in ('up arrow', 'w'):
+        pending = (0, 1)
+    elif key in ('down arrow', 's'):
+        pending = (0, -1)
+    elif key in ('left arrow', 'a'):
+        pending = (-1, 0)
+    elif key in ('right arrow', 'd'):
+        pending = (1, 0)
+```
+
+Note: z-axis mapping: pressing up arrow → +z direction, which moves away from camera... camera at z=-13 looking toward +z, so +z goes away — "up" on screen. Good.
+
+Score text: Text(entity=..., or Text(text=..., position=(-0.85,0.45), scale=1.5)). Add a separate Text for game over, initially disabled: Text(text='GAME OVER — Press R to restart', position=(0,0)... but center is behind camera; screen text is OK. position=(0, 0) centered, scale 2, color red.
+
+Reset game over text enabled to False.
+
+Sky: add Sky() for background? Sky adds horizon; optional. Add simple background color: window.color = color.gray.dark? Actually window.color sets clear color. Fine.
+
+Also handle "R" restart when not game over? Requirement: restart on game over. Fine.
+
+Also destroy food entity? Food is created once, position is updated. OK.
+
+Also destroy segments list properly; floor, walls, food, texts persist across reset — they are not under Env or are managed separately. Parent snake segments to Env, destroy Env's children on reset: `destroy(Env)` then recreate Env? Simpler: keep list `segments` and destroy each.
+
+Write full code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+BASE_INTERVAL = 0.22
+MIN_INTERVAL = 0.08
+SPEEDUP = 0.006
+
+app = Ursina()
+window.title = '3D Snake'
+window.color = color.gray.dark
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+camera.position = (0, 17, -13)
+camera.rotation = (48, 0, 0)
+
+floor = Entity(model='cube', scale=(GRID, 0.2, GRID), y=-0.1, color=color.color(0, 0, 0.25))
+
+def wall(x, z, sx, sz):
+    Entity(model='cube', position=(x, 0.3, z), scale=(sx, 0.6, sz), color=color.maroon)
+
+wall(0, -(GRID/2 + 0.5), GRID + 2, 1)
+wall(0,  (GRID/2 + 0.5), GRID + 2, 1)
+wall(-(GRID/2 + 0.5), 0, 1, GRID + 2)
+wall( (GRID/2 + 0.5), 0, 1, GRID + 2)
+
+food = Entity(model='cube', scale=(0.8, 0.8, 0.8), color=color.gold)
+
+score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=1.4, color=color.white)
+game_over_text = Text(text='GAME OVER\nPress R to restart', position=(0, 0.4), scale=2, color=color.red)
+game_over_text.enabled = False
+```
+
+Wait, game_over_text position centered? Text position is screen coords; (0,0.4) is roughly center. Multi-line works.
+
+Hmm, camera.rotation assignment: camera.rotation = (48,0,0) works via Entity's rotation property.
+
+Global state and functions as planned.
+
+Edge case: on reset, timer=0, direction=(1,0), pending=None, interval=BASE, game_over=False, game_over_text.enabled=False, update score_text, reset segments.
+
+Also ensure food spawn after snake reset.
+
+One more: prevent double input causing reversal within same tick: pending is overwritten by latest key press; validated against current direction at step time — fine.
+
+Also `time` import: ursina exposes `time` (a Time object with .dt and time?). ursina.time: has `time.dt`. Also `time.time()`? There's a global `time` in ursina, an instance of Time class with `dt`, and... let me recall: ursina has `time.dt`. For continuous animation use `time.time()`? Safer: `import time as _time` and use _time.time() for bobbing. Or accumulate our own float `clock`. Use `clock` variable += dt. Simpler: food.rotation_y += dt*120; food.y = 0.55 + sin(clock)*0.15 with clock accumulated. Keep clock global incremented in update.
+
+Actually ursina's `time` object: `time.dt` and `time.time()`? In Ursina source, there's `time` in ursina/core? There's `ursina.time` module? `time` global: `from ursina import time` — hmm. To avoid risk, use python's time module: `import time as pytime` and use pytime.time(). But note we also want time.dt: use time.dt from Ursina's `time` global... risky. Use app's update? Ursina's update receives no args but `time.dt` is standard and documented. Alternatively, use `mouse.time`? Simplest: use time.dt from ursina's `time` object (well documented: `time.dt`, `time.time()` exist on Time object). Actually Ursina's Time class: attributes `dt`, `raw_dt`, `time()` method. Yes, `time.time()` returns seconds. Use both: time.dt and time.time(). To be safe, just use time.dt and accumulate clock ourselves.
+
+Final code. Also add lighting? Default directional light exists (default light in scene). Fine.
+
+Maybe add checker pattern: skip.
+
+Write output.

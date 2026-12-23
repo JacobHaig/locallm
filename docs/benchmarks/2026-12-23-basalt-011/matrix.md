@@ -14,6 +14,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.11.0-daily-3 | on | 498 | 468 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.10.0-daily-3 | off | 665 | 593 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.10.0-daily-3 | on | 502 | 473 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-spec32 | off | 710 | 627 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-spec32 | on | 518 | 450 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-tight-4k-r1024 | off | 677 | 598 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-tight-4k-r1024 | on | 503 | 453 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-tight-2k-r1536 | off | 679 | 585 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-tight-2k-r1536 | on | 511 | 432 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -29,6 +35,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.11.0-daily-3 | on | 308 | 400 | 558 | 760 | 456 | 6145 (4584) | 13s | 3/3 | 95 / 263 |
 | stq25:long@v0.10.0-daily-3 | off | 298 | 630 | 684 | 984 | 647 | 2157 (0) | 3s | 3/3 | 92 / 253 |
 | stq25:long@v0.10.0-daily-3 | on | 308 | 417 | 611 | 709 | 454 | 7498 (5211) | 17s | 3/3 | 96 / 266 |
+| stq25:long@v0.11.0-spec32 | off | 306 | 646 | 698 | 1228 | 659 | 2157 (0) | 3s | 3/3 | 90 / 254 |
+| stq25:long@v0.11.0-spec32 | on | 306 | 401 | 548 | 790 | 517 | 5725 (4406) | 11s | 3/3 | 95 / 263 |
+| stq25:long@v0.11.0-tight-4k-r1024 | off | 307 | 652 | 703 | 988 | 665 | 2157 (0) | 3s | 3/3 | 92 / 252 |
+| stq25:long@v0.11.0-tight-4k-r1024 | on | 295 | 418 | 566 | 778 | 437 | 13475 (11255) | 31s | 3/3 | 96 / 267 |
+| stq25:long@v0.11.0-tight-2k-r1536 | off | 306 | 647 | 700 | 984 | 666 | 2157 (0) | 3s | 3/3 | 94 / 256 |
+| stq25:long@v0.11.0-tight-2k-r1536 | on | 303 | 434 | 539 | 820 | 465 | 7716 (6109) | 17s | 3/3 | 96 / 267 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -46,6 +58,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.11.0-daily-3 | on | 23,398 | 5,687 | 508 | 430 | 189 | 4.1s | 27s | 11473 (6441) | 3/3 |
 | stq25:long@v0.10.0-daily-3 | off | 23,400 | 5,629 | 748 | 406 | 406 | 4.2s | 9s | 3681 (0) | 3/3 |
 | stq25:long@v0.10.0-daily-3 | on | 23,399 | 5,443 | 515 | 413 | 165 | 4.3s | 24s | 9883 (5938) | 3/3 |
+| stq25:long@v0.11.0-spec32 | off | 23,400 | 5,965 | 721 | 365 | 365 | 3.9s | 8s | 2913 (0) | 3/3 |
+| stq25:long@v0.11.0-spec32 | on | 23,400 | 5,890 | 544 | 413 | 242 | 4.0s | 16s | 6807 (2811) | 3/3 |
+| stq25:long@v0.11.0-tight-4k-r1024 | off | 23,401 | 5,812 | 746 | 369 | 369 | 4.0s | 8s | 2913 (0) | 3/3 |
+| stq25:long@v0.11.0-tight-4k-r1024 | on | 23,399 | 5,679 | 525 | 432 | 183 | 4.1s | 22s | 9573 (5410) | 3/3 |
+| stq25:long@v0.11.0-tight-2k-r1536 | off | 23,402 | 3,421 | 771 | 297 | 297 | 6.8s | 11s | 3306 (0) | 3/3 |
+| stq25:long@v0.11.0-tight-2k-r1536 | on | 23,399 | 3,401 | 505 | 372 | 149 | 6.9s | 26s | 9926 (5827) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -61,6 +79,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.11.0-daily-3 | 135,184 | 6,726 | 6,758 | 20.1s |
 | stq25:long@v0.10.0-daily-3 | 32,971 | 6,159 | 6,197 | 5.4s |
 | stq25:long@v0.10.0-daily-3 | 135,184 | 6,693 | 6,718 | 20.2s |
+| stq25:long@v0.11.0-spec32 | 32,972 | 6,182 | 6,248 | 5.3s |
+| stq25:long@v0.11.0-spec32 | 135,186 | 6,473 | 6,502 | 20.9s |
+| stq25:long@v0.11.0-tight-4k-r1024 | 32,970 | 6,257 | 6,298 | 5.3s |
+| stq25:long@v0.11.0-tight-4k-r1024 | prefill_128k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
+| stq25:long@v0.11.0-tight-2k-r1536 | 32,971 | 3,953 | 3,974 | 8.3s |
+| stq25:long@v0.11.0-tight-2k-r1536 | prefill_128k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 

@@ -36,6 +36,8 @@ BASALT_ARM_AFTER_S = 600
 URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
 COVER = re.compile(r"(\d+) of the prompt path's (\d+) lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
+FREE = re.compile(r"(\d+) MiB of VRAM free with everything loaded")
+WINDOW = re.compile(r"\((\d+) at full context\)")
 ON_SSD = re.compile(r"RAM floor .*? ([\d.]+) GiB experts on SSD")
 
 
@@ -52,6 +54,14 @@ def added(before):
                 f.seek(before.get(p, 0))
                 text += f.read().decode("utf-8", "replace")
     return text
+
+
+def longest_prompt(text, spare):
+    """About how many tokens a conversation can hold before an expert has to come from the SSD, or None when the log doesn't say. A
+    conversation's memory (7 KiB a token) takes the VRAM left after loading down to ~826 MiB, then expert slots (0.955 MiB each), and every
+    slot it takes needs one of the `spare` RAM copies. On the low side: seven starts of 2026-12-22/23 (selftest) all fit it."""
+    free = FREE.search(text)
+    return max(0, int((spare * 0.955 + int(free[1]) - 826) * 1024 / 7.0)) if free else None
 
 
 def load_verdict(text):
@@ -71,11 +81,11 @@ def load_verdict(text):
     if copies < need:
         return ("chunk" if copies else "load"), (f"only {copies} of the {need} expert slots a prompt chunk borrows have a copy in RAM; "
                        "every prompt would re-read the rest from the SSD")
-    # A conversation past ~135K tokens takes expert slots for its KV as well, up to the engine's whole lendable count (BIBLE B-366).
-    lendable = int(cover[2] or 0) if cover else 0
-    return "ok", (f"{copies} copies in RAM cover the {need} expert slots a prompt chunk borrows"
-                  + (f", but not all {lendable} that a conversation near the full context window can take: past ~135K tokens this "
-                     "server may have to stop" if copies < 0.95 * lendable else ""))
+    tokens, window = longest_prompt(text, copies - need), WINDOW.search(text)
+    limit = ("" if tokens is None else ". Conversations of any length stay off the SSD" if window and tokens >= int(window[1]) else
+             f". Conversations up to about {tokens // 1000},000 tokens stay off the SSD with the memory free now; much longer ones stop the "
+             "server (close programs and start again for more)")
+    return "ok", f"{copies} copies in RAM cover the {need} expert slots a prompt chunk borrows{limit}"
 
 
 def answers():
@@ -120,6 +130,10 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None, page_limit_mib=0):
     if verdict and verdict[0] != "ok":
         return stop(*verdict)
     io0, page0, warned = common.server_io(), common.pagefile_used_mib(), False
+    end = time.time() + 20
+    while verdict and not FREE.search(text := added(logs_before)) and time.time() < end and not done.is_set():
+        time.sleep(1)  # Basalt says how much VRAM is left a few seconds after the slots
+    verdict = verdict and load_verdict(text)
     print(f"\nSSD guard: on ({verdict[1] if verdict else 'reads watched'}); stops the server past {limit_mib} MiB read "
           "from files or through page faults.", flush=True)
     while not done.is_set():
@@ -169,6 +183,20 @@ def selftest():
         ok = got is not None and (got[0] == "ok") == want
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {got}")
+    # (engine log, longest prompt it read with nothing off the SSD, the one it was stopped at)
+    for name, held, stopped in (("2026-12-22-no-ssd/engine-stq25-long_v0.10.0-full-base.log", 243000, None),
+                                ("2026-12-22-no-ssd/engine-stq25-long_v0.10.0-full-cap1.9.log", 135000, 243000),
+                                ("2026-12-22-no-ssd/engine-stq25-long_v0.10.0-full-8k-cap2.9.log", 135000, 243000),
+                                ("2026-12-22-no-ssd/engine-stq25-max_v0.10.0-million-c4096.log", 413000, 555000),
+                                ("2026-12-23-basalt-011/engine-stq25-long_v0.11.0-daily-1.log", 135000, None),
+                                ("2026-12-23-basalt-011/engine-stq25-long_v0.10.0-daily-1.log", 135000, None),
+                                ("2026-12-23-basalt-011/engine-stq25-long_v0.11.0-tight-4k-r1024.log", 33000, 135000)):
+        with open(os.path.join(common.REPO, "docs", "benchmarks", name), encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        got = longest_prompt(text, int(COVER.search(text)[1]) - int(BORROW.search(text)[1]))
+        ok = got is not None and held <= got and (stopped is None or got < stopped)
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: up to ~{got} tokens (read {held}, stopped at {stopped})")
     return 1 if bad else 0
 
 
