@@ -19,6 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
+import doctor  # noqa: E402
 import serve  # noqa: E402
 
 # --ram-reserve-mib 2048 is Basalt's own default. serve.py raises it when much RAM is free (4.5-8.5% faster writing on
@@ -48,6 +49,27 @@ PRESETS = {  # name: (what it is for, serve.py options, engine flags)
 # 23.5, 4K at 19.8, 2K at 18.8; with vision on two 8K starts at 22 GiB got 1,059 and 3,224 copies for 2,257. Starts differ
 # that much, so the guard checks each one, and a start it stops for its chunk is made again with the next smaller one.
 CHUNKS = [(23.0, 16384), (21.5, 8192), (0.0, 4096), (0.0, 2048)]
+
+
+# Below this `daily` can't start without the SSD, whatever the chunk: 18.1 and 18.4 GiB of RAM available failed on 2026-12-22 with
+# every expert on the card. For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts over on 2026-12-23); less must
+# be made up in RAM.
+MIN_RAM_GIB, MIN_VRAM_GIB = 18.0, 13.7
+
+
+def too_little_memory(ram_gib, vram_gib):
+    """How many GiB `daily` lacks before it is worth loading (0 if it may start)."""
+    return round(max(0, MIN_RAM_GIB - ram_gib + max(0, MIN_VRAM_GIB - vram_gib)), 1)
+
+
+def explain(short, ram_gib, vram_gib):
+    print(f"\nNot started: about {short} GiB of memory is missing, and the model would be read from the SSD instead.\n"
+          f"  RAM available        {ram_gib:5.1f} GiB, needs ~19\n"
+          f"  video memory free    {vram_gib:5.1f} GiB, needs ~{MIN_VRAM_GIB}")
+    for what, apps in (("RAM", doctor.ram_by_app()), ("video memory", doctor.vram_by_app())):
+        top = [(n, m) for n, m in apps.most_common(8) if n.lower() not in ("dwm.exe", "memory compression", "svchost.exe")][:5]
+        print(f"  most {what + ':':<14}" + ", ".join(f"{n.removesuffix('.exe')} {m / 1024:.1f} GiB" for n, m in top))
+    print("Close some of these and run it again; `make check` shows the whole list.")
 
 
 def chunks_for(avail):
@@ -113,6 +135,11 @@ def main():
         avail = common.ram_available_gib()
         chunks = [f" --prefill {n}" for n in chunks_for(avail)]
         print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk; a smaller one if Basalt's RAM copy can't cover it)")
+        vram = round(common.gpu_free_mib() / 1024, 1)
+        if short := too_little_memory(avail, vram):
+            explain(short, avail, vram)
+            if not a.dry_run:
+                return 1
     if a.preset.endswith("-ssd"):
         options = [*options, "--allow-ssd"]
     for i, chunk in enumerate(chunks):
