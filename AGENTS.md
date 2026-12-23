@@ -126,14 +126,14 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   (32K prompts 8–17%). Each `matrix.py` session stores both facts as `sessions[].engine` (TUNING §1d).
 - `serve.py`'s larger `--ram-reserve-mib` (above 19.6 GiB available) is also Basalt's RAM guard: at 5,120 MiB v0.7.3 refused
   requests with 1.9–3.4 GB free once other programs took ~4 GB (BIBLE B-263). The everyday presets
-  (`start.py`) therefore pass `--ram-reserve-mib 2048`.
+  (`start.py`) therefore pass `--ram-reserve-mib 2048`; `daily` goes down to 1024 with 2K chunks below 19.5 GiB available (B-383).
 - Basalt main between releases: `scripts/build_basalt.py` builds the pinned commit (`config/pins.json` "basalt-src")
   with CUDA 13.0.2 redistributables in `%LOCALAPPDATA%\locallm\toolchain` (no system install; the system CUDA is
   12.9) and VS 2022 Build Tools, in ~3 min; `--revert <sha> --suffix x` A/Bs one commit. Main 8a71034 wrote faster
   than v0.7.3 on nearly every task (`long` +1–10%, `mtp` +0–12%) with the same answers (BENCHMARKS 2026-12-14 10:25,
-  11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.10.0 (2026-12-19) is the default since
-  2026-12-22 (BENCHMARKS 2026-12-21 09:50, 17:14: +11% / +9% writing on v0.8.0, 40 of 40 games without a loop on the NVFP4 pack, the same
-  accuracy); older versions are removed.
+  11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.11.0 (2026-12-23) is the
+  default since 2026-12-23 (BENCHMARKS 2026-12-23 05:14: +2% writing on v0.10.0, the same 694 answers with reasoning off, the same recall;
+  ~0.4 GiB more RAM needed at start); older versions are removed.
   Main's server needs `uv sync` in its runtime folder (pyproject + uv.lock); the build script does it.
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. With reasoning on (BENCHMARKS 2026-12-14 08:48),

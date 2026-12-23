@@ -35,25 +35,26 @@ SAFE = "--ram-reserve-mib 2048"
 #   *-ssd: the NVFP4 pack, whose n-gram table (10.7 GiB) fits no 32 GB PC beside its experts: ~30 KiB read per generated token.
 NVFP4 = ["--model", "basalt-nvfp4"]
 PRESETS = {  # name: (what it is for, serve.py options, engine flags)
-    "daily": ("Qwen4 on Basalt, 256K context, text only: the one to use. Never reads the SSD (~19 GiB of RAM available to start)",
+    "daily": ("Qwen4 on Basalt, 256K context, text only: the one to use. Never reads the SSD (~18.2 GiB of RAM available to start)",
               ["--mode", "long"], SAFE + " --vision off --open"),
-    "low-ram-ssd": ("for 15-19 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
+    "low-ram-ssd": ("for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
                     SAFE + " --vision off --open"),
     "million-ssd": ("1M context, for prompts past 256K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
                     SAFE + " --resident-budget-gib 10 --conversation-cache-min-free-mib 8192 --open"),
 }
 
-# daily's prompt chunk by RAM available at start, largest first. Larger chunks read long prompts faster (a 135K prompt:
-# 21.2 s at 4K, 14.5 s at 8K, 11.5 s at 16K) but borrow more expert slots (1,352 / 2,257 / 4,210), and Basalt's RAM copy
-# must cover them (BENCHMARKS 2026-12-22 01:08). Measured with vision off: 16K covered at 23.4 GiB and not at 20.9, 8K at
-# 23.5, 4K at 19.8, 2K at 18.8; with vision on two 8K starts at 22 GiB got 1,059 and 3,224 copies for 2,257. Starts differ
-# that much, so the guard checks each one, and a start it stops for its chunk is made again with the next smaller one.
-CHUNKS = [(23.0, 16384), (21.5, 8192), (0.0, 4096), (0.0, 2048)]
+# daily's prompt chunk and RAM reserve by RAM available at start, largest first: (GiB, --prefill, --ram-reserve-mib). Larger
+# chunks read long prompts faster (a 135K prompt: 32.4 s at 2K, 20.4 s at 4K, 14.5 s at 8K, 11.5 s at 16K) but borrow more expert
+# slots (899 / 1,352 / 2,257 / 4,210), and Basalt's RAM copy must cover them; the copies left over decide how long a conversation
+# can get. Measured on v0.11.0 (BENCHMARKS 2026-12-23): 4K covered at 19.7 GiB (conversations to ~198K tokens) and not at 18.2,
+# where 2K with a 1,024 MiB reserve is, to ~190K tokens, at the same writing speed. 8K and 16K: v0.10.0, at 23.5 and 23.4 GiB, not
+# at 20.9. Starts differ by ~1 GiB, so the guard checks each one, and a start it stops for its chunk is made again with the next.
+CHUNKS = [(23.0, 16384, 2048), (21.5, 8192, 2048), (19.5, 4096, 2048), (0.0, 2048, 1024)]
 
 
-# Below this `daily` can't start without the SSD, whatever the chunk: 18.1 and 18.4 GiB of RAM available failed on 2026-12-22 with
-# every expert on the card. For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts over on 2026-12-23); less must
-# be made up in RAM.
+# Below this `daily` isn't worth loading: 18.2 GiB of RAM available left 602 RAM copies to spare on 2026-12-23, ~0.6 GiB, with every
+# expert on the card. For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts over the same day); less must be made up
+# in RAM.
 MIN_RAM_GIB, MIN_VRAM_GIB = 18.0, 13.7
 
 
@@ -64,7 +65,7 @@ def too_little_memory(ram_gib, vram_gib):
 
 def explain(short, ram_gib, vram_gib):
     print(f"\nNot started: about {short} GiB of memory is missing, and the model would be read from the SSD instead.\n"
-          f"  RAM available        {ram_gib:5.1f} GiB, needs ~19\n"
+          f"  RAM available        {ram_gib:5.1f} GiB, needs ~{MIN_RAM_GIB}\n"
           f"  video memory free    {vram_gib:5.1f} GiB, needs ~{MIN_VRAM_GIB}")
     for what, apps in (("RAM", doctor.ram_by_app()), ("video memory", doctor.vram_by_app())):
         top = [(n, m) for n, m in apps.most_common(8) if n.lower() not in ("dwm.exe", "memory compression", "svchost.exe")][:5]
@@ -73,9 +74,9 @@ def explain(short, ram_gib, vram_gib):
 
 
 def chunks_for(avail):
-    """The chunks to try at `avail` GiB of RAM available: the largest whose line it reaches, then every smaller one."""
-    first = next(i for i, (gib, _) in enumerate(CHUNKS) if avail >= gib)
-    return [chunk for _, chunk in CHUNKS[first:]]
+    """The engine flags to try at `avail` GiB of RAM available: the largest chunk whose line it reaches, then every smaller one."""
+    first = next(i for i, (gib, _, _) in enumerate(CHUNKS) if avail >= gib)
+    return [f" --prefill {chunk} --ram-reserve-mib {reserve}" for _, chunk, reserve in CHUNKS[first:]]
 
 
 def with_version(preset, options, version):
@@ -133,8 +134,8 @@ def main():
     chunks = [""]
     if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
         avail = common.ram_available_gib()
-        chunks = [f" --prefill {n}" for n in chunks_for(avail)]
-        print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk; a smaller one if Basalt's RAM copy can't cover it)")
+        chunks = chunks_for(avail)
+        print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk and RAM reserve; smaller ones if Basalt's RAM copy can't cover it)")
         vram = round(common.gpu_free_mib() / 1024, 1)
         if short := too_little_memory(avail, vram):
             explain(short, avail, vram)

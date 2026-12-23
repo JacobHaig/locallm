@@ -8,10 +8,10 @@ numbers into pinned, hash-checked install and serve scripts, plus a benchmark su
 
 **Want to use it? → [docs/GUIDE.md](docs/GUIDE.md)**: `gmake daily`, then chat at <http://127.0.0.1:8090>.
 
-## Speed on this PC (as of 2026-12-22)
+## Speed on this PC (as of 2026-12-23)
 
-**In one line:** `gmake daily` writes at **638 write tok/s / 565 total tok/s** with reasoning off and **466 / 439** with it on (average
-of six tasks), reads a **135,186-token prompt in 11.5 to 20.8 s**, and **never reads the model from the SSD** while it runs. For scale,
+**In one line:** `gmake daily` writes at **679 write tok/s / 601 total tok/s** with reasoning off and **499 / 463** with it on (average
+of six tasks), reads a **135,186-token prompt in 11.5 to 32 s** (the more RAM is free, the faster), and **never reads the model from the SSD** while it runs. For scale,
 llama.cpp, the common engine most people run, writes at 118 / 111 here under the same rule.
 
 **The rule since 2026-12-22:** nothing reads the model from the SSD after it has loaded: no weights, no lookup table, no paging. `serve.py`
@@ -42,10 +42,10 @@ often on code, JSON and edits than on free prose, so each task gets its own numb
 
 ### Inputs: the setup and the tests
 
-**Setup.** Engine **Basalt v0.10.0** · weights **STQ 2.5 v3 pack** of Qwen4-35B-A3B (26.5 GB: every expert on the card, the 10.7 GiB
+**Setup.** Engine **Basalt v0.11.0** · weights **STQ 2.5 v3 pack** of Qwen4-35B-A3B (26.5 GB: every expert on the card, the 10.7 GiB
 lookup table in RAM) · drafter **DFlash2** · mode **`long`**: context window **262,144 tokens**, NVFP4 KV cache · image input off · prompt chunks of 4K
-tokens. Three starts on 2026-12-22 with 21.2 GiB of RAM available and 0.8 GB of VRAM held by other apps; each task run 3 times,
-the median taken, then the mean of the three starts ([BENCHMARKS 19:32](docs/BENCHMARKS.md#2026-12-22-1932-on-the-no-ssd-default-basalt-main-807657b-writes-2-faster-than-v0100-and-reads-the-same-with-reasoning-on-this-pack-thinks-to-the-limit-in-a-quarter-of-the-games); two starts that afternoon averaged 665 / 590, [15:05](docs/BENCHMARKS.md#2026-12-22-1505-basalt-main-431e079-writes-23-faster-than-v0100-on-make-stricts-setup-reads-the-same-and-scores-the-same)).
+tokens. Three starts on 2026-12-23 with 20.2 GiB of RAM available and 1.5 GB of VRAM held by other apps; each task run 3 times,
+the median taken, then the mean of the three starts ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-23-0514-basalt-v0110-writes-2-faster-than-v0100-with-the-same-answers-the-default-packs-full-accuracy-what-it-needs-in-memory)).
 
 **Tests** (prompt and output sizes as measured):
 
@@ -56,24 +56,27 @@ the median taken, then the mean of the three starts ([BENCHMARKS 19:32](docs/BEN
 | JSON | "return 40 employee records as JSON" | 82 tokens | 768 tokens (the cap) | write, total |
 | Code edit | 24 short functions to rewrite | 1,050 tokens | 768 tokens (the cap) | write, total |
 | 3D game | "write a playable 3D Snake game" | 144 tokens | 2,157 tokens (off) | write, total; the code must parse |
-| Agent | a 23,400-token codebase plus a feature to add | **23,400 tokens** | ~3,150 tokens (off), ~9,900 (on) | read, write, total |
+| Agent | a 23,400-token codebase plus a feature to add | **23,400 tokens** | ~3,400 tokens (off), ~11,200 (on) | read, write, total |
 | Long prompt | a document of numbered records | **135,186 tokens** (also 32,971) | 1–2 tokens | read |
 | MATH-500, HumanEval | competition maths, Python functions with unit tests | ~94 tokens each (maths) | – | right answers |
 
 ### Results: reading (how long you wait before the answer starts)
 
-`daily` picks its prompt chunk (how much of a prompt it reads at a time) from the RAM available at start:
+`daily` picks its prompt chunk (how much of a prompt it reads at a time) from the RAM available at start. The last column is how long a conversation
+can get before the guard stops the server to keep it off the SSD:
 
-| RAM available at start | Prompt chunk | 135,186-token prompt | Time to first token | 32,971-token prompt |
-|---|---:|---:|---:|---:|
-| from 23 GiB | 16K tokens | **11,715 read tok/s** | **11.5 s** | 10,520 read tok/s |
-| from 21.5 GiB | 8K | 9,349 read tok/s | 14.5 s | 8,464–8,575 read tok/s |
-| below (needs ~19) | 4K | 6,507 read tok/s | 20.8 s | 6,051 read tok/s (5.4 s) |
+| RAM available at start | Prompt chunk | 135,186-token prompt | Time to first token | 32,971-token prompt | Longest conversation |
+|---|---:|---:|---:|---:|---:|
+| from 23 GiB | 16K tokens | **11,715 read tok/s** | **11.5 s** | 10,520 read tok/s | the server prints it |
+| from 21.5 GiB | 8K | 9,349 read tok/s | 14.5 s | 8,464–8,575 read tok/s | the server prints it |
+| from 19.5 GiB | 4K | 6,618 read tok/s | 20.4 s | 6,148 read tok/s (5.4 s) | ~200,000 tokens at 19.7 GiB, ~250,000 at 20 |
+| from ~18.2 GiB | 2K, smaller RAM reserve | 4,176 read tok/s | 32.4 s | 4,027 read tok/s (8.2 s) | ~190,000 tokens |
 
-- 16K: one start; 8K: three; 4K: the three starts above; all 2026-12-22 ([01:08](docs/BENCHMARKS.md#2026-12-22-0108-make-strict-with-8k-and-16k-prompt-chunks-at-235-gib-available-a-135k-prompt-read-at-9349-and-11715-toks-writing-661--664-which-chunk-fits-follows-free-ram), [04:30](docs/BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
+- The longest conversations are the guard's estimates, not measured lengths; it errs on the low side.
+- 4K: the three starts above; 2K: one start, 2026-12-23. 16K: one start; 8K: three; both on v0.10.0, 2026-12-22 ([01:08](docs/BENCHMARKS.md#2026-12-22-0108-make-strict-with-8k-and-16k-prompt-chunks-at-235-gib-available-a-135k-prompt-read-at-9349-and-11715-toks-writing-661--664-which-chunk-fits-follows-free-ram), [04:30](docs/BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
 - The price of staying off the SSD is here: the NVFP4 pack (`low-ram-ssd`) reads the same prompt in ~6 s with 21 GiB of RAM available.
-- A ~243K-token prompt, close to the whole window: 6,344 read tok/s, 38.3 s, nothing read from the SSD (4K chunks, 21.4 GiB available).
-- **Details in long prompts:** asked for 60 records out of ~135K tokens, it copied back 97% on average, but in 1 run of 10 the middle 20 came back with
+- A ~243K-token prompt, close to the whole window: 6,344 read tok/s, 38.3 s, nothing read from the SSD (v0.10.0, 4K chunks, 21.4 GiB available).
+- **Details in long prompts:** asked for 60 records out of ~135K tokens, it copied back 97% on average (v0.10.0 and v0.11.0 alike), but in 1 run of 10 the middle 20 came back with
   invented numbers. Check details that matter ([BENCHMARKS 20:20](docs/BENCHMARKS.md#2026-12-22-2020-at-135k-tokens-the-default-finds-97-of-the-records-and-invents-a-block-in-1-run-of-10-a-smaller-ram-copy-fails-near-the-full-window)).
 
 ### Results: writing (how fast the answer comes out)
@@ -82,15 +85,17 @@ Write tok/s / total tok/s; higher is better:
 
 | Test (prompt → output) | Reasoning off | Reasoning on |
 |---|---:|---:|
-| Prose (48 → 768 tokens) | 288 / 281 | 285 / 280 |
-| Code (55 → 768) | 596 / 580 | 400 / 389 |
-| JSON (82 → 768) | 658 / 641 | 569 / 524 |
-| Code edit (1,050 → 768) | **941 / 905** | 608 / 598 |
-| 3D game (144 → 2,157 off) | 630 / 615 | 448 / 442 |
-| Agent (23,400 → ~3,150 off, ~9,900 on) | 714 / 370 | 487 / 402 |
-| **Average** | **638 / 565** | **466 / 439** |
+| Prose (48 → 768 tokens) | 307 / 303 | 301 / 295 |
+| Code (55 → 768) | 650 / 631 | 416 / 408 |
+| JSON (82 → 768) | 701 / 676 | 579 / 545 |
+| Code edit (1,050 → 768) | **988 / 945** | 729 / 650 |
+| 3D game (144 → 2,157 off) | 666 / 659 | 456 / 449 |
+| Agent (23,400 → ~3,400 off, ~11,200 on) | 760 / 395 | 512 / 432 |
+| **Average** | **679 / 601** | **499 / 463** |
 
-The agent task's total includes reading its 23,400 tokens (about 4 s with 4K chunks), so more RAM at start raises it.
+The agent task's total includes reading its 23,400 tokens (about 4 s with 4K chunks), so more RAM at start raises it. The writing speed is the
+same down to 18.2 GiB of RAM available (679 / 590, one start). `gmake daily ARGS="--spec 32"` rewrites code 24% faster (1,227 write tok/s) and leaves the other
+tasks about level, but shortens the longest conversation by ~50,000 tokens.
 With reasoning on, this pack sometimes thinks for very long: 15 of 58 games reached the 21,000-token thinking limit (~50 s before the answer),
 against 5 of 60 on the NVFP4 pack ([19:32](docs/BENCHMARKS.md#2026-12-22-1932-on-the-no-ssd-default-basalt-main-807657b-writes-2-faster-than-v0100-and-reads-the-same-with-reasoning-on-this-pack-thinks-to-the-limit-in-a-quarter-of-the-games)).
 
@@ -102,11 +107,11 @@ against 5 of 60 on the NVFP4 pack ([19:32](docs/BENCHMARKS.md#2026-12-22-1932-on
 | HumanEval, first 50 | 48 | 49 | 49 | 49 |
 | MATH-500, all 500 | 462 (92.4%) | **497 (99.4%)** | 472 (94.4%) | **498 (99.6%)** |
 | HumanEval, all 164 | 148 (90.2%) | **160 (97.6%)** | 152 (92.7%) | 153 and 158 |
-| AIME 2025, 30 hard problems | 16 | 24 | 12 | **29** |
+| AIME 2025, 30 hard problems | 16 | 24, 26, 28 (3 runs) | 12 | **29** (1 run) |
 
 The full sets for `daily` are from 2026-12-23: off on v0.10.0 and v0.11.0 (the same 694 answers, letter for letter), on on v0.11.0. The rest is v0.10.0.
 The STQ 2.5 v3 pack is more compressed: its answers sit further from the full-precision model's (KLD 0.166 against 0.072 for NVFP4). That costs about 2
-points on MATH-500 and HumanEval with reasoning off, nothing measurable on them with it on, and some of the hardest maths problems (AIME: 24 against 29). These sets are public and likely in the training data: they
+points on MATH-500 and HumanEval with reasoning off, nothing measurable on them with it on, and perhaps some of the hardest maths problems (AIME: 26 on average against 29). These sets are public and likely in the training data: they
 compare setups, not models.
 
 ### Every framework and model tried
@@ -115,10 +120,10 @@ Average of the six tasks, reasoning off. "Off the SSD" means the server read not
 
 | Framework · weights | Measured | Write / total tok/s | Read tok/s (prompt size) | Off the SSD | Status |
 |---|---|---:|---:|---|---|
-| **Basalt v0.10.0 · STQ 2.5 v3** · 256K | 2026-12-22, 3 starts | **638 / 565** | 6,507–11,715 (135K) | **yes** | **`gmake daily`** |
-| Basalt v0.11.0 · STQ 2.5 v3 · 256K | 2026-12-23, 3 starts | **679 / 601** | 6,618 (135K) | yes | tested; the next default |
+| **Basalt v0.11.0 · STQ 2.5 v3** · 256K | 2026-12-23, 3 starts | **679 / 601** | 4,176–11,715 (135K) | **yes** | **`gmake daily`** |
+| Basalt v0.10.0 · STQ 2.5 v3 · 256K | 2026-12-23, 3 starts | 664 / 591 | 6,671 (135K) | yes | replaced by v0.11.0, deleted |
 | Basalt main 807657b · STQ 2.5 v3 · 256K | 2026-12-22, 3 starts | 650 / 578 | 6,513 (135K) | yes | replaced by v0.11.0, deleted |
-| Basalt v0.10.0 · NVFP4 · 256K | 2026-12-22, 5 starts | 573 / 544 | ~21,800 (135K) | no: lookup table | `gmake low-ram-ssd`, `million-ssd` |
+| Basalt v0.10.0 · NVFP4 · 256K | 2026-12-22, 5 starts | 573 / 544 | ~21,800 (135K) | no: lookup table | `gmake low-ram-ssd`, `million-ssd` (they run v0.11.0 now, not measured) |
 | Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · 135K | 2026-12-23 | 298 / 256 | 2,127 (107K) | yes | smaller model, leaves 17 GiB of RAM free; tested |
 | Basalt v0.11.0 · Inkling 2 Mini · 256K | 2026-12-23 | 267 / 256 | 6,568 (106K) | yes | smaller model; tested |
 | llama.cpp b13569 · UD-IQ4_XS · 64K, table in RAM | 2026-12-22, 2 starts | 116–118 / 108–111 | 2,228 (33K) | yes, from 21.5 GiB of RAM | the fallback |
@@ -140,7 +145,7 @@ this folder (`gmake` is GNU make's name on this PC; on Linux type `make`):
 
 ```
 gmake check        # free RAM and video memory, and what holds them; changes nothing
-gmake daily        # Basalt v0.10.0, 256K context, text only; opens its chat page at http://127.0.0.1:8090
+gmake daily        # Basalt v0.11.0, 256K context, text only; opens its chat page at http://127.0.0.1:8090
 gmake stop         # or Ctrl+C in its window
 gmake              # every command, by category: servers, everyday, measure, install and build, upkeep
 ```
@@ -153,11 +158,11 @@ and any model name. `"reasoning_effort": "none"` skips the thinking. On another 
 
 | | Default: **Basalt + STQ 2.5 v3** | Fallback: **llama.cpp + UD-IQ4_XS** |
 |---|---|---|
-| Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.10.0, prebuilt Windows x64, RTX 50 only | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b13638 (measured on b13569) |
+| Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.11.0, prebuilt Windows x64, RTX 50 only | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b13638 (measured on b13569) |
 | Weights | [florian862-art/…-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt) 2.5 v3, 26.5 GB | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), 32.0 GB |
 | Speculative decoding | DFlash2 block drafter | MTP head |
 | Placement here | every expert on the card, the lookup table and a copy of the experts in RAM | experts and the lookup table in RAM, the rest on the card |
-| RAM available at start | ~19 GiB | 21.5 GiB |
+| RAM available at start | ~18.2 GiB | 21.5 GiB |
 
 - **Why STQ 2.5 v3 and not NVFP4:** Qwen4 comes with a 10.7 GiB lookup table (the n-gram table) beside its experts. NVFP4's experts fill
   the RAM on this PC, so its table stays on the SSD. STQ 2.5 v3 is small enough to put every expert on the card, which leaves the RAM to
@@ -208,7 +213,7 @@ to them.
 
 ## Getting more out of the card
 
-The model needs ~19 GiB of RAM available and most of the card at start, and the desktop takes its share first; `gmake check` lists
+The model needs ~18.2 GiB of RAM available and most of the card at start, and the desktop takes its share first; `gmake check` lists
 which apps hold it. In order of impact (details in [docs/TUNING.md](docs/TUNING.md)):
 
 1. **Free video memory first.** `daily` keeps every expert on the card, so another app's VRAM decides whether it starts at all. It has started

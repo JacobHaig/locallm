@@ -1,0 +1,214 @@
+We need a complete Ursina snake game. Write the code carefully.
+
+Grid is 20x20, cube size is 1. Camera placed at an angle facing downward. Snake movement happens step by step via a timer, using update interval / scheduled invoke. Use a clock with scheduled invoke for movement, and increase speed as score grows.
+
+Direction changes: buffer the input so that within one step it doesn't reverse.
+
+Write it like this:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1
+
+class SnakeGame(App):
+    def __init__(self):
+        super().__init__()
+        ...
+```
+
+More simply: use ursina in a procedural style.
+
+Setup: window, camera position (0, 22, -14), rotation looking at center. Board center at origin; cells at (x - GRID/2 + 0.5).
+
+Entities: wall borders, snake segments are Entities, food is an Entity.
+
+Movement: accumulate time inside update(); move snake every step_interval seconds.
+
+Direction vectors are (1,0), (-1,0), (0,1), (0,-1). Keys: up/w = +z? Define directions in grid coordinates: x horizontal, z vertical.
+
+Key handling in update: check held_keys.
+
+Collision with walls or self → game over, disable movement, display text, restart with R.
+
+Speed: interval = max(0.06, 0.25 - score*0.008).
+
+Score text is displayed via Text.
+
+Let me try writing it.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+app = Ursina()
+window.title = '3D Snake'
+window.borderless = False
+
+camera.position = (0, 24, -16)
+camera.rotation = (48, 0, 0)
+
+# floor
+floor = Entity(model='plane', texture_scale=(GRID, GRID), scale=GRID, position=(0,0,0), color=color.dark_gray, texture='white_cube')
+```
+
+The default white_cube texture is fine. Maybe add grid lines — skip them, or use the texture 'grid' built into Ursina? Ursina has a 'grid' texture. texture='grid' works (built-in). Use texture='grid', scale=(20,20).
+
+Actually the default scale of plane is 10; scale=(GRID, GRID).
+
+Wall borders: 4 cube entities.
+
+Snake: list of entities. Start from the center.
+
+Function cell_pos(pos): return (pos[0] - GRID/2 + 0.5, 0.5, pos[1] - GRID/2 + 0.5).
+
+Game state variables as module-level globals.
+
+Movement function:
+
+```python
+def step():
+    global direction, pending, alive, score
+    pending = direction
+    head = snake[0]
+    new = (head.x + pending[0], head.z + pending[1])
+    # collision
+    if not (0 <= new[0] < GRID and 0 <= new[1] < GRID):
+        game_over(); return
+    if new in [ (s.x, s.z) for s in snake ] and new != food position check... 
+```
+
+Note: when not growing, the tail moves, so moving into the current tail cell is allowed. Simplification: if new == food position, grow (don't remove tail); otherwise check collision against the snake body excluding the tail.
+
+Implementation:
+
+```python
+body = [(s.x, s.z) for s in snake]
+eat = (new == food_tuple)
+if not eat:
+    tail = body.pop()  # tail cell becomes free
+if new in body:
+    game_over()
+else:
+    new_entity = Entity(model='cube', ...)
+    snake.insert(0, new_entity)
+    new_entity.position = cell_pos(new)
+    if eat:
+        score += 1
+        spawn_food()
+    else:
+        tail_entity = snake.pop()
+        destroy(tail_entity)
+```
+
+Direction input in update: if held_keys['right arrow'] or 'd', then direction = (1,0), etc. But prevent reversal relative to the current direction (the one already applied). Since pending is applied at step time, check against `direction` at update time. If the player quickly presses two keys within one step, e.g., right then up, with direction=right: right sets (1,0) OK; up sets (0,1) OK (not a reversal relative to right). At step time pending = up. Then if left is pressed, reversal relative to direction=right is blocked… no problem.
+
+Set pending at step time: pending = direction. But direction is already checked against reversal. Simple approach: at step time dir = direction; if the reversal of dir is…, compute new head; reversal check: if pending == -dir then ignore. Since direction is only updated in update when it's not a reversal relative to the currently applied direction, that's sufficient.
+
+Speed: time accumulator:
+
+```python
+global step_timer
+step_timer += time.dt
+if alive and step_timer >= interval:
+    step_timer = 0
+    step()
+```
+
+interval = max(0.07, 0.28 - score * 0.01).
+
+Restart: R key → reset. Write reset() that clears entities and reinitializes.
+
+Game over text: Text entity, visible when dead.
+
+Score text: Text('Score: 0', position=(-0.85, 0.45), scale=1.5). Update .text.
+
+Camera: looking down at an angle — position (0,24,-16), rotation_x 48° looking toward +z direction? Ursina's camera by default looks along +z; rotation_x tilts downward. Position z=-16, y=24: angle to origin atan(24/16)=56°. Use rotation=(56,0,0). Good enough.
+
+Colors: snake head is green, body is a darker shade; food is red.
+
+Writing the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+app = Ursina()
+window.title = '3D Snake'
+
+camera.position = (0, 26, -18)
+camera.rotation = (55, 0, 0)
+
+floor = Entity(model='plane', scale=(GRID, GRID), texture='grid', color=color.gray.darken(.5))
+
+walls = []
+def make_walls():
+    h = GRID/2 + 0.5 ... 
+```
+
+Walls: 4 entities: front/back are scale=(GRID+2, 1, 1)? Cube models scale per axis: Entity(model='cube', scale=(22,1,1), position=(0,0.5,-10.5)), etc. Actually, the board center at origin means cells range from -9.5..9.5 in both x and z. Boundaries are ±10.5.
+
+Spawn food:
+
+```python
+def spawn_food():
+    global food, food_entity
+    free = [c for c in [(x,y) for x in range(GRID) for y in range(GRID)] if c not in snake_cells()]
+    food = random.choice(free)
+    food_entity.position = cell_pos(food)
+```
+
+Keep food_entity persistent; set visible to False if the snake fills the board (winning) — handle simply: if there's no free cell, game_over or win. Simple: if no free, show "You win" and set alive to False.
+
+Reset function:
+
+```python
+def reset():
+    global snake, direction, step_timer, score, alive
+    for s in snake: destroy(s)
+    snake = []
+    mid = GRID // 2
+    start = [(mid, mid), (mid, mid-1), (mid, mid-2)]
+    for p in start:
+        e = Entity(model='cube', scale=0.9, color=color.green, position=cell_pos(p))
+        snake.append(e)
+    direction = (0,1)
+    score = 0
+    score_text.text = 'Score: 0'
+    alive = True
+    game_over_text.enabled = False
+    step_timer = 0
+    spawn_food()
+```
+
+Update in the update loop:
+
+```python
+def update():
+    global direction
+    if alive:
+        if held_keys['up arrow'] or held_keys['w']: try_dir((0,1))
+        ...
+        step_timer += time.dt
+        if step_timer >= interval():
+            step_timer = 0
+            step()
+    if held_keys['r']:
+        reset()
+```
+
+try_dir(d): if (d[0], d[1]) != (-direction[0], -direction[1]) then direction = d. Also ignore same direction.
+
+Head color: set head's color to light green every step? Simply: color head separately — set snake[0].color = color.lime and keep previous ones green. Trivial detail.
+
+Game over: alive=False; game_over_text.enabled=True. Text position at center (0,0), scale 2, color red.
+
+Complete code. Also handle 'escape' for exit — ursina default input handler is overridden by update; escape can be included optionally.
+
+Write the final code.

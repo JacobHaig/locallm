@@ -1,0 +1,258 @@
+We need a complete Ursina snake game. 3D grid 20x20, camera at an angle, snake segments as cubes, food, growth, wall/self collision, R to restart, score text, speed increase.
+
+Let me try writing carefully using Ursina API.
+
+Use grid coordinates: x, z in range [0,19]. Position = (x-9.5, 0, z-9.5) roughly.
+
+Camera: set position (0, 18, -14), rotation (45, 0, 0)? Camera faces forward by default. More simply: camera.position=(0,20,-16), camera.rotation_x=50.
+
+Walls: create 4 wall cubes around the perimeter.
+
+Snake movement: use update(), accumulate time with a timer; step based on interval that decreases with score.
+
+Direction: dir Vector3, prevent reversal. Arrow keys and WASD.
+
+Food: spawn at a random empty cell.
+
+Score display: Text attached to camera or entity, update text.
+
+Game over: display text, R to restart (reset snake, direction, score, food).
+
+Implement with Input or key handling in update. Use `input` to get pressed keys.
+
+Code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+
+app = Ursina()
+
+window.color = color.gray  # maybe set scene color
+Editor.camera.enabled = False
+camera.position = (0, 22, -18)
+camera.rotation_x = 52
+
+# Ground
+ground = Entity(model='plane', scale=(GRID,1,GRID), position=(0,0,0)... 
+```
+
+Actually plane model scale: model='plane', scale=GRID, then position y=0... Use Entity(model='plane', scale=(GRID, GRID), ...)? Ursina's 'plane' is a square; scale = GRID gives size GRID. Set position (0, -0.05, 0) with color green.
+
+Coordinate transform: pos(x,z) = Vec3(x - (GRID-1)/2, 0.5, z - (GRID-1)/2).
+
+Walls: 4 Entities, or one model with scale. More simply: 4 cubes.
+
+Snake: list of entities, or list of positions plus visual cubes. Keep a list of entities.
+
+Step logic in update:
+
+```python
+move_timer = 0
+base_speed = 0.22
+def update():
+    global ...
+```
+
+Use class-based approach or global. Let me write functions.
+
+Game state: snake list of positions (tuples), dir tuple, food position, score, alive.
+
+update():
+- Handle keys: direction change (arrow keys, WASD), prevent reversal, R for restart when dead.
+- Timer accumulates time.dt; when it exceeds interval = max(0.07, base_speed - score*0.01): step.
+
+step():
+- new head = head + dir
+- Collision check: outside grid, or in snake body (careful: tail moves unless growing... simpler: check against body excluding tail tip? Standard: check collisions against segments except last one, since last one moves). To be simple: if new head in snake[:-1] then self-collision (tail moves so except last). If just eaten, tail doesn't move, but then we check before growth. Hmm, if eating, tail stays; new head equals... edge case fine.
+
+Actually simpler: compute new head; if outside range or in snake[:-1] → dead. Otherwise insert new head at front; if new head == food: grow (don't remove tail), score++, spawn new food; else remove tail.
+
+Update cube positions: reposition entities, or move cube each step. Recreate positions: for i, e in enumerate(snake_entities) — but snake is growing. Better: maintain entity list matching snake positions; each step, set entity positions from snake list.
+
+Visual: head darker/green, others lighter, food red with slight bob.
+
+Score text: Text(entity=camera, text=..., position=(-0.85, 0.45), scale=2). Update text.
+
+Game over text: Text(entity=camera,...), enabled False initially.
+
+Key input in update using held_keys or input module. For direction change we want single press; use key handling via `on_key_press`? Ursina has key handler: `def on_key_press(key, modifiers)`? Ursina supports input(key='...') function or keybinding. Simpler: in update, check if key just pressed via `held_keys` — may repeat. Use Ursina's `input` keys: define function:
+
+```python
+def arrow_up(): set_dir(0,1)
+```
+
+Ursina calls input handlers for key names like 'up arrow', 'w'. Use def input functions: 'up arrow', 'w', 'r' etc. That's clean.
+
+Restart function resets.
+
+Food spawn: pick random empty cell from all cells not in snake.
+
+Write code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+app = Ursina()
+window.exit_button.visible = False
+Editor.camera.enabled = False
+scene.color = color.rgb(40, 60, 40)
+
+camera.position = (0, 24, -18)
+camera.rotation_x = 52
+
+ground = Entity(model='plane', scale=GRID + 2, texture=None, color=color.hex('#2e7d32'), position=(0, -0.01, 0))
+
+# walls
+wall_color = color.hex('#5d4037')
+def make_wall(pos, scale):
+    return Entity(model='cube', color=wall_color, position=pos, scale=scale)
+
+off = (GRID) / 2
+make_wall((off + 0.5, 0.5, 0), (1, 1, GRID + 2))
+make_wall((-off - 0.5, 0.5, 0), (1, 1, GRID + 2))
+make_wall((0, 0.5, off + 0.5), (GRID + 2, 1, 1))
+make_wall((0, 0.5, -off - 0.5), (GRID + 2, 1, 1))
+
+score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=1.5, color=color.white)
+over_text = Text(text='GAME OVER - press R to restart', origin=(-0.5, 0.5), position=(0, 0.5)... 
+```
+
+Center text: Text(entity=camera, ...). Position centered at (0,0), maybe origin center.
+
+Cell-to-world:
+
+```python
+def world_pos(cell):
+    return Vec3(cell[0] - (GRID - 1) / 2, 0.5, cell[1] - (GRID - 1) / 2)
+```
+
+Game state variables and functions.
+
+```python
+snake = []
+snake_entities = []
+direction = (1, 0)
+pending_dir = (1, 0)
+food = None
+food_entity = None
+score = 0
+alive = True
+step_timer = 0.0
+
+def cell_free(c):
+    return c not in snake
+
+def spawn_food():
+    global food, food_entity
+    free = [ (x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in snake ]
+    if not free:
+        win()  # maybe just ignore
+        return
+    food = random.choice(free)
+    if food_entity:
+        food_entity.position = world_pos(food)
+    else:
+        food_entity = Entity(model='cube', color=color.red, scale=0.8, position=world_pos(food))
+
+def reset():
+    global snake, snake_entities, direction, pending_dir, score, alive, step_timer
+    snake = [(GRID // 2, GRID // 2), (GRID // 2 - 1, GRID // 2), (GRID // 2 - 2, GRID // 2)]
+    direction = (1, 0)
+    pending_dir = (1, 0)
+    score = 0
+    alive = True
+    step_timer = 0
+    for e in snake_entities:
+        destroy(e)
+    snake_entities = []
+    for i, cell in enumerate(snake):
+        col = color.green if i == 0 else color.hex('#66bb6a')
+        snake_entities.append(Entity(model='cube', color=col, position=world_pos(cell), scale=0.9))
+    spawn_food()
+    score_text.text = f'Score: {score}'
+    over_text.enabled = False
+```
+
+step():
+
+```python
+def step():
+    global direction, score, alive
+    direction = pending_dir
+    head = snake[0]
+    new = (head[0] + direction[0], head[1] + direction[1])
+    x, z = new
+    if not (0 <= x < GRID and 0 <= z < GRID) or new in snake[:-1]:
+        alive = False
+        over_text.enabled = True
+        return
+    snake.insert(0, new)
+    if new == food:
+        score += 1
+        score_text.text = f'Score: {score}'
+        snake_entities.append(Entity(model='cube', color=color.hex('#66bb6a'), scale=0.9))
+        spawn_food()
+    else:
+        snake.pop()
+    for e, cell in zip(snake_entities, snake):
+        e.position = world_pos(cell)
+```
+
+Wait: `new in snake[:-1]` — but snake includes head; new head can equal current head? No, direction changes. Fine. But note if new equals tail (last element) that's allowed because tail moves. Good.
+
+update():
+
+```python
+def update():
+    global step_timer
+    if alive:
+        step_timer += time.dt
+        interval = max(0.06, 0.22 - score * 0.008)
+        if step_timer >= interval:
+            step_timer = 0
+            step()
+    # rotate food animation
+    if food_entity:
+        food_entity.rotation_y += time.dt * 90
+```
+
+Input handlers:
+
+```python
+def set_dir(d):
+    global pending_dir
+    if (d[0] == -direction[0] and d[1] == -direction[1]):
+        return
+    pending_dir = d
+```
+
+Hmm, need to compare against direction at time of press. Use pending vs. current direction. Fine.
+
+```python
+def up_arrow(): set_dir((0, 1))
+def w(): set_dir((0, 1))
+...
+def r(): reset()  # only when dead? Always allowed
+def escape(): application.quit()
+```
+
+R restarts anytime — fine, but requirement says restart after game over. R only restarts when dead? "R to restart" — always allow but maybe restrict to when dead. Just always reset. Fine.
+
+Camera orientation: grid axes: x to the right, z is... camera at (0, 24, -18) looking toward +z with rotation_x 52. Arrow up should move toward +z (up on screen). Good.
+
+Direction (0,1) maps to z+1 — appears as up on screen. Good.
+
+Also add lighting? Ursina default lighting is fine. Maybe add basic lighting for better colors.
+
+Window title: window.title = '3D Snake'.
+
+over_text: Text(text='GAME OVER\nPress R to restart', position=(0, 0.05), scale=2, origin... center: use origin=(-0.5,0.5)? Text origin default... Simpler: Text(..., position=(0,0), scale=2) — text origin defaults to bottom left? In Ursina, Text entity origin is (0, 0.5)? Actually default origin for Text is (0, 0.5)? Hmm. Just place at (0, 0) — acceptable.
+
+Let me write final code.

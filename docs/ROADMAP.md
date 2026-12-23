@@ -3,9 +3,9 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-23 05:14** (Eastern).
+plans change. Last updated: **2026-12-23 05:45** (Eastern).
 
-**Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.10.0 on the STQ 2.5 v3 pack with everything in RAM and
+**Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
 2026-12-23 queue measures them (Phase 2). [Report 14](reports/14-2026-12-22-0644.md) is the last report; 15 follows this queue.
 
@@ -21,17 +21,17 @@ giving up accuracy, and without reading the model from the SSD**, with every cla
 pins, installs, serves, benchmarks and documents the community stacks, and switches the default whenever something
 measures better at equal accuracy.
 
-## Where it stands (2026-12-22)
+## Where it stands (2026-12-23)
 
 | | Now | How we know |
 |---|---|---|
-| Default everywhere (`gmake daily`, `serve.py`, `matrix.py`) | Basalt v0.10.0 · Qwen4 STQ 2.5 v3 · 256K context, text only | [GUIDE](GUIDE.md) |
-| Writing, average of six tasks, write / total tok/s | reasoning off **638 / 565**, on **466 / 439** (3 starts) | 2026-12-22 19:32 |
-| Reading a ~135K-token prompt | 11.5 s with 23 GiB of RAM available, 14.5 s from 21.5, 20.8 s below (NVFP4 took ~6 s, with its table on the SSD) | 2026-12-22 01:08, 15:05 |
-| Accuracy | first 50 problems: MATH-500 45 off, 47–50 on; HumanEval 48 and 49. Full sets queued. NVFP4, full: 472 / 500 off, 498 / 500 on, AIME 12 and 29 of 30 | 2026-12-22 15:05; 2026-12-21 17:14 |
+| Default everywhere (`gmake daily`, `serve.py`, `matrix.py`) | Basalt v0.11.0 · Qwen4 STQ 2.5 v3 · 256K context, text only | [GUIDE](GUIDE.md) |
+| Writing, average of six tasks, write / total tok/s | reasoning off **679 / 601**, on **499 / 463** (3 starts) | 2026-12-23 05:14 |
+| Reading a ~135K-token prompt | 11.5 s with 23 GiB of RAM available, 14.5 s from 21.5, 20.4 s from 19.5, 32.4 s from 18.2 (NVFP4 took ~6 s, with its table on the SSD) | 2026-12-22 01:08; B-372, B-383 |
+| Accuracy | full sets, off / on: MATH-500 462 / 497 of 500, HumanEval 148 / 160 of 164, AIME 16 / 26 (mean of 3) of 30. NVFP4: 472 / 498, 152 / 158, 12 / 29 | B-373, B-374, B-381; 2026-12-21 17:14 |
 | Long-prompt recall | 97% at ~135K tokens (1 run of 10 invented a block of 20 records). NVFP4 on v0.7.3: 94% there, 77% at 556K, a third at 1.02M | 2026-12-22 20:20, 16:38 |
 | Next engine that passes the rule | llama.cpp with its table in RAM: 118 / 111 write / total tok/s from 21.5 GiB available | 2026-12-22 06:37 |
-| What limits it most | VRAM held by other apps (every expert must fit the card) and RAM at start (the table plus a copy of the experts: ~19 GiB) | TUNING §1, §1b |
+| What limits it most | VRAM held by other apps (every expert must fit the card) and RAM at start (the table plus a copy of the experts: ~18.2 GiB) | TUNING §1, §1b |
 
 On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 → 423, JSON 125 → 538, edit 133 → 758 tok/s, prompt reading
 ~870 → ~16–19K tok/s (llama.cpp IQ4_XS on 2026-12-12 against Basalt NVFP4 on 2026-12-14).
@@ -93,10 +93,10 @@ A file named `HOLD` in the queue's folder pauses it after the run in progress.
 | Step | Why | RAM it needs available | State |
 |---|---|---:|---|
 | `daily`: v0.11.0 against v0.10.0, three alternating starts each | is the new release faster on this setup? It becomes the default if it is, and answers as well | 19.5 GiB | **done**: 679 / 601 against 664 / 591 off, level on and reading (B-372) |
-| `evals`: all of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 off | what STQ 2.5's compression costs in right answers; a loop test with 694 texts | 19.5 GiB | **done**: the same answers on both versions off; on MATH-500 99.4%, HumanEval 97.6%, AIME 24 of 30 (B-373, B-374). Two more AIME runs queued |
+| `evals`: all of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 off | what STQ 2.5's compression costs in right answers; a loop test with 694 texts | 19.5 GiB | **done**: the same answers on both versions off; on MATH-500 99.4%, HumanEval 97.6%, AIME 24 of 30 (B-373, B-374). Two more AIME runs: 26 and 28 (B-381) |
 | `recall`: 60 records from ~135K tokens, 10 runs, v0.11.0 | v0.10.0: 97% (B-365) | 19.5 GiB | **done**: 96.8% (B-376) |
-| `spec32`: v0.11.0 with `--spec 32` | its notes: 1,456 → 2,336 tok/s on repeating JSON on an RTX 5090 | 19.5 GiB | first start: edits +24%, the rest level (B-379); two more queued |
-| `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | a 1,024 MiB reserve starts at full speed, up to ~95K tokens (B-377); 2K chunks with it queued |
+| `spec32`: v0.11.0 with `--spec 32` | its notes: 1,456 → 2,336 tok/s on repeating JSON on an RTX 5090 | 19.5 GiB | **done**: edits +24%, average +5% off, ~50K tokens less conversation; not the default (B-382) |
+| `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | a 1,024 MiB reserve starts at full speed, up to ~95K tokens (B-377). **2K chunks with it read ~135K tokens too**: now `daily`'s fallback (B-383) |
 | `long360`: a 360K window with a 1,024 MiB reserve, six tasks, recall at ~270K and ~345K tokens | a preset for prompts past 256K that keeps the rule (B-368), on the ~20 GiB this desktop has | 19.8 GiB | queued |
 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | **done**: Inkling 267, Muse STQ 2.5 298, STQ 3.0 69 write tok/s (B-380) |
 | `llamacpp`: b13642, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |
@@ -207,7 +207,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | What | Why | Trigger to act |
 |---|---|---|
-| Basalt after v0.10.0 | the default engine | a new tag, or main changes kernels / placement |
+| Basalt after v0.11.0 | the default engine | a new tag, or main changes kernels / placement |
 | qwen4_fast after v0.4.1 | sampling and a prefix cache on main | a release with sampling on Windows |
 | llama.cpp DFlash2 for Qwen4 (PR #33695) | the fallback stack's speed | merged |
 | QEngine 2.3.0 | Windows-native, dynamic DFlash2, 4-bit KV; 240 / 257 tok/s on 16 GB (its own figure) | the user says yes to the download (Phase 4) |

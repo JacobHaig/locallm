@@ -114,7 +114,8 @@ of 3 runs per task. Prompts and outputs as in [README](../README.md#inputs-the-s
 | v0.10.0, reasoning off | 297 | 630 | 684 | 982 | 647 | 744 | 664 / 591 |
 | v0.11.0, reasoning on | 301 | 416 | 579 | 729 | 456 | 512 | 499 / 463 |
 | v0.10.0, reasoning on | 298 | 403 | 577 | 779 | 454 | 513 | 504 / 462 |
-| v0.11.0 `--spec 32`, off, one start | 306 | 646 | 698 | **1,228** | 659 | 721 | 710 / 627 |
+| v0.11.0 `--spec 32`, off, 3 starts | 306 | 647 | 699 | **1,227** | 660 | 733 | 712 / 633 |
+| v0.11.0 `--spec 32`, on, 3 starts | 301 | 411 | 599 | 779 | 470 | 546 | 518 / 452 |
 
 Every start of v0.11.0 averaged above every start of v0.10.0 with reasoning off (676–681 against 663–665).
 
@@ -124,9 +125,10 @@ Every start of v0.11.0 averaged above every start of v0.10.0 with reasoning off 
 |---|---:|---:|---:|---:|
 | MATH-500 | 462 (92.4%) | 497 (99.4%) | 472 | 498 |
 | HumanEval, 164 | 148 (90.2%) | 160 (97.6%) | 152 | 153 and 158 |
-| AIME 2025, 30 | 16 | 24 | 12 | 29 |
+| AIME 2025, 30 | 16 | 24, 26, 28 (3 runs) | 12 | 29 (1 run) |
 
-With reasoning on, thinking reached the test's limit in 6 of 694 problems; 5 of those 6 answers were wrong. No answer thought past 24,576 tokens and was right.
+In the first run with reasoning on, thinking reached the test's limit in 6 of 694 problems; 5 of those 6 answers were wrong. Over the three AIME runs, 8 of 90
+answers were cut off at 30,720 thinking tokens and 1 of the 8 was right; one more right answer thought for 26,284.
 
 **Memory: 18.2 GiB of RAM available** (v0.11.0, one start each, RAM held by `ballast.py`).
 
@@ -135,6 +137,9 @@ With reasoning on, thinking reached the test's limit in 6 of 694 problems; 5 of 
 | `daily` as it is: 4K chunks, 2,048 MiB reserve | no: 413 RAM copies for 1,352 slots (v0.10.0: 818) | – | – | – | – |
 | 4K chunks, 1,024 MiB | yes | 677 / 598 | 5.3 s | stopped, 534 MiB read | 2.4 GiB |
 | 2K chunks, 1,536 MiB | yes | 679 / 585 | 8.3 s | stopped, 1,521 MiB read | 2.7 GiB |
+| **2K chunks, 1,024 MiB** (05:36) | yes | 679 / 590 | 8.2 s | **32.4 s** (4,176 read tok/s), nothing off the SSD | 2.3 GiB |
+
+`daily` uses the last one below 19.5 GiB available since 2026-12-23 05:45.
 
 How long a conversation can get depends on both kinds of memory: it takes the video memory left after loading (7 KiB a token), then expert slots, and each slot needs a copy
 in RAM. The guard now prints that length at start; its estimate fits seven starts (`python scripts/ssd_guard.py --selftest`).

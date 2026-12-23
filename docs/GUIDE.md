@@ -30,7 +30,7 @@ RAM available, at about a fifth of Basalt's writing speed.
 | `gmake daily` | starts the server and opens the chat page |
 | Ctrl+C in that window, or `gmake stop` in another | stops it and gives the memory back |
 
-**Before starting, have about 19 GiB of RAM available and most of the video memory free** (`gmake check` shows both). Basalt decides once,
+**Before starting, have about 18.2 GiB of RAM available and most of the video memory free** (`gmake check` shows both). Basalt decides once,
 at start, where every part of the model goes. When it doesn't fit in RAM and video memory, `daily` stops and says so; it
 never falls back to the SSD. Voice dictation in Orca keeps 4.6 GB of video memory after you use it (seen 2026-12-22), which is
 enough to stop `daily` from starting.
@@ -41,7 +41,7 @@ Only one server runs at a time, always at port 8090.
 
 | Preset | What it is | Reads the SSD while it runs | Context window | RAM to have available |
 |---|---|---|---:|---:|
-| **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~19 GiB; 21.5 or 23 for faster long prompts |
+| **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~18.2 GiB; 19.5, 21.5 or 23 for faster long prompts |
 | `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
 | `million-ssd` | the same pack with image input, for prompts past 256K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
 
@@ -49,11 +49,12 @@ Only one server runs at a time, always at port 8090.
 file once; that is all. `strict` is the old name of `daily`.
 
 `daily` picks how much of a prompt it reads at a time (the chunk) from the RAM available at start: 16K tokens from 23 GiB, 8K from 21.5,
-4K below. A 135K-token prompt then waits 11.5, 14.5 or ~21 seconds. It runs ~1–2 GiB above Basalt's RAM floor, so a request is now
-and then refused for RAM: send it again.
+4K from 19.5, 2K below (with a smaller RAM reserve). A 135K-token prompt then waits 11.5, 14.5, ~20 or ~32 seconds; writing is equally fast. It runs
+~1–2 GiB above Basalt's RAM floor, so a request is now and then refused for RAM: send it again.
 
-Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--spec 4"`. Basalt's flags are described in
-`%LOCALAPPDATA%\locallm\runtime\basalt-v0.10.0\docs`. `gmake daily DRY=1` prints the full command without starting
+Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--spec 32"`: code edits 24% faster, the longest conversation
+~50,000 tokens shorter. Basalt's flags are described in
+`%LOCALAPPDATA%\locallm\runtime\basalt-v0.11.0\docs`. `gmake daily DRY=1` prints the full command without starting
 anything, if you want to see what a preset does or run it yourself.
 
 **The SSD guard.** `serve.py` refuses a setup that would keep part of the model on the SSD, and runs `scripts/ssd_guard.py` beside every
@@ -113,14 +114,14 @@ print(reply.choices[0].message.content)
 
 ### With long prompts (~135K tokens)
 
-- Paste or send the whole thing: `daily` starts answering a 135K-token prompt after 11.5 to 21 seconds, by the RAM available at start.
+- Paste or send the whole thing: `daily` starts answering a 135K-token prompt after 11.5 to 32 seconds, by the RAM available at start.
 - **Keep the conversation going instead of starting over.** The server remembers what it has read: a second question
   about the same 121,500 tokens started answering after 0.14 s. That works as long as the beginning stays the same, so put the
   long document first and your question last.
 - **Check details that matter.** Asked for 60 records out of ~135K tokens, the model got 97% right on average, but in 1 run of 10 it wrote invented numbers
   for a block of 20 records from the middle, with no sign that it had (measured 2026-12-22).
-- Past ~135K tokens a conversation needs more RAM. With ~19 GiB available at start the server says so, and stops rather than read from the SSD; from ~21 GiB
-  the whole window works (~243K tokens measured).
+- How long a conversation can get depends on the memory free at start, and the server prints it: "Conversations up to about N tokens stay off the SSD".
+  Past that it stops rather than read from the SSD. About 190,000 tokens at 18.2 GiB of RAM available; from ~21 GiB the whole window works (~243K tokens measured).
 - Requests are answered one at a time; a second one waits its turn.
 
 ### From another device
@@ -141,7 +142,7 @@ Qwen3.8-27B, Gemma 4, GLM-5.3-Flash and others; the list is in its README). This
 different pack is used like this:
 
 ```
-python scripts/serve.py --runtime basalt-v0.10.0 --model <name in config/pins.json>
+python scripts/serve.py --runtime basalt-v0.11.0 --model <name in config/pins.json>
 ```
 
 A pack has to be added to `config/pins.json` first: `make pin-model ARGS="--hf REPO --files FILE --name NAME"` takes the

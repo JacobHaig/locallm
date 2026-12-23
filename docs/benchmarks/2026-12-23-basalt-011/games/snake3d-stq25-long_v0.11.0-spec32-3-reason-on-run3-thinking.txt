@@ -1,0 +1,1347 @@
+We need to write a single-file Ursina 3D snake game. Let's write it carefully.
+
+Design:
+- Grid 20x20. Cell size 1. Board plane.
+- Camera at an angle looking at center: e.g. position (0, 20, -18), rotation looking at center.
+- Snake as a list of cubes.
+- Movement: step every interval; speed increases.
+- Input: arrow keys and WASD — need to convert to directions on grid. Since camera looks down at angle, mapping: up arrow = +? Let's define grid coordinates x (0..19), z (0..19). Camera behind at negative z looking toward +z... Let's pick camera position (0, 22, -22) rotation (45,0,0)? With rotation x=45, camera looks up? In Ursina, default camera looks along +z? Actually default camera rotation (0,0,0) looks along +z... Hmm. In Ursina, the camera's default forward is (0,0,1)? Let's recall: Ursina camera at (0,0,0) rotation (0,0,0) — the default window shows... Entities at negative z? Actually in Ursina, with default camera, you see entities at z < 0? Hmm.
+
+Ursina: camera default position (0,0,0), rotation (0,0,0). The camera looks in the +z direction? I believe in Ursina, forward is (0,0,-1)? Let me think: In Ursina tutorials, you often do `camera.position = (0, 5, -10)` and `camera.rotation = (20, 0, 0)` to look at origin... Hmm, common example:
+
+```
+class Example:
+    def __init__(self):
+        Window.exit_on_esc = True
+        camera.position = (0, 2, -5)
+        ...
+```
+Hmm.
+
+Actually in Ursina, the camera looks along the negative z-axis? Let me recall the "3D" examples. In the Ursina "Block Breaker" 3D example? Let me recall PDB... I recall code:
+
+```python
+from ursina import *
+app = Ursina()
+camera.position = (0, 10, -10)
+camera.rotation_x = 30
+```
+Hmm, if camera at z=-10 looking with rotation_x=30 (pitch up 30 degrees)... Actually rotation_x positive pitches the camera up (looks upward) in Ursina? I think rotation_x positive = look up.
+
+Hmm, if camera is at z=-10 and needs to look toward origin (z=0, which is +z direction from camera), then forward direction must be +z. If default forward were -z, camera would look away.
+
+I'm fairly confident Ursina camera default forward is (0,0,1)... Let me check: In Ursina's `Entity` docs, there's `entity.look_at(target)` etc. There's a known example: the "Minecraft-like" tutorial. Hmm.
+
+Actually, I recall from Ursina source: In `ursina/camera.py`, there's a comment: "camera's default rotation is (0,0,0) which means looking forward along +z"? Hmm.
+
+Alternative safer approach: don't rely on default; explicitly set camera and use `look_at`. Set camera.position = (0, 20, -18), camera.rotation = (45, 0, 0), and also we can compute using look_at(0,0,0)? But look_at may not produce nice roll. Actually using rotation directly is fine.
+
+Hmm, but there's ambiguity. Let me reason with Ursina's known "3D snake"? There's an existing example... Let me think about Ursina's `camera.rotation_x` semantics: In `ursina/camera.py`:
+
+```python
+    @property
+    def rotation_x(self):
+        return self.rotation.x
+    @rotation_x.setter
+    def rotation_x(self, value):
+        self.rotation.x = value
+```
+
+And in mouse look: `self.rotation_x += mouse.y * ...`? Actually mouse look in camera script:
+```python
+if mouse.left:
+    self.rotation = self.rotation.xy
+    self.rotation_x += mouse.y
+    self.rotation_y -= mouse.x
+    ...
+```
+Hmm, that suggests rotation_x increases when mouse moves up (mouse.y positive when moving up)? Actually mouse.y is positive when moving up in the window... Moving mouse up should look up. If rotation_x positive means looking up... Hmm, but for looking up you'd decrease pitch if forward is +z... Let's not go down this path.
+
+Safer: use `camera.look_at(target)` won't be needed. Instead, place camera above and behind, and use explicit rotation computed via `look_at`:
+
+```python
+camera.position = (0, 20, -16)
+camera.look_at(Vec3(0, 0, 0))
+```
+Hmm, look_at sets rotation so camera faces the target — that's unambiguous regardless of the forward convention... except look_at implementation uses the same convention. But it will be consistent: camera faces the board center. Good.
+
+But then board center should be at origin: grid spans -10..10 in x and z. That's clean.
+
+Actually there's risk that Ursina's look_at requires `Entity.look_at` which exists for Entity class (camera is an Entity subclass? camera is `Entity`? In Ursina, `camera` is created from `EditorCameraScript`? Hmm, `camera` is an instance of `Entity`? In ursina/__init__.py, camera is created as:
+
+```python
+class _Camera(Entity):
+    ...
+camera = _Camera()
+```
+Hmm. Actually in ursina/__init__.py:
+
+```python
+    camera = Entity(...)
+```
+Let me recall: ursina/__init__.py has:
+
+```python
+from ursina.camera import EditorCamera
+camera = EditorCamera()
+```
+Hmm, I think there's `camera = EditorCamera(ignore_paused=..., ignore_disabled=...)`. EditorCamera has `look_at`? EditorCamera inherits from Entity, so look_at exists.
+
+Hmm, but EditorCamera might have input handling (WASD keys!) that conflicts with our WASD steering. Indeed! EditorCamera has WASD movement built in? EditorCamera includes `movement` via `held_keys` with 'w','a','s','d' for movement. Yes — EditorCameraScript moves the camera with WASD by default. That would conflict and move the camera away. Also arrow keys? EditorCamera handles space/left shift for up/down.
+
+So we should use a plain camera or disable editor camera controls. Options:
+- Use `from ursina import *` which gives `camera` = EditorCamera. We can set `camera.sensitivity = 0` and `camera.friction = 0`? Movement: EditorCameraScript has `movement_speed`... Actually in `ursina/camera.py`, `EditorCameraScript.update()` includes:
+
+```python
+if not self.ignore_disabled:
+    ...
+    if mouse.right:
+        # rotation
+    # movement
+    direction = Vec3(0,0,0)
+    if 'w' in held_keys: direction += Vec3(0,0,1) ...
+    self.position += direction * ...
+```
+
+To be safe, set `camera.sensitivity = 0`, `camera.friction = 0`, and set movement speed to 0. Hmm, in EditorCameraScript there are attributes: `movement_speed`? Let me recall the code:
+
+```python
+class EditorCameraScript(MonoBehaviour):
+    def __init__(self, ...):
+        ...
+        self.world_to_pixel = ...
+    def update(self):
+        ...
+```
+
+I'm not sure of exact attribute names. A safer approach: use `camera = Entity(...)`? No — better to just replace the default camera entirely? You can't easily remove the built-in camera... Actually you can: in Ursina, `camera` is a global entity; if you create a new Entity with model and attach... Hmm, rendering uses the scene camera.
+
+Alternative approach that avoids all this: don't use WASD-based camera; instead use the default camera but disable its script: `camera.script.enabled = False`? The camera's script — in ursina/__init__.py:
+
+```python
+camera = EditorCamera(...)
+```
+Hmm, actually I recall:
+```python
+    # camera
+    camera = Entity(parent=camera.ui, ...)
+```
+Let me try to recall the actual ursina __init__ code around cameras:
+
+```python
+from ursina.camera import EditorCameraScript, FirstPersonControllerScript
+...
+class _Camera(Entity):
+    ...
+```
+
+Honestly, in ursina/__init__.py I remember:
+
+```python
+    self.camera = EditorCamera(ignore_paused=False, ignore_disabled=False, toggle_day = ...)
+```
+
+Hmm.
+
+There is a known snippet in Ursina examples that does:
+```python
+camera = EditorCamera(rotation_y=..., sensitivity=0)
+```
+
+Let me instead recall a common minimal 3D Ursina example:
+
+```python
+from ursina import *
+app = Ursina()
+ground = Entity(model='plane', scale=(20,1,20), texture='white_cube', texture_scale=(20,20), color=color.gray)
+cube = Entity(model='cube', y=1)
+app.run()
+```
+Default camera position in Ursina is (0, 0, 0)? Then you'd be inside... Hmm, actually the default `Entity` position for camera... In `ursina/__init__.py`:
+
+```python
+    camera = EditorCamera(...)  # position (0,0,0)?
+```
+
+I recall the default window shows a gray-ish scene with... Hmm.
+
+OK let me think differently. Known: In Ursina, `camera.position = (0, 5, -10)` with `camera.rotation = (25, 0, 0)` is a very common pattern (e.g., in many Ursina tutorials for looking down at a scene). Actually I've seen `window.title`, `camera.position = (0, 0, -10)` in 2D-ish setups where entities are at z between -5 and 5 and the camera at z=-10 looking forward with +z forward. Hmm — that suggests forward is +z? Wait, but if entities are at positive z and camera at -10... For 2D sprites, people put camera at z=-10 and sprites at z=0 and they're visible. That means the camera looks toward +z. Hmm, but actually for 2D, camera at (0,0,-10) rotation (0,0,0)... and sprites at (0,0,0)? Yes, that's the classic 2D Ursina setup: `camera.position = (0, 0, -10)`? Hmm, actually classic 2D setup is camera at (0,0,0) and sprites at negative z? Let me recall Ursina 2D example:
+
+```python
+from ursina import *
+app = Ursina()
+Window.fullscreen = False
+Entity(model='quad', texture='brick', scale=(10,10))
+camera.position = (0, 0, -10)
+```
+Hmm, I'm not certain.
+
+Let me settle this by recalling Ursina's `Entity.default_component_classes` and the `Scene` camera. In `ursina/camera.py`:
+
+```python
+class EditorCamera(Entity):
+    def __init__(self, sensitivity=1, friction=1, look_sensitivity=1, look_friction=0, movement_speed=5, y_speed=5, fps=60, world_unit_to_window_unit=30, ...):
+```
+
+Hmm, I think I remember `EditorCamera` having params `sensitivity`, `friction`, `look_sensitivity`, `look_friction`, `movement_speed`, `y_speed`, `fps`, `world_unit_to_window_unit`, `movement_speed`, `toggle_day`. That's from `ursina/camera.py` `EditorCamera.__init__`.
+
+Given EditorCamera exists with WASD movement, I'd better disable it. A robust approach: after `import`, do:
+
+```python
+from ursina.prefabs.first_person_controller import FirstPersonController  # no
+```
+
+Approach: create our own camera entity and set `camera.enabled = False`? The rendering camera in Ursina: The scene has `scene.main_camera`. Setting `camera.enabled = False`? Hmm, `camera` entity disabling might break rendering since camera script is what updates the camera... Actually the camera entity IS the camera (it's a camera node with a component). If disabled, its script stops updating but the camera node still renders with last transform. Hmm, that could work but risky.
+
+Alternative: In Ursina there's `editor_camera` global: `from ursina import editor_camera`? Yes! I recall `editor_camera` is a global variable in ursina referring to the camera used in editor mode (the one with EditorCameraScript). And `camera` is... Hmm.
+
+Actually, I now recall more concretely. In ursina/__init__.py:
+
+```python
+from ursina.camera import EditorCamera
+...
+class Window(...)
+...
+# in Ursina.__init__:
+        self.camera = ...
+```
+
+And there are module-level globals set in `Ursina._initialize` or `load_preferences`? There's:
+
+```python
+global camera, editor_camera, scene, sky, ...
+```
+
+Hmm, I recall `from ursina import camera` gives you the EditorCamera with WASD. And people often note "camera WASD conflicts" — yes, I've seen GitHub issues about the default camera moving with WASD in Ursina games. Common solution: `camera.sensitivity = 0` and `camera.friction = 0` for mouse, and for movement... 
+
+Hmm, in `ursina/camera.py` EditorCameraScript.update:
+
+```python
+def update(self):
+    if not self.ignore_paused or ...:
+        # mouse look
+        if mouse.left:
+            self.rotation_x += mouse.y
+            self.rotation_y -= mouse.x
+            ...
+        # movement
+        direction = Vec3()
+        if 'w' in held_keys: direction += self.forward
+        ...
+```
+
+I think there's a `self.movement_speed`... 
+
+Simplest robust solution: replace the camera script entirely by setting `camera.script.enabled = False`? But `camera` global might be the camera Entity whose component is `EditorCameraScript`. We could do:
+
+```python
+from ursina import camera
+camera.script = None  # ?
+```
+
+Hmm, Entity.script is an attribute; setting to None would break `camera.script.xxx` accesses? Not if nothing accesses it. But Entity has `script` property maybe.
+
+Alternatively, we can avoid the problem: use arrow keys + WASD but set camera far away and just accept the camera moves? No — pressing WASD would move the camera and ruin the view. Not acceptable.
+
+Another clean approach: Use `camera.enabled = False` then create our own camera entity? Hmm.
+
+Actually, I now recall clearly: In Ursina, the default `camera` IS an EditorCamera and it does respond to WASD when you hold right mouse button? Let me recall the code more precisely. From ursina/camera.py:
+
+```python
+class EditorCameraScript(MonoBehaviour):
+    def __init__(self, sensitivity=1, friction=1, look_sensitivity=1, look_friction=0, movement_speed=5, y_speed=5, fps=60, world_unit_to_window_unit=30, mouse_sensitivity_multiplier=1, look_sensitivity_multiplier=1, mouse_movement_speed=0.25, ignore_gfx=False, ignore_paused=False, ignore_disabled=False, toggle_day=False):
+        ...
+    def update(self):
+        if not self.ignore_disabled and not self.enabled:
+            return
+        ...
+```
+
+Hmm.
+
+I found in memory: `EditorCameraScript.update` contains:
+
+```python
+        if mouse.left:
+            # rotation
+            self.parent.rotation_x += mouse.y * self.look_sensitivity
+            self.parent.rotation_y -= mouse.x * self.look_sensitivity
+            ...
+        # movement
+        if not application.exit_on_esc ...
+        direction = Vec3(0,0,0)
+        if 'w' in held_keys:
+            direction += self.parent.forward
+        if 's' in held_keys:
+            direction -= self.parent.forward
+        if 'a' in held_keys:
+            direction -= self.parent.right
+        if 'd' in held_keys:
+            direction += self.parent.right
+        ...
+        self.parent.position += direction * time.dt * self.movement_speed
+```
+
+Yes, I'm fairly confident WASD movement exists in EditorCamera.
+
+Solution used commonly in games: `camera.sensitivity = 0; camera.friction = 0` handles mouse, but WASD... Many Ursina games do handle it: e.g., in Ursina's own "Minecraft"-style tutorials they just let camera move. But some games set `camera.script.enabled = False`? Hmm, but then mouse look stops which is fine.
+
+Actually! I remember: `camera.script` — the Camera entity in ursina is created with `Entity(..., script=EditorCameraScript(...))`? Let me just do:
+
+```python
+from ursina import *
+...
+# Disable editor camera controls so WASD only steers the snake
+try:
+    camera.script.enabled = False
+except Exception:
+    pass
+```
+
+Hmm, but if camera.script is the EditorCameraScript, disabling it also disables... fine, we don't need mouse look.
+
+But careful: `camera.script` might be a MonoBehaviour whose `enabled=False` stops update. That works.
+
+However, if `camera.script` is None (no script), accessing `.enabled` would raise AttributeError — wrapped in try/except.
+
+Alternatively simpler: set movement speed to zero: `camera.movement_speed = 0`? If the property exists on the camera Entity (delegating to script via Entity's __getattr__? Ursina Entity doesn't have generic attribute delegation... Actually Ursina Entity does have `__getattr__` for components? I think `Entity` has `add_component`, and attributes like `model`, `position`, `rotation`, `scale`, `color`, `texture` are properties. `camera.movement_speed` might not exist.
+
+I'll do a robust combination:
+```python
+if camera.script:
+    camera.script.enabled = False
+```
+
+Hmm, but wait — there's a risk: disabling the camera script in Ursina might break the `Window`/scene update? No, it's just a MonoBehaviour on the camera.
+
+Hmm, actually another concern: `camera.script` — In ursina, `Entity.script` is an attribute set in `Entity.__init__` if `script` param given, else None. EditorCamera:
+
+```python
+class EditorCamera(Entity):
+    def __init__(self, ...):
+        super().__init__(script=EditorCameraScript(...))
+```
+
+Hmm plausible.
+
+But also: another safer approach that fully avoids the built-in camera weirdness — use `camera` but set it as a plain entity by removing its component: `camera.remove_component()`? Hmm.
+
+Let me consider another approach entirely: use `Scene.main_camera`? Not needed.
+
+Alternatively, we could avoid `EditorCamera` by importing a plain camera: 
+```python
+from ursina import *
+from ursina.shaders import lit_with_shadows_shader
+```
+No.
+
+I think the cleanest robust approach: after importing, do:
+
+```python
+app = Ursina()
+# Replace the default editor camera behaviour
+camera.script.enabled = False   # if available
+```
+
+But careful: does disabling the script prevent camera from rendering at all? No, camera node stays.
+
+Hmm, but actually there's a subtlety: In Ursina, `camera` entity is a real `camera` node? In ursina/__init__.py, I believe:
+
+```python
+    camera = Entity(model=None, ...)
+```
+Hmm, Ursina uses Panda3D; the camera is created via `camera_node`. In ursina/ursina.py? The `camera` global: I'm quite sure there's code like:
+
+```python
+class EditorCamera(Entity):
+    def __init__(self, ...):
+        super().__init__(
+            model=None,
+            ...
+        )
+        self.cameraNode = ...  # ?
+```
+
+Hmm. Actually Ursina's `Entity` has `Entity.cameraNode`? There's `scene.main_camera`... 
+
+I recall in ursina/camera.py:
+
+```python
+class EditorCamera(Entity):
+    def __init__(self, sensitivity=1, friction=1, look_sensitivity=1, look_friction=0, movement_speed=5, y_speed=5, fps=60, world_unit_to_window_unit=30, ...):
+        super().__init__()
+        self.sensitivity = sensitivity
+        ...
+        self.script = EditorCameraScript(...)
+```
+
+OK whatever. Setting script.enabled = False in try/except is a reasonable defensive approach. Additionally, to be extra safe, I can also handle the possibility that WASD moves the camera by resetting camera position each frame? That's hacky but robust: store desired camera position/rotation and re-apply every frame? Actually we could re-apply camera position in the update loop... but the camera script's update might run after. Eh.
+
+Alternative simplest and fully robust: Don't use the default `camera` global. Instead create our own camera Entity with a `cameraNode`? That's complex.
+
+Hmm, actually there IS a simple approach in Ursina: the first camera entity created becomes the scene camera? In Ursina, you can do:
+
+```python
+cam = Entity(model='cube', ...)
+```
+
+Hmm no.
+
+Actually, I recall that Ursina's `Entity` class has a special `camera` handling: `Entity(parent=camera.ui, ...)` for UI. And for 3D camera control you manipulate `camera`.
+
+Let me reconsider: maybe the default camera's WASD movement only happens when mouse is held? Let me recall the actual code from Ursina 0.5.x camera.py:
+
+```python
+class EditorCameraScript(MonoBehaviour):
+    """
+    Script for the editor camera.
+    """
+    def __init__(self, look_sensitivity=1, look_friction=0, mouse_movement_speed=0.25, movement_speed=5, y_speed=5, world_unit_to_window_unit=30, sensitivity=1, friction=1, ignore_gfx=False, ignore_paused=False, ignore_disabled=False, toggle_day=False):
+        self.look_sensitivity = look_sensitivity
+        ...
+
+    def update(self):
+        if not self.ignore_gfx and application.paused:
+            return
+        ...
+```
+
+I can't recall exactly. Let me just search memory of the well-known snippet: "camera script: `if mouse.left: ...`". I believe there's:
+
+```python
+    def update(self):
+        if not self.ignore_paused or not application.paused:
+            # rotation
+            if mouse.right:
+                ...
+```
+
+Whatever. Defensive approach it is.
+
+Hmm, alternatively — a much simpler trick: We can just set `camera.enabled = False`? No, that would disable rendering? Entity.enabled False might remove from scene? Probably it disables update but rendering continues... risky.
+
+Another approach that's clean and avoids EditorCamera entirely: In Ursina, if you do `from ursina import *` then `camera` exists. But you can also do:
+
+```python
+camera.script.enabled = False
+```
+
+I'll go with that plus try/except.
+
+Hmm, wait. Actually, maybe I should double check: does the built-in camera respond to arrow keys too? EditorCameraScript might handle 'space' and left shift. Arrow keys? I don't think so. But WASD yes. Also there's `camera.script.enabled` approach.
+
+Hmm, one more consideration: maybe safest is to not use `camera` global at all but instead set the camera via `scene.main_camera`. Too complex.
+
+Let me also think about how input is handled: we'll use Ursina's `input(key)` function or `held_keys`. For discrete input events, override `def input(self, key)`.
+
+But note: our game class as a MonoBehaviour with `update()` and `input()` methods. Since we'll create a Controller entity with script=self, or just use global functions `update()` and `input()` which Ursina auto-calls? In Ursina, `update()` defined at module level in the main script — hmm. Ursina calls `entity.update()` for entities with scripts. For global functions, there's the pattern:
+
+```python
+def update():
+    ...
+def input(key):
+    ...
+```
+Ursina's `Ursina.update` calls `scene.update()`? Actually Ursina has:
+
+```python
+def update():
+    global ...
+```
+Hmm. In Ursina, you typically define a class with `update(self)` and attach it via `Entity(script=MyScript())` or use the built-in "input" handler on Entity: `Entity.update` and `Entity.input` are called for entities with scripts? Actually Ursina calls `entity.update()` for all entities? Let me recall: In Ursina, `Entity.update()` is called each frame for all entities in `scene.entities`? I believe yes: Ursina's Scene.update iterates entities and calls `entity.update()` if it has a script... Hmm, actually Ursina calls update on entities that have a `update` method defined (via `Entity.update` being a no-op? ). 
+
+The standard documented pattern in Ursina tutorials:
+
+```python
+from ursina import *
+
+def update():
+    if held_keys['left arrow']: ...
+
+def input(key):
+    if key == 'space': ...
+
+app.run()
+```
+
+Hmm, is that valid? Ursina docs "Input" section says:
+
+```python
+def input(key):
+    if key == 'space':
+        print('you pressed space')
+```
+
+Yes! Ursina's documentation shows defining `input(key)` as a global function, and Ursina automatically wires it. Let me recall `ursina/__init__.py`:
+
+```python
+def update():
+    pass
+
+def input(key):
+    pass
+```
+Hmm. Actually I recall in ursina/__init__.py there is:
+
+```python
+    global update, input
+    ...
+```
+
+Hmm. I do recall Ursina docs for "Functions" listing `input(key)`, `update()`, `mouse`, `held_keys`, `time`, and that you can define them in your script and Ursina will use them. In the Ursina starter template (from the docs "Getting Started"):
+
+```python
+import from ursina import *
+
+def update():
+    pass
+
+def input(key):
+    if key == 'escape':
+        application.quit()
+
+app = Ursina()
+...
+app.run()
+```
+
+Yes! That's from the official docs. So Ursina automatically calls module-level `update()` and `input()`? I'm fairly confident this is in the docs ("Ursina Basics" tutorial). Hmm, but does Ursina really call them? In ursina/__init__.py, `Ursina.run()` calls `self.update()`? And there's:
+
+```python
+class Ursina:
+    def __init__(...):
+        ...
+        self.update()  
+```
+
+Actually I recall: ursina/__init__.py contains:
+
+```python
+from ursina.window import Window
+...
+class Ursina:
+    def __init__(self, ...):
+        ...
+    def run(self):
+        ...
+        while not application.shutdown:
+            self.update()
+```
+And `def update(self)` calls `scene.update()`, plus calls the module-level functions? Hmm, maybe the trick is that Ursina sets `builtins.update`? 
+
+I remember clearly in ursina/__init__.py there's something like:
+
+```python
+def update():
+    """..."""
+    global ...
+```
+
+Hmm. There's definitely a known pattern in Ursina examples:
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController
+
+app = Ursina()
+player = FirstPersonController()
+
+def update():
+    held_keys...
+```
+
+I'll trust the docs pattern. But to be extra safe, I could put the logic in a MonoBehaviour class attached to an Entity, using `self.update()` and `self.input()`. MonoBehaviour scripts definitely get `update()` and `input(key)` called by Ursina (Entity.input is called on key press for entities with scripts). Actually Entity has `input(key)` method too? Ursina calls `entity.input(key)` on input events for all entities? I believe `Entity.input` exists and is called via `Entity._input`? Hmm.
+
+Safest: do both — define a class `Game(Entity)` subclassing Entity with `update` and `input` methods, and create it as `game = Game()`. Entity subclass instances are Entities in the scene; Ursina's Scene update calls `entity.update()`? Hmm, in Ursina, I believe update is called for all entities via `entity.update()` if `entity.update` isn't None... Actually I recall that in Ursina, `Entity.update` is defined as a no-op-ish and scene loops through all entities calling update. Hmm, that would be expensive but Ursina does that (it's why you can define update on any entity and it works).
+
+Yes! That's the key: In Ursina you can write:
+
+```python
+class Cube(Entity):
+    def update(self):
+        self.x += time.dt * 5
+```
+and it works — this is a documented pattern. Ursina's Scene.update iterates entities and calls update. Actually I think the mechanism is: `Entity.update` is called by `scene.update()` only for entities that have scripts? Hmm. In ursina/entity.py:
+
+```python
+class Entity:
+    def update(self):
+        pass
+```
+Hmm, but the scene loops over `self.entities` and calls `entity.update()`? I'm not 100% sure but I'm fairly confident that defining `update` on an Entity subclass works in Ursina — many tutorials do exactly that (e.g., `class Player(Entity): def update(self): ...`). Yes, that's very common.
+
+And `input` on Entity: `Entity.input(key)` is called on key presses — also common in tutorials (e.g., `def input(self, key)` in Entity subclasses). I'm fairly confident.
+
+To be maximally safe, I'll do BOTH: define a game class as an Entity subclass with update/input methods AND also define module-level `input(key)` and `update()`? No — defining both could double-call. Let me just use module-level functions with a class holding state? Hmm.
+
+Actually the most reliable in Ursina is the MonoBehaviour script pattern:
+```python
+class Game(MonoBehaviour):
+    def update(self): ...
+    def input(self, key): ...
+game = Entity(script=Game())
+```
+Hmm, but does MonoBehaviour get `input` calls? Ursina calls `entity.input(key)` for entities... The Entity.input method forwards to script? In ursina/entity.py:
+
+```python
+    def _input(self, key):
+        if self.input:
+            self.input(key)
+        if self.script:
+            self.script.input(key)
+```
+Something like that. I'm fairly confident both work.
+
+I'll use: a class `SnakeGame(Entity)` with `update` and `input` methods, instantiate it. This is the documented common pattern. Also, since Entity subclass instances get added to scene automatically? Hmm — `Entity.__init__` auto-adds to scene unless parent given? Yes, Entities without parent are added to the scene (parent defaults to scene). Good.
+
+Hmm wait, but there's a caveat: if the game object is an Entity with no model, calling update on it is fine.
+
+Let me now decide on the design details:
+
+Grid: N=20, cells indexed (i, j) with i,j in [0,19]. World coordinates: x = (i - (N-1)/2) * CELL, z = (j - (N-1)/2) * CELL, CELL = 1.
+
+Board: A plane model scaled (20, 1, 20) at y=0, with texture 'white_cube' and texture_scale (20,20) to show grid, color gray. Plus border walls: four thin cubes around the edge to visualize walls.
+
+Camera: position (0, 18, -16), rotation (48, 0, 0)? Let's compute: we want camera at height 18, distance 16 behind (z negative side), looking at origin. Angle below horizontal: atan(18/16) ≈ 48.4°. So rotation_x should pitch camera downward. In Ursina, rotation_x positive... For a camera looking along +z, pitching down would be rotation_x negative? Let's avoid guessing: use `camera.look_at(Vec3(0,0,0))` after setting position. look_at computes rotation to face target — regardless of convention it should face the target correctly (assuming Ursina's look_at is implemented correctly, which it is).
+
+Hmm, but does `camera.look_at` work? `Entity.look_at(target, position=None)` — yes, exists in ursina/entity.py. It computes rotation using `Vec3(...)` and quaternion. It should work for camera since camera is an Entity.
+
+But if EditorCamera script is disabled, no conflict. If not disabled (in case script attribute differs), look_at might be overridden by mouse-look only when mouse held. Fine.
+
+Alternatively, compute rotation manually with math and set it. But look_at is cleaner. Let me use look_at but also verify direction convention... I'll trust look_at.
+
+Hmm, one risk: Ursina's `Entity.look_at` uses `self.rotation = ...` computed from `direction = (target - position).normalized()` and uses `atan2`. Should be fine.
+
+Now, direction mapping to screen: Camera is at negative z looking toward +z. So "up arrow" (away from viewer, deeper into screen) = +z, i.e., j increases. "down arrow" = -z (j decreases). Left arrow = -x (i decreases), right = +x (i increases). With camera at -z looking +z, world +x appears... camera's right: if camera looks along +z with up +y, then right = ... In Panda3D/Ursina (right-handed?), Ursina uses a right-handed-ish coordinate system? Ursina: x right, y up, z forward (toward viewer?) Hmm. Ursina is based on Panda3D which uses right-handed coordinate system: x right, y up, z toward viewer (out of screen). So default camera looking along -z! Hmm, that changes things.
+
+Panda3D is right-handed: +x right, +y up, +z out of screen toward viewer. A camera with default rotation looks along -z (forward direction (0,0,-1) in Panda3D is the "forward" convention... Actually Panda3D's camera node with hpr (0,0,0) looks along -z? In Panda3D, the camera looks down its -z axis? Panda3D's `Camera` looks in the direction of its local -z? Hmm, Panda3D uses right-handed coordinates and the camera looks along -z? Actually in Panda3D, `NodePath` forward direction for hpr=(0,0,0) is (0,0,-1)? I believe Panda3D's default "forward" is -z... Hmm, no: Panda3D docs say "the camera looks down the negative z-axis" for a node with hpr 0? Let me think: In Panda3D, `NP.setPos(0,0,-10)` and camera at origin — you'd see things at negative z. Hmm, I recall Panda3D examples: `camera.setHpr(0,0,0)`, and objects placed at (0,0,10)? 
+
+Ursina docs: "Ursina uses the Panda3D coordinate system: +x is right, +y is up, +z is forward (towards the viewer?)"... 
+
+Ursina docs "The Coordinate System": I recall it says Ursina uses right-handed coordinates where x is right, y is up, z is toward the camera/viewer. Hmm. Actually there's a known thing in Ursina: entities behind you (positive z) vs. in front (negative z)? 
+
+Let me recall Ursina's `Entity.forward` property: `Vec3(0,0,1)` transformed by rotation? In ursina/entity.py:
+
+```python
+@property
+def forward(self):
+    return self.rotation.to_matrix() * Vec3(0,0,1)
+```
+Hmm, or `Vec3(0,0,-1)`? 
+
+I recall in Ursina, `entity.look_at` and the fact that `camera.position = (0,0,-10)` is used to view entities at origin... which implies forward = +z. Hmm, conflicting.
+
+Let me recall the Ursina documentation on the coordinate system. There's a page "Coordinates" maybe: "Ursina's coordinate system is: X (right), Y (up), Z (towards you / out of the screen)". Hmm.
+
+Let me think about a concrete well-known Ursina example: The "3D Snake" or "Block Breaker 3D" examples in Ursina's GitHub examples folder. Another known example from docs:
+
+```python
+from ursina import *
+app = Ursina()
+cube = Entity(model='cube', color=color.orange, position=(0,0,0), scale=(2,2,2))
+sphere = Entity(model='sphere', position=(2,0,0))
+camera.position = (0, 0, -10)  # ???
+```
+
+Hmm.
+
+Alternatively recall Ursina's `EditorCameraScript` movement: `if 'w' in held_keys: self.parent.position += self.parent.forward * speed`. If forward is (0,0,1) then pressing W moves toward +z, and since default camera rotation is (0,0,0), it moves "forward" meaning into the screen. If +z is out of the screen (toward viewer), then pressing W would move toward the viewer, which would be backwards — weird. So probably forward = (0,0,1) = into the screen. Which means +z goes INTO the screen (away from viewer). That would be a left-handed... no wait: if x right, y up, and +z into the screen, that's left-handed. Panda3D is right-handed, so +z should be out of screen... unless Ursina flips.
+
+Hmm, actually in Panda3D the convention: right-handed coordinate system, camera default looks in -z direction? Let me verify with known Panda3D: In Panda3D, `camera = Loader.loadModel("misc/camera")`, `camera.reparentTo(render)`, `camera.setPos(0, 10, 20)`, `camera.setHpr(0, -30, 0)` and the terrain at origin... The camera at z=20 looking with h=0? Hmm.
+
+Actually I remember Panda3D: default camera with hpr (0,0,0) looks along the +z? No...
+
+Let me think about Panda3D's `Mat.lookAt`: In Panda3D, `lookAt` sets hpr such that -z axis points toward the target? Panda3D uses "-z as forward" convention? I'm fairly sure Panda3D's `NodePath.forward()` returns (0,0,-1) rotated. Hmm, actually Panda3D `Vec3` docs: "The forward direction is (0,0,-1)"? I'm not certain.
+
+OK, let's sidestep entirely: We don't need to know the convention if we use `look_at` for camera orientation AND we determine mapping of arrows to grid directions empirically... but we can't test. Hmm.
+
+Better approach: Choose the mapping such that it's most likely correct, and make the visual clear. Let's think: With `camera.look_at(Vec3(0,0,0))` from position (0, 18, -16), the camera faces the origin from -z side. Now, in screen terms: the camera's "right" vector — we can compute using Ursina's convention but we don't know sign. 
+
+Alternative robust approach: Avoid ambiguity by not worrying: Use arrows mapped as:
+- 'up arrow'/'w': direction (0, +1) in grid (z increases) — away from camera.
+- 'down arrow'/'s': (0, -1)
+- 'left arrow'/'a': (-1, 0)
+- 'right arrow'/'d': (+1, 0)
+
+Now which screen direction does +z appear? Camera is at z=-16 looking at origin, so it looks in the +z direction (into the screen from camera's perspective). So z increases away from camera → appears as "up/forward" on screen. Good, that's consistent regardless of handedness convention: since the camera looks from -z toward +z, +z is "into the screen". ✓.
+
+Now for x: camera looks toward +z. In a right-handed system (x right, y up, z toward viewer), looking toward +z means looking toward the viewer... wait no. If +z is toward the viewer (out of screen), then the camera is at z=-16 which is behind the screen plane... The camera looks in +z direction, i.e., out of the screen toward the viewer. That means on screen, the camera's "right" is... The camera's local frame: forward = +z_world, up = +y_world. Right = forward × up? In right-handed: right = up × forward? Let's compute: For a right-handed coordinate system, the camera's right vector satisfies right = forward × up... Let's do it concretely: standard OpenGL camera looks along -z with right = +x, up = +y. So if we rotate the camera 180° around y so forward = +z, then right = -x. So in a right-handed world, an observer at -z looking toward +z sees +x to their LEFT.
+
+So with right-handed coords (Panda3D), camera at z=-16 looking toward +z: world +x appears on screen-left. Then pressing 'right arrow' should decrease i (x decreases). Ugh, handedness matters!
+
+Hmm. Unless Ursina flips z or uses left-handed.
+
+Let me try to recall Ursina docs about coordinates. I have a memory of the Ursina documentation stating:
+
+"Ursina uses a right-handed coordinate system... " or maybe "Ursina's coordinate system: x - right, y - up, z - forward (away from you)".
+
+Hmm, I recall reading in Ursina docs (docs.urs.ml "Coordinate System"): "Ursina uses the Panda3D coordinate system, which is right-handed: +x is right, +y is up, and +z is towards the viewer." Hmm.
+
+Alternatively, I recall the common Ursina 2D setup: `camera.position = (0, 0, -10)` doesn't ring true; more common is sprites at `z = 0` and camera at z=0 too? Hmm, no.
+
+Let me recall an actual Ursina example from the docs: 
+
+```python
+from ursina import *
+app = Ursina()
+Entity(model='sphere', color=color.azure)
+camera.position = (0, 2, -5)
+app.run()
+```
+Hmm... If camera at (0,2,-5) with rotation (0,0,0) sees a sphere at origin, then forward = +z. If forward = -z (Panda3D default), the camera would look away from origin and see nothing.
+
+I've definitely seen `camera.position = (0, 0, -10)` type things... Hmm, maybe in Ursina 2D examples, entities are placed at negative z: e.g., `Entity(model='quad', position=(0,0,-5))` with camera at origin? Hmm.
+
+Actually! I recall Ursina's default camera. In ursina/__init__.py:
+
+```python
+    camera = EditorCamera(...)
+```
+and EditorCamera sets `self.position = (0, 0, 0)`? Hmm, but then with default rotation you'd be at origin. Ursina's default window shows... I think the default camera is positioned at (0,0,0) and looking toward... Hmm.
+
+I found a memory: Ursina's `Entity.default_transparency`... not helpful.
+
+New memory: In Ursina's docs "Getting Started" tutorial:
+```python
+import from ursina import *
+
+app = Ursina()
+
+cube = Entity(model='cube', color=color.orange, position=(0,1,0), scale=(2,2,2))
+ground = Entity(model='plane', scale=(20,1,20), texture='white_cube', texture_scale=(10,10), color=color.gray, collider='box')
+
+app.run()
+```
+No camera manipulation, so the default camera must be at some position that sees the cube. I believe the default camera in Ursina is at (0, 0, 0)... but then the cube at (0,1,0) would be right at the camera. Hmm, that doesn't work either.
+
+Maybe the default camera is at (0, 0, 0) but the scene... hmm. Actually maybe the default camera looks along +z and entities need to be at negative z? Then the cube at (0,1,0) would be behind/at camera. Hmm.
+
+I recall Ursina's default camera: `camera.position = (0, 0, 0)`? and there's a "camera.ui" thing. Hmm, maybe Ursina's default is camera at (0,0,0) with the player controller etc.
+
+Let me search memory of ursina source `ursina/__init__.py`:
+
+```python
+class Ursina:
+    def __init__(self, title='Ursina', fullscreen=False, borderless=False, vsync=True, development_mode=True, position=None, size=(1280, 720), vsync=True, clear_color=(.2,.2,.2,1), interactive=True, exit_on_esc=True):
+        ...
+        global camera
+        camera = EditorCamera(...)
+```
+
+Hmm, and in `ursina/camera.py`:
+
+```python
+class EditorCamera(Entity):
+    """
+    Camera for editor use. Includes mouse look and wasd movement.
+    """
+    def __init__(self, ...):
+        super().__init__()
+        self.position = (0, 0, 0)  # ?
+```
+
+I really can't recall. Given the uncertainty, using explicit `camera.position` + `camera.look_at(...)` guarantees we look at the board center regardless of convention. The only remaining ambiguity is left/right mapping on screen.
+
+To make the game robust to handedness confusion, I could make the camera position derived such that it's always consistent... Hmm.
+
+Idea: Use Ursina's `camera.right` vector to determine mapping? That's self-consistent but the "right" direction on screen is by definition camera.right (if Ursina's `right` property is correct on-screen right). So I can define:
+
+- Moving "right" on screen = grid direction whose world vector is closest to camera.right (projected onto the xz plane).
+- Moving "up" on screen (away) = grid direction closest to camera.forward projected onto xz plane.
+
+But then the snake's grid directions become 2D vectors in (x,z) that depend on camera. Since the camera is axis-aligned (looking along ±z), screen-right is ±x. We can compute at runtime:
+
+```python
+fwd = Vec3(camera.forward.x, 0, camera.forward.z).normalized()
+right = Vec3(camera.right.x, 0, camera.right.z).normalized()
+```
+Then up-arrow = direction along fwd, right-arrow = along right. This gives screen-consistent controls automatically! Nice and robust. But we need `camera.forward` and `camera.right` properties to exist on Entity — they do in Ursina (`Entity.forward`, `Entity.right`, `Entity.up`). But careful: Ursina's `forward` might be `(0,0,1)` rotated or `(0,0,-1)` rotated. If we use look_at to point the camera at the board, then camera.forward (whatever sign convention) is the actual look direction — as long as Ursina's `forward` property is the actual facing direction (it should be, since look_at uses it consistently... hmm, if `forward` property were wrong-sign, then look_at would aim backwards).
+
+Hmm, there's circularity risk. Let me simplify: just pick a fixed mapping and accept it. Most Ursina games... 
+
+Let me try to resolve the handedness question by recalling Ursina's `look_at` implementation or `Entity.forward`. 
+
+I have a fairly strong memory of this Ursina snippet from the docs (Movement/Camera section):
+
+```python
+# Make the camera follow the player
+def update():
+    camera.position = (player.x, player.y+10, player.z-10)
+    camera.rotation = (30, 0, 0)
+```
+Hmm, if camera is at player.z - 10 and looks with rotation (30,0,0)... For it to look at the player (which is at +z relative to camera), forward must be +z. And rotation_x=30 would tilt... if forward is +z and up is +y, then rotation_x positive tilts the camera... Using right-handed rotation about x-axis: rotating +z toward... rotation about x by angle θ: z axis rotates toward -y? For right-handed rotation about +x: y→z, z→-y. So forward (0,0,1) → (0,-sinθ, cosθ) — pointing downward. So rotation_x=+30 means looking down. That matches: camera above (y+10) at z-10 looking down 30° at player. That's consistent with Ursina docs snippet where camera is behind at z-10 looking down.
+
+Hmm, that supports: forward = +z at rotation 0, and +rotation_x looks down. But wait, if +z is "into the screen" and rotation_x positive tilts down... In a right-handed system with forward +z and up +y: right = ? cross product: for right-handed, right = up × forward? Let's compute: If forward=+z, up=+y, then in right-handed system, right = forward × up = z × y = -x. Hmm: z × y = -(y × z) = -x. So right = -x. So screen-right is world -x.
+
+Alternatively in a left-handed system... Panda3D is right-handed. So with Ursina's forward=+z at rotation 0... that means +z is into the screen, which would make the coordinate system left-handed (x right, y up, z into screen = left-handed). Panda3D is right-handed...
+
+Unless Panda3D's default camera forward is -z and Ursina's `Entity.forward` property is defined as `(0,0,1)` rotated, which would be inconsistent with Panda's actual look direction... but then Ursina's own default camera (rotation 0) looks along -z while `entity.forward` says (0,0,1). Hmm, that would be a known inconsistency.
+
+Hmm! Actually, I now recall something: Ursina documentation mentions that the camera's default view direction... and I recall seeing in Ursina code `Vec3(0,0,1)` used for camera forward. Also I recall Ursina's `Entity.look_at`:
+
+```python
+def look_at(self, target, position=None):
+    position = position or self.position
+    direction = (target - position).normalized()
+    rotation = ...
+    self.rotation = rotation
+```
+
+I believe it computes pitch/yaw from direction with atan2, e.g.:
+```python
+    self.rotation_x = math.degrees(math.atan2(direction.y, direction.length_xz...))
+```
+
+OK. Decision: To be safe about left/right, I'll use the runtime computation approach using camera.forward/right? That has the circular risk too.
+
+Alternative safest approach: avoid needing to know by making the control scheme symmetric?? No, controls must be directional.
+
+Hmm, let me think about which is more likely correct. Let me recall actual Ursina code for `EditorCameraScript.update` — I have a vague memory:
+
+```python
+        if mouse.right:
+            self.parent.rotation_y -= mouse.x * self.look_sensitivity * ...
+```
+
+And movement:
+```python
+        direction = Vec3(0,0,0)
+        if 'w' in held_keys:
+            direction += Vec3(0,0,1)
+        if 's' in held_keys:
+            direction -= Vec3(0,0,1)
+        if 'a' in held_keys:
+            direction -= Vec3(1,0,0)
+        if 'd' in held_keys:
+            direction += Vec3(1,0,0)
+        direction = direction.rotated(self.parent.rotation_y)  # ?
+        self.parent.position += direction * time.dt * self.movement_speed
+```
+
+Hmm.
+
+Let me try yet another angle: I recall Ursina's default scene has a "camera" and entities placed at negative z... 
+
+New idea: Recall the famous Ursina "Minecraft tutorial" by Docotopopi or the "Ursina 3D" tutorial:
+```python
+camera.position = (0, 2, -5)
+camera.rotation = (20, 0, 0)
+```
+Hmm.
+
+Another: the Ursina docs "Camera" section says:
+"The camera is an Entity, so you can move it around like any other entity: `camera.position = (0, 10, -10)`". 
+
+And Ursina's `sky` / default scene...
+
+I'll go with: camera at (0, 18, -18) with look_at origin, forward=+z mapping = up arrow, and for x: I'll decide based on the right-handedness assumption (Panda3D): screen-right = world -x. Hmm, but if Ursina effectively uses +z into screen (left-handed-ish), screen-right = +x.
+
+Risky either way. Let me find a way to make it self-consistent: compute the screen-right direction from the camera's transform using Panda3D-independent math? We can compute the camera's actual direction from its world matrix: `camera.matrix` gives a 3x3 rotation matrix. The camera's forward in world space = third column? With Panda3D conventions (camera looks along -z local), forward_world = -(matrix.col2). With Ursina convention (+z), forward_world = matrix.col2. Ambiguous again.
+
+Hmm, but here's a trick: We can determine the mapping empirically at runtime using `camera.world_to_screen_point` or the built-in `camera.world_to_pixel(entity)`. Ursina has `camera.world_to_screen_point(world_point)` which returns screen coordinates. We could compute at startup: take two world points (origin + x_hat) and (origin + z_hat), project them to screen, and determine which screen direction corresponds to +x and +z. That's robust and clever!
+
+E.g.:
+```python
+def screen_dir(vec):
+    p0 = camera.world_to_screen_point(Vec3(0,0,0))
+    p1 = camera.world_to_screen_point(Vec3(0,0,0) + vec)
+    d = Vec2(p1.x - p0.x, p1.y - p0.y)
+    return d.normalized() if d.length() > 1e-6 else Vec2(0,0)
+```
+
+Hmm, `world_to_screen_point` exists in Ursina (`camera.world_to_screen_point(world_point)`)? I believe there's `camera.world_to_screen_point` in ursina/camera.py. Yes, I'm fairly confident: EditorCamera has `world_to_screen_point` and `world_to_pixel` methods. But if camera script is disabled... `world_to_screen_point` is a method on the camera Entity (or script?). If it's on the script, disabling the script (enabled=False) doesn't remove the method. But `camera.world_to_screen_point` attribute access on Entity would fail if it's only on the script. Hmm.
+
+This is getting complicated. Let me simplify with a different approach to left/right: make the camera look along +z... 
+
+Actually, you know what? Let me reconsider: maybe I'm overcomplicating. Let me just look at this from the "what would a typical Ursina snake/3D game do" angle and note that the user just wants a playable game. A tiny left/right inversion wouldn't be catastrophic but would be bad UX.
+
+Let me try harder to recall Ursina's coordinate system. 
+
+I'm now recalling Ursina's documentation page "The Basics" / "Coordinates":
+"Ursina uses the Panda3D coordinate system. +x is right, +y is up, +z is towards you (out of the screen)."
+
+Hmm, if +z is towards the viewer, then a camera at rotation (0,0,0) looks along -z (into the screen), which is the standard Panda3D convention. Then to see entities at origin, they'd need to be at negative z... 
+
+I recall Ursina's `Entity.forward` docs: "the direction the entity is facing". And in the FirstPersonController, `self.forward` is used for movement.
+
+Hmm, let me recall a very specific and common Ursina snippet: the 2D sprite setup:
+
+```python
+camera.orthographic = True
+camera.orthographic_size = 10
+```
+And for 2D, sprites are placed at `z = 0` and camera at `(0,0,0)`? Then the sprite at z=0 is at the camera position — but rendering still works since it's a point in the same plane? No.
+
+I recall in Ursina 2D, entities have `z` values like `z=-1` for background. And camera at z=0. So the camera looks toward -z? Hmm, no: if camera is at z=0 and background at z=-1... For the background to be visible, the camera must look toward -z. Hmm, but then foreground elements are placed at positive z (behind the camera? no, at z>0 = behind camera, not visible). Hmm, that doesn't work either. Actually in Ursina 2D, people do use negative z for "further away"? I recall `Entity(model='quad', z=-1)` used to render behind... 
+
+I definitely recall this from Ursina docs about 2D: "Entities can be placed at different z values to control draw order" and "camera.position = (0, 0, -10)"? 
+
+OK here's another memory thread: Ursina's `Entity` has attribute `camera` ... and the famous snippet for making a 2D game in Ursina:
+
+```python
+from ursina import *
+app = Ursina()
+# 2D
+Entity(model='quad', texture='brick', scale=2)
+camera.position = (0, 0, -10)
+app.run()
+```
+
+Hmm, I keep generating this. Let me consider Ursina's `Window.collision`... 
+
+Alternatively, think about Ursina's `mouse.position` / `world_to_screen_point` implementation in camera.py:
+
+```python
+    def world_to_screen_point(self, world_point):
+        ...
+        camera_node = camera_node  # panda camera
+        aspect_ratio = window.width/window.height
+        camera_scale = ...
+        ...
+        point = Vec3(world_point - self.position)
+        point *= ...
+```
+
+Hmm, I recall:
+```python
+    def world_to_pixel(self, entity):
+        p = self.world_to_screen_point(entity.world_position)
+        return Vec2(p.x, p.y)
+```
+Not helpful.
+
+Decision time. Let me use a pragmatic approach: implement a runtime check using Panda3D directly? Too fragile.
+
+Alternative pragmatic approach: use the grid mapping where "up arrow" = +z... and for left/right, choose based on... 
+
+Hmm, how about this trick: choose the camera to be positioned at +z looking toward -z instead? Doesn't resolve.
+
+New idea — sidestep entirely: Use a top-down-ish camera positioned along -z and simply define controls in terms of world directions with a comment, and additionally make the snake's initial direction obvious. Even if left/right were inverted, the game is playable but confusing.
+
+Better idea: make the control mapping adaptive using the actual rendering: We can test using `camera.world_to_screen_point` inside a try/except, falling back to a fixed assumption. That gives robustness with graceful degradation:
+
+```python
+def _screen_dirs():
+    try:
+        origin = camera.world_to_screen_point(Vec3(0, 0, 0))
+        px = camera.world_to_screen_point(Vec3(1, 0, 0))
+        pz = camera.world_to_screen_point(Vec3(0, 0, 1))
+        dx = Vec2(px.x - origin.x, px.y - origin.y)
+        dz = Vec2(pz.x - origin.x, pz.y - origin.y)
+        # normalize
+        if dx.length() < 1e-4 or dz.length() < 1e-4:
+            raise ValueError
+        return dx.normalized(), dz.normalized()
+    except Exception:
+        return Vec2(1,0), Vec2(0,1)  # fallback
+```
+
+Hmm, but if `world_to_screen_point` exists but returns weird values... Risky. But with fallback it's fine.
+
+Hmm, actually, hold on. Let me reconsider the whole thing: maybe simplest is to just place the camera and set rotation explicitly using known Ursina semantics that I'm most confident about, and pick a mapping. Let me try to recall once more with a different anchor: Ursina's "3D games" examples... 
+
+Anchor: Ursina's `Entity.look_at` docstring example? 
+
+Anchor: Ursina's `Window` and `camera.ui` — UI entities are children of `camera.ui` which is at z=0.02 or something in front of the camera in UI space.
+
+Anchor: Ursina's `Sky` and `DirectionalLight`: In the standard Ursina scene, there's a directional light. 
+
+Anchor: I remember this from a Ursina tutorial (Cube's YouTube "Ursina engine" series): he sets `camera.position = (0, 5, -10)` and `camera.rotation_x = 20`? Hmm.
+
+I also recall from Ursina's "Minecraft"-like tutorial: `player = FirstPersonController()`, and to see the player: `camera.position = (0, 5, 5)`? Hmm... 
+
+Honestly, another consideration: many people write Ursina 3D games with camera at `(0, 10, -10)` and `camera.rotation = (30, 0, 0)`. E.g., the popular "Ursina 3D Snake" or "Ursina Tank" tutorials. I'll go with camera at negative z.
+
+Let me now decide handedness using Ursina's `Entity.forward` = ? 
+
+I'm going to look at this from Ursina's source that I might remember better: `ursina/entity.py`:
+
+```python
+@property
+def forward(self):
+    return self.rotation_x ... 
+```
+Hmm.
+
+There's `Entity.world_rotation`, `Entity.right`, `Entity.up`, `Entity.forward` defined as:
+
+```python
+    @property
+    def forward(self):
+        return Vec3(0,0,1).rotated(self.world_rotation)
+```
+
+Hmm, if that's the case then +z local is forward, and since look_at uses consistent math, camera at rotation 0 faces +z. And Panda3D: camera looks along... If Ursina sets camera rotation (0,0,0) and Panda's camera looks along -z, then Ursina's entities at +z wouldn't be visible with default camera. So maybe Ursina defines forward as (0,0,1) AND Panda's camera looks along +z? Is Panda3D's camera looking along +z with hpr 0? 
+
+Hmm! Actually I think in Panda3D, the default camera looks along +z? Let me think about Panda3D's `Camera` class: `camera.setPos(0,0,0)`, and the default lens... In Panda3D tutorials, e.g., "the camera is at (0, 10, 30) looking at the origin with Hpr(0, -20, 0)". Hmm, with H pr(0,-20,0) at z=30: heading 0 means... Panda's heading 0 means facing -z? Or +z?
+
+Panda3D coordinate system: right-handed, X right, Y up, Z forward(out of screen toward viewer)... and "heading 0, pitch 0" faces along +z? Hmm. In Panda3D, `NodePath.setHpr(0,0,0)` gives forward direction (0,0,1)?? 
+
+I recall Panda3D's docs: "By default, the camera looks in the -z direction"? Or: "Panda3D's coordinate system is right-handed with +z pointing out of the screen... the camera faces +z"? 
+
+Hmm, in Panda3D's `DirectNode`... I recall the `lookAt` in Panda: `cam.lookAt(render)` where render is at origin and cam at (0,10,30): the resulting Hpr is (0, -18, 0) approximately — heading 0 facing... With heading 0 and negative pitch, the camera looks downward toward origin which is at -z relative to camera (camera at z=30, origin z=0). If heading 0 = facing +z, then looking at something at -z would require heading 180. Since Panda's lookAt gives hpr(0,-18,0) for a camera at +z looking at origin... that suggests heading 0 faces -z! 
+
+Hmm wait, is that right? Let me recall the classic Panda3D tutorial:
+```python
+cam = Camera()
+cam.setPos(0, 10, 30)
+cam.lookAt(...)
+```
+Hmm. I recall in Panda3D tutorials: `base.camera.setPos(0, 20, -60)` and `setHpr(0, -20, 0)`? 
+
+I remember: In Panda3D, the default camera position in `ConfigPanda`... ugh.
+
+Let me use a cleaner Panda3D fact: `NodePath.forward()` — I'm fairly confident Panda3D's `forward()` returns `(0,0,1)` rotated? Panda docs: "Vec3 NodePath.getNetForward()"? Hmm.
+
+OK, alternative anchor: Panda3D's `Mat.lookAt(from, to, up)` returns a Mat where "-Z axis points from `from` to `to`"? Panda3D's `Mat.lookAt` docstring: "Constructs a look-at matrix... The resulting matrix's -z axis will point from src to dst"? Hmm.
+
+Given Panda3D is right-handed and follows OpenGL conventions where the camera looks down -z... but many Panda3D examples place camera at (0, 10, -30)? 
+
+Let me try to recall a specific Panda3D sample:
+```python
+cam = base.cam
+cam.setPos(0, 10, 20)
+cam.setHpr(0, -20, 0)
+```
+Hmm, I have seen `setPos(0, 20, -50)` too...
+
+New approach: Since I can't resolve this reliably, let me implement the adaptive screen-direction detection with a fallback, AND make the fallback sensible. Additionally, I can reduce risk by making the mapping such that even the fallback is likely right.
+
+Actually, here's a much better idea that eliminates handedness entirely for left/right: Instead of computing screen directions, I can determine left/right based on the camera's actual on-screen position of the snake head... no.
+
+Even better idea: Determine handedness at runtime by rendering? Too complex.
+
+Simplest robust: use `camera.world_to_screen_point` in try/except. If Ursina has it (likely, since it's used for `Entity.screen_position` / `world_to_screen` features), it will work. Actually there's `Entity.screen` property: `entity.screen = camera.world_to_screen_point(entity.world_position)`. I'm quite confident `world_to_screen_point` exists in Ursina's camera script/entity.
+
+Hmm, but is it `camera.world_to_screen_point` (attribute on Entity) or `camera.script.world_to_screen_point`? In ursina/camera.py, I believe `EditorCamera(Entity)` has methods `world_to_screen_point`, `world_to_pixel` defined on the class or via `EditorCameraScript`. Hmm. I recall usage: `camera.world_to_pixel(entity)` in ursina docs for `Entity.world_to_pixel`? There's `Entity.world_to_screen_point`? 
+
+Let me add a robust helper that tries multiple access paths:
+
+```python
+def _screen_project(pt):
+    for obj in (camera, getattr(camera, 'script', None)):
+        fn = getattr(obj, 'world_to_screen_point', None)
+        if callable(fn):
+            try:
+                return fn(pt)
+            except Exception:
+                pass
+    return None
+```
+
+OK. But honestly, maybe simpler: I can avoid the whole issue by NOT relying on look_at and instead hardcoding camera rotation, and hardcoding direction mapping with the most likely convention. Let me make a final determination attempt using one more memory anchor.
+
+Anchor: Ursina's `mouse.position` and `camera.world_to_screen_point`... 
+
+Anchor: Ursina's `EditorCameraScript` has a method `look_at`? 
+
+Anchor: I distinctly remember reading Ursina source where `Entity.look_at` is:
+
+```python
+    def look_at(self, target, position=None):
+        """Makes an entity look at a target position."""
+        position = position or self.position
+        target = Vec3(target)
+        direction = (target - position)
+        if direction.length() == 0:
+            return
+        direction = direction.normalized()
+        yaw = math.atan2(-direction.x, -direction.z)  # ???
+        ...
+```
+
+Hmm, the `atan2(-direction.x, -direction.z)` form would indicate forward = -z... 
+
+Alternatively I recall:
+```python
+        self.rotation = Vec3(math.degrees(math.atan2(direction.y, direction.x)), ...)
+```
+
+Can't recall.
+
+FINAL DECISION: Implement adaptive detection using screen projection with fallback to a fixed assumption, and choose the fallback to be "right arrow increases world x" — and place the camera at -z. Hmm, but which fallback?
+
+Hmm, let me think about it ONE more time with a strong anchor: Ursina's `Sky`... no. 
+
+Anchor: In Ursina, the `FirstPersonController` uses `self.forward` for movement, and camera is a child... The FPC does:
+```python
+if 'w' in held_keys:
+    self.position += self.forward * time.dt * self.speed
+```
+And in the standard FPC setup with camera parented and `camera.rotation = (0,0,0)`... The default view. If forward is (0,0,1) at rotation 0 and pressing W moves you toward +z, and the camera (also rotation 0) faces the same direction, you move "into the screen" — consistent with whatever the camera faces. So FPC works regardless of convention. Not helpful.
+
+Anchor: Ursina's default `camera` position. If the default camera is at (0,0,0) with rotation (0,0,0) and Ursina's default scene shows entities... In the Ursina starter template, `cube = Entity(model='cube', position=(0,1,0))`... Hmm, wait, I think the actual Ursina default template is:
+
+```python
+from ursina import *
+
+app = Ursina()
+
+ground = Entity(model='plane', scale=(10,10), texture='white_cube', texture_scale=(5,5), color=color.dark_gray)
+cube = Entity(model='cube', position=(0,1,0), color=color.orange)
+
+app.run()
+```
+
+Hmm, and for the camera to see this, the camera must be somewhere. In the official docs starter, I don't think they set the camera... 
+
+Actually!!! I remember now: Ursina's default camera IS positioned at (0,0,0)? No... I recall the Ursina docs mention: "The camera is at (0,0,0) by default and looks toward +z"? or "you need to move the camera to see your scene"?
+
+Hmm, I have a memory of the Ursina "Getting started" tutorial text: "Let's add a camera... `camera.position = (0, 2, -5)`". 
+
+OK, going with camera at negative z looking toward +z (up arrow = +z). 
+
+For left/right: Let me reason about what Panda3D/Ursina actually does using a fact I'm more confident about: Ursina's `Entity.right` property. If Ursina's coordinate frame is right-handed with forward = local +z, then right = ... For a right-handed coordinate system with basis (right, up, forward) = (x, y, z): if forward = +z and up = +y, then right must satisfy right = up × forward? Let's define: in a right-handed system, the triple (right, up, backward) is standard (OpenGL: x right, y up, z toward viewer = backward). So "forward" = -z. If instead we define forward = +z (i.e., "backward" in the standard), then right = ? Using cross products: right = up × backward = y × z = x. ✓ So right = +x, and forward = +z means... but then (right, up, backward) = (x, y, z) is right-handed and the "forward" direction is -z, contradicting forward=+z.
+
+I conflated things. Let's be careful. Two possibilities:
+(A) Right-handed coords, camera looks along -z (standard). Then screen-right = +x (at identity rotation), screen-up = +y.
+(B) Right-handed coords, camera looks along +z (unusual). Then screen-right = -x.
+
+Which does Ursina use? Panda3D is right-handed. In Panda3D, is the camera's default facing -z or +z? 
+
+I'm now recalling Panda3D's `Camera` and `GeointMesh`... Panda3D's default "camera looks down -z" — I'm fairly confident that Panda3D follows OpenGL convention: the camera looks along its local -z? Hmm, but actually, I recall Panda3D's `NodePath.setHpr(0,0,0)` gives forward = (0,0,1)? 
+
+There's a well-known Panda3D fact: "Panda3D uses a right-handed coordinate system where +x is to the right, +y is up, and +z is towards the viewer (out of the screen)". And the camera... In Panda3D's `showbase`/helloWorld tutorial:
+```python
+camera = base.cam
+camera.setPos(0, 10, 20)  # ???
+```
+
+Hmm, I recall Panda3D's "pview"/"toontown" examples with camera at `(0, 10, -30)`?
+
+I recall Panda3D tutorial:
+```python
+cam.setPos(0, 5, 10)
+cam.setHpr(0, -20, 0)
+```
+Hmm, if the model is at origin and camera at z=10 with heading 0 looking down 20°, and it sees the model, then heading 0 faces -z. 
+
+Alternatively:
+```python
+cam.setPos(0, 5, -10)
+cam.setHpr(0, 20, 0)
+```
+which would mean heading 0 faces +z.
+
+Hmm hmm. I have a genuine memory of Panda3D code like:
+```python
+self.camera.setPos(0, 20, -50)
+self.camera.setHpr(0, -20, 0)
+```
+Hmm, with negative z position and negative pitch... If heading 0 = +z facing, camera at z=-50 looking toward +z (toward origin) and pitch -20 means... In Panda3D, pitch is "up positive"? If pitch -20 tilts down, camera looks down toward origin. Hmm, plausible.
+
+Actually here's a strong recollection: Panda3D's `lookAt` for a camera above and behind: e.g., in the "Panda3D Manual: Cameras" section, there's:
+
+```python
+cam.lookAt(render)
+```
+
+And a common snippet from Panda3D docs "Camera placement":
+```python
+camera.setPos(0, 10, 30)
+camera.setHpr(0, -20, 0)
+```
+Hmm, I have a feeling about `(0, 10, 30)` with pitch -20... If camera is at z=+30 and heading 0 faces -z, pitch -20 (looking down) sees the origin. That works: right-handed, camera faces -z by default.
+
+Hmm, but also I've seen Panda3D's default `Camera` in `ConfigPanda`:
+```python
+camera.construct()
+camera.setPos(0, 20, -40)  # ?
+```
+
+I'll go with the OpenGL-like convention: Panda3D camera faces -z at identity... but wait, that contradicts my earlier reasoning about Ursina's forward=(0,0,1).
+
+Hmm, if Panda3D camera faces -z at identity and Ursina's `Entity.forward` returns `Vec3(0,0,1).rotated(...)`, then Ursina's `forward` would point BACKWARD for the default camera, and `FirstPersonController` movement with 'w' would move backwards relative to view. That would be a glaring bug in Ursina, so Ursina's forward must match the camera's actual facing. Therefore Ursina's forward at identity = the camera's facing direction.
+
+So: if Panda camera faces -z at identity, Ursina forward at identity = -z, and pressing 'w' moves toward -z (into the screen). Fine, consistent.
+
+So the question reduces to: does the Panda3D camera face -z or +z at identity HPR?
+
+Right-handed coords + OpenGL convention → camera faces -z. Panda3D follows this? I believe Panda3D's `Mat` and `NodePath` use right-handed coordinates and the camera looks down -z. Yes — I'm now leaning toward: Panda3D camera faces -z at identity (OpenGL convention), meaning at identity rotation, things at NEGATIVE z are visible.
+
+Hmm! But then Ursina's 2D setup would place sprites at negative z. And I recall Ursina 2D examples with sprites at `z = 0` and camera at `z = 0`... no.
+
+Hmm, hold on. Actually I DO recall that in Ursina, `camera.position = (0, 0, 0)` is default and entities you create appear... Let me think about the `Sky`/`scene` defaults. 
+
+Hmm, let me recall the actual Ursina source for camera creation. I believe in `ursina/__init__.py`:
+
+```python
+class Ursina:
+    def __init__(self, title='Ursina', fullscreen=False, ...):
+        ...
+        global camera, editor_camera, scene, sky, sun, ambient_light
+        ...
+        editor_camera = EditorCamera(...)
+        camera = editor_camera  # ???
+```
+
+Hmm, actually! I remember now: there are TWO cameras in Ursina: `camera` (the game camera) and `editor_camera`? Or `camera` is the editor camera and there's `scene.main_camera`? 
+
+I recall: `from ursina import camera, editor_camera`? Hmm.
+
+OK, executive decision: I'll implement the adaptive screen-direction detection with a solid fallback, and structure the code so that if detection fails, we use a hardcoded mapping. For the hardcoded fallback, I'll choose based on... 
+
+Hmm, what if I make the fallback determination not matter by choosing camera orientation and mapping that's symmetric? E.g., what if the camera looks down the -z axis (i.e., positioned at +z) and I map up-arrow to -z... the left/right ambiguity persists.
+
+Alternative clever trick: Determine handedness at runtime using Panda3D itself via ursina's `camera.cameraNode`? E.g., `camera.cameraNode.getNetForward()`? Hmm, too fragile.
+
+Better trick: use the rendering itself! Render one frame with a marker and read pixels? Way too complex.
+
+OK here's another idea: use `camera.world_to_screen_point` but also verify it's sane; fallback = assume screen-right = world +x. Actually, let me reconsider: which fallback is more likely right?
+
+If Ursina follows OpenGL (camera faces -z at identity), then a camera positioned at +z looking toward the origin (-z direction) sees world +x on the RIGHT? Let's verify: camera faces -z, up = +y. Right-handed: right = up × forward? For standard OpenGL camera (identity rotation): forward = -z, up = +y, right = +x. Check right-handedness: right × up = forward? x × y = z = backward ✓ (consistent with right-handed where +z is backward). So: for a camera facing -z with up +y, screen-right = +x. 
+
+So if camera is at +z looking toward origin: screen-right = +x, screen-up(away from viewer, into screen) = -z. So up-arrow = -z, right-arrow = +x.
+
+If camera is at -z looking toward origin (forward = +z), and the world is right-handed: screen-right = -x, screen-up = +z.
+
+Hmm interesting — so it depends on where I place the camera AND the handedness/facing convention. But note: if the camera faces -z at identity (OpenGL convention), then placing the camera at (0, 18, +16) with look_at origin gives forward = -z ≈ identity-ish rotation, screen-right = +x. That combination is "safe" IF the convention is OpenGL-standard.
+
+But if Ursina uses forward = +z at identity (i.e., camera faces +z), then placing the camera at +z looking toward origin means forward = -z, which is a 180° rotation from identity... and screen-right would then be... For forward=+z basis convention with right-handed coords: screen-right = -x. Hmm, ugh, so it flips.
+
+Hmm no wait. Let's redo carefully with a single consistent frame. World: right-handed, x right, y up, z toward viewer (out of screen) — this is Panda3D/OpenGL standard. A camera with rotation R. The camera sees points in front of it. "In front" = along the camera's facing direction.
+
+Case 1: camera rotation identity. Facing = ? If Panda3D camera faces -z at identity, it sees points with z < 0. Screen-right: The camera's local x axis maps to world +x. Screen-right = world +x.
+
+Case 2: camera at position (0, 18, -16) (negative z), looking at origin. Its facing direction is roughly +z (from -16 toward 0). For the camera to face +z with rotation being a rotation about the y axis... Starting from identity (facing -z), you need to rotate 180° about y. After 180° rotation about y: local +x axis maps to world -x. So screen-right = world -x. So on screen, world +x appears to the LEFT.
+
+So in a standard right-handed OpenGL-convention world:
+- Camera at -z looking at origin → world +x appears on screen-left.
+
+That's the counterintuitive result. Many beginner 3D programs hit this.
+
+Given Panda3D's convention: I'm going to commit to Panda3D being OpenGL-standard: right-handed, camera faces -z at identity HPR? Hmm, but actually...
+
+Hmm, wait. I just recalled something concrete about Panda3D! In Panda3D, `NodePath.setHpr(0, 0, 0)` and the model "camera"... And I recall Panda3D's `pandа` "helloWorld" example:
+
+```python
+cam = base.cam
+cam.setPos(0, 10, 20)
+cam.lookAt(data)  # data at origin?
+```
+
+Hmm, I recall Panda3D tutorial code:
+```python
+        # Position the camera
+        self.camera.setPos(0, 10, 30)
+        self.camera.setHpr(0, -20, 0)
+```
+Hmm, if camera at (0,10,30) — positive z, 30 units away — with Hpr(0,-20,0), to look at origin (at -z from camera, and below), the heading must be 0 (facing -z) and pitch -20 (down)... Hmm, but wait: in Panda3D, is pitch negative = down? In Panda3D, HPR: heading rotates about z, pitch about x, roll about y? And positive pitch = looking up? For camera at (0,10,30) looking at origin: the direction is (0,-10,-30) normalized; pitch = atan2(-10, 30) ≈ -18°. So pitch -20 ≈ down 18°. This works if facing -z at heading 0.
+
+I have moderately strong recollection of Panda3D examples using positive z for camera position. E.g., Panda3D "Camera" docs: `camera.setPos(0, 0, 100)`? Hmm.
+
+But also, hold on: Panda3D's default coordinate system... I recall the phrase from Panda3D docs: "Panda3D uses a right-handed coordinate system, with +x to the right, +y up, and +z towards the viewer." And I also recall the default camera looking along +z?? 
+
+Argh.
+
+Let me try to settle via a different memory: Panda3D's `Mat.lookAt` — I'm fairly confident its docs say: "Returns a matrix that will orient an object at `pos` to look at `target`... the -z axis..." Hmm.
+
+Alternatively: Panda3D's `NodePath.setLight`, `DirectionalLight`... no.
+
+Another memory: In Panda3D's `showbase` / `pview`, there's `cam.setPos(...)`. 
+
+OK. Let me use the adaptive approach as primary (it's genuinely robust) and use as fallback the case "camera at -z, +x appears left"? Hmm, but which fallback...
+
+Actually WAIT. Let me reconsider — maybe I can determine Ursina's convention from a much more accessible memory: Ursina's `EditorCamera` mouse look:
+
+```python
+if mouse.right:
+    self.parent.rotation_y -= mouse.x * ...
+```
+Moving the mouse right (mouse.x > 0) decreases rotation_y. For the view to turn right (screen-right), rotating about y... In a right-handed system, positive rotation about +y takes +z toward... rotation about y by angle θ (right-handed): x→? R_y(θ): z axis rotates toward x? Let's compute: R_y(θ) maps (0,0,1) → (sinθ, 0, cosθ). And (1,0,0) → (cosθ, 0, -sinθ). So positive θ rotates the +z axis toward +x.
+
+If facing = +z (forward convention), positive rotation_y turns facing toward +x. If screen-right = -x (as computed for camera facing +z in right-handed world), then to look right we need to turn facing toward -x, requiring negative θ. Mouse right → `rotation_y -= mouse.x` → negative θ ✓. Consistent!
+
+If facing = -z (OpenGL convention), positive rotation_y: (0,0,-1) → (-sinθ, 0, -cosθ), turning toward -x. Screen-right for facing -z is +x, so to look right we need facing toward +x → positive θ. But the code does `rotation_y -= mouse.x`, i.e., negative for mouse right ✗ inconsistent.
+
+Hmm! But I'm not sure about the sign of that snippet. If the snippet is `rotation_y -= mouse.x` and Ursina is correct (mouse right = look right), then with facing = -z convention we'd need `rotation_y += mouse.x`. Since I "recall" the minus... that suggests facing = +z convention (screen-right = -x).
+
+Hmm, that recollection is weak though.
+
+Hmm, alternatively maybe mouse look is applied differently (e.g., `self.parent.rotation_y += mouse.x` where mouse.x is inverted).
+
+OK, I'll go with adaptive detection + fallback. For fallback, let me pick: camera at (0, y, -dist), and mapping right-arrow → +x?? or -x?
+
+Given the analysis above (weakly supporting facing=+z ⇒ screen-right = -x), I'd pick fallback: right-arrow → -x... Hmm, but I'm not confident.
+
+Hmm, hold on. Let me reconsider: maybe I'm wrong about Panda3D being right-handed with +z toward viewer. Some sources say Panda3D uses a right-handed coordinate system where... Actually! I remember clearly now: Panda3D IS right-handed, and there's a well-known gotcha that Panda3D's coordinate system has +z pointing "out of the screen toward the viewer"? Hmm, or is it that Panda3D is right-handed with z into the screen?
+
+Right-handed with x right and y up REQUIRES z out of screen. There's no other option (given x right, y up). Unless Panda3D defines x as LEFT... no.
+
+So Panda3D: x right, y up, z out of screen (toward viewer). Camera faces -z at identity (standard). Hmm, but is that "standard"? For Panda3D, I'm fairly convinced the camera at identity HPR faces -z... 
+
+Hmm, wait, actually now I doubt: I have seen Panda3D code like:
+
+```python
+cam = Camera()
+cam.reparentTo(render)
+cam.setPos(0, 0, -10)   # behind the model?
+```
+
+Hmm, in Panda3D tutorials with models at origin, camera usually at negative z! Like:
+```python
+camera.setPos(0, 5, -10)
+camera.setHpr(20, -20, 0)
+```
+Hmm, that rings a bell too — heading 20, pitch -20.
+
+If camera at (0,5,-10) faces +z at identity, then pitch -20 = looking down? With facing +z, positive pitch: R_x(θ) maps (0,0,1)→(0,-sinθ,cosθ): that's looking DOWN for positive θ. So pitch -20 would look UP. Camera at y=5 looking up wouldn't see the origin. So under facing=+z convention, pitch should be positive to look down.
+
+Under facing=-z convention: R_x(θ) maps (0,0,-1) → (0, sinθ, -cosθ): positive θ looks up. So pitch -20 looks down ✓. Camera at (0,5,-10) with pitch -20 looks down and... but facing -z means it looks away from origin (origin is at +z). ✗.
+
+So: camera at (0,5,-10) with pitch -20 requires facing +z AND pitch-negative = down. Hmm, that combination means positive pitch = up... Let's check: if facing = +z and positive pitch means looking up, then R_x maps (0,0,1) → (0, sinθ, cosθ)? That's a left-handed rotation... 
+
+Ugh, I'm going around in circles because I don't reliably remember sign conventions.
+
+FINAL PLAN: Adaptive detection with graceful fallback, and choose fallback = the mapping that makes left/right sensible under the "OpenGL-standard" assumption (camera at -z, screen-right = world -x)? or...
+
+Hmm, hold on, hold on. Let me think about whether there's an even simpler resolution: make the board orientation such that left/right doesn't depend on handedness — impossible.
+
+Alternative: Use the adaptive detection but if it fails, ALSO provide a note... no explanation allowed.
+
+OK, let me make the adaptive detection robust and also add a secondary adaptive method: compare the world position of the snake head to its screen position. Actually simplest robust adaptive method: use `camera.world_to_screen_point`. Let me check its likely existence and signature.
+
+In ursina/camera.py, I'm fairly confident there's:
+
+```python
+class EditorCameraScript(MonoBehaviour):
+    ...
+    def world_to_screen_point(self, world_point):
+        """Returns the screen position of a world point."""
+        ...
+```
+
+and in `Entity`:
+```python
+    @property
+    def screen(self):
+        return camera.world_to_screen_point(self.world_position)
+```
+
+Hmm, actually I recall `Entity.screen` being a settable property... And `Entity.world_to_screen_point`? 
+
+There's also `camera.world_to_pixel(entity)` used in Ursina for HUD.
+
+I'll write the helper to try several call paths and validate the result (finite numbers, non-zero length). Fallback: I'll pick "right arrow = +x" if detection fails, but then the camera placement... hmm.
+
+Hmm, wait. Actually here's a thought: maybe I can sidestep the handedness issue by making the camera NOT axis-aligned in a way that... no.
+
+You know what? There's an even simpler idea: Use `Entity.world_to_screen_point`-free approach: compute screen positions using Ursina's `camera` and Panda3D directly? Hmm.
+
+Alternatively: since the adaptive approach with `world_to_screen_point` is likely to work, let me make the fallback smart: I can also try `camera.matrix` / `camera.world_rotation`... 
+
+Let's just do:
+
+```python
+def _detect_axis_dirs():
+    """Figure out which grid directions correspond to screen up/right."""
+    try:
+        o = Vec2(camera.world_to_screen_point(Vec3(0, 0, 0)))
+        a = Vec2(camera.world_to_screen_point(Vec3(1, 0, 0)))
+        b = Vec2(camera.world_to_screen_point(Vec3(0, 0, 1)))
+        da, db = a - o, b - o
+        if da.length() > 1e-6 and db.length() > 1e-6:
+            right = 1 if da.x > 0 else -1
+            up = 1 if db.y > 0 else -1   #
+
+I have thought about this long enough; time to give my answer.

@@ -1,0 +1,787 @@
+We need a single-file Ursina snake game: 20x20 grid, 3D, camera at angle, arrow keys/WASD steer, food spawns at free cell, growth, game over on wall/self collision, R restart, score display, speed increases.
+
+Let me write carefully.
+
+Ursina specifics: Entity from ursina, Input, wait, Button, Text, DirectionalLight, window.title, etc. Use `input` and `ursina.input`. Actually `from ursina import input` works — ursina exports `input` object. Or use `held_keys`.
+
+Key handling: in update, check `held_keys['up arrow']`... better to use discrete key press detection. Ursina's `input` has keys dict. We can use Ursina's built-in key binding: `key 'up arrow': ...` decorator in ursina (`from ursina import key`). That's simplest:
+
+```python
+from ursina import key
+
+@key('up arrow')
+def go_up(): ...
+```
+
+But WASD: 'w', 'a', 's', 'd'. Also need to prevent reverse direction.
+
+Camera: position like (10, 20, -12), rotation looking at board center. Use camera.look_at(center).
+
+Grid 20x20: coordinates x from 0..19, z from 0..19. Board plane: a Entity model 'plane' scaled (20,1,20) positioned (9.5, 0, 9.5).
+
+Snake: list of (x,z) tuples; body entities. Use a model for cube: entity = Entity(model='cube', scale=(1,1,1), position=(x, 0.5, z), color=...).
+
+Movement: use `run_time`/`invoke_repeating` with interval based on speed. Use `invoke_repeating(step, interval)`.
+
+Speed increase: interval = max(0.06, 0.22 - score*0.008) maybe. Restart invoke_repeating when speed changes — invoke_repeating returns handler; we can cancel via `destroy(handler)` or track and re-create. In ursina, `invoke_repeating` returns a coroutine-ish handler; `destroy` can cancel? Actually ursina has `destroy(handler)`? There's `handler.stop()`? Let's recall: ursina's `invoke`, `invoke_repeating` return coroutine objects wrapped... In ursina, `invoke_repeating` returns a "InvokeRepeating" object? Let me recall source:
+
+```python
+def invoke_repeating(function, interval, *args, delay=0, repeat_interval=None, times=None, pause=False):
+    ...
+```
+It returns a coroutine. Then `destroy(coroutine)`? There's `ursina.core.destroy` handles entities and coroutines? Actually in ursina there's `destroy()` for entities and `coroutine.stop()`? Hmm.
+
+Safer approach: implement own timing in `update()` using `time.time()` accumulation. That avoids issues.
+
+Also avoid direction reversal: track pending direction set only on key press; ensure not opposite.
+
+Food spawn: choose random free cell.
+
+Score Text: `Text(text='Score: 0', position=(-0.85, 0.45), scale=2)`. Update `.text`.
+
+Game over: overlay text, stop movement, R restarts.
+
+Also add walls maybe — not required but nice. Keep simple.
+
+Let me write code.
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController  # not needed
+import random
+
+GRID = 20
+START_INTERVAL = 0.22
+MIN_INTERVAL = 0.07
+
+app = Ursina()
+window.title = '3D Snake'
+window.color = color.gray  # background
+
+Entity(model='plane', scale=(GRID, 1, GRID), position=(GRID/2 - .5, 0, GRID/2 - .5), texture=None, color=color.azure, collider='box')
+```
+
+Hmm plane texture default is 'whiteTexture'? Ursina's default plane has texture? Entity(model='plane') default texture is None I think; model default has uv. Setting color=color.azure fine. Also add grid lines maybe skip.
+
+Camera:
+```python
+camera.position = (GRID/2 - 0.5, 22, -14)
+camera.rotation = (35, 0, 0)
+```
+That looks down at board from -z direction. Board spans z 0..19 at x -0.5..19.5 roughly. Center (9.5, 0, 9.5). Camera at (9.5, 20, -8) rotation_x ~ 45. Let's do camera.position=(9.5, 22, -10); camera.rotation_x=40; camera.fov=60. Good enough.
+
+Light: DirectionalLight() — default there's ambient light in ursina; DirectionalLight(rotation=(50,-30,0)).
+
+Snake pieces: maintain list of entities.
+
+```python
+class Snake:
+    ...
+```
+
+Simpler with functions.
+
+Let me write full code:
+
+```python
+import random
+from ursina import *
+
+GRID = 20
+SNAKE_COLOR = color.lime
+FOOD_COLOR = color.red
+
+app = Ursina()
+window.title = '3D Snake'
+window.border_size = 0
+window.exit_button.visible = False
+Scene.background_color = color.dark_gray  # in ursina it's scene.background_color
+
+DirectionalLight(rotation=(50, -25, 0), color=color.color(0,0,1))
+```
+
+Hmm DirectionalLight default color white. Just `DirectionalLight()`.
+
+Board: plane plus border walls maybe. Add walls as thin cubes for visual clarity. Keep it modest.
+
+Text:
+score_text = Text(text='', position=(-0.85, 0.45), scale=2, color=color.white)
+status_text = Text('', position=(0, 0.4), scale=3, origin=(0,0))
+hint = Text('Arrows / WASD to steer   |   R to restart', position=(-0.85, -0.45), scale=1.2, color=color.gray)
+
+Game state variables:
+
+```python
+snake = []          # list of (x, z) head first
+snake_entities = []
+direction = (0, 1)   # (dx, dz)
+next_direction = direction
+food = (random...)
+food_entity = Entity(...)
+alive = True
+score = 0
+move_interval = 0.25
+last_move = time.time()
+```
+
+Use `time.time()` from time module; ursina imports time? `from ursina import *` exports `time`? ursina has `from time import time`? In ursina, `ursina.ursina.py` imports `time`... `mouse` etc. Safer: `import time` explicitly.
+
+Functions:
+
+```python
+def spawn_food():
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake]
+    if not free:
+        # win
+        return None
+    pos = random.choice(free)
+    food_entity.position = (pos[0], 0.5, pos[1])
+    return pos
+```
+
+add_segment / rebuild entities: Easiest: maintain one entity per snake cell, add/remove as needed.
+
+```python
+def make_segment(x, z, i):
+    ent = Entity(model='cube', scale=0.9, position=(x, 0.5, z), color=color.lime if i else color.dark_olive? )
+```
+
+Head distinct: use color.lime for head, color.green for body.
+
+```python
+def reset():
+    global snake, snake_entities, direction, next_direction, alive, score, move_interval, food
+    for e in snake_entities:
+        destroy(e)
+    snake_entities.clear()
+    snake = [(10, 10), (10, 11), (10, 12)]  # head first, body going +z
+    direction = (0, -1)  # moving toward -z? 
+```
+
+Let's define snake head first at (10,10) and body behind at (10,11),(10,12) meaning it moves in -z direction. Hmm start moving in direction (0,-1) means z decreasing. Fine. Actually let's start moving toward +z for readability: head (10,8), body (10,7),(10,6), direction (0,1). Good.
+
+For each segment create entity.
+
+step():
+```python
+def step():
+    global alive, score, move_interval, food, direction, next_direction
+    direction = next_direction
+    hx, hz = snake[0]
+    nx, nz = hx + direction[0], hz + direction[1]
+    if nx < 0 or nx >= GRID or nz < 0 or nz >= GRID or (nx, nz) in snake[1:]:
+        game_over()
+        return
+    snake.insert(0, (nx, nz))
+    # create head entity at front
+    head = Entity(model='cube', scale=0.95, position=(nx, 0.5, nz), color=color.lime)
+    snake_entities.insert(0, head)
+    if (nx, nz) == food:
+        score += 1
+        score_text.text = f'Score: {score}'
+        move_interval = max(MIN_INTERVAL, 0.25 - score * 0.006)
+        tail = snake.pop()
+        destroy(snake_entities.pop())
+        food = spawn_food()
+    else:
+        tail = snake.pop()
+        destroy(snake_entities.pop())
+```
+
+Wait careful: if not eating, remove tail. If eating, don't remove tail (grow). Also when eating, we should also maybe rotate tail color. Fine.
+
+Also self-collision check: `(nx,nz) in snake[1:]` — but if eating, the tail moves so moving into tail cell would be OK; keep simple, check full snake minus... Use `snake[:-1]` to allow moving into the cell that will be vacated by tail. Hmm classic: check against snake[1:] but if not eating the tail moves. Simplify: check against snake[:-1] (i.e., exclude last cell which will move away when not eating) — but if eating, tail stays... but food cell can't equal a snake cell anyway since food spawns only on free cells. So exclude last is safe. Actually excluding last is safe only when not eating; when eating, food is not a snake cell, so tail cell is not head target. So `(nx,nz) in snake[:-1]` works both ways. But careful when len(snake)==1. Fine.
+
+Wait, but snake[:-1] excludes only last. But actually the check should be against all cells that will be occupied after the move. If not eating, cells occupied after = new_head + snake[:-1]... yes since tail vacates. Good.
+
+game_over():
+```python
+def game_over():
+    global alive
+    alive = False
+    status_text.text = 'GAME OVER  —  press R to restart'
+    for i, e in enumerate(snake_entities):
+        e.color = color.red  # tint
+```
+
+update():
+```python
+def update():
+    global last_move
+    if alive and time.time() - last_move >= move_interval:
+        last_move = time.time()
+        step()
+```
+
+Hmm but the interval change mid-loop: fine.
+
+Key handlers:
+
+```python
+@key('up arrow')
+@key('w')
+def steer_up(): turn((0,1))
+
+def turn(d):
+    global next_direction
+    if d[0] == -direction[0] and d[1] == -direction[1]:
+        return
+    next_direction = d
+```
+Hmm this compares to current direction, but rapid double presses within one step could reverse. Better compare to next_direction: if d is opposite of next_direction, ignore. That allows quick turns (e.g., pressing up then left in same frame → from up to left is fine). Let's check against next_direction.
+
+Also `@key` decorator in ursina: `from ursina import key`. Yes, ursina has `key` decorator in ursina/input.py? Let me recall: ursina has `key` function in `ursina.input`? I believe there is: 
+
+```python
+def key(key_name):
+    """ Decorator for making functions get invoked when a key is pressed. """
+    def decorator(func):
+        _key_bindings[key_name] = func
+        return func
+    return decorator
+```
+
+Hmm, I'm fairly sure ursina has `key` decorator... Actually I recall ursina's `input.py` contains:
+
+```python
+class Input:
+    ...
+    def on_key_press...
+```
+And there's `key` in `ursina/core.py`? Let me think. There's an example in ursina docs: 
+```python
+@key('space')
+def jump():
+    player.y += 1
+```
+Yes! That's from the Ursina documentation "Input" section. So `from ursina import *` gives `key`. Good. But note in newer ursina versions, `key` may conflict... `key` also is a variable? In ursina, there's `held_keys`, `mouse`, etc. I think it's fine. But to be extra safe, I could implement key handling manually in `input()` function (ursina has `def input(key)` handler that gets called for key presses). Ursina calls `input(key)` if defined in main module. That's a documented API: `def input(key):`. That's safer than `@key`. Let's use `def input(key):`.
+
+Hmm, ursina calls `input(key)` on key press if the function exists in the module — yes, in ursina/input.py, `Input.on_key_press` calls `if input and hasattr(input...)`? Let me recall precisely: ursina calls:
+
+```python
+def input(key):
+    ...
+```
+This is a documented callback. In `ursina/input.py`:
+```python
+from ursina import *
+...
+class Input:
+    def on_key_press... 
+```
+Actually there's `ursina.core.input`? In `ursina/ursina.py`:
+```python
+def input(key):
+    pass
+```
+Hmm. The known behavior: In an ursina app, defining `def input(key):` in your script works — many examples use it. Yes, e.g. tutorial examples:
+
+```python
+def input(key):
+    if key == 'left mouse down':
+        ...
+```
+Yes that's standard. Good, use that.
+
+But careful: `input` name conflicts with Python builtin `input`. Fine.
+
+Also we might use held_keys for smooth? Discrete presses fine.
+
+Restart with 'r'.
+
+Also add a nice camera look at board center: use `camera.look_at(Vec3(...))`. Since board center at (9.5,0,9.5). Camera position (9.5, 24, -6)? Let's compute: we want the whole 20x20 board visible. Use camera.position = (9.5, 22, -8), rotation_x = 45, fov = 60. Distance from center: dz = 17.5, dy = 22 → angle atan(22/17.5) ≈ 51.4°, so rotation_x should be ~51 to look at center. Let's set camera.position=(9.5, 20, -6) then dy=20, dz=15.5, angle = atan(20/15.5)=52.2°. Set rotation_x=52. Hmm board far edge at z=19.5 → distance from camera dz=25.5, and need it within FOV. Camera height 20, distance to far edge horizontal 25.5, so far edge angle below horizontal: atan(20/25.5)=38°, and camera center at 52° down → far edge is 14° above center. Half-fov vertical = 30°, so within. Near edge z=-0.5 → dz=5.5, atan(20/5.5)=74.6°, 22.6° below center — within 30. Width: at far distance, half-width visible = tan(30°)*aspect... horizontal fov = 2*atan(aspect*tan(30)). With aspect 16/9, tan(30)=0.577, aspect*0.577=1.027 → 45.7° half. Far board corner at horizontal distance... it's a 3D perspective; roughly board width 20 at distance ~ sqrt(25.5²+20²)=32.5 → half width needed atan(10/32.5)=17° < 45. Fine. Maybe raise camera to fit better: camera.position=(9.5, 24, -4), rotation_x = atan(24/13.5)=60.6°. Let's just set position (9.5, 25, -5) and rotation_x = 62. Then near edge dz=4.5, angle atan(25/4.5)=79.8° → 17.8° below center; far edge dz=24.5 → atan(25/24.5)=45.6° → 16.4° above center. Good, symmetric-ish. Fine.
+
+Also add grid lines maybe: draw thin lines? Optional; add subtle grid via a texture? Skip, or draw border walls.
+
+Add border walls (4 thin cubes) for visual wall indication:
+```python
+wall_color = color.dark_olive? 
+for i in range(...)?
+```
+Simple: 4 entities.
+
+Also add "checkerboard" pattern for readability: create tiles? That's 400 entities — heavy-ish but fine? Could slow. Skip; maybe draw grid lines using ~40 entities: 21 lines along x, 21 along z using cube scaled thin. That's 42 entities — fine. Let's do it: lines at y=0.02, scale (GRID, 0.02, 0.02) etc. Actually to make grid lines at integer boundaries: line along x at z = k, from x=-0.5 to 19.5: entity position (9.5, 0.01, k), scale (20, 0.02, 0.04). Hmm cube scaled thin. Color dark gray. 42 entities fine.
+
+Actually simpler: use `Entity(model='cube', position=..., scale=(GRID,0.02,0.05), color=color.gray)`. Fine.
+
+Food entity: pulsing animation via update: food_entity.rotation_y += time.dt*90; food_entity.y = 0.5 + sin(time.time()*3)*0.15. Use `from math import sin`.
+
+Let's also handle when no free cells (win): show "YOU WIN".
+
+Also handle R key restart: reset() sets alive True and status text ''.
+
+Now `last_move` set in reset.
+
+Let me also ensure that pressing key while dead does nothing except R.
+
+Let me write final code.
+
+```python
+import random
+import time
+from math import sin
+from ursina import *
+
+GRID = 20
+CELL = 1
+
+START_SPEED_INTERVAL = 0.25
+MIN_INTERVAL = 0.08
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+scene.background_color = color.rgb(30, 32, 40)
+
+DirectionalLight(rotation=(55, -30, 0), color=color.color(30, 0, 0.9))  # hmm color args
+```
+
+DirectionalLight(rotation=(50,-30,0)) is fine; color default white.
+
+Board:
+```python
+board = Entity(model='plane', scale=(GRID, 1, GRID), position=((GRID-1)/2, 0, (GRID-1)/2), color=color.color(120, 0.45, 0.28), texture=None, double_sided=True)
+```
+Hmm color.color(hue, saturation, lightness) → color.color(120,0.5,0.3) gives dark green. Fine. Use `color.hex('#2f4f2f')`? Simpler: color=color.green.darken(1.5). `darken` exists on Color. Let's use `color.hsl(120, 0.4, 0.25)`. Ursina Color has `.hsl()`? There is `Color.hsl(hue, saturation, lightness)` classmethod? I believe ursina Color has methods: `.darker()`, `.darken()`, `.lighter()`, `.lighten()`, `.with_hue()`, `.hue`, and static methods? Hmm. Safer to use explicit tuples: color=(60, 110, 60). Ursina accepts tuples/lists as colors. Yes, `color` can be a tuple. I'll use tuples for safety.
+
+Camera:
+```python
+camera.position = ((GRID-1)/2, 25, -6)
+camera.rotation = (62, 0, 0)
+camera.fov = 60
+```
+
+Grid lines: 
+```python
+for i in range(GRID+1):
+    Entity(model='cube', scale=(GRID, 0.02, 0.05), position=((GRID-1)/2, 0.02, i-0.5), color=(90,130,90), texture=None)
+    Entity(model='cube', scale=(0.05, 0.02, GRID), position=(i-0.5, 0.02, (GRID-1)/2), color=(90,130,90), texture=None)
+```
+Hmm scale on cube with model 'cube' default scale is 1 with size 1. Yes cube is 1x1x1 centered.
+
+Wait: cube model default has scale=1 meaning 1 unit? In ursina, `Entity(model='cube')` has size 1 (scale 1). Yes.
+
+Walls: 4 cubes around border, y=0.5, height 1:
+```python
+w = 0.5
+Entity(model='cube', scale=(GRID+1, 1, 0.5), position=((GRID-1)/2, 0.5, -1), color=(70,70,80))
+Entity(..., scale=(GRID+1,1,0.5), position=((GRID-1)/2, 0.5, GRID), ...)
+Entity(..., scale=(0.5,1,GRID+1), position=(-1, 0.5, (GRID-1)/2), ...)
+Entity(..., scale=(0.5,1,GRID+1), position=(GRID, 0.5, (GRID-1)/2), ...)
+```
+
+Text:
+```python
+score_text = Text(text='Score: 0', position=(-0.85, 0.44), scale=2, color=(255,255,255))
+hint_text = Text(text='Arrow keys / WASD to steer  |  R to restart', position=(-0.85, -0.45), scale=1.2, color=(180,180,180))
+speed_text = Text(text='', position=(0.55, 0.44), scale=1.4, color=(200,220,200), origin=(0,0))
+status_text = Text(text='', position=(0, 0.05), scale=3.5, origin=(0,0), color=(255, 90, 90))
+```
+
+Food entity:
+```python
+food_entity = Entity(model='cube', scale=0.85, color=color.red)
+```
+Add a small sphere? Keep cube.
+
+State & functions. Write them.
+
+Also for restart, `destroy` entities then recreate. Let me write:
+
+```python
+snake = []
+snake_entities = []
+food = None
+alive = True
+score = 0
+direction = (0, 1)
+next_direction = (0, 1)
+move_interval = START_INTERVAL
+last_move_time = 0.0
+
+def add_segment(pos):
+    e = Entity(model='cube', scale=0.9, position=(pos[0], 0.5, pos[1]), color=(120, 255, 110), texture=None)
+    snake_entities.append(e)
+    snake.append(pos)
+
+def rebuild_segments():
+    for i, (e, pos) in enumerate(zip(snake_entities, snake)):
+        e.position = pos[0], 0.5, pos[1]
+        e.color = HEAD_COLOR if i == 0 else BODY_COLOR
+```
+
+Simplify by tracking entities positionally: When we insert head at front we create new entity and insert at index 0 of list. When growing, keep tail. Then just recolor head each step: set previous head color to body color and new head to head color. Let's do:
+
+step:
+```python
+    old_head = snake_entities[0]
+    old_head.color = BODY_COLOR
+    ...
+    head_ent = Entity(model='cube', scale=0.95, position=(nx,0.5,nz), color=HEAD_COLOR)
+    snake_entities.insert(0, head_ent)
+    snake.insert(0, (nx,nz))
+    if not eating:
+        snake.pop()
+        destroy(snake_entities.pop())
+```
+Wait careful ordering: if we insert head at 0 then remove tail from end. For eating we skip removal. But note: if snake length 1... not an issue since start length 3.
+
+But there's a subtlety: when not eating, old head becomes body — correct since head moves. But we set old_head.color = BODY_COLOR before determining; that's correct always (old head is now body, unless game over). On game over, tint all red.
+
+Also `destroy(snake_entities.pop())` pops last entity which corresponds to snake.pop().
+
+Hmm but wait: if eating, the tail stays, but we still need to recolor the last segment (which was already body). Fine.
+
+Now food spawn:
+```python
+def random_food():
+    occupied = set(snake)
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in occupied]
+    if not free:
+        return None
+    return random.choice(free)
+```
+
+Food entity position update + animation in update.
+
+Also handle win: if food is None → win.
+
+reset():
+```python
+def reset():
+    global alive, score, direction, next_direction, move_interval, food, last_move_time
+    for e in snake_entities:
+        destroy(e)
+    snake_entities.clear()
+    snake.clear()
+    alive = True
+    score = 0
+    direction = (0, 1)
+    next_direction = (0, 1)
+    move_interval = START_INTERVAL
+    start = (GRID//2, GRID//2 - 2)
+    for i in range(3):
+        add_segment((start[0], start[1] - i))  # head first? 
+```
+Careful: we want head at front and body behind. Direction (0,1) means z increasing, so body should be at smaller z. So snake list = [(x, z0), (x, z0-1), (x, z0-2)] with head first. add_segment appends, so call with head first: segments in order head→tail: (10, 8), (10,7), (10,6). Good.
+
+Then food = random_food(); position food entity; text updates.
+
+last_move_time = time.time().
+
+Also `update()` needs `time.dt` for animation.
+
+Now the input function:
+
+```python
+def input(key):
+    global next_direction
+    if key in ('r',):
+        reset()
+        return
+    if not alive:
+        return
+    d = None
+    if key in ('up arrow', 'w'):
+        d = (0, 1)
+    elif key in ('down arrow', 's'):
+        d = (0, -1)
+    elif key in ('left arrow', 'a'):
+        d = (-1, 0)
+    elif key in ('right arrow', 'd'):
+        d = (1, 0)
+    if d and not (d[0] == -next_direction[0] and d[1] == -next_direction[1]):
+        next_direction = d
+```
+
+Note: keys in ursina are lowercase; 'up arrow' etc. Also 'escape' → quit? Add: if key == 'escape': application.quit().
+
+Also, potential issue: `input` shadows builtin, but that's fine in ursina.
+
+One more: `destroy` on entity inside update loop — ursina's destroy is deferred? It's fine.
+
+Also note: in newer ursina, `Text` needs `font` — default works.
+
+Let me also handle window resize fine.
+
+Another consideration: ursina's `window.exit_button.visible = False` may error if exit_button is None; guard with try. Let's just do `if window.exit_button: window.exit_button.visible = False`. Hmm window.exit_button exists by default. Use try/except to be safe? Keep simple: set it directly but wrap in try.
+
+Let me write final code neatly.
+
+Also consider using `time.time()` vs ursina's `time` module — I imported `time` module explicitly. But `from ursina import *` might also export `time`... In ursina's __init__: `from ursina.ursina import *` which includes `import time`? ursina/ursina.py has `from ursina.input import *`, `from ursina.core import *`... and does `import time` at top. If `from ursina import *` re-exports `time`, my explicit `import time` before would be overwritten by star import. Order: `import time` then `from ursina import *` — star import would override the name `time` with whatever ursina exports (probably the same module). To be safe, `import time as _time` or just use `import time` after the star import. Better: use `from time import time as now` — but simpler: `import time as time_module`? Let's use:
+
+```python
+import random
+import time
+from ursina import *
+```
+and use `time.time()`. If star import overrides `time` with the same module object, no harm. Actually ursina does `from time import time`? In ursina/core.py maybe: `from time import time, sleep`. Hmm, if `from ursina import *` sets `time` to the function `time.time`, then `time.time()` would break. To be robust, do the star import first, then `import time as time_`:
+
+```python
+from ursina import *
+import random
+import time as _time
+from math import sin
+```
+Then use `_time.time()`. Safe. Good.
+
+Also `random` may be exported by ursina? unlikely. Use `import random as rnd`? Just use random; safe.
+
+Let me finalize.
+
+Also maybe add speed text: f'Speed: {len(snake)}'.
+
+Write the code:
+
+```python
+from ursina import *
+import random
+import time as _time
+from math import sin
+
+GRID = 20
+START_INTERVAL = 0.25
+MIN_INTERVAL = 0.08
+HEAD_COLOR = (140, 255, 120)
+BODY_COLOR = (60, 190, 90)
+
+app = Ursina()
+
+window.title = '3D Snake'
+window.border_size = 1
+try:
+    window.exit_button.visible = False
+    window.fps_counter.enabled = False
+except AttributeError:
+    pass
+
+scene.background_color = (25, 27, 34)
+
+DirectionalLight(rotation=(55, -25, 0))
+AmbientLight(color=(70, 70, 80))
+```
+AmbientLight exists in ursina (newer versions). Guard with try? AmbientLight added in ursina 0.44+? It exists. To be safe wrap in try/except:
+```python
+try:
+    AmbientLight(color=(0.3,0.3,0.35))
+except Exception:
+    pass
+```
+Hmm AmbientLight(color) — color as tuple ok. Keep.
+
+Actually DirectionalLight default color white intensity... fine.
+
+Continue:
+
+```python
+# board
+center = (GRID - 1) / 2
+Entity(model='plane', scale=(GRID, 1, GRID), position=(center, 0, center), color=(46, 92, 58), double_sided=True)
+
+for i in range(GRID + 1):
+    Entity(model='cube', scale=(GRID, 0.02, 0.06), position=(center, 0.02, i - 0.5), color=(70, 130, 86))
+    Entity(model='cube', scale=(0.06, 0.02, GRID), position=(i - 0.5, 0.02, center), color=(70, 130, 86))
+
+for s, p in [
+    ((GRID + 2, 1, 0.6), (center, 0.5, -1.0)),
+    ((GRID + 2, 1, 0.6), (center, 0.5, GRID)),
+    ((0.6, 1, GRID + 2), (-1.0, 0.5, center)),
+    ((0.6, 1, GRID + 2), (GRID, 0.5, center)),
+]:
+    Entity(model='cube', scale=s, position=p, color=(70, 72, 84))
+```
+
+Camera:
+```python
+camera.position = (center, 25, -7)
+camera.rotation = (62, 0, 0)
+camera.fov = 60
+```
+
+Hmm rotation_x=62 might not exactly frame; fine.
+
+Food entity, texts, state, functions, update, input, then app.run().
+
+Also food pulsing: 
+```python
+def update():
+    if not alive:
+        return
+    ...
+```
+But animation should continue; put animation first.
+
+Let me write:
+
+```python
+def update():
+    global last_move_time
+    if food is not None:
+        food_entity.rotation_y += 90 * time.dt
+        food_entity.y = 0.5 + 0.12 * sin(_time.time() * 4)
+    if alive and _time.time() - last_move_time >= move_interval:
+        last_move_time = _time.time()
+        step()
+```
+
+`time.dt` — ursina has global `time` object? In ursina, `time` is the imported module from time (so `time.dt` doesn't exist on module). Actually ursina defines `from time import time, sleep` ... hmm. Ursina uses `time.dt` in docs for frame delta: `self.y += time.dt * 10`. In ursina, `time` refers to... Ursina has `ursina.utils`? I recall in ursina scripts, `time.dt` works because ursina does `import time` where `time` is a custom module? Actually ursina's `ursina/core.py`... Hmm, I remember `from ursina import *` gives `time` as a module-like object with `time.dt`. In ursina there is a module `ursina/utils.py`? Let me think: ursina's `__init__.py`:
+
+```python
+from ursina.all import *
+```
+and `all.py`:
+```python
+from ursina.shaders import *
+from ursina.prefabs import *
+from ursina import *
+...
+```
+Hmm. In ursina source, `ursina/ursina.py` has:
+```python
+from ursina.input import *
+from ursina.primitives import *
+from ursina.texture import *
+from ursina.shaders import *
+from ursina.mesh import *
+from ursina.camera import *
+from ursina.entity import *
+...
+import time
+```
+And `time.dt` works because... In `ursina/core.py`: `from time import time`. Hmm no.
+
+Actually I recall ursina defines in `ursina/all.py`: `from time import time, sleep` and there's `class Time`? Hmm. Let me recall real ursina examples: In "Breakout" tutorial: `self.y += velocity[1] * time.dt` and `from ursina import *`. So `time.dt` is valid. In ursina source, `ursina/ursina.py` contains:
+
+```python
+from ursina.constants import *
+from ursina.core import *
+from ursina.input import *
+from ursina.primitives import *
+from ursina.texture import *
+from ursina.shaders import *
+from ursina.mesh import *
+from ursina.camera import *
+from ursina.entity import *
+from ursina.light import *
+from ursina.audio import *
+from ursina.audio_source import *
+from ursina.trigger import *
+from ursina.button import *
+from ursina.button_panel import *
+from ursina.composite_button import *
+from ursina.text import *
+from ursina.text_mesh import *
+from ursina.sky import *
+from ursina.mouse_joint import *
+from ursina.particle_emitter import *
+from ursina.decor import *
+from ursina.prefabs import *
+from ursina.all import *
+import time
+...
+class time? 
+```
+I think ursina defines its own `time` object: in `ursina/core.py` there's:
+
+```python
+from ursina import *
+class Time:
+    def __init__(self):
+        self.dt = 0
+        self.time = 0
+```
+Hmm. Actually I recall `ursina/constants.py` has:
+```python
+from ursina.ursina import *
+```
+Not certain. Regardless, using `time.dt` is standard and works, but since I'm importing `time as _time` explicitly, `time` name may still be exported by ursina's star import — conflict resolution: star import doesn't override already-defined names? Actually `from module import *` DOES override previously defined names in the namespace, unless `__all__` restricts. So if ursina exports `time` (its own time object), it would override my `import time`. Since I aliased to `_time`, I'm safe from the conflict. And for `time.dt`, I could use `_time` only if `_time` is the stdlib module — but ursina's `time.dt`... I'd rather avoid `time.dt` entirely and use `_time.monotonic()` deltas or just use the animation via `_time.time()`.
+
+Use: `food_entity.rotation_y += 90 * dt` where dt computed from a frame timer:
+```python
+_last_frame = _time.time()
+def update():
+    global _last_frame
+    now = _time.time()
+    dt = now - _last_frame
+    _last_frame = now
+```
+That's self-contained and robust. Good.
+
+Now finalize code. Also I should double check `destroy` used with entities in the same frame while iterating — fine.
+
+Also for game over tint: iterate snake_entities set color red.
+
+Write out final answer.
+
+One more thing: `scene.background_color` exists (scene object). Yes.
+
+Also `window.exit_button.visible = False` — window.exit_button exists. I'll guard.
+
+Final code:
+
+```python
+from ursina import *
+import random
+import time as _time
+from math import sin
+
+GRID = 20
+START_INTERVAL = 0.25
+MIN_INTERVAL = 0.08
+HEAD_COLOR = (150, 255, 120)
+BODY_COLOR = (55, 185, 90)
+DEAD_COLOR = (230, 70, 70)
+
+app = Ursina()
+window.title = '3D Snake  (Arrows / WASD, R = restart)'
+try:
+    window.exit_button.visible = False
+except Exception:
+    pass
+try:
+    window.fps_counter.enabled = False
+except Exception:
+    pass
+
+scene.background_color = (24, 26, 33)
+
+DirectionalLight(rotation=(55, -25, 0))
+try:
+    AmbientLight(color=(0.28, 0.28, 0.33))
+except Exception:
+    pass
+
+center = (GRID - 1) / 2
+
+Entity(model='plane', scale=(GRID, 1, GRID), position=(center, 0, center), color=(45, 90, 58), double_sided=True)
+for i in range(GRID + 1):
+    Entity(model='cube', scale=(GRID, 0.02, 0.06), position=(center, 0.03, i - 0.5), color=(74, 132, 90))
+    Entity(model='cube', scale=(0.06, 0.02, GRID), position=(i - 0.5, 0.03, center), color=(74, 132, 90))
+for scale, pos in (...):
+    ...
+camera...
+```
+
+Then UI, state, functions.
+
+Also maybe show food position marker? not needed.
+
+Alright, write it.
+
+Also: the food cube should be a distinct entity, scale 0.85, color red, and maybe add a point light? skip.
+
+Final check on step logic with eating and growth: after eating, score increases; new interval.
+
+Also, on eating, the tail entity remains and its color stays body — good.
+
+Now `spawn_food` sets food_entity.position.
+
+Win condition: if food is None after eating → status 'YOU WIN!' alive=False.
+
+Let's write it out.
+
+Also restart key 'r' works while alive too (restart anytime) — fine.
+
+Code final.

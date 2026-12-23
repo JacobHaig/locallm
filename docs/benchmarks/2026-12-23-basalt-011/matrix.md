@@ -26,6 +26,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse25:long@v0.11.0-muse25 | on | 224 | 209 | 6/6 | yes (0 KiB/token) |
 | muse3:long@v0.11.0-muse3 | off | 69 | 66 | 6/6 | yes (0 KiB/token) |
 | muse3:long@v0.11.0-muse3 | on | 70 | 68 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-spec32-2 | off | 714 | 635 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-spec32-2 | on | 540 | 447 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-spec32-3 | off | 712 | 637 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-spec32-3 | on | 496 | 457 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-tight-2k-r1024 | off | 679 | 590 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-tight-2k-r1024 | on | 523 | 452 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -53,6 +59,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse25:long@v0.11.0-muse25 | on | 136 | 206 | 283 | 318 | 199 | 13611 (11951) | 65s | 3/3 | 98 / 342 |
 | muse3:long@v0.11.0-muse3 | off | 70 | 70 | 70 | 69 | 70 | 1857 (336) | 27s | 3/3 | 99 / 345 |
 | muse3:long@v0.11.0-muse3 | on | 71 | 71 | 71 | 70 | 68 | 9301 (7869) | 137s | 3/3 | 99 / 343 |
+| stq25:long@v0.11.0-spec32-2 | off | 306 | 647 | 699 | 1226 | 662 | 2157 (0) | 3s | 3/3 | 92 / 254 |
+| stq25:long@v0.11.0-spec32-2 | on | 301 | 428 | 626 | 862 | 457 | 4476 (2829) | 10s | 3/3 | 94 / 260 |
+| stq25:long@v0.11.0-spec32-3 | off | 305 | 648 | 699 | 1227 | 659 | 2157 (0) | 3s | 3/3 | 92 / 253 |
+| stq25:long@v0.11.0-spec32-3 | on | 297 | 404 | 622 | 686 | 434 | 13744 (11746) | 32s | 3/3 | 96 / 267 |
+| stq25:long@v0.11.0-tight-2k-r1024 | off | 307 | 650 | 702 | 987 | 666 | 2157 (0) | 3s | 3/3 | 94 / 256 |
+| stq25:long@v0.11.0-tight-2k-r1024 | on | 303 | 415 | 621 | 743 | 507 | 4609 (3235) | 9s | 3/3 | 94 / 263 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -82,6 +94,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse25:long@v0.11.0-muse25 | on | 22,059 | 2,629 | 205 | 180 | 50 | 8.4s | 80s | 14581 (10805) | 3/3 |
 | muse3:long@v0.11.0-muse3 | off | 22,058 | 2,664 | 67 | 53 | 41 | 8.3s | 41s | 2187 (558) | 3/3 |
 | muse3:long@v0.11.0-muse3 | on | 22,058 | 2,647 | 66 | 63 | 15 | 8.3s | 195s | 12304 (9190) | 3/3 |
+| stq25:long@v0.11.0-spec32-2 | off | 23,399 | 5,891 | 743 | 430 | 430 | 4.0s | 9s | 3957 (0) | 3/3 |
+| stq25:long@v0.11.0-spec32-2 | on | 23,400 | 5,479 | 563 | 404 | 203 | 4.3s | 16s | 6122 (2879) | 2/3 |
+| stq25:long@v0.11.0-spec32-3 | off | 23,402 | 5,638 | 736 | 419 | 419 | 4.2s | 10s | 4074 (0) | 3/3 |
+| stq25:long@v0.11.0-spec32-3 | on | 23,398 | 5,652 | 533 | 398 | 223 | 4.1s | 16s | 6410 (2650) | 3/3 |
+| stq25:long@v0.11.0-tight-2k-r1024 | off | 23,401 | 3,535 | 764 | 317 | 317 | 6.6s | 11s | 3526 (0) | 3/3 |
+| stq25:long@v0.11.0-tight-2k-r1024 | on | 23,400 | 3,424 | 547 | 358 | 195 | 6.8s | 20s | 7215 (3571) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -109,6 +127,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse25:long@v0.11.0-muse25 | 106,591 | 2,127 | 2,132 | 50.1s |
 | muse3:long@v0.11.0-muse3 | 26,011 | 2,639 | 2,659 | 9.9s |
 | muse3:long@v0.11.0-muse3 | 106,593 | 2,155 | 2,159 | 49.5s |
+| stq25:long@v0.11.0-spec32-2 | 32,970 | 6,372 | 6,427 | 5.2s |
+| stq25:long@v0.11.0-spec32-2 | 135,185 | 6,752 | 6,780 | 20.0s |
+| stq25:long@v0.11.0-spec32-3 | 32,972 | 6,249 | 6,285 | 5.3s |
+| stq25:long@v0.11.0-spec32-3 | 135,185 | 6,817 | 6,844 | 19.8s |
+| stq25:long@v0.11.0-tight-2k-r1024 | 32,972 | 4,027 | 4,047 | 8.2s |
+| stq25:long@v0.11.0-tight-2k-r1024 | 135,185 | 4,176 | 4,186 | 32.4s |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 
@@ -141,3 +165,5 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | muse3:long@v0.11.0-muse3 | off | humaneval | 50/50 | 100.0% | 71 | 65 | 232 (71) | 0 | 0 |
 | muse3:long@v0.11.0-muse3 | on | math500 | 49/50 | 98.0% | 70 | 68 | 802 (736) | 0 | 0 |
 | muse3:long@v0.11.0-muse3 | on | humaneval | 50/50 | 100.0% | 70 | 68 | 878 (721) | 0 | 0 |
+| stq25:long@v0.11.0-aime-on-2 | on | aime25 | 26/30 | 86.7% | 600 | 546 | 3882 (3162) | 0 | 0 |
+| stq25:long@v0.11.0-aime-on-3 | on | aime25 | 28/30 | 93.3% | 606 | 546 | 2422 (1790) | 0 | 0 |
