@@ -64,6 +64,8 @@ CONFIGS = {
     # GGUF head-to-head (2026-12-14): every engine on the same Unsloth UD-IQ4_XS file, 64K context. --load-mode none:
     # with mmap the mapped file stays in the working set (15.6 GB) and pages on a 10-17 GB-available desktop.
     "llamacpp:h2h": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536 --load-mode none", "prefill": [4096, 32768, 60000]},
+    # Inkling 2 Mini for cards Basalt doesn't run on (RTX 20-40): 3.4B active, no n-gram table, experts split over card and RAM
+    "inkling-gguf:64k": {"stack": "llamacpp", "model": "inkling2-mini-gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536", "prefill": [4096, 32768, 60000]},
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "flyx:h2h": {"stack": "flyx", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},

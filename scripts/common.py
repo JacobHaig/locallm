@@ -250,8 +250,9 @@ NO_SSD_FLAGS = {  # engine: the flags that keep the n-gram table and the weights
 
 def no_ssd_args(stack, args, model=None):
     """An engine's arguments with NO_SSD_FLAGS added where they set nothing. A flag that was given stays: serve.py refuses
-    the ones that put the table on the SSD (table_on_ssd)."""
-    if model and not has_ngram_table(model):
+    the ones that put the table on the SSD (table_on_ssd). Basalt refuses its flag on a model without a table; the others' also
+    keep the weights from being mapped, which every model needs."""
+    if stack == "basalt" and model and not has_ngram_table(model):
         return args
     return " ".join([*(f for f in NO_SSD_FLAGS.get(stack, ()) if last_flag(args, f.split()[0]) is None), args]).strip()
 

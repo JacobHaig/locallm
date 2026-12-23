@@ -210,11 +210,14 @@ def qwen4fast(a, model):
 def llamacpp(a, model):
     # --fit (default on) sizes GPU layers / CPU experts to free VRAM. Don't add -ot: any tensor override makes --fit abort,
     # and on Windows the weights then overflow into shared memory (measured: 7 tok/s instead of 50-110). MTP is grafted into
-    # every Unsloth quant; draft-mtp uses it. Sampling = Qwen's thinking-mode defaults.
+    # every Unsloth quant of Qwen4; draft-mtp uses it. Inkling 2 Mini's drafter is a file of its own (dspark-*.gguf in the pin).
+    # Sampling = Qwen's thinking-mode defaults.
     d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("llamacpp"))
+    dspark = [f for f in c.PINS["models"][a.model]["files"] if f.startswith("dspark-")]
+    draft = ["--spec-type", "draft-dspark", "-md", os.path.join(os.path.dirname(model), dspark[0])] if dspark else ["--spec-type", "draft-mtp"]
     return d, [os.path.join(d, c.exe("llama-server")), "-m", model, "--host", a.listen, "--port", str(a.port),
                "-c", "131072" if a.mode == "long" else "32768", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
-               "--spec-type", "draft-mtp", "--spec-draft-n-max", "3",
+               *draft, "--spec-draft-n-max", "3",
                "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0", "--alias", "qwen4"]
 
 

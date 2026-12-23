@@ -97,6 +97,8 @@ A file named `HOLD` in the queue's folder pauses it after the run in progress.
 | `recall`: 60 records from ~135K tokens, 10 runs, v0.11.0 | v0.10.0: 97% (B-365) | 19.5 GiB | **done**: 96.8% (B-376) |
 | `spec32`: v0.11.0 with `--spec 32` | its notes: 1,456 → 2,336 tok/s on repeating JSON on an RTX 5090 | 19.5 GiB | **done**: edits +24%, average +5% off, ~50K tokens less conversation; not the default (B-382) |
 | `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | a 1,024 MiB reserve starts at full speed, up to ~95K tokens (B-377). **2K chunks with it read ~135K tokens too**: now `daily`'s fallback (B-383) |
+| `floor`: `daily`'s fallback at 17.7 GiB of RAM available | how low `daily` can start (18.2 passed, B-383) | 17.9 GiB | queued |
+| `card10`: Inkling 2 Mini UD-IQ4_XS on llama.cpp b13649, using ~7.5 GiB of VRAM, two starts; and with the whole card | an RTX 3080 10 GB has no setup that keeps the rule: Basalt needs an RTX 50 | 15 GiB, after a 16.2 GB download | queued |
 | `long360`: a 360K window with a 1,024 MiB reserve, six tasks, recall at ~270K and ~345K tokens | a preset for prompts past 256K that keeps the rule (B-368), on the ~20 GiB this desktop has | 19.8 GiB | queued |
 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | **done**: Inkling 267, Muse STQ 2.5 298, STQ 3.0 69 write tok/s (B-380) |
 | `llamacpp`: b13642, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |

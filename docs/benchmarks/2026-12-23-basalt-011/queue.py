@@ -15,11 +15,13 @@ evals    All of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 o
 recall   60 records copied back out of ~135K tokens on v0.11.0, 10 runs (v0.10.0: 96.7%, BIBLE B-365).
 spec32   v0.11.0's wider verification (`--spec 32`, for repeating text), three starts.
 tight    ~18.2 GiB of RAM available, what the user's apps left on 2026-12-22 21:23, when `daily` didn't start (B-370): v0.11.0 as it is, with a
-         1,024 MiB reserve, and with 2K chunks and 1,536 or 1,024 MiB.
+         1,024 MiB reserve, and with 2K chunks and 1,536 or 1,024 MiB. The last one passed; `floor` is the same at 17.7 GiB.
 long360  A 360K-token window: v0.10.0 read ~414K tokens in 68 s with nothing off the SSD at 21.4 GiB available (B-368). This desktop has ~20 GiB with
          the user's apps open, so 360K with a 1,024 MiB reserve (the guard's estimate there: ~390K). Six tasks, long reads, recall at ~270K and ~345K.
 small    Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 (f4f4a07's results: B-309).
-llamacpp llama.cpp b13642, table in RAM, prompt cache off, two starts.
+llamacpp llama.cpp b13649, table in RAM, prompt cache off, two starts (b13642 until 05:50, when b13649 was out and it hadn't run).
+card10   A model for the cards Basalt doesn't run on (RTX 20-40), sized for a 10 GB one: Inkling 2 Mini UD-IQ4_XS on llama.cpp b13649, 64K. --fit
+         is told to leave 7,270 MiB more than it would, so it uses the ~7.5 GiB a 10 GB card driving a desktop has; and once with the whole card.
 """
 
 import json
@@ -63,11 +65,14 @@ JOBS = [
     *(job("tight", f"{NEW}-tight-{name}", 18.4, "stq25:long", NEW, f"--vision off {flags}", *TASKS, *READS, *hold(18.2))
       for name, flags in (("4k", "--ram-reserve-mib 2048 --prefill 4096"), ("4k-r1024", "--ram-reserve-mib 1024 --prefill 4096"),
                           ("2k-r1536", "--ram-reserve-mib 1536 --prefill 2048"), ("2k-r1024", "--ram-reserve-mib 1024 --prefill 2048"))),
+    job("floor", f"{NEW}-floor-17.7", 17.9, "stq25:long", NEW, "--vision off --ram-reserve-mib 1024 --prefill 2048", *TASKS, *READS, *hold(17.7)),
     *(job("long360", f"{NEW}-long360-{i}", 19.8, "stq25:max", NEW, LONG360, *TASKS, "--prefill", "131072,330000") for i in (1, 2)),
     job("long360", f"{NEW}-long360-recall", 19.8, "stq25:max", NEW, LONG360, *NONE, "--longctx", "262144,330000", "--prefill-runs", "5"),
     *(job("small", f"{NEW}-{c}", gib, f"{c}:long", NEW, "", *TASKS, *READS, "--evals", "math500,humaneval", "--eval-limit", "50")
       for c, gib in (("inkling", 17), ("muse25", 12), ("muse3", 12))),  # the Muse packs sit on the card whole
-    *(job("llamacpp", f"b13642-{i}", 21.5, "llamacpp:h2h", "b13642", "-fitt 2048", *TASKS, "--prefill", "32768,61000") for i in (1, 2)),
+    *(job("card10", f"b13649-{name}", 15, "inkling-gguf:64k", "b13649", f"-fitt {margin}", *TASKS, "--prefill", "32768,60000", *extra)
+      for name, margin, extra in (("card10", 7270, ("--evals", "math500,humaneval", "--eval-limit", "50")), ("card10-2", 7270, ()), ("card16", 2048, ()))),
+    *(job("llamacpp", f"b13649-{i}", 21.5, "llamacpp:h2h", "b13649", "-fitt 2048", *TASKS, "--prefill", "32768,61000") for i in (1, 2)),
 ]
 
 
