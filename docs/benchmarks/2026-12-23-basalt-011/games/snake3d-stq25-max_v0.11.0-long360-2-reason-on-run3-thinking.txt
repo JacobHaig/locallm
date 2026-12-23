@@ -1,0 +1,254 @@
+We need to write a complete 3D snake game using Ursina. A single file, with a 20x20 grid, camera at an angle, arrow keys + WASD to operate, food, growth, game over on wall or self collision, restart with R, score display, speed increases gradually.
+
+Let me write the code carefully.
+
+Use ursina's window title, entities. Camera position e.g. (0, 22, -18), rotation looking at origin. Grid cells from -9.5 to 9.5 in both x and z. Snake head moves in grid coordinates (integers from -10..9, or 0..19 mapped to -9.5..9.5).
+
+Implementation: use entity update via a custom function on interval. In Ursina, we can use `entity.update()` inside a class or function. Use a snake controller entity.
+
+Direction vector is (x, z). Prevent 180-degree turns relative to current movement.
+
+Speed: move_interval = max(0.08, 0.25 - score*0.005) or time-based.
+
+Use a timer: track time since last move, compare to interval in update.
+
+Build a ground plane 20x20 texture, grid lines optional. Add walls.
+
+Code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1
+
+def grid_pos(cx, cy):
+    return Vec3(cx - GRID/2 + 0.5, 0.5, cy - GRID/2 + 0.5)
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+EditorCamera? No — a fixed camera looking down at an angle: camera.position=(0,24,-16), camera.rotation_x=45.
+
+Actually, camera rotation_x ~ 50 degrees, positioned so the board is visible.
+
+Board: cube with scale (20,1,20), y=-0.5, color green? Let's make it a dark green plane with a grid texture generated via a text texture? Keep it simple: ground cube.
+
+Walls: 4 cube borders.
+
+Snake segments: list of cubes. Head is a slightly different color.
+
+Food: yellow cube.
+
+UI: score Text at top.
+
+Game state: snake_cells list, direction, pending_direction, alive.
+
+Step handling:
+
+def start_game(): reset.
+
+def step():
+    global ...
+    dir = current direction
+    new head = head + dir
+    check bounds 0..GRID-1 and collision with body (excluding tail which moves unless growing)
+    ...
+
+Movement: use update on a controller entity or `invoke.repeating`? Simpler: track a move_timer and interval in the main update().
+
+Direction key mapping: arrows + WASD. input('up arrow') is true, etc. In Ursina, keys are 'up arrow', 'left arrow', 'right arrow', 'down arrow', 'w', 'a', 's', 'd'.
+
+Prevent reverse: if new dir == -current dir: ignore. Also queue: apply pending_direction on each step.
+
+Speed: interval = max(0.07, 0.22 - score * 0.008) or so.
+
+Growth: when eating, add a segment at tail position; remove after move.
+
+Implementation details: snake represented as list of (cx,cy) cells, head is index 0. Body cube entities list.
+
+Move:
+new_head = head+dir
+if out of range -> game over
+if new_head in body (tail is removed so it will move, except when growing): standard: body list; if eating food -> grow (don't remove tail); else pop tail first then check collision.
+
+Eating check: new_head == food_cell -> spawn new food at empty cell, score+=1, grow, possibly speed up.
+
+Update cube positions accordingly.
+
+Game over: display "GAME OVER - press R", disable movement. R restarts.
+
+Empty cell food spawn: random from set of all cells minus snake cells; if snake fills the board -> victory (handle gracefully: message).
+
+Camera: perspective camera, position (0, 26, -20), rotation_x = 52? Let's compute: board is centered at origin with half-size 10. For viewing angle, camera is at z=-20, y=22, and looks up at angle... rotation_x is positive looking up? In Ursina, does increasing rotation_x rotate the camera to look up? Actually the camera's forward vector: rotation_x=90 looks straight up. So positive rotation_x tilts up. We want it to look down, so negative rotation_x. rotation_x=-45 looks down at 45 degrees. Position (0, 25, -20), rotation_x=-50 should show the board. Let's verify: camera is at z=-20, y=25, looking down at angle -50 from horizontal: forward direction = (0, sin(-50), cos(0)...). Forward = rotated (0,0,1): y-component = -sin? Forward vector with rotation_x = θ: (0, -sinθ? ). Let's compute: camera's local forward is +Z. Rotate by θ around X axis: (0,0,1) -> (0, -sin θ? ). Rotation around X axis: y' = y cosθ - z sinθ, z' = y sinθ + z cosθ. For (0,0,1): y' = -sinθ, z' = cosθ. So θ=-50 gives y' = sin50 ≈ 0.766 (looking up!). Hmm, in Ursina does negative rotation_x look up? Actually in Ursina pressing... let's think: in standard Ursina, camera rotation_x=0 looks along +Z horizontally. Positive rotation_x: y'=-sinθ is negative → looks down. Wait, y' = -sinθ, θ=+50 gives y' = -0.766: looking down. Good: positive rotation_x looks down. So rotation_x=50 is about 50 degrees downward.
+
+Camera at (0, 22, -22), rotation_x=50: forward is (0,-0.766,0.643). Ray from camera: reaches y=0 at t=22/0.766≈28.7, z = -22 + 28.7*0.643 ≈ -22+18.5 = -3.5. Hmm, we want it to see the center 0. Try camera (0, 24, -18): reaches y=0 at t=31.3, z=-18+20.1=2.1. Close enough. Let's use (0, 26, -20), rotation_x=52: t=26/0.788=33, z=-20+33*0.616=0.3. Good. fov 60.
+
+Add some lighting via PointLight as parent to camera or DirectionalLight.
+
+Grid texture: can create a procedural grid texture with a Text texture? Easier: draw thin cubes for grid lines? 21x2 lines, no problem. Or skip grid lines; ground in green, add subtle lines. Generate grid texture with PIL? Ursina may not have PIL. Can create texture using a Text entity rendered and take texture. Easier: make lines out of thin cubes — 42 thin cubes, cheap.
+
+Actually, even easier: use ground texture with `Grid`-like appearance... let's just add lines.
+
+Snake colors: head green, body light green; food red cube rotating for looks.
+
+UI: score Text at top center. Message Text.
+
+Write code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+BOARD = GRID  # cells
+
+app = Ursina()
+window.title = '3D Snake'
+window.borderless = False
+
+DirectionalLight()
+camera.position = (0, 26, -20)
+camera.rotation = (52, 0, 0)
+
+# ground
+ground = Entity(model='plane', scale=(GRID, 1, GRID), position=(0, -0.5, 0), color=Color(34,120,60), texture_scale=(GRID, GRID))
+```
+
+Use a plane model with texture_scale to get grid pattern — a plane texture with texture_scale tiles a checkerboard? Plane model texture is whitish; texture_scale (20,20) tiles it but the texture might not have grid lines. Use checkerboard color via texture... Ursina's built-in 'plane' with texture_scale produces repeated texture. If we don't know what the texture looks like... we can create a grid texture programmatically:
+
+```python
+grid_texture = Text('').texture  # no
+```
+
+Use draw? Alternative: ground is a solid color; grid lines are separate thin cubes with color rgba. Let's do that.
+
+```python
+for i in range(GRID+1):
+    p = -GRID/2 + i
+    Entity(model='cube', scale=(0.06,0.02,GRID), position=(p,0.01,0), color=color.gray)
+    Entity(model='cube', scale=(GRID,0.02,0.06), position=(0,0.01,p), color=color.gray)
+```
+
+Walls:
+```python
+wall_color = color.rgb(90,90,110)
+Entity(model='cube', scale=(GRID+2,2,1), position=(0,0.5,-GRID/2-0.5), color=wall_color) etc for 4 walls
+```
+
+Snake entity group: use an Entity parent 'snake'.
+
+Cells: positions from 0..GRID-1 -> world x = c - GRID/2 + 0.5.
+
+Game variables and functions:
+
+```python
+score_text = Text('', position=(-0.85, 0.45), scale=1.5, color=color.white)
+message = Text('', origin=(-0.5,-0.5)...) use message.center? Text('', world_space?) simpler:
+game_over_text = Text('', origin=(0,0), scale=2.5, color=color.red)
+```
+
+Actually, Text's origin=(0,0) is center. Set game_over_text.position = center.
+
+Movement timing: global move_timer, interval computed from score: interval = max(0.07, 0.20 - score*0.005).
+
+Input handling in update or input function. Ursina's `def input(key)`. Queue direction changes: store in list queue so rapid key presses work. Simpler: pending_dir; on input set pending_dir if valid relative to last applied dir? Validate relative to current dir at step time. But if two presses happen between steps (e.g., up then left), pending becomes left relative to current dir; might conflict with current dir. Use a small queue.
+
+Let's do this: dir_queue. input: candidate dir; last = queue[-1] if queue else direction; if candidate != last and candidate != -last: append. Step: if queue: direction = queue.pop(0).
+
+Key mapping in input(key):
+keys: 'up arrow', 'w' -> (0,1); 'down arrow','s' -> (0,-1); 'left arrow','a' -> (-1,0); 'right arrow','d' -> (1,0). Also 'r' restart on game over.
+
+Step logic:
+
+```python
+def step():
+    global direction, alive, score
+    if dir_queue: direction = dir_queue.pop(0)
+    head = snake[0]
+    nh = (head[0]+direction[0], head[1]+direction[1])
+    if not (0<=nh[0]<GRID and 0<=nh[1]<GRID): die; return
+    eating = (nh == food_pos)
+    body_to_check = snake if eating else snake[:-1]
+    if nh in body_to_check: die; return
+    # move
+    if not eating:
+        tail = snake.pop()
+        body_entities... actually entities map to cells; simplest: update entity positions by shifting.
+```
+
+Keep entity list parallel with snake cells: entity[i] corresponds to snake[i]. On move: remove tail entity if not eating (destroy or reposition?). If eating, add new entity at tail cell position.
+
+But repositioning all entities each step is O(n) but fine. Simpler approach: entities list; on step:
+- new_head_entity = create at nh position (or move head entity?). Standard: create new head cube at nh, destroy tail if not eating, or move existing entities.
+
+Let's maintain `snake_entities` list where index 0 is head. On step:
+```
+new_ent = Entity(model='cube', scale=0.9, position=grid_pos(nh), color=head_color if ... )
+```
+Color: head dark green, body lighter. When we add new head, previous head should become body color. Keep colors: create all as body color, set head color separately. Implementation: on step: if body_entities: body_entities[0].color = body_color (previous head becomes body). Then insert new head entity at front. If not eating: remove last entity (destroy) and pop cell. If eating: spawn food.
+
+That's clean.
+
+Food spawn:
+```python
+def spawn_food():
+    global food_pos, food
+    free = [(x,y) for x in range(GRID) for y in range(GRID) if (x,y) not in set(snake)]
+    if not free:
+        win()
+        return
+    food_pos = random.choice(free)
+    food.position = grid_pos(food_pos)
+```
+
+Food cube red, rotates slowly in update: food.rotation_y += time.dt*90; also maybe bob up/down.
+
+die():
+```python
+alive=False
+game_over_text.text = 'GAME OVER\nScore: {score}\nPress R to restart'
+```
+Text with newlines works.
+
+start_game(): destroy snake entities, food; reset snake to e.g. 3 cells centered: (10,10),(9,10),(8,10), direction (1,0). score=0. alive=True. spawn food. reset queue. clear game_over_text.
+
+update():
+```python
+def update():
+    global move_timer
+    if not alive: return
+    move_timer += time.dt
+    interval = max(0.07, 0.2 - score*0.006)
+    if move_timer >= interval:
+        move_timer = 0
+        step()
+    food.rotation_y += 90*time.dt
+```
+
+Define input(key) function.
+
+Also handle escape -> quit? window.close on 'escape' by default? Ursina exits on escape by default unless window.exit_button... actually default: escape closes the app. Fine.
+
+Camera light: DirectionalLight() gives ambient. Also maybe add a PointLight as child to camera for highlights.
+
+grid_pos helper: Vec3(cx - GRID/2 + 0.5, 0.5, cy - GRID/2 + 0.5).
+
+Note: (x, y) grid maps to (x, z) world.
+
+Writing it all out. Also `EditorCamera` disabled: camera is fixed — Ursina doesn't move camera unless you use input. Fine.
+
+Potential issue: does `input(key)` receive lowercase? In Ursina, key names like 'up arrow', letters lowercase. 'r' works. Also 'return'.
+
+Score text update: score_text.text = f'Score: {score}'.
+
+Also interval speed increase — done.
+
+Double-checking turn logic: direction is a tuple; -direction = (-d[0], -d[1]).
+
+Restart key 'r' can work anytime; requirement says restart on game over — allow anytime but simplest: on 'r' restart (works anytime).
+
+Write final code.

@@ -25,12 +25,12 @@ ONLY ?=
 DRY ?=
 ## an engine version for install-<engine> / pin-<engine>, or for a preset (make daily VERSION=latest): v0.10.0, or latest
 VERSION ?= latest
-## the preset `make install` installs for: daily, or low-ram-ssd / million-ssd (another model, 34.4 GB)
+## the preset `make install` installs for: daily (long runs the same), or low-ram-ssd / million-ssd (another model, 34.4 GB)
 PRESET ?= daily
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
 MODEL ?=
 # only a preset named *-ssd may read the model from the SSD while it runs (scripts/start.py)
-PRESETS := daily low-ram-ssd million-ssd
+PRESETS := daily long low-ram-ssd million-ssd
 DRYRUN = $(if $(DRY),--dry-run)
 # only a VERSION given to make itself: the default above is for the install targets, and a preset has its own version
 PRESETVERSION = $(if $(filter command,$(origin VERSION)),--version '$(VERSION)')

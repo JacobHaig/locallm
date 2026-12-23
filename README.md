@@ -76,8 +76,10 @@ can get before the guard stops the server to keep it off the SSD:
 - 4K: the three starts above; 2K: one start, 2026-12-23. 16K: one start; 8K: three; both on v0.10.0, 2026-12-22 ([01:08](docs/BENCHMARKS.md#2026-12-22-0108-make-strict-with-8k-and-16k-prompt-chunks-at-235-gib-available-a-135k-prompt-read-at-9349-and-11715-toks-writing-661--664-which-chunk-fits-follows-free-ram), [04:30](docs/BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
 - The price of staying off the SSD is here: the NVFP4 pack (`low-ram-ssd`) reads the same prompt in ~6 s with 21 GiB of RAM available.
 - A ~243K-token prompt, close to the whole window: 6,344 read tok/s, 38.3 s, nothing read from the SSD (v0.10.0, 4K chunks, 21.4 GiB available).
+- **Past 256K tokens:** `gmake long` has a 360K window and writes as fast; 345,551 tokens: 6,348 read tok/s, 54.4 s, nothing read from the SSD (two starts, 20 GiB available).
 - **Details in long prompts:** asked for 60 records out of ~135K tokens, it copied back 97% on average (v0.10.0 and v0.11.0 alike), but in 1 run of 10 the middle 20 came back with
-  invented numbers. Check details that matter ([BENCHMARKS 20:20](docs/BENCHMARKS.md#2026-12-22-2020-at-135k-tokens-the-default-finds-97-of-the-records-and-invents-a-block-in-1-run-of-10-a-smaller-ram-copy-fails-near-the-full-window)).
+  invented numbers. At ~272K tokens it was 85%, at ~346K 76%.
+  Check details that matter ([BENCHMARKS 20:20](docs/BENCHMARKS.md#2026-12-22-2020-at-135k-tokens-the-default-finds-97-of-the-records-and-invents-a-block-in-1-run-of-10-a-smaller-ram-copy-fails-near-the-full-window)).
 
 ### Results: writing (how fast the answer comes out)
 
@@ -146,6 +148,7 @@ this folder (`gmake` is GNU make's name on this PC; on Linux type `make`):
 ```
 gmake check        # free RAM and video memory, and what holds them; changes nothing
 gmake daily        # Basalt v0.11.0, 256K context, text only; opens its chat page at http://127.0.0.1:8090
+gmake long         # the same with a 360K context, for prompts past 256K tokens; needs ~20 GiB of RAM available
 gmake stop         # or Ctrl+C in its window
 gmake              # every command, by category: servers, everyday, measure, install and build, upkeep
 ```

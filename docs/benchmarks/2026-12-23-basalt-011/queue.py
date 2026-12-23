@@ -19,7 +19,7 @@ tight    ~18.2 GiB of RAM available, what the user's apps left on 2026-12-22 21:
 long360  A 360K-token window: v0.10.0 read ~414K tokens in 68 s with nothing off the SSD at 21.4 GiB available (B-368). This desktop has ~20 GiB with
          the user's apps open, so 360K with a 1,024 MiB reserve (the guard's estimate there: ~390K). Six tasks, long reads, recall at ~270K and ~345K.
 small    Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 (f4f4a07's results: B-309).
-llamacpp llama.cpp b13649, table in RAM, prompt cache off, two starts (b13642 until 05:50, when b13649 was out and it hadn't run).
+llamacpp llama.cpp b13649, table in RAM, prompt cache off, two starts (b13642 until 05:48, when b13649 was out and it hadn't run).
 card10   A model for the cards Basalt doesn't run on (RTX 20-40), sized for a 10 GB one: Inkling 2 Mini UD-IQ4_XS on llama.cpp b13649, 64K. --fit
          is told to leave 7,270 MiB more than it would, so it uses the ~7.5 GiB a 10 GB card driving a desktop has; and once with the whole card.
 """

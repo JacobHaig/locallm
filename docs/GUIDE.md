@@ -42,8 +42,9 @@ Only one server runs at a time, always at port 8090.
 | Preset | What it is | Reads the SSD while it runs | Context window | RAM to have available |
 |---|---|---|---:|---:|
 | **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~18.2 GiB; 19.5, 21.5 or 23 for faster long prompts |
+| `long` | the same with a 360K window, for prompts of 256K to 350K tokens; it misses more details the longer they are | **never** | 368,640 | ~20 GiB |
 | `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
-| `million-ssd` | the same pack with image input, for prompts past 256K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
+| `million-ssd` | the same pack with image input, for prompts past 350K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
 
 **The rule:** nothing reads the model from the SSD while it runs unless its name ends in `-ssd`. Loading the model at start reads the
 file once; that is all. `strict` is the old name of `daily`.
@@ -119,7 +120,7 @@ print(reply.choices[0].message.content)
   about the same 121,500 tokens started answering after 0.14 s. That works as long as the beginning stays the same, so put the
   long document first and your question last.
 - **Check details that matter.** Asked for 60 records out of ~135K tokens, the model got 97% right on average, but in 1 run of 10 it wrote invented numbers
-  for a block of 20 records from the middle, with no sign that it had (measured 2026-12-22).
+  for a block of 20 records from the middle, with no sign that it had (measured 2026-12-22). With `long` it got 85% at ~272K tokens and 76% at ~346K (5 runs each).
 - How long a conversation can get depends on the memory free at start, and the server prints it: "Conversations up to about N tokens stay off the SSD".
   Past that it stops rather than read from the SSD. About 190,000 tokens at 18.2 GiB of RAM available; from ~21 GiB the whole window works (~243K tokens measured).
 - Requests are answered one at a time; a second one waits its turn.
@@ -174,8 +175,8 @@ the PC to themselves for hours.
 | Slow after opening a game or a video | another program took video memory | close it, restart the server |
 | The answer repeats itself without end | seen here with v0.8.0 and an unreleased build, at temperature 0 | stop the answer and ask again |
 | "port 8090 is in use" | a server is already running | use it, or `gmake stop` |
-| Image input is refused | `daily` and `low-ram-ssd` run without it: an image needs memory the model's RAM copy uses | `gmake million-ssd` (reads the SSD) |
-| HTTP 400 on a long prompt | it's longer than the context window | a shorter prompt, or `gmake million-ssd` (reads the SSD) |
+| Image input is refused | `daily`, `long` and `low-ram-ssd` run without it: an image needs memory the model's RAM copy uses | `gmake million-ssd` (reads the SSD) |
+| HTTP 400 on a long prompt | it's longer than the context window | a shorter prompt, `gmake long` (360K tokens), or `gmake million-ssd` (1M; reads the SSD) |
 | It doesn't start at all | | `gmake check`, then read the last lines in the server's window |
 
 ## Which setup fits a machine (`make fit`)

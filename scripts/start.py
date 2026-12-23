@@ -37,9 +37,11 @@ NVFP4 = ["--model", "basalt-nvfp4"]
 PRESETS = {  # name: (what it is for, serve.py options, engine flags)
     "daily": ("Qwen4 on Basalt, 256K context, text only: the one to use. Never reads the SSD (~18.2 GiB of RAM available to start)",
               ["--mode", "long"], SAFE + " --vision off --open"),
+    "long": ("360K context, for prompts of 256K to 350K tokens, text only. Never reads the SSD (~20 GiB of RAM available to start)",
+             ["--mode", "max"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open"),
     "low-ram-ssd": ("for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
                     SAFE + " --vision off --open"),
-    "million-ssd": ("1M context, for prompts past 256K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
+    "million-ssd": ("1M context, for prompts past 350K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
                     SAFE + " --resident-budget-gib 10 --conversation-cache-min-free-mib 8192 --open"),
 }
 
@@ -52,20 +54,20 @@ PRESETS = {  # name: (what it is for, serve.py options, engine flags)
 CHUNKS = [(23.0, 16384, 2048), (21.5, 8192, 2048), (19.5, 4096, 2048), (0.0, 2048, 1024)]
 
 
-# Below this `daily` isn't worth loading: 18.2 GiB of RAM available left 602 RAM copies to spare on 2026-12-23, ~0.6 GiB, with every
-# expert on the card. For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts over the same day); less must be made up
+# Below this a preset isn't worth loading: `daily` had 602 RAM copies to spare at 18.2 GiB of RAM available on 2026-12-23, ~0.6 GiB,
+# with every expert on the card; `long` had enough for its whole window at 19.9 (1,923 to 2,088 to spare). For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts over the same day); less must be made up
 # in RAM.
-MIN_RAM_GIB, MIN_VRAM_GIB = 18.0, 13.7
+MIN_RAM_GIB, MIN_VRAM_GIB = {"daily": 18.0, "long": 19.5}, 13.7
 
 
-def too_little_memory(ram_gib, vram_gib):
-    """How many GiB `daily` lacks before it is worth loading (0 if it may start)."""
-    return round(max(0, MIN_RAM_GIB - ram_gib + max(0, MIN_VRAM_GIB - vram_gib)), 1)
+def too_little_memory(preset, ram_gib, vram_gib):
+    """How many GiB `daily` or `long` lacks before it is worth loading (0 if it may start)."""
+    return round(max(0, MIN_RAM_GIB[preset] - ram_gib + max(0, MIN_VRAM_GIB - vram_gib)), 1)
 
 
-def explain(short, ram_gib, vram_gib):
+def explain(preset, short, ram_gib, vram_gib):
     print(f"\nNot started: about {short} GiB of memory is missing, and the model would be read from the SSD instead.\n"
-          f"  RAM available        {ram_gib:5.1f} GiB, needs ~{MIN_RAM_GIB}\n"
+          f"  RAM available        {ram_gib:5.1f} GiB, needs ~{MIN_RAM_GIB[preset]}\n"
           f"  video memory free    {vram_gib:5.1f} GiB, needs ~{MIN_VRAM_GIB}")
     for what, apps in (("RAM", doctor.ram_by_app()), ("video memory", doctor.vram_by_app())):
         top = [(n, m) for n, m in apps.most_common(8) if n.lower() not in ("dwm.exe", "memory compression", "svchost.exe")][:5]
@@ -132,13 +134,13 @@ def main():
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
     chunks = [""]
-    if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
-        avail = common.ram_available_gib()
-        chunks = chunks_for(avail)
-        print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk and RAM reserve; smaller ones if Basalt's RAM copy can't cover it)")
-        vram = round(common.gpu_free_mib() / 1024, 1)
-        if short := too_little_memory(avail, vram):
-            explain(short, avail, vram)
+    if a.preset in MIN_RAM_GIB:
+        avail, vram = common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1)
+        if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
+            chunks = chunks_for(avail)
+            print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk and RAM reserve; smaller ones if Basalt's RAM copy can't cover it)")
+        if short := too_little_memory(a.preset, avail, vram):
+            explain(a.preset, short, avail, vram)
             if not a.dry_run:
                 return 1
     if a.preset.endswith("-ssd"):

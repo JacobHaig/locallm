@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-23 05:45** (Eastern).
+plans change. Last updated: **2026-12-23 06:18** (Eastern).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
@@ -29,7 +29,7 @@ measures better at equal accuracy.
 | Writing, average of six tasks, write / total tok/s | reasoning off **679 / 601**, on **499 / 463** (3 starts) | 2026-12-23 05:14 |
 | Reading a ~135K-token prompt | 11.5 s with 23 GiB of RAM available, 14.5 s from 21.5, 20.4 s from 19.5, 32.4 s from 18.2 (NVFP4 took ~6 s, with its table on the SSD) | 2026-12-22 01:08; B-372, B-383 |
 | Accuracy | full sets, off / on: MATH-500 462 / 497 of 500, HumanEval 148 / 160 of 164, AIME 16 / 26 (mean of 3) of 30. NVFP4: 472 / 498, 152 / 158, 12 / 29 | B-373, B-374, B-381; 2026-12-21 17:14 |
-| Long-prompt recall | 97% at ~135K tokens (1 run of 10 invented a block of 20 records). NVFP4 on v0.7.3: 94% there, 77% at 556K, a third at 1.02M | 2026-12-22 20:20, 16:38 |
+| Long-prompt recall | 97% at ~135K tokens (1 run of 10 invented a block of 20 records), 85% at ~272K, 76% at ~346K. NVFP4 on v0.7.3: 94% there, 77% at 556K, a third at 1.02M | 2026-12-22 20:20, 16:38; B-384 |
 | Next engine that passes the rule | llama.cpp with its table in RAM: 118 / 111 write / total tok/s from 21.5 GiB available | 2026-12-22 06:37 |
 | What limits it most | VRAM held by other apps (every expert must fit the card) and RAM at start (the table plus a copy of the experts: ~18.2 GiB) | TUNING §1, §1b |
 
@@ -99,7 +99,7 @@ A file named `HOLD` in the queue's folder pauses it after the run in progress.
 | `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | a 1,024 MiB reserve starts at full speed, up to ~95K tokens (B-377). **2K chunks with it read ~135K tokens too**: now `daily`'s fallback (B-383) |
 | `floor`: `daily`'s fallback at 17.7 GiB of RAM available | how low `daily` can start (18.2 passed, B-383) | 17.9 GiB | queued |
 | `card10`: Inkling 2 Mini UD-IQ4_XS on llama.cpp b13649, using ~7.5 GiB of VRAM, two starts; and with the whole card | an RTX 3080 10 GB has no setup that keeps the rule: Basalt needs an RTX 50 | 15 GiB, after a 16.2 GB download | queued |
-| `long360`: a 360K window with a 1,024 MiB reserve, six tasks, recall at ~270K and ~345K tokens | a preset for prompts past 256K that keeps the rule (B-368), on the ~20 GiB this desktop has | 19.8 GiB | queued |
+| `long360`: a 360K window with a 1,024 MiB reserve, six tasks, recall at ~270K and ~345K tokens | a preset for prompts past 256K that keeps the rule (B-368), on the ~20 GiB this desktop has | 19.8 GiB | **done**: as fast as `daily`, ~346K tokens in 54.4 s, recall 85% at ~272K and 76% at ~346K; now the preset `long` (B-384) |
 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | **done**: Inkling 267, Muse STQ 2.5 298, STQ 3.0 69 write tok/s (B-380) |
 | `llamacpp`: b13642, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |
 

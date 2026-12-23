@@ -1,0 +1,1013 @@
+We need a single-file Ursina 3D snake game. Requirements: 20x20 grid, camera looking down at an angle, arrow keys + WASD, food cube spawns at a random free cell, snake grows on eating, game over on wall/self collision, R to restart, score displayed, speed increases gradually.
+
+Let me write careful code.
+
+Grid coordinates: x from 0..19, z from 0..19. World position = (x - 9.5)*cell, (y, z - 9.5)*cell... Actually map grid z to world z.
+
+Camera: position like (0, 22, 22), rotation looking down at an angle. Let's set window size 1200x800.
+
+Use Entity for snake segments, food, board, walls.
+
+Snake movement step by step: use a timer that accumulates dt and moves when elapsed >= step_interval. Speed increases: interval decreases with score.
+
+Input handling: keys held — arrow keys and WASD. In Ursina, `inputs` list of held keys. Handle press events to change direction; prevent reversing.
+
+Let me write:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+BOARD_Y = 0.0
+
+class SnakeGame(App):
+    ...
+```
+
+Actually simpler: a module-level script with Ursina App.
+
+Let me structure:
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController
+import random
+
+GRID_SIZE = 20
+CELL = 1.0
+
+def grid_to_world(gx, gz):
+    return Vec3(gx - GRID_SIZE/2 + 0.5, 0, gz - GRID_SIZE/2 + 0.5)
+```
+
+Ursina's App class: `class Snake(App): def __init__(self): ... def update(self): ... def input(self, key)`.
+
+Better to use a custom class that builds scene in __init__.
+
+Let me write the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+START_LEN = 3
+BASE_STEP = 0.22      # seconds per step at start
+MIN_STEP = 0.07       # fastest
+STEP_DECREASE = 0.008
+
+class SnakeGame(App):
+    def __init__(self):
+        super().__init__()
+        window.title = '3D Snake - Ursina'
+        window.exit_button.visible = False
+        window.color = color.rgb(20,22,30)
+        ...
+```
+
+Camera setup: `camera.position = (0, 20, 20)`, `camera.rotation = (45, 0, 0)`. With fov default 90. Let's compute: at (0,20,20) looking at 45 degrees down, the board center (0,0,0) is at distance sqrt(800)=28.28 along direction. Board half-diagonal ~ 14 for 20x20 cells. With fov 90 the visible width at 28 units distance ~ 2*28*tan(45)=56 wide. Fine. Maybe position (0, 22, 22) rotation x=40. Let's compute so camera looks at origin: direction (0,-22,-22) → pitch = atan2(22,22)=45°. So rotation (45,0,0) with position (0,22,22) looks at origin exactly. Good.
+
+Actually camera.position = (0, 24, 24), rotation x = 45 → looks at (0, 0, 0)? Direction from (0,24,24) with pitch 45: (0, -1, -1)/sqrt2 * t. At t=24*sqrt2 → (0,-24,-24) → point (0,0,0). Yes looks at origin. Fine, use (0,26,26) rotation 45 maybe. Keep board visible with fov 90: distance 36.8; width visible = 2*36.8*tan(45)=73.6 — plenty. Board is 20 wide. Good but maybe too much empty space. Let's use fov = 60: visible width at 36.8 distance = 2*36.8*tan(30)=42.5. Board 20 wide diagonal 28.3 → fits. Let's set camera.fov = 60 and position (0, 24, 24) rotation (45,0,0)... wait pitch 45 from position (0,24,24): the look direction hits origin. Visible width 2*33.9*tan(30) = 39. Board diagonal ~28.3 plus margin. OK.
+
+Hmm, but perspective: near part of board is closer. Let's just use position (0, 26, 26), fov 55, rotation x=45. Fine — visual details.
+
+Board: a plane 20x20 at y=0, maybe with a grid of lines? Simpler: a dark plane with a wireframe border made of 4 walls (cube entities scaled). Also add grid lines using a series of thin cubes — could be heavy but 20 lines fine. Alternatively use a texture. Let's just create lines using Entity model='Quad' scaled thin? Simpler: create grid lines as thin cubes: for i in range(GRID+1): vertical line and horizontal line. That's 42 entities — fine.
+
+Actually we can make grid lines using `Entity(model='Cube', scale=(0.03, 0.01, GRID), position=...)`. Good.
+
+Snake segments: cubes of size 0.9 in grid cell, y=0.5. Use a pool: create entities lazily as snake grows.
+
+Food: cube (or sphere) with pulsing scale, color red/orange, spinning.
+
+Score text: Text entity in HUD layer: `Text(text='Score: 0', position=(-0.85, 0.45), scale=1.5)`. Use `entity.scale = 1.2` etc.
+
+Game over text: Text at center, visible only on game over.
+
+Speed indicator maybe.
+
+Direction handling: keep self.direction as tuple (dx, dz). On key press, set pending direction if not opposite of current move direction. Also allow buffered direction to avoid double-turn within one step. Use `self.turn_queue` maybe. Simpler: on input, if new dir is not reverse of current direction, set self.direction immediately. Since a step happens discretely, that's fine but rapid key presses could reverse (e.g., moving right, press up then press left within same step → left would be checked against current direction 'right' → reverse → rejected). Good, but pressing up then left within one step: direction becomes up, then left is not reverse of up, accepted → snake turns up then next step turns left — but the head moves in one direction only per step. Since direction applies to next step, setting direction=up then left means only 'left' applied → turning left directly which is fine (no reversal since it's checked against previous... hmm, if moving right and player presses 'up' then 'left' quickly, direction becomes left which reverses movement → snake collides with itself). To avoid, track `self.last_moved_dir` and check against it. Let's implement: keep `self.direction` (current move dir applied at last step) and `self.next_dir`. Check reversal against `self.direction`. Then at step, `self.direction = self.next_dir`. Hmm, but pressing up then left: next_dir=up (valid vs direction=right), then left vs direction=right → invalid, ignored. Good. But that loses a legit input... acceptable. Alternative: queue. Let's implement a small queue of up to 2 pending turns, checking against the last queued/committed direction. That's nicer.
+
+Implementation:
+
+```python
+self.dir = Vec3-ish tuple
+self.pending = []  # list of dirs
+def input(self, key):
+    if self.dead:
+        if key == 'r': self.restart()
+        return
+    new = None
+    if key in ('up arrow','w'): new = (0,-1)
+    elif key in ('down arrow','s'): new = (0,1)
+    elif key in ('left arrow','a'): new = (-1,0)
+    elif key in ('right arrow','d'): new = (1,0)
+    if new is None: return
+    last = self.pending[-1] if self.pending else self.dir
+    if (new[0] == -last[0] and new[1] == -last[1]) or new == last:
+        return
+    if len(self.pending) < 2:
+        self.pending.append(new)
+```
+
+Also 'r' restart allowed anytime.
+
+Step function:
+```python
+def step(self):
+    if self.pending:
+        self.dir = self.pending.pop(0)
+    head = self.snake[0]
+    nx, nz = head[0]+self.dir[0], head[1]+self.dir[1]
+    # wall
+    if not (0 <= nx < GRID and 0 <= nz < GRID): game_over()
+    # self collision: note tail moves away unless growing
+    growing = ((nx,nz) == tuple(self.food_pos))
+    body = self.snake if growing else self.snake[:-1]
+    if (nx,nz) in body: game_over()
+    ...
+```
+
+Snake stored as list of (x,z) tuples with head first.
+
+Update segment positions: move entities. Simple approach: keep list `self.segment_entities`; after computing new snake cells, sync entities to snake length (add/remove), and set each entity's position. Also maybe smooth interpolation between steps — nice but optional. Let's add interpolation for smoothness: store previous position per segment and lerp by t = timer/step_interval. That's a nice touch. But complexity: when growing, new segment starts at tail. Let's do it: each segment entity has `prev_pos`. On step, for each entity index i: prev = old cell world pos, target = new cell world pos. Store `ent.prev = old pos` (for new entity, prev = target). Then in update, `ent.position = Vec3.lerp(ent.prev, target, t)`. Hmm, need careful mapping.
+
+Let me implement with an interpolation factor for smoothness. Keep it manageable:
+
+```python
+def _sync_segments(self):
+    while len(self.segs) < len(self.snake):
+        e = duplicate(segment_template)  # or Cube(...)
+        e.prev = Vec3()  # set below
+        self.segs.append(e)
+    while len(self.segs) > len(self.snake):
+        e = self.segs.pop()
+        destroy(e)
+```
+
+For each step, after computing new_cells list, for i, cell in enumerate(new_cells): target = grid_to_world(cell); if entity existed at previous step for that index... Simpler: keep `self.prev_cells` list (cells before this step) and set entity i: prev_pos = grid_to_world(prev_cells[i]) if i < len(prev_cells) else grid_to_world(new_cells[i]); then t=0 and update lerps toward grid_to_world(new_cells[i]).
+
+Also y-position: head slightly higher? Keep uniform y=0.5. Maybe add head eyes? Keep it simple but nice: head distinct color.
+
+Also food spawn: pick random free cell not in snake. If snake fills board → win (game over with "You win"). Handle: if no free cells, game over win.
+
+Speed: step_interval = max(MIN_STEP, BASE_STEP - score*STEP_DECREASE).
+
+Let's also add sound? `Audio` requires files; skip.
+
+Score display: Text with score, speed, and maybe best score.
+
+Also add a pause with 'space'? Not required. Maybe skip, or add P pause. Keep R restart and maybe space to restart after game over. The requirement says R to restart.
+
+Camera: fixed. Maybe slight follow? Requirement says camera looking down at an angle — fixed is fine.
+
+Lighting: add a DirectionalLight? Ursina has default lighting. Add `DirectionalLight()` for shadows maybe; keep simple with a couple of lights.
+
+Board: Plane model, rotation x=90, scale=(GRID, GRID, 1), color dark green.
+
+Walls: 4 cubes around border, height 1, color brownish/red.
+
+Let's write grid lines: for i in range(GRID+1): vertical line at x = -GRID/2 + i, spanning z; horizontal similarly. Positions: x = i - GRID/2 (grid boundary coordinates). Grid cell centers: gx - GRID/2 + 0.5. Good, boundaries at i - GRID/2 for i in 0..20. Lines: cube scale (0.02, 0.02, GRID) positioned at (i - GRID/2, 0.01, 0); horizontal: scale (GRID, 0.02, 0.02) at (0, 0.01, i - GRID/2).
+
+Alternatively use `Mesh`? cubes are fine.
+
+Food model: use Cube with color, plus rotate and bob in update.
+
+Let's also give snake body a subtle color gradient: head yellow, body green shades.
+
+Text entities: `Text(text=..., font='VeraMono.ttf', position=(-0.86,0.44), scale=1.3, color=color.white, parent=camera.ui)`.
+
+Game over overlay: `Text(text='GAME OVER\nPress R to restart', position=(0,0), scale=2.5, parent=camera.ui)` visible False.
+
+Also a "controls" hint text at bottom.
+
+Time handling: use `time.time()` accumulation or `self.timer += time.dt`. Use dt from update.
+
+Let me write the full code.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+BASE_STEP = 0.22
+MIN_STEP = 0.075
+SPEEDUP_PER_FOOD = 0.007
+START_LENGTH = 3
+
+def grid_to_world(x, z, y=0.5):
+    return Vec3(x - GRID/2 + 0.5, y, z - GRID/2 + 0.5)
+
+class Snake3D(App):
+    def __init__(self):
+        super().__init__()
+        window.title = '3D Snake'
+        window.color = color.rgb(15, 17, 25)
+        window.exit_button.visible = False
+        window.fps_counter.enabled = False
+
+        camera.position = (0, 26, 26)
+        camera.rotation = (45, 0, 0)
+        camera.fov = 55
+
+        # lighting
+        self.light = DirectionalLight()
+        self.light.rotation = (50, -30, 0)
+        ...
+```
+
+Hmm, `DirectionalLight` in ursina: `DirectionalLight(rotation=...)` exists in ursina.prefabs? Actually `DirectionalLight` is in ursina (ursina.entity? It's in `ursina.lighting`?). In Ursina, `DirectionalLight` and `PointLight` are available from `ursina` top-level? I recall `from ursina.prefabs.directional_light_directional_light import DirectionalLight`... Actually Ursina has `PointLight` and `DirectionalLight` classes in `ursina.entity`? Let me recall: Ursina ships with `PointLight` and `DirectionalLight` in `ursina/lighting.py`? Hmm. In many examples: `light = PointLight(parent=self, position=self.position, color=color.white, range=10)`. And `DirectionalLight(rotation=(90,0,0))` is used in Ursina's `scene()`? I think `DirectionalLight` exists in `ursina` (defined in ursina/entity.py? no). To be safe, avoid lights entirely — default lighting is fine with cubes' default material? Ursina default has ambient light so cubes render with shading. Yes, default rendering shows cubes fine. I'll avoid lights to reduce risk. Maybe use `Entity(model='cube')` default material which is fine.
+
+Actually default materials in Ursina: `default_material = Material()` — cubes appear with flat-ish shading. Fine.
+
+To be safe, I'll skip lights and just use colors.
+
+Let me write the rest.
+
+Board building in `build_board()`, snake in `reset()`.
+
+Full code:
+
+```python
+class Snake3D(App):
+    def __init__(self):
+        super().__init__()
+        self.setup_window()
+        self.build_world()
+        self.build_hud()
+        self.reset()
+```
+
+Careful with `App.update` signature: `def update(self):`.
+
+`def input(self, key):`
+
+Let me write everything now, carefully.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+BASE_STEP = 0.20
+MIN_STEP = 0.07
+SPEEDUP = 0.006
+START_LEN = 3
+
+DIRS = {
+    'up': (0, -1),
+    'down': (0, 1),
+    'left': (-1, 0),
+    'right': (1, 0),
+}
+KEYMAP = {
+    'up arrow': 'up', 'w': 'up',
+    'down arrow': 'down', 's': 'down',
+    'left arrow': 'left', 'a': 'left',
+    'right arrow': 'right', 'd': 'right',
+}
+
+def world_pos(cell):
+    x, z = cell
+    return Vec3(x - GRID/2 + 0.5, 0.5, z - GRID/2 + 0.5)
+```
+
+Board build:
+
+```python
+def build_world(self):
+    self.board = Entity(model='plane', texture=None, scale=(GRID, GRID, 1), rotation=(90,0,0), color=color.rgb(38,70,45), double_sided=True)
+```
+
+Plane model in Ursina: `model='plane'` exists ('Plane' scale). Yes 'plane' model exists with size 1 quad? In Ursina, 'plane' is a 1x1 quad rotated? Hmm. Ursina models: 'cube', 'sphere', 'quad', 'plane', 'square', 'circle', etc. `model='plane'` gives a flat plane facing up (in ursina, 'plane' is defined as a horizontal plane). Actually in ursina's `models.py`: `self.plane = Model('plane', ...)`. I recall `model='plane'` used in tutorials for ground with scale=(20,1,20) meaning y is thickness. Hmm risky. Safer: use `model='quad'` with `rotation=(90,0,0)` and `scale=(GRID, GRID, 1)`. Quad is a vertical quad facing camera; rotating x=90 makes it horizontal. That's reliable. Actually quad's scale x,y,z; with rotation x=90, scale y maps to z-extent. Good.
+
+Alternatively use `Entity(model='Cube', scale=(GRID, 0.1, GRID), position=(0,-0.05,0))` for a slab board — that's very reliable and looks good in 3D. Let's do that: a cube slab for the board with top at y=0. `scale=(GRID, 0.2, GRID), position=(0, -0.1, 0)` so top surface at y=0. Then grid lines at y=0.02 thin cubes. Good.
+
+Walls: 4 cubes: 
+- left: position (-GRID/2 - 0.15, 0.4, 0), scale (0.3, 0.8, GRID+0.6)
+- right: (GRID/2+0.15, 0.4, 0) same
+- front/back: position (0, 0.4, ±(GRID/2+0.15)), scale (GRID+0.6, 0.8, 0.3)
+
+Grid lines thin cubes at y = 0.01:
+```python
+for i in range(GRID+1):
+    p = i - GRID/2
+    Entity(model='cube', scale=(0.03, 0.02, GRID), position=(p, 0.01, 0), color=color.rgb(60,100,70))
+    Entity(model='cube', scale=(GRID, 0.02, 0.03), position=(0, 0.01, p), color=color.rgb(60,100,70))
+```
+That's 42 entities, fine.
+
+Segment template: create one prototype entity `self.seg_proto = Entity(model='cube', scale=(0.9,0.9,0.9), color=..., y=0.5)` then duplicate for segments? `duplicate(proto)` — duplicate copies transform & model. Let's just create Cube directly:
+
+```python
+e = Cube(model='cube', scale=(0.92, 0.92, 0.92), color=col, position=world_pos(cell))
+```
+Cube is a class in ursina (`Cube` defined in ursina.prefabs? `from ursina.entity import ...`? In Ursina, `Cube`, `Sphere`, `Quad`, `Sky` etc. are available from `ursina` (ursina.prefabs? no, they're in ursina.entity? I believe `ursina.Cube` exists). Hmm. In Ursina there are `Cube`, `Sphere`, `Quad` classes in `ursina/entity.py`? Actually I recall `from ursina import Sky` and `Sky()` class. There are helper classes: `Cube`, `Sphere`, `Quad`, `Plane`? To avoid risk, use `Entity(model='cube', ...)` which definitely works.
+
+Head: also add eyes? Add two small cubes as children of head entity. Could do: when creating head entity, parent eyes. But head entity moves; children move with parent. Let's create eyes as children with local positions relative to head: head scale... children positions are in local space multiplied by parent scale. If parent scale is 0.92 and children positions specified in local units, position offsets get scaled. Simpler: skip eyes, but color the head differently (e.g., brighter yellow-green). Actually eyes add charm. Let's create eyes as separate entities whose positions we update alongside head, offset in direction of movement. Hmm, extra complexity. Skip eyes; instead give head a distinct color and slightly larger scale, plus maybe rotate head slightly.
+
+Actually a nice cheap detail: give each segment a different color shade for gradient look. Let's do gradient: base color green, head brighter. Use `color.lerp(color.green, color.yellow, i/len)`.
+
+Food: `self.food = Entity(model='sphere', scale=0.55, color=color.rgb(230,70,70), position=world_pos(food_cell) + Vec3(0,0.15,0))` Hmm sphere with y offset: position y = 0.55? Let's set y so it sits on board: sphere scale 0.55 → center y = 0.275 + small bob. Use y = 0.4 and bob.
+
+Food animation: rotate y over time, bob using sin.
+
+HUD:
+```python
+self.score_text = Text(text='', font='VeraMono.ttf', position=(-0.87, 0.45), scale=1.4, color=color.white, parent=camera.ui)
+self.speed_text = Text(text='', position=(-0.87, 0.40), scale=1.0, color=color.gray, parent=camera.ui)
+self.hint = Text(text='Arrows / WASD to steer    R to restart', position=(-0.87, -0.46), scale=1.0, color=color.gray, parent=camera.ui)
+self.gameover_text = Text(text='', position=(0,0), scale=2.2, align='center', parent=camera.ui, visible=False, color=color.rgb(255,90,90))
+self.title = Text(...)
+```
+
+Font: 'VeraMono.ttf' is default in ursina? Text default font is 'VeraMono.ttf' bundled. Setting font=None uses default. I'll just not set font to be safe (default is fine).
+
+Note: Text with `align='center'` and position (0,0) — fine.
+
+Now update loop:
+
+```python
+def update(self):
+    if not self.dead:
+        self.timer += time.dt
+        interval = self.step_interval()
+        if self.timer >= interval:
+            self.timer -= interval  # or = 0
+            self.step()
+    # interpolation
+    t = clamp(self.timer / self.step_interval(), 0, 1)
+    for e in self.segments:
+        e.position = Vec3.lerp(e.prev_pos, e.target_pos, t)
+    # food animation
+    ...
+```
+
+Careful: after step() we set timer maybe leftover; ensure `self.timer = self.timer - interval` to keep smoothness but could exceed interval; clamp t.
+
+Interpolation: need prev_pos and target_pos per segment. Let me restructure step():
+
+```python
+def step(self):
+    if self.pending:
+        self.dir = self.pending.pop(0)
+    head = self.cells[0]
+    nx = head[0] + self.dir[0]
+    nz = head[1] + self.dir[1]
+    if not (0 <= nx < GRID and 0 <= nz < GRID):
+        return self.die('You crashed into a wall!')
+    eats = (self.food_cell == (nx, nz))
+    body = self.cells if eats else self.cells[:-1]
+    if (nx, nz) in body:
+        return self.die('You crashed into yourself!')
+    self.prev_cells = list(self.cells)
+    self.cells.insert(0, (nx, nz))
+    if eats:
+        self.score += 1
+        self.spawn_food()
+    else:
+        self.cells.pop()
+    self._sync_segments()
+    self.update_hud()
+```
+
+_sync_segments:
+```python
+def _sync_segments(self):
+    # add/remove entities
+    while len(self.segments) < len(self.cells):
+        e = Entity(model='cube', scale=(0.9,0.9,0.9))
+        self.segments.append(e)
+    while len(self.segments) > len(self.cells):
+        destroy(self.segments.pop())
+    for i, (e, cell) in enumerate(zip(self.segments, self.cells)):
+        target = world_pos(cell)
+        prev = world_pos(self.prev_cells[i]) if i < len(self.prev_cells) else target
+        e.prev_pos = prev
+        e.target_pos = target
+        e.position = target  # will be overwritten by lerp with t=0 next update... 
+```
+
+Hmm: after step, timer = timer - interval, which is small, so t near 0 → position ≈ prev. Setting e.position = target then next update sets lerp(prev,target,t) which is ~prev. Good — the lerp in update handles it. But between step and update, there could be a flash? No, update runs each frame after step; within the same frame, the position assignment happens after step (in update we call step then lerp). Order in update: increment timer, maybe step, then compute t and set positions. So no flash. Good. But careful: when a new segment is created (growth), prev = target (tail doesn't move), so it stays.
+
+Wait for growth: cells list grows by 1 at head; prev_cells has old length. For i < len(prev_cells) we use prev_cells[i]. But with growth, the mapping: new cells[0] is new head; prev_cells[0] is old head. new cells[1] = old head... prev_cells[0] = old head too? Hmm. Let's think: cells = [h, b1, b2, ...]. After growth, new cells = [new_h] + old cells. prev_cells = old cells = [h, b1, b2...]. So new cells[i] for i>=1 equals prev_cells[i-1]. The entity index i should move from prev_cells[i] to new_cells[i]: prev_cells[i] is the cell that entity i occupied before (entity i was at cells[i] = prev_cells[i]). Yes! Entity i occupied cell prev_cells[i] before the step, and now should be at new_cells[i] = prev_cells[i-1]. So the entity moves from prev_cells[i] to new_cells[i], which is the cell of the previous entity — that's exactly correct snake body motion. And prev_cells[i] exists for all i as long as len(prev_cells) >= len(new_cells) - 1; for growth, last entity index len(new_cells)-1 = len(prev_cells) which is out of range → new segment, prev = target. Good. For non-growth case, len(new_cells) == len(prev_cells), so all indices fine. 
+
+Also colors: set head color brighter each step. Let's set color per step:
+
+```python
+for i, e in enumerate(self.segments):
+    frac = i / max(1, len(self.cells)-1)
+    e.color = color.lerp(color.rgb(120, 240, 120), color.rgb(20, 120, 70), frac)
+```
+
+Actually color.lerp works with Color objects. `color.lerp(c1, c2, t)`. Yes ursina has `Color.lerp`.
+
+Hmm but head brighter: use frac small → bright green. Fine.
+
+die(message): set dead=True, show gameover text with message + 'Press R to restart', tint segments red? Let's set all segment colors to red-ish. And stop food animation? Keep rotating.
+
+restart(): clear segments and food, reset cells, dir, pending, score, timer, dead=False, hide text.
+
+spawn_food():
+```python
+free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in self.cell_set]
+if not free: -> win
+self.food_cell = random.choice(free)
+self.food.position = world_pos(self.food_cell) + Vec3(0, 0.15, 0)
+```
+Maintain `self.cell_set` as a set for O(1) membership. Update it on each step (add head, remove tail if not eating).
+
+Actually building free list of 400 cells each spawn is fine.
+
+Win condition: message 'You filled the board! You win!' → dead = True.
+
+Let's also handle: when food eaten, animate a quick "pop" — skip.
+
+Also add: `self.snake_cells_set`.
+
+Also nice: on eat, flash score text. Skip.
+
+Also handle key 'escape' → application.quit().
+
+Now, one more consideration: `App.__init__` in ursina sets up window; `window.interactive = True` needed for input? Ursina input works without interactive typically for keyboard. Set `window.interactive = True` maybe unnecessary. Actually key events work regardless.
+
+Potential issue: `time.dt` — `from ursina import time` gives ursina's time module. Yes.
+
+`clamp` from ursina. Yes.
+
+Let's write final code.
+
+One more: initial direction 'right', initial snake cells: head at (5, 10) with body going left: cells = [(5,10),(4,10),(3,10)] so it moves right away from body. Good.
+
+Camera position: let's compute for a nice view. Board spans world -10..10 in x and z. Camera at (0, 24, 26), rotation x = 43? Let's just use rotation (45,0,0), position (0, 25, 25) → looks at origin. fov 60. Distance to origin = 35.4. Visible half-width at origin distance: with fov 60 vertical, and window aspect 1200/700 = 1.71 → horizontal fov ≈ 2*atan(tan(30)*1.71) = 2*atan(0.989) = 89.4°. Visible width at 35.4 distance ≈ 2*35.4*0.989 = 70. Board 20 wide → occupies ~28% of width. Too small. Reduce distance: camera at (0, 18, 18), fov 60: distance 25.5, visible width ~50 → board occupies 40%. Better: (0,16,16) distance 22.6, width 44.7 → 45%. Let's use position (0, 17, 17), fov 55, rotation (45,0,0)? With pitch 45 from (0,17,17), ray hits origin. But the far edge of the board (z=-10) at distance... check if far edge is visible: from camera (0,17,17) looking along (0,-1,-1)/√2. Point (0,0,-10): relative (0,-17,-27). Angle from view direction: view dir normalized (0,-0.707,-0.707). dot = (17*0.707 + 27*0.707)/|rel|... compute: rel·dir = (-17)(-0.707) + (-27)(-0.707) = 12.02+19.09 = 31.1. |rel| = sqrt(289+729)=31.9. cos = 0.975 → angle 12.9°. Within vertical half-fov 27.5°. Good. Near edge point (0,0,10): rel (0,-17,-7), |rel| = 18.4, dot = 12.02+4.95=16.97, cos=0.924 → 22.4° < 27.5°. Visible but close to edge. Add margin: camera at (0, 19, 19), fov 60: near edge (0,0,10): rel (0,-19,-9), dot = 13.44+6.36=19.8, |rel|=21.0, cos=0.943→19.4°, vertical half-fov 30° → fine with margin. Use position (0, 19, 19), rotation (45,0,0), fov 60, window size (1280, 760).
+
+Let me double check horizontal coverage: half-width needed for far corner (10,0,-10): rel (10,-19,-29), |rel| = sqrt(100+361+841)= sqrt(1302)=36.1. dot with dir = 13.44+20.5=33.94 → cos 0.94 → 20°. Horizontal half-fov: aspect 1280/760=1.684; horizontal half fov = atan(tan(30°)*1.684)= atan(0.973)=44.2°. Corner at 20° horizontally-ish. Fine.
+
+Now write final code neatly.
+
+Also I should make sure the food is visible: sphere on board.
+
+Additional detail: display "Best" score in memory variable across restarts. Nice touch.
+
+Let's write:
+
+```python
+from ursina import *
+import random
+
+# ---------------- config ----------------
+GRID = 20
+BASE_STEP = 0.20
+MIN_STEP = 0.07
+STEP_DECREASE = 0.006
+START_LEN = 3
+
+DIRS = {'up': (0, -1), 'down': (0, 1), 'left': (-1, 0), 'right': (1, 0)}
+KEYMAP = {'up arrow': 'up', 'w': 'up', 'down arrow': 'down', 's': 'down',
+          'left arrow': 'left', 'a': 'left', 'right arrow': 'right', 'd': 'right'}
+
+
+def cell_world(x, z, y=0.5):
+    return Vec3(x - GRID / 2 + 0.5, y, z - GRID / 2 + 0.5)
+
+
+class Snake3D(App):
+    def __init__(self):
+        super().__init__()
+        window.title = '3D Snake  (Ursina)'
+        window.color = color.rgb(12, 14, 22)
+        window.exit_button.visible = False
+        window.border_width = 0
+        camera.position = (0, 19, 19)
+        camera.rotation = (45, 0, 0)
+        camera.fov = 60
+        self.build_board()
+        self.build_hud()
+        self.best = 0
+        self.food = Entity(model='sphere', scale=0.6, color=color.rgb(235, 80, 80))
+        self.reset()
+    ...
+```
+
+Note: `window.exit_button.visible=False` fine.
+
+Now build_board:
+
+```python
+    def build_board(self):
+        Entity(model='cube', scale=(GRID, 0.4, GRID), position=(0, -0.2, 0), color=color.rgb(30, 58, 40))
+        for i in range(GRID + 1):
+            p = i - GRID / 2
+            Entity(model='cube', scale=(0.04, 0.03, GRID), position=(p, 0.005, 0), color=color.rgb(66, 108, 78))
+            Entity(model='cube', scale=(GRID, 0.03, 0.04), position=(0, 0.005, p), color=color.rgb(66, 108, 78))
+        # walls
+        h = 0.9
+        Entity(model='cube', scale=(0.4, h, GRID + 0.8), position=(-GRID/2 - 0.2, h/2 - 0.05, 0), color=color.rgb(120, 90, 70))
+        ... etc
+```
+
+Hmm wall y: cube with scale y = h centered at position y → spans position.y ± h/2. Want spans -0.05..h-0.05 → center = (h-0.05)/2. Let's set position y = 0.35, scale y = 0.8 → spans -0.05..0.75. Fine.
+
+Now reset:
+
+```python
+    def reset(self):
+        for e in self.segments:
+            destroy(e)
+        self.segments = []
+        mid = GRID // 2
+        self.cells = [(mid + i, mid) for i in range(START_LEN)]  # careful head first, moving right means body extends left
+```
+
+Head should be at mid+START_LEN-1? If direction is right, body extends to the left: cells = [(mid+2, mid), (mid+1, mid), (mid, mid)]. So `self.cells = [(mid + START_LEN - 1 - i, mid) for i in range(START_LEN)]`.
+
+Then dir = DIRS['right'], pending=[], prev_cells = list(cells), score=0, timer=0, dead=False, cell_set = set(cells), spawn_food(), sync_segments (with prev=target so no interpolation at start), update_hud, hide gameover text.
+
+For the initial sync, set prev_cells = cells so prev==target for all. Then in _sync_segments with growth-free path it's fine.
+
+Careful in _sync_segments: `prev = world_pos(self.prev_cells[i]) if i < len(self.prev_cells) else world_pos(cell)`.
+
+Now update:
+
+```python
+    def step_interval(self):
+        return max(MIN_STEP, BASE_STEP - self.score * STEP_DECREASE)
+
+    def update(self):
+        if self.dead:
+            self.food.rotation_y += 90 * time.dt  # keep spinning
+            return
+        interval = self.step_interval()
+        self.timer += time.dt
+        while self.timer >= interval:
+            self.timer -= interval
+            if self.step():   # step returns True if still alive
+                interval = self.step_interval()
+            else:
+                break
+        t = clamp(self.timer / interval, 0, 1)
+        for e in self.segments:
+            e.position = Vec3.lerp(e.prev_pos, e.target_pos, t)
+        # food bobbing
+        self.food.position = self.food_pos + Vec3(0, 0.15 + 0.1*sin(time.time()*4), 0)
+        self.food.rotation_y += 120*time.dt
+```
+
+Wait food.position: `self.food_pos` is Vec3 of cell center at y=0. Set in spawn_food. And set food.position there too.
+
+Note while loop: after death, `self.step()` sets dead and returns False; then `t` computation with dead segments... positions still fine. Actually if dead, we should freeze segments at their last target. Let's on die: set each segment position = target_pos. Then in update, if dead we just return after food animation? Let's structure:
+
+```python
+def update(self):
+    if not self.dead:
+        interval = self.step_interval()
+        self.timer += time.dt
+        while self.timer >= interval and not self.dead:
+            self.timer -= interval
+            self.step()
+            interval = self.step_interval()
+        t = clamp(self.timer / interval, 0, 1) if not self.dead else 1.0
+        for e in self.segments:
+            e.position = Vec3.lerp(e.prev_pos, e.target_pos, t)
+    # food spin always
+    self.food.rotation_y += 100 * time.dt
+```
+
+Hmm on death, t=1 means segments snap to target which might be the colliding cell — for wall crash, target is out of bounds. Let's avoid: on wall crash, don't set target to out-of-bounds; just die before updating positions. In step, we return before modifying prev/target. Good — so segments keep old prev/target. Then setting t=1 snaps them to target which is one step beyond their prev position — visually the snake lurches forward into the crash. That's actually fine/nice. But careful: if timer leftover > interval on death... we set t=1 so all at target. OK.
+
+Actually careful: on death, we might want the head to visually move into the wall which is impossible (out of grid). Let's not move on death: keep t as is. Simpler: on death, set t=1 → segments advance to target which for self-collision means the head lands on the cell it collided with (inside board) — fine. For wall collision, the head target would be out of bounds... but we die before setting target. So targets stay from previous step, t = whatever. Let me just keep the timer-based t and not force 1. But then update returns early when dead... Let's do: when dead, still run the lerp loop with t computed from timer (so it settles), then skip stepping. Simpler:
+
+```python
+def update(self):
+    interval = self.step_interval()
+    if not self.dead:
+        self.timer += time.dt
+        while self.timer >= interval and not self.dead:
+            self.timer -= interval
+            self.step()
+            interval = self.step_interval()
+    t = clamp(self.timer / interval, 0, 1)
+    for e in self.segments:
+        e.position = Vec3.lerp(e.prev_pos, e.target_pos, t)
+    ...
+```
+
+Fine.
+
+Now die():
+
+```python
+    def die(self, reason):
+        self.dead = True
+        self.best = max(self.best, self.score)
+        for e in self.segments:
+            e.color = color.rgb(200, 70, 70)
+        self.overlay.text = f'GAME OVER\n{reason}\n\nScore: {self.score}    Best: {self.best}\nPress R to restart'
+        self.overlay.visible = True
+```
+
+Also flash camera? Skip.
+
+input():
+
+```python
+    def input(self, key):
+        if key in ('r', 'R'):
+            self.reset()
+            return
+        if key == 'escape':
+            application.quit()
+            return
+        if self.dead:
+            return
+        d = KEYMAP.get(key)
+        if d is None:
+            return
+        last = self.pending[-1] if self.pending else self.dir
+        nd = DIRS[d]
+        if nd == last:
+            return
+        if nd[0] == -last[0] and nd[1] == -last[1]:
+            return
+        if len(self.pending) < 2:
+            self.pending.append(nd)
+```
+
+Note ursina lowercases keys: 'w', 'up arrow'. 'r' fine.
+
+update_hud:
+
+```python
+    def update_hud(self):
+        self.score_text.text = f'SCORE  {self.score}'
+        self.speed_text.text = f'length {len(self.cells)}   speed {BASE_STEP / self.step_interval():.1f}x'
+```
+
+Text entity `Text(text=..., position=..., scale=..., parent=camera.ui, color=...)`.
+
+Also add a small "3D SNAKE" title top-right.
+
+Let's write final code fully and check for syntax errors.
+
+Also `Vec3.lerp(a, b, t)` static method exists in ursina's Vec3: `Vec3.lerp(v1, v2, t)`. Yes.
+
+Color.lerp: `color.lerp(color1, color2, t)` — ursina Color class has `lerp`. Yes I'm fairly confident (`Color.lerp(self, color, t)`).
+
+To be safe about color.lerp availability, I could compute manually:
+```python
+def mix(c1, c2, t):
+    return Color(lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t))
+```
+Hmm Color indexing... Color supports .r/.g/.b. Let's just use color.lerp — it exists in ursina (ursina.color: `Color.lerp(self, color, t)`). I'm reasonably sure. Alternatively I'll precompute a palette list of colors to avoid the risk entirely. Let's define a helper using `color.lerp` but wrapped in try? Too hacky. I'll define my own mix function using Color(r,g,b) with normalized floats:
+
+```python
+def mix(c1, c2, t):
+    return Color(lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t), lerp(c1[3], c2[3], t))
+```
+Color in ursina is a subclass of... `Color(Vec4)`? In ursina, `class Color(Vec4)` — indexing works. But to be safest: use `Color(r,g,b)` with 0-1 floats — allowed since Color accepts floats in 0..1? Ursina Color: `Color(red, green, blue, alpha)` where values are 0-1 if <=1 else 0-255? Hmm, ursina Color class: `Color(255, 0, 0)` works and `Color(1,0,0)`? In ursina, color.rgb() divides by 255. Color(r,g,b,a) constructor: I believe ursina's Color takes values and stores them; if you pass ints like 255 it handles via `color.rgb`. Risky.
+
+Simplest safe approach: use `color.lerp(color.green, color.yellow, t)`? Still relies on lerp. Let me just use predefined color list:
+
+```python
+BODY_COLORS = [color.rgb(*...) ...]
+```
+I'll build a gradient with a loop using color.hsl? `color.hsl(h, s, l)` exists in ursina (Color.hsl classmethod). Hmm.
+
+Safest: hardcode a few colors and interpolate by index picking:
+```python
+HEAD_COLOR = color.rgb(190, 255, 120)
+BODY_COLORS = [color.rgb(90,220,110), color.rgb(70,190,95), color.rgb(50,160,80), ...]
+```
+Then color = BODY_COLORS[min(i//2, len-1)] for a striped gradient. That's deterministic and safe. Let's do stripes: index-based alternating shades — looks nice (like a real snake pattern).
+
+Let me do: 
+```python
+def segment_color(i):
+    if i == 0: return color.rgb(200, 255, 130)
+    palette = [color.rgb(80,200,100), color.rgb(50,165,80)]
+    return palette[(i//1) % 2]  # stripes
+```
+Alternating stripes every segment. Good.
+
+Now, also on death set color to red rgb(210,80,80).
+
+Write final code.
+
+Also consider adding a "pause" toggle with P — optional, skip to keep focused. Maybe include since harmless. I'll skip.
+
+One more: `self.food` created in __init__ before reset; spawn_food sets position and cell. Also handle win: if no free cells → win message.
+
+Let me also ensure the food doesn't spawn under snake: free list excludes snake cells.
+
+Let me write out the file.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+BASE_STEP = 0.20
+MIN_STEP = 0.075
+STEP_DECREASE = 0.006
+START_LEN = 3
+
+DIRS = {
+    'up':    (0, -1),
+    'down':  (0, 1),
+    'left':  (-1, 0),
+    'right': (1, 0),
+}
+
+KEYMAP = {
+    'w': 'up', 'up arrow': 'up',
+    's': 'down', 'down arrow': 'down',
+    'a': 'left', 'left arrow': 'left',
+    'd': 'right', 'right arrow': 'right',
+}
+
+
+def cell_world(x, z, y=0.5):
+    """Grid cell -> world position (board centred on the origin)."""
+    return Vec3(x - GRID / 2 + 0.5, y, z - GRID / 2 + 0.5)
+
+
+def stripe_color(i):
+    if i == 0:
+        return color.rgb(205, 255, 130)
+    return color.rgb(85, 205, 105) if i % 2 else color.rgb(45, 160, 80)
+
+
+class Snake3D(App):
+    def __init__(self):
+        super().__init__()
+        window.title = '3D Snake'
+        window.color = color.rgb(12, 14, 22)
+        window.exit_button.visible = False
+
+        camera.position = (0, 19, 19)
+        camera.rotation = (45, 0, 0)
+        camera.fov = 60
+
+        self.build_board()
+        self.build_hud()
+
+        self.food = Entity(model='sphere', scale=(0.6, 0.6, 0.6), color=color.rgb(235, 85, 85))
+        self.food_pos = Vec3(0, 0.5, 0)
+
+        self.segments = []
+        self.best = 0
+        self.reset()
+
+    # ---------- world ----------
+    def build_board(self):
+        Entity(model='cube', scale=(GRID, 0.4, GRID), position=(0, -0.2, 0),
+               color=color.rgb(28, 56, 40))
+        line = color.rgb(70, 112, 82)
+        for i in range(GRID + 1):
+            p = i - GRID / 2
+            Entity(model='cube', scale=(0.035, 0.02, GRID), position=(p, 0.01, 0), color=line)
+            Entity(model='cube', scale=(GRID, 0.02, 0.035), position=(0, 0.01, p), color=line)
+        wall = color.rgb(150, 110, 85)
+        Entity(model='cube', scale=(0.4, 0.8, GRID + 0.8), position=(-GRID / 2 - 0.2, 0.35, 0), color=wall)
+        Entity(model='cube', scale=(0.4, 0.8, GRID + 0.8), position=(GRID / 2 + 0.2, 0.35, 0), color=wall)
+        Entity(model='cube', scale=(GRID + 0.8, 0.8, 0.4), position=(0, 0.35, -GRID / 2 - 0.2), color=wall)
+        Entity(model='cube', scale=(GRID + 0.8, 0.8, 0.4), position=(0, 0.35, GRID / 2 + 0.2), color=wall)
+```
+
+Wait: with camera looking down at 45°, the far wall (z = -10.2) may be visible, fine.
+
+HUD:
+```python
+    def build_hud(self):
+        self.score_text = Text(text='SCORE 0', position=(-0.88, 0.45), scale=1.5,
+                               color=color.rgb(200, 255, 180), parent=camera.ui)
+        self.info_text = Text(text='', position=(-0.88, 0.40), scale=1.0,
+                              color=color.gray, parent=camera.ui)
+        self.title_text = Text(text='3 D   S N A K E', position=(-0.16, 0.45), scale=1.5,
+                               color=color.rgb(120, 200, 140), parent=camera.ui)
+        self.hint_text = Text(text='Arrows / WASD - steer      R - restart      ESC - quit',
+                              position=(-0.44, -0.46), scale=1.0, color=color.gray, parent=camera.ui)
+        self.overlay = Text(text='', position=(0, 0), scale=2.0, align='center',
+                            color=color.rgb(255, 120, 120), parent=camera.ui, visible=False)
+```
+
+Hmm `align='center'` for Text: Text supports `align` param. Yes.
+
+reset():
+```python
+    def reset(self):
+        for e in self.segments:
+            destroy(e)
+        self.segments = []
+        mid = GRID // 2
+        self.cells = [(mid + START_LEN - 1 - i, mid) for i in range(START_LEN)]
+        self.dir = DIRS['right']
+        self.pending = []
+        self.prev_cells = list(self.cells)
+        self.cells_set = set(self.cells)
+        self.score = 0
+        self.timer = 0.0
+        self.dead = False
+        self.spawn_food()
+        self.sync_segments()
+        self.update_hud()
+        self.overlay.visible = False
+```
+
+spawn_food:
+```python
+    def spawn_food(self):
+        free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in self.cells_set]
+        if not free:
+            self.food.visible = False
+            self.finish('The board is full - you win!')
+            return
+        self.food_cell = random.choice(free)
+        self.food.visible = True
+        self.food_pos = cell_world(*self.food_cell, y=0.45)
+        self.food.position = self.food_pos
+```
+
+Hmm `cell_world(*cell, y=0.45)` — Python allows positional unpacking then keyword. Yes fine.
+
+Note: if `finish` called during reset→spawn_food, self.dead may not be set yet... In reset we set self.dead=False before spawn_food; finish sets dead=True. Fine.
+
+step():
+```python
+    def step(self):
+        if self.pending:
+            self.dir = self.pending.pop(0)
+        hx, hz = self.cells[0]
+        nx, nz = hx + self.dir[0], hz + self.dir[1]
+        if not (0 <= nx < GRID and 0 <= nz < GRID):
+            self.finish('You hit the wall!')
+            return
+        eats = (nx, nz) == self.food_cell
+        body = self.cells if eats else self.cells[:-1]
+        if (nx, nz) in body:
+            self.finish('You bit yourself!')
+            return
+        self.prev_cells = list(self.cells)
+        self.cells.insert(0, (nx, nz))
+        self.cells_set.add((nx, nz))
+        if eats:
+            self.score += 1
+            self.spawn_food()
+        else:
+            self.cells.pop()
+            self.cells_set.discard(self.cells[-1])
+```
+
+Careful: after pop, `self.cells[-1]` is the removed tail cell — we need to capture it before pop:
+```python
+        else:
+            tail = self.cells.pop()
+            self.cells_set.discard(tail)
+```
+Good.
+
+finish(message):
+```python
+    def finish(self, message):
+        self.dead = True
+        self.best = max(self.best, self.score)
+        for e in self.segments:
+            e.color = color.rgb(215, 80, 80)
+        self.overlay.text = ('GAME  OVER\n' + message + '\n\nscore ' + str(self.score) +
+                             '    best ' + str(self.best) + '\n\npress  R  to restart')
+        self.overlay.visible = True
+        self.update_hud()
+```
+
+sync_segments and update as planned.
+
+update_hud:
+```python
+    def update_hud(self):
+        self.score_text.text = f'SCORE  {self.score}'
+        self.info_text.text = f'length {len(self.cells)}    speed {BASE_STEP / self.step_interval():.1f}x    best {max(self.best, self.score)}'
+```
+
+step_interval uses self.score — during reset score set before sync? In reset we set score=0 before update_hud. Yes order: score=0, timer, dead, spawn_food (which may call finish→update_hud; fine), sync_segments, update_hud.
+
+Now update:
+
+```python
+    def update(self):
+        interval = self.step_interval()
+        if not self.dead:
+            self.timer += time.dt
+            while self.timer >= interval and not self.dead:
+                self.timer -= interval
+                self.step()
+                interval = self.step_interval()
+        t = clamp(self.timer / interval, 0, 1)
+        for e in self.segments:
+            e.position = Vec3.lerp(e.prev_pos, e.target_pos, t)
+        if self.food.visible:
+            self.food.rotation_y += 110 * time.dt
+            self.food.position = self.food_pos + Vec3(0, 0.12 * sin(time.time() * 3.5), 0)
+```
+
+Hmm `sin` from ursina's math? `from ursina import *` exports `sin`? Ursina imports math functions: `from ursina import *` gives access to `sin`, `cos`, etc.? Ursina's `__init__.py` does `from mathutils import ...`? I recall ursina exports `lerp`, `clamp`, `round_to`, etc. from its utils. Does it export `sin`? Ursina's `ursina/__init__.py` includes `from ursina.math import ...`? Hmm, I believe ursina has `ursina/utils.py` with lerp, clamp, and also imports `from math import sin, cos, ...`? Not sure. Safer: `import math` explicitly and use math.sin. Also `time.time()` — ursina's `time` module has `time()` function. Yes `time.time()` exists in ursina.time. But safer to use math-based clock: `self.clock += time.dt` and use math.sin(self.clock*3.5). Let's do that with explicit `import math`.
+
+Also I use `lerp`? Not anymore since I removed color mix. Fine, I'll use clamp (from ursina, definitely exists) and math.sin.
+
+Also food y bob: food_pos y = 0.45, plus bob. Sphere scale 0.6 → radius 0.3; bottom at 0.15+bob. Ok, floats above board slightly. Fine.
+
+Let me also add slight camera shake on death? Skip.
+
+Also `self.food.visible` — Entity visible attr exists. Good.
+
+Finally main:
+```python
+if __name__ == '__main__':
+    app = Snake3D()
+    app.run()
+```
+
+Ursina App.run() runs the main loop. Good.
+
+One thing: `App.__init__` signature — `class App:` in ursina takes no args (it sets up window). Some versions: `App.__init__(self)`. Yes.
+
+Also note `camera.position = (0,19,19)` as tuple works? Entity.position setter accepts tuple? Ursina Entity position setter: `self.set_attr('position', value)` → uses Vec3? I believe assigning a tuple works because ursina converts via `Vec3(*value)`? Hmm. In ursina, `Entity.position` setter: 
+```python
+@position.setter
+def position(self, value):
+    self.set_attr('position', value)
+```
+and `set_attr` does `setattr(self, attr, Vec3(value))`? Let me recall: 
+```python
+def set_attr(self, attr, value):
+    if attr in ['x','y','z']:
+        ...
+    elif isinstance(value, (list,tuple)):
+        setattr(self, attr, Vec3(*value))  # something like that
+```
+Actually I'm fairly sure tuple assignment works — many ursina examples do `entity.position = (0,1,2)`. Hmm, in ursina `entity.py`:
+```python
+@position.setter
+def position(self, value):
+    self.world_position = value
+```
+and `world_position` setter: `self.set_attr('world_position', value)`, and set_attr:
+```python
+def set_attr(self, attr, value):
+    if attr in ('position','rotation','scale'):
+        setattr(self, attr, Vec3(value))
+```
+Hmm `Vec3(tuple)` — Vec3 is a subclass of Iterable; `Vec3((1,2,3))`? In ursina's Vec3 (from mathutils or ursina.vector.Vector3), the constructor handles iterables: `Vector3.__init__(self, x=0, y=0, z=0, w=0)` and if isinstance(x, Iterable) it unpacks. I believe ursina's Vector3 handles that. Many examples write `self.position = (0, 1, 2)`... Actually typical ursina examples write `Entity(position=(0,0,-20))`? Hmm, common ursina code: `Player = Entity(position=(0, 1, -20))`? I've seen `Entity(model='cube', position=(1,1,1))` in tutorials. It should be fine. To be extra safe, use Vec3 explicitly for camera.position: `camera.position = Vec3(0, 19, 19)`. And rotation: `camera.rotation = Vec3(45,0,0)`. Let's use Vec3 to be safe.
+
+Similarly for Entity positions I'll pass Vec3 in some places, tuples in others. Let's just use tuples consistently but for camera use Vec3. Actually to minimize risk, use Vec3 everywhere? That's verbose. I'm confident tuples work in ursina (it's very common: `camera.position = (0, 5, -10)` appears in ursina docs). Hmm, in ursina docs for creating camera: `camera = Camera(position=(0,0,-10))`. Yes I'll trust tuples.
+
+Let me finalize the code with careful ordering. Also add `self.clock = 0.0` in reset and increment in update.
+
+Also maybe make the head slightly bigger: scale head 1.0 vs 0.88 for body. Set in sync.
+
+Let's write final code.
+
+Additional consideration: pressing 'r' also matches 'R'? ursina key names lowercase; also shift+r gives 'r' probably. Handle both.
+
+Also 'escape' key name in ursina is 'escape'. Yes.
+
+Let me write it.
+
+Final check on interpolation: when a new segment is created due to growth, `sync_segments` adds entity, then sets prev_pos and target_pos in the loop over zip(self.segments, self.cells) — the new entity is included since we add before the loop. Good.
+
+For prev_cells indices with growth: len(new cells) = len(prev)+1, so index len(prev) out of range → prev=target. Good.
+
+Edge: at reset, prev_cells == cells, prev = target for all. Good.
+
+Also destroy on reset removes segments; food remains and repositioned.
+
+One more: `stripe_color` for head returns bright color; set in sync each step (colors change as snake moves since stripes shift — that's fine, gives motion feel).
+
+Write final.
+
+I'll also include a subtle rotation wobble? Skip.
+
+Code:
+
+```python
+from ursina import *
+import random
+import math
+
+GRID = 20
+BASE_STEP = 0.20
+MIN_STEP = 0.075
+STEP_DECREASE = 0.006
+START_LEN = 3
+MAX_PENDING = 2
+```
+
+Full code below. Also add `window.interactive = True`? Not needed.
+
+Let me finalize and double check the `Text` scale: in ursina UI, scale 1.5 for text is typical. ok.
+
+Also I should ensure the overlay text has `align='center'`. Text param is `align`. Yes.
+
+Write it.

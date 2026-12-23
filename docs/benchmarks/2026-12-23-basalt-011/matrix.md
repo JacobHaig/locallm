@@ -32,6 +32,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.11.0-spec32-3 | on | 496 | 457 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.11.0-tight-2k-r1024 | off | 679 | 590 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.11.0-tight-2k-r1024 | on | 523 | 452 | 6/6 | yes (0 KiB/token) |
+| stq25:max@v0.11.0-long360-1 | off | 681 | 605 | 6/6 | yes (0 KiB/token) |
+| stq25:max@v0.11.0-long360-1 | on | 500 | 464 | 6/6 | yes (0 KiB/token) |
+| stq25:max@v0.11.0-long360-2 | off | 677 | 600 | 6/6 | yes (0 KiB/token) |
+| stq25:max@v0.11.0-long360-2 | on | 505 | 470 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -65,6 +69,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.11.0-spec32-3 | on | 297 | 404 | 622 | 686 | 434 | 13744 (11746) | 32s | 3/3 | 96 / 267 |
 | stq25:long@v0.11.0-tight-2k-r1024 | off | 307 | 650 | 702 | 987 | 666 | 2157 (0) | 3s | 3/3 | 94 / 256 |
 | stq25:long@v0.11.0-tight-2k-r1024 | on | 303 | 415 | 621 | 743 | 507 | 4609 (3235) | 9s | 3/3 | 94 / 263 |
+| stq25:max@v0.11.0-long360-1 | off | 308 | 652 | 703 | 988 | 667 | 2157 (0) | 3s | 3/3 | 94 / 254 |
+| stq25:max@v0.11.0-long360-1 | on | 289 | 400 | 562 | 741 | 482 | 4015 (2694) | 8s | 3/3 | 94 / 261 |
+| stq25:max@v0.11.0-long360-2 | off | 308 | 652 | 702 | 989 | 666 | 2157 (0) | 3s | 3/3 | 92 / 258 |
+| stq25:max@v0.11.0-long360-2 | on | 297 | 421 | 557 | 806 | 433 | 17768 (15103) | 38s | 3/3 | 96 / 267 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -100,6 +108,10 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.11.0-spec32-3 | on | 23,398 | 5,652 | 533 | 398 | 223 | 4.1s | 16s | 6410 (2650) | 3/3 |
 | stq25:long@v0.11.0-tight-2k-r1024 | off | 23,401 | 3,535 | 764 | 317 | 317 | 6.6s | 11s | 3526 (0) | 3/3 |
 | stq25:long@v0.11.0-tight-2k-r1024 | on | 23,400 | 3,424 | 547 | 358 | 195 | 6.8s | 20s | 7215 (3571) | 3/3 |
+| stq25:max@v0.11.0-long360-1 | off | 23,399 | 5,764 | 765 | 405 | 405 | 4.1s | 9s | 3481 (0) | 3/3 |
+| stq25:max@v0.11.0-long360-1 | on | 23,400 | 5,764 | 523 | 400 | 203 | 4.1s | 17s | 6740 (3102) | 3/3 |
+| stq25:max@v0.11.0-long360-2 | off | 23,398 | 5,820 | 746 | 383 | 383 | 4.0s | 8s | 3056 (0) | 3/3 |
+| stq25:max@v0.11.0-long360-2 | on | 23,399 | 5,821 | 515 | 407 | 170 | 4.0s | 25s | 10028 (5851) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -133,12 +145,18 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.11.0-spec32-3 | 135,185 | 6,817 | 6,844 | 19.8s |
 | stq25:long@v0.11.0-tight-2k-r1024 | 32,972 | 4,027 | 4,047 | 8.2s |
 | stq25:long@v0.11.0-tight-2k-r1024 | 135,185 | 4,176 | 4,186 | 32.4s |
+| stq25:max@v0.11.0-long360-1 | 135,184 | 6,666 | 6,689 | 20.3s |
+| stq25:max@v0.11.0-long360-1 | 345,551 | 6,345 | 6,364 | 54.5s |
+| stq25:max@v0.11.0-long360-2 | 135,184 | 6,744 | 6,761 | 20.0s |
+| stq25:max@v0.11.0-long360-2 | 345,553 | 6,350 | 6,368 | 54.4s |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 
 | Config | Prompt tokens | read tok/s | TTFT | write tok/s (client) | server | drafts accepted | tokens | recall (median) | each run | by place, all runs (10% / 50% / 90%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
 | stq25:long@v0.11.0-recall | 135,278 | 6,955 | 19.4s | 804 | 797 | 89% | 1561 | 100% | 100% 98% 73% 100% 100% 100% 100% 100% 97% 100% | 100% / 91% / 99% |
+| stq25:max@v0.11.0-long360-recall | 272,193 | 6,579 | 41.4s | 750 | 742 | 90% | 1582 | 97% | 67% 63% 100% 97% 98% | 95% / 60% / 100% |
+| stq25:max@v0.11.0-long360-recall | 345,581 | 6,520 | 53.0s | 679 | 675 | 90% | 1597 | 67% | 97% 83% 67% 67% 65% | 76% / 51% / 100% |
 
 Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
 
