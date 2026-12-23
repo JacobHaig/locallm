@@ -61,7 +61,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · the same setup with a **1M window**, 21.4 GiB free, one start per chunk size; **no SSD reads** up to ~414K tokens | – | 594 | – | – | – | 6,530 (135K); 6,303 (272K); 6,062 (414K) | 0.8 GB |
 | 2026-12-22 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, 24.3 GiB free; page file unchanged, but drive C: read 521 KiB per generated token (mapped GGUF re-read, B-325) | 126 | 144 | 166 | 174 | 145 | 3,001 (23K); 2,937 (33K); 3,021 (61K) | 0.7 GB |
 | 2026-12-23 | **Basalt v0.11.0 · STQ 2.5 v3 · `daily`'s setup** · 256K, 20.2 GiB free, mean of 3 starts; **no SSD reads** | **307** | **650** | **701** | **988** | **666** | 6,148 (33K); 6,618 (135K) | 1.5 GB |
-| 2026-12-23 | Basalt v0.11.0 · STQ 2.5 v3 · preset `long`, 360K, 20.0 GiB free, mean of 2 starts; **no SSD reads** | 308 | 652 | 703 | 988 | 667 | 6,705 (135K); 6,348 (346K) | 1.3 GB |
+| 2026-12-23 | Basalt v0.11.0 · STQ 2.5 v3 · preset `long`, 360K, 20.0 GiB free, mean of 2 starts; **no SSD reads** | 308 | 652 | 703 | 989 | 666 | 6,705 (135K); 6,348 (346K) | 1.3 GB |
 | 2026-12-23 | Basalt v0.10.0 · the same, alternating, mean of 3 starts; **no SSD reads** | 297 | 630 | 684 | 982 | 647 | 6,123 (33K); 6,671 (135K) | 1.5 GB |
 | 2026-12-23 | Basalt v0.11.0 · Inkling 2 Mini NVFP4-MX8 · 256K, 20.1 GiB free; **no SSD reads** | 192 | 251 | 283 | 310 | 270 | 7,858 (26K); 6,568 (106K) | 1.5 GB |
 | 2026-12-23 | Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · 135,168-token context, 19.8 GiB free; **no SSD reads** | 133 | 251 | 344 | 454 | 310 | 2,604 (26K); 2,127 (107K) | 1.3 GB |
@@ -186,7 +186,7 @@ answers were cut off at 30,720 thinking tokens and 1 of the 8 was right; one mor
 | ~272,200 tokens | 6,579 read tok/s (41.4 s) | 85%; 2 of 5 runs lost a third | 750 |
 | 345,551 tokens | 6,348 read tok/s (54.4 s) | 76%; 3 of 5 runs lost a third | 679 |
 
-The six tasks average 679 / 603 write / total tok/s off and 503 / 467 on, as in `daily`'s 256K window.
+The six tasks average 679 / 603 write / total tok/s off and 502 / 467 on, as in `daily`'s 256K window.
 
 How long a conversation can get depends on both kinds of memory: it takes the video memory left after loading (7 KiB a token), then expert slots, and each slot needs a copy
 in RAM. The guard now prints that length at start; its estimate fits seven starts (`python scripts/ssd_guard.py --selftest`).

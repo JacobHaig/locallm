@@ -3,11 +3,11 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-23 07:02** (Eastern).
+plans change. Last updated: **2026-12-23 10:40** (Eastern).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
-2026-12-23 queue measures them (Phase 2). [Report 14](reports/14-2026-12-22-0644.md) is the last report; 15 follows this queue.
+2026-12-23 queue measures them (Phase 2). [Report 15](reports/15-2026-12-23-1030.md) is the last report.
 
 **The user's rule (2026-12-22): "I never want it" — nothing reads the model from the SSD while it runs.** Loading it once is fine. Exceptions
 carry `-ssd` in their name (`low-ram-ssd`, `million-ssd`) and are never benchmarked. The scripts enforce it: `serve.py` refuses, `ssd_guard.py`
@@ -88,7 +88,7 @@ Every step runs under the no-SSD rule, on the newest versions. Each run waits by
 programs hold no more than 2,000 MiB of VRAM, and no server of this repo is running. The first unfinished job that fits the RAM available runs next.
 A file named `HOLD` in the queue's folder pauses it after the run in progress.
 
-**The 2026-12-23 queue**: Basalt v0.11.0 (released 2026-12-22 22:42 local) replaces main 807657b, llama.cpp b13642 replaces b13638.
+**The 2026-12-23 queue**: Basalt v0.11.0 (released 2026-12-22 22:42 local) replaced main 807657b; llama.cpp b13649 replaces b13638 once it has run Qwen4.
 
 | Step | Why | RAM it needs available | State |
 |---|---|---:|---|
@@ -101,7 +101,7 @@ A file named `HOLD` in the queue's folder pauses it after the run in progress.
 | `card10`: Inkling 2 Mini (UD-IQ4_XS) on llama.cpp b13649, using ~8 GiB of VRAM, and with the whole card for its accuracy; the smaller IQ3_S with little RAM | an RTX 3080 10 GB has no setup that keeps the rule: Basalt needs an RTX 50 | 15 GiB | settings found (B-387); first runs thrown out, reasoning was at its default effort; it didn't get stuck in 24 runs, IQ3_S did in 3 of 24 (B-388). **8 GiB: 63 / 60, nothing off the SSD (B-389)**; the whole card and IQ3_S with little RAM are running |
 | `long360`: a 360K window with a 1,024 MiB reserve, six tasks, recall at ~270K and ~345K tokens | a preset for prompts past 256K that keeps the rule (B-368), on the ~20 GiB this desktop has | 19.8 GiB | **done**: as fast as `daily`, ~346K tokens in 54.4 s, recall 85% at ~272K and 76% at ~346K; now the preset `long` (B-384) |
 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | **done**: Inkling 267, Muse STQ 2.5 298, STQ 3.0 69 write tok/s (B-380) |
-| `llamacpp`: b13642, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |
+| `llamacpp`: Qwen4 on b13649, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |
 
 **The 2026-12-22 evening queue** (`docs/benchmarks/2026-12-22-no-ssd/queue.py`), closed:
 
