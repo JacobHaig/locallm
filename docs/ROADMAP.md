@@ -26,8 +26,8 @@ measures better at equal accuracy.
 | | Now | How we know |
 |---|---|---|
 | Default everywhere (`gmake daily`, `serve.py`, `matrix.py`) | Basalt v0.10.0 · Qwen4 STQ 2.5 v3 · 256K context, text only | [GUIDE](GUIDE.md) |
-| Writing, average of six tasks, write / total tok/s | reasoning off **665 / 590**, on **482 / 448** (2 starts) | 2026-12-22 15:05 |
-| Reading a ~135K-token prompt | 11.5 s with 23 GiB of RAM available, 14.5 s from 21.5, 20.4 s below (NVFP4 took ~6 s, with its table on the SSD) | 2026-12-22 01:08, 15:05 |
+| Writing, average of six tasks, write / total tok/s | reasoning off **638 / 565**, on **466 / 439** (3 starts) | 2026-12-22 19:32 |
+| Reading a ~135K-token prompt | 11.5 s with 23 GiB of RAM available, 14.5 s from 21.5, 20.8 s below (NVFP4 took ~6 s, with its table on the SSD) | 2026-12-22 01:08, 15:05 |
 | Accuracy | first 50 problems: MATH-500 45 off, 47–50 on; HumanEval 48 and 49. Full sets queued. NVFP4, full: 472 / 500 off, 498 / 500 on, AIME 12 and 29 of 30 | 2026-12-22 15:05; 2026-12-21 17:14 |
 | Long-prompt recall | unmeasured on this pack. NVFP4 on v0.7.3: exact at 33K, 94% at 135K, 77% at 556K, a third at 1.02M | 2026-12-22 16:38 |
 | Next engine that passes the rule | llama.cpp with its table in RAM: 118 / 111 write / total tok/s from 21.5 GiB available | 2026-12-22 06:37 |
@@ -88,7 +88,9 @@ Every step runs under the no-SSD rule, on the newest versions. It waits by itsel
 
 | Order | Step | Why | State |
 |---:|---|---|---|
-| 1 | `daily`: Basalt v0.10.0 against main 807657b, three alternating starts each | the default's figures on three starts; is main (51 commits newer than the last one tested) faster? | waiting for VRAM |
+| 1 | `daily`: Basalt v0.10.0 against main 807657b, three alternating starts each | the default's figures on three starts; is main (51 commits newer than the last one tested) faster? | **done**: main +2% writing, same reading (B-361); `daily` averages 638 / 565 |
+| 1b | `margin`: `daily` with a smaller RAM copy of the experts | it leaves other programs only ~1.3–1.8 GB before Basalt refuses requests (B-360) | running |
+| 1c | `think`: 20 games with reasoning on, thinking saved | the pack thinks to the limit in 15 of 58 games (B-362) | queued |
 | 2 | `recall`: 60 records copied back from ~135K tokens, 10 runs, both versions | the user's prompt size; never tested on this pack (B-355) | queued |
 | 3 | `loops`: the 3D game 40 times, both versions | main looped in 1 of 40 on NVFP4 (B-351) | queued |
 | 4 | `million`: the same pack at 1M context | can long prompts stay off the SSD too, so `million-ssd` can go? | queued |

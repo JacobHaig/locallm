@@ -10,9 +10,11 @@ daily    `make daily`'s setup (Qwen4 STQ 2.5 v3, 256K context, n-gram table in R
          v0.10.0 against main 807657b (2026-12-22 22:13 UTC, 51 commits after 431e079: a fix for drafting with offloaded experts,
          failed expert copies reported, prefill warm-up), three starts each, alternating. Six tasks, reasoning off and on;
          ~32K and ~135K-token reads. The prompt chunk is what `make daily` picks for the RAM available, 8K at most, the same for all.
-margin   `daily` with its RAM copy of the experts capped at 2.9 GiB (it takes 4.2 with 21.6 available), v0.10.0, two starts. It leaves 1.3
-         GiB more free, so another program can take that much before Basalt refuses requests (it did on 2026-12-22 17:46). Main read
+margin   `daily` with its RAM copy of the experts capped a little over what a prompt chunk borrows (2.9 GiB at 8K, 1.9 at 4K; it takes 4.2
+         and 3.4 by itself), v0.10.0, two starts. It leaves 1.3-1.5 GiB more free, so another program can take that much before Basalt refuses requests (it did on 2026-12-22 17:46). Main read
          a ~135K-token prompt in 8K chunks from a 2.75 GiB copy with nothing off the SSD (17:54).
+think    The 3D game 20 times with reasoning on, its thinking saved: on this pack 15 of 58 games thought up to the 21,000-token limit,
+         on NVFP4 5 of 60. Is that a loop or long thinking?
 recall   60 records copied back out of a ~135K-token prompt, 10 runs, both versions: only v0.7.3 on another pack had this test at the
          user's prompt size (BIBLE B-355).
 loops    The 3D game 40 times, reasoning off, both versions: v0.10.0 did 40 without a loop on the NVFP4 pack only.
@@ -23,6 +25,7 @@ llamacpp llama.cpp b13638, the newest, n-gram table in RAM and prompt cache off:
 evals    All of HumanEval, MATH-500 and AIME 2025, reasoning off and on, v0.10.0 on `daily`'s setup: the pack had 50 problems each.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -74,11 +77,25 @@ def held():
         time.sleep(30)
 
 
+def have(key):
+    """Whether this folder already holds a complete session of this config: a queue started again goes on where it was."""
+    try:
+        with open(os.path.join(HERE, "matrix.json"), encoding="utf-8") as f:
+            entry = json.load(f)["results"].get(key)
+    except OSError:
+        return False
+    last = entry["sessions"][-1] if entry else {}
+    return "at_end" in last and not last.get("failed") and not entry.get("error")
+
+
 def matrix(name, config, runtime, tag, engine_args, *args, gib=19, tries=3):
     """One matrix.py session into this folder, its console in console-<name>.log. True when it has a result. A run in which requests
     were refused (another program took RAM: exit 4) is made again, `tries` times in all; the last one stands as it is."""
     cmd = ["--configs", config, "--runtime", runtime, "--tag", tag, *([f"--engine-args={engine_args}"] if engine_args else []),
            *args, "--min-free-ram-gib", str(gib), "--max-wait-min", "60", "--merge", "--out", HERE]
+    if have(config + tag):
+        say(f"have {name}")
+        return True
     if not DRY:
         held()
     if not DRY and not vram_free():
@@ -129,7 +146,12 @@ def daily():
 
 def margin():
     for i in (1, 2):
-        qwen(f"margin-{i}", "v0.10.0", *TASKS, "--prefill", "32768,131072", extra=" --resident-budget-gib 2.9")
+        cap = {8192: 2.9, 4096: 1.9}.get(CHUNK[0], 1.4)
+        qwen(f"margin{cap}-{i}", "v0.10.0", *TASKS, "--prefill", "32768,131072", extra=f" --resident-budget-gib {cap}")
+
+
+def think():
+    qwen("think", "v0.10.0", "--workloads", "game", "--runs", "20", "--reasoning", "on", "--no-prefill")
 
 
 def recall():
@@ -163,7 +185,7 @@ def evals():
     qwen("evals", "v0.10.0", *NONE, "--evals", "humaneval,math500,aime25")
 
 
-STEPS = {f.__name__: f for f in (versions, daily, margin, recall, loops, million, small, llamacpp, evals)}
+STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, loops, million, small, llamacpp, evals)}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv

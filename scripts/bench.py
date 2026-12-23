@@ -81,7 +81,8 @@ FIELDS = [("name", "str", '""'), ("status", "str", '"active"'), ("amount_cents",
 PREFILL_MAX_TOKENS = 8
 
 
-def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
+def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts=None):
+    """One request: its timings and the answer. `thoughts`, a list, collects the thinking text."""
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -127,7 +128,10 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout):
                 delta = ch.get("delta") or {}
                 if delta.get("content"):
                     content.append(delta["content"])
-                if delta.get("content") or delta.get("reasoning_content") or delta.get("reasoning"):
+                thought = delta.get("reasoning_content") or delta.get("reasoning")
+                if thought and thoughts is not None:
+                    thoughts.append(thought)
+                if delta.get("content") or thought:
                     now = time.perf_counter()
                     if t_first is None:
                         t_first = now
@@ -430,7 +434,8 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
             for i in range(runs):
                 prompt = agent_prompt(agent_context) if name == "agent" else WORKLOADS[name]
                 try:
-                    r, text = stream_chat(url, model, prompt, mt, thinking, timeout)
+                    thoughts = []
+                    r, text = stream_chat(url, model, prompt, mt, thinking, timeout, thoughts)
                 except Exception as e:  # e.g. Basalt's RAM guard stopped it: keep the runs done and the other workloads
                     errors.append(f"run {i + 1}: {type(e).__name__}: {e}")
                     log(f"{name:<10} {errors[-1]}")
@@ -448,6 +453,9 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
                         with open(path, "w", encoding="utf-8") as f:
                             f.write(code)
                         r["saved"] = path
+                        if thoughts:  # to read why some games think up to the limit (BIBLE B-362)
+                            with open(path[:-3] + "-thinking.txt", "w", encoding="utf-8") as f:
+                                f.write("".join(thoughts))
                 rs.append(r)
         if not rs:
             log(f"{name:<10} no run finished: left out")

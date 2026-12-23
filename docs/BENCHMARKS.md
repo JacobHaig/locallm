@@ -56,6 +56,8 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-21 | Basalt main f4f4a07 · **Muse Glimmer 1.5 30B STQ 3.0** (dense, `--spec 0`, int8 KV) · 160K, **7 GiB of RAM held**; no SSD reads | 70 | 70 | 70 | 69 | 69 | – (see 16:04) | 0.9 GB |
 | 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` live (table in RAM, 4K chunks, vision off) · 256K, 19.8 GiB free; **no SSD reads** | 288 | 611 | 664 | 949 | 626 | 5,694 (33K); 6,366 (135K) | ~1.9 GB |
 | 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` with 16K chunks · 256K, 23.4 GiB free; **no SSD reads** | 296 | 627 | 684 | **977** | 646 | 10,520 (33K); 11,715 (135K) | – |
+| 2026-12-22 | **Basalt v0.10.0 · STQ 2.5 v3 · `make daily`** (table in RAM, 4K chunks, vision off) · 256K, 21.2 GiB free, mean of 3 starts; **no SSD reads** | 288 | 596 | 658 | 941 | 630 | 5,711 (23K); 6,051 (33K); 6,507 (135K) | 0.8 GB |
+| 2026-12-22 | Basalt main 807657b · the same setup, mean of 3 starts; **no SSD reads** | 293 | 623 | 655 | 953 | 644 | 5,705 (23K); 6,065 (33K); 6,513 (135K) | 0.8 GB |
 | 2026-12-22 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, 24.3 GiB free; page file unchanged, but drive C: read 521 KiB per generated token (mapped GGUF re-read, B-325) | 126 | 144 | 166 | 174 | 145 | 3,001 (23K); 2,937 (33K); 3,021 (61K) | 0.7 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
@@ -77,6 +79,58 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-22 (19:32): on the no-SSD default, Basalt main 807657b writes 2% faster than v0.10.0 and reads the same; with reasoning on, this pack thinks to the limit in a quarter of the games
+
+**In short.** `make daily`'s new setup averages **638 write / 565 total tok/s** with reasoning off and **466 / 439** with it on (v0.10.0, three starts).
+Basalt's unreleased main 807657b averages 650 / 578 and 482 / 445: +2.0% / +2.3% off, +3.5% / +1.4% on. A ~135K-token prompt takes 20.8 s on
+both. Nothing was read from the SSD. `daily` stays on v0.10.0 until the 40-game test. A cost of this pack showed up in the counts: with reasoning on,
+15 of 58 3D games since 2026-12-21 thought up to the 21,000-token limit, against 5 of 60 on the NVFP4 pack.
+
+**How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token. Write tok/s = (output tokens − 1) ÷ seconds from the
+first to the last. Total tok/s = output ÷ the whole request. Higher is better. Each task is the median of 3 runs, each read the mean of 2; averages
+are over the six tasks, then the three starts.
+
+**Inputs.** Queue step `daily` ([queue.py](benchmarks/2026-12-22-no-ssd/queue.py)), 18:57–19:32, starts alternating, v0.10.0 first. Qwen4 STQ 2.5 v3 pack,
+262,144-token context, NVFP4 KV, DFlash2 drafts of 8, `--ple-io ram --vision off --ram-reserve-mib 2048 --prefill 4096` (the chunk `daily` picks at
+21.2–21.3 GiB available). 834–842 MiB of VRAM held by other programs, the PC otherwise idle, WSL off. Prompts: prose 48 tokens, code 55, JSON 82,
+edit 1,050 (768 written each), game 144 (2,157 written off), agent 23,400 (2,895–4,018 written off); reads of ~32,971 and ~135,185 tokens.
+
+**Reading** (read tok/s, wait to the first token).
+
+| Prompt | v0.10.0 | main 807657b |
+|---|---:|---:|
+| ~135,185 tokens | 6,507 (20.8 s) | 6,513 (20.8 s) |
+| ~32,971 tokens | 6,051 (5.4 s) | 6,065 (5.4 s) |
+| 23,400 tokens (agent task, off) | 5,711 | 5,705 |
+
+**Writing** (write / total tok/s, mean of three starts).
+
+| Task | v0.10.0, off | main, off | v0.10.0, on | main, on |
+|---|---:|---:|---:|---:|
+| Prose | 288 / 281 | 293 / 287 | 285 / 280 | 287 / 283 |
+| Code | 596 / 580 | 623 / 604 | 400 / 389 | 402 / 386 |
+| JSON | 658 / 641 | 655 / 640 | 569 / 524 | 576 / 538 |
+| Edit | 941 / 905 | 953 / 912 | 608 / 598 | 687 / 629 |
+| 3D game | 630 / 615 | 644 / 619 | 448 / 442 | 430 / 428 |
+| Agent | 714 / 370 | 733 / 406 | 487 / 402 | 512 / 407 |
+| **Average** | **638 / 565** | **650 / 578** | **466 / 439** | **482 / 445** |
+
+Per start, write tok/s off: v0.10.0 638, 635, 640; main 651, 653, 647: every main start beats every v0.10.0 one. On: 455, 489, 456 against 480, 473,
+494: they overlap, and the edit's thinking length moves them. Every game and agent answer parsed.
+
+v0.10.0 wrote 4% faster in the afternoon (665 / 590, two starts, [15:05](#2026-12-22-1505-basalt-main-431e079-writes-23-faster-than-v0100-on-make-stricts-setup-reads-the-same-and-scores-the-same)).
+Everything here has been slower since 15:47 and the cause is unknown: not the clocks (checked against network time), not WSL (off).
+
+**Long thinking.** The bench gives a game with reasoning on 28,000 tokens; Basalt keeps a quarter for the answer, so thinking ends at 21,000. Games that
+reached that: STQ 2.5 v3 15 of 58, NVFP4 5 of 60 in the same days (p = 0.014, two-sided Fisher; I looked after seeing it, so it needs a test of its
+own), GGUF UD-IQ4_XS 0 of 66. They still ended with a game that parses, after ~50 s instead of ~10. No agent task did. The thinking text wasn't
+saved, so whether it loops isn't known: queue step `think` saves it. In daily use there is no limit unless the program sets one.
+
+**The first pair doesn't count** (17:45, tag `daily-1`): another session benchmarked in WSL and Basalt refused requests for lack of RAM (BIBLE B-360). What it
+adds: main read ~135K tokens in 16.2 s in 8K chunks from a 2.75 GiB copy of the experts, nothing off the SSD.
+
+Files: `console-daily-*.log`, `server-*.log`, `engine-*.log`, `matrix.json`, `matrix.md`, `queue.log` in [2026-12-22-no-ssd](benchmarks/2026-12-22-no-ssd/).
 
 ## 2026-12-22 (16:38): capped at 11.5 GiB, v0.10.0's RAM copy page-locks and writes 6% faster; v0.10.0 finishes 1M context; long-prompt recall on it is untested at ~135K
 

@@ -10,8 +10,8 @@ numbers into pinned, hash-checked install and serve scripts, plus a benchmark su
 
 ## Speed on this PC (as of 2026-12-22)
 
-**In one line:** `gmake daily` writes at **665 write tok/s / 590 total tok/s** with reasoning off and **482 / 448** with it on (average
-of six tasks), reads a **135,186-token prompt in 11.5 to 20.4 s**, and **never reads the model from the SSD** while it runs. For scale,
+**In one line:** `gmake daily` writes at **638 write tok/s / 565 total tok/s** with reasoning off and **466 / 439** with it on (average
+of six tasks), reads a **135,186-token prompt in 11.5 to 20.8 s**, and **never reads the model from the SSD** while it runs. For scale,
 llama.cpp, the common engine most people run, writes at 118 / 111 here under the same rule.
 
 **The rule since 2026-12-22:** nothing reads the model from the SSD after it has loaded: no weights, no lookup table, no paging. `serve.py`
@@ -44,8 +44,8 @@ often on code, JSON and edits than on free prose, so each task gets its own numb
 
 **Setup.** Engine **Basalt v0.10.0** · weights **STQ 2.5 v3 pack** of Qwen4-35B-A3B (26.5 GB: every expert on the card, the 10.7 GiB
 lookup table in RAM) · drafter **DFlash2** · mode **`long`**: context window **262,144 tokens**, NVFP4 KV cache · image input off · prompt chunks of 4K
-tokens. Two starts on 2026-12-22 with 20.3 and 21.2 GiB of RAM available and 1.1 GB of VRAM held by other apps; each task run 3 times,
-the median taken, then the mean of the two starts ([BENCHMARKS 15:05](docs/BENCHMARKS.md#2026-12-22-1505-basalt-main-431e079-writes-23-faster-than-v0100-on-make-stricts-setup-reads-the-same-and-scores-the-same)).
+tokens. Three starts on 2026-12-22 with 21.2 GiB of RAM available and 0.8 GB of VRAM held by other apps; each task run 3 times,
+the median taken, then the mean of the three starts ([BENCHMARKS 19:32](docs/BENCHMARKS.md#2026-12-22-1932-on-the-no-ssd-default-basalt-main-807657b-writes-2-faster-than-v0100-and-reads-the-same-with-reasoning-on-this-pack-thinks-to-the-limit-in-a-quarter-of-the-games); two starts that afternoon averaged 665 / 590, [15:05](docs/BENCHMARKS.md#2026-12-22-1505-basalt-main-431e079-writes-23-faster-than-v0100-on-make-stricts-setup-reads-the-same-and-scores-the-same)).
 
 **Tests** (prompt and output sizes as measured):
 
@@ -56,7 +56,7 @@ the median taken, then the mean of the two starts ([BENCHMARKS 15:05](docs/BENCH
 | JSON | "return 40 employee records as JSON" | 82 tokens | 768 tokens (the cap) | write, total |
 | Code edit | 24 short functions to rewrite | 1,050 tokens | 768 tokens (the cap) | write, total |
 | 3D game | "write a playable 3D Snake game" | 144 tokens | 2,157 tokens (off) | write, total; the code must parse |
-| Agent | a 23,400-token codebase plus a feature to add | **23,400 tokens** | 3,228–3,734 tokens | read, write, total |
+| Agent | a 23,400-token codebase plus a feature to add | **23,400 tokens** | ~3,150 tokens (off), ~9,900 (on) | read, write, total |
 | Long prompt | a document of numbered records | **135,186 tokens** (also 32,971) | 1–2 tokens | read |
 | MATH-500, HumanEval | competition maths, Python functions with unit tests | ~94 tokens each (maths) | – | right answers |
 
@@ -68,9 +68,9 @@ the median taken, then the mean of the two starts ([BENCHMARKS 15:05](docs/BENCH
 |---|---:|---:|---:|---:|
 | from 23 GiB | 16K tokens | **11,715 read tok/s** | **11.5 s** | 10,520 read tok/s |
 | from 21.5 GiB | 8K | 9,349 read tok/s | 14.5 s | 8,464–8,575 read tok/s |
-| below (needs ~19) | 4K | 6,630 read tok/s | 20.4 s | 6,229 read tok/s (5.3 s) |
+| below (needs ~19) | 4K | 6,507 read tok/s | 20.8 s | 6,051 read tok/s (5.4 s) |
 
-- 16K: one start; 8K: three; 4K: the two starts above; all 2026-12-22 ([01:08](docs/BENCHMARKS.md#2026-12-22-0108-make-strict-with-8k-and-16k-prompt-chunks-at-235-gib-available-a-135k-prompt-read-at-9349-and-11715-toks-writing-661--664-which-chunk-fits-follows-free-ram), [04:30](docs/BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
+- 16K: one start; 8K: three; 4K: the three starts above; all 2026-12-22 ([01:08](docs/BENCHMARKS.md#2026-12-22-0108-make-strict-with-8k-and-16k-prompt-chunks-at-235-gib-available-a-135k-prompt-read-at-9349-and-11715-toks-writing-661--664-which-chunk-fits-follows-free-ram), [04:30](docs/BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
 - The price of staying off the SSD is here: the NVFP4 pack (`low-ram-ssd`) reads the same prompt in ~6 s with 21 GiB of RAM available.
 - How well this setup finds details in a ~135K-token prompt hasn't been measured yet; the test is in the queue. On the NVFP4 pack with Basalt v0.7.3
   the model copied back 94% of 60 records on average at ~135K tokens, and lost the middle third in 2 of 11 runs.
@@ -81,15 +81,17 @@ Write tok/s / total tok/s; higher is better:
 
 | Test (prompt → output) | Reasoning off | Reasoning on |
 |---|---:|---:|
-| Prose (48 → 768 tokens) | 298 / 295 | 297 / 290 |
-| Code (55 → 768) | 631 / 616 | 412 / 396 |
-| JSON (82 → 768) | 686 / 663 | 576 / 535 |
-| Code edit (1,050 → 768) | **984 / 944** | 658 / 639 |
-| 3D game (144 → 2,157) | 649 / 641 | 437 / 435 |
-| Agent (23,400 → ~3,500) | 740 / 383 | 514 / 396 |
-| **Average** | **665 / 590** | **482 / 448** |
+| Prose (48 → 768 tokens) | 288 / 281 | 285 / 280 |
+| Code (55 → 768) | 596 / 580 | 400 / 389 |
+| JSON (82 → 768) | 658 / 641 | 569 / 524 |
+| Code edit (1,050 → 768) | **941 / 905** | 608 / 598 |
+| 3D game (144 → 2,157 off) | 630 / 615 | 448 / 442 |
+| Agent (23,400 → ~3,150 off, ~9,900 on) | 714 / 370 | 487 / 402 |
+| **Average** | **638 / 565** | **466 / 439** |
 
 The agent task's total includes reading its 23,400 tokens (about 4 s with 4K chunks), so more RAM at start raises it.
+With reasoning on, this pack sometimes thinks for very long: 15 of 58 games reached the 21,000-token thinking limit (~50 s before the answer),
+against 5 of 60 on the NVFP4 pack ([19:32](docs/BENCHMARKS.md#2026-12-22-1932-on-the-no-ssd-default-basalt-main-807657b-writes-2-faster-than-v0100-and-reads-the-same-with-reasoning-on-this-pack-thinks-to-the-limit-in-a-quarter-of-the-games)).
 
 ### Results: accuracy (right answers)
 
@@ -111,8 +113,8 @@ Average of the six tasks, reasoning off. "Off the SSD" means the server read not
 
 | Framework · weights | Measured | Write / total tok/s | Read tok/s (prompt size) | Off the SSD | Status |
 |---|---|---:|---:|---|---|
-| **Basalt v0.10.0 · STQ 2.5 v3** · 256K | 2026-12-22, 2 starts | **665 / 590** | 6,630–11,715 (135K) | **yes** | **`gmake daily`** |
-| Basalt main 431e079 · STQ 2.5 v3 · 256K | 2026-12-22, 2 starts | 678 / 604 | 6,671 (135K) | yes | unreleased; looped in 1 of 40 games on the NVFP4 pack |
+| **Basalt v0.10.0 · STQ 2.5 v3** · 256K | 2026-12-22, 3 starts | **638 / 565** | 6,507–11,715 (135K) | **yes** | **`gmake daily`** |
+| Basalt main 807657b · STQ 2.5 v3 · 256K | 2026-12-22, 3 starts | 650 / 578 | 6,513 (135K) | yes | unreleased; an earlier main looped in 1 of 40 games |
 | Basalt v0.10.0 · NVFP4 · 256K | 2026-12-22, 5 starts | 573 / 544 | ~21,800 (135K) | no: lookup table | `gmake low-ram-ssd`, `million-ssd` |
 | Basalt main f4f4a07 · Muse Glimmer 1.5 STQ 2.5 · 135K | 2026-12-21 | 297 write | 2,097 (107K) | yes | smaller model; tested |
 | Basalt v0.10.0 · Inkling 2 Mini · 256K | 2026-12-21 | 236 write | 6,617 (106K) | yes | smaller model; tested |
@@ -156,8 +158,8 @@ and any model name. `"reasoning_effort": "none"` skips the thinking. On another 
 
 - **Why STQ 2.5 v3 and not NVFP4:** Qwen4 comes with a 10.7 GiB lookup table (the n-gram table) beside its experts. NVFP4's experts fill
   the RAM on this PC, so its table stays on the SSD. STQ 2.5 v3 is small enough to put every expert on the card, which leaves the RAM to
-  the table. It also writes 16% faster, and pays with slower reading of long prompts and more compression.
-- **Why Basalt:** under the no-SSD rule it writes 5.6 times as fast as the next engine that passes, llama.cpp.
+  the table. It also writes about 11–16% faster, and pays with slower reading of long prompts and more compression.
+- **Why Basalt:** under the no-SSD rule it writes over 5 times as fast as the next engine that passes, llama.cpp.
 - **Strata, RustingStrata, L0xRE, Betelgeuse, FLYX:** each reads the lookup table from the SSD or makes Windows page on 32 GB of RAM, and
   the fastest writes at a quarter of Basalt's speed.
 - **qwen4_fast** ("653 tok/s on an RTX 5080"): 72–230 write tok/s here; its number is a headless Linux card with every expert on it.
@@ -210,7 +212,8 @@ which apps hold it. In order of impact (details in [docs/TUNING.md](docs/TUNING.
    with up to ~1.9 GB held by other apps, and was stopped by the guard with 5.5 GB held (2026-12-22: 4.6 GB of it was Orca's voice dictation,
    which keeps its model loaded after use).
 2. **Then RAM.** From 21.5 and 23 GiB available, `daily` reads long prompts in bigger chunks: a 135K-token prompt starts answering after
-   14.5 or 11.5 s instead of 20.4. If RAM drops under 2 GB while it serves, Basalt refuses requests rather than freezing the PC.
+   14.5 or 11.5 s instead of 20.8. If RAM drops under 2 GB while it serves, Basalt refuses requests rather than freezing the PC, and `daily` leaves other
+   programs only ~1.3–1.8 GB before that.
 3. **Drive the monitor from the CPU's iGPU** (Core Ultra 9 285K has one; it's disabled right now): frees the whole card. Not tried.
 4. Close GPU-heavy apps, or turn off their hardware acceleration, before starting the server.
 
