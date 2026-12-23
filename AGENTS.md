@@ -182,6 +182,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   file was cut off mid-write in that state, most likely by sleep, so `matrix.py` holds a power request (`scripts/awake.py`)
   and counts those entries in `sessions[].standby_events`; start queues through `awake.py` so the gaps between runs are
   covered too. Windows Update can still restart the PC at night.
+- 2026-12-23 11:09: a blue screen in `nvlddmkm.sys` (0xD1) 44 minutes into a llama.cpp b13649 run with the whole card (BIBLE B-391); writing had been falling for ~8 minutes.
+  Don't start llama.cpp GPU runs before the user says yes. After a restart, read the System event log (ids 41, 1001) before starting a queue again.
 - Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
 - A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata's
   counter read 0 while its hard faults came to 20 KiB a generated token, its n-gram table (BIBLE B-344). `common.server_io()` also returns the servers'

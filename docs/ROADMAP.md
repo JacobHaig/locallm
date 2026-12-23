@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-23 10:28** (Eastern).
+plans change. Last updated: **2026-12-23 11:15** (Eastern).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
@@ -98,10 +98,10 @@ A file named `HOLD` in the queue's folder pauses it after the run in progress.
 | `spec32`: v0.11.0 with `--spec 32` | its notes: 1,456 → 2,336 tok/s on repeating JSON on an RTX 5090 | 19.5 GiB | **done**: edits +24%, average +5% off, ~50K tokens less conversation; not the default (B-382) |
 | `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | a 1,024 MiB reserve starts at full speed, up to ~95K tokens (B-377). **2K chunks with it read ~135K tokens too**: now `daily`'s fallback (B-383) |
 | `floor`: `daily`'s fallback at 17.7 GiB of RAM available | how low `daily` can start (18.2 passed, B-383) | 17.9 GiB | **done**: starts, up to ~120K tokens (B-386) |
-| `card10`: Inkling 2 Mini (UD-IQ4_XS) on llama.cpp b13649, using ~8 GiB of VRAM, and with the whole card for its accuracy; the smaller IQ3_S with little RAM | an RTX 3080 10 GB has no setup that keeps the rule: Basalt needs an RTX 50 | 15 GiB | settings found (B-387); first runs thrown out, reasoning was at its default effort; it didn't get stuck in 24 runs, IQ3_S did in 3 of 24 (B-388). **8 GiB: 63 / 60, nothing off the SSD (B-389)**; the whole card and IQ3_S with little RAM are running |
+| `card10`: Inkling 2 Mini (UD-IQ4_XS) on llama.cpp b13649, using ~8 GiB of VRAM, and with the whole card for its accuracy; the smaller IQ3_S with little RAM | an RTX 3080 10 GB has no setup that keeps the rule: Basalt needs an RTX 50 | 15 GiB | settings found (B-387); first runs thrown out, reasoning was at its default effort; it didn't get stuck in 24 runs, IQ3_S did in 3 of 24 (B-388). **8 GiB: 63 / 60, nothing off the SSD (B-389)**; The whole card: 97 / 91, 49 and 48 of 50 right, then **a blue screen in the NVIDIA driver** (B-391). IQ3_S with little RAM waits for the user (phase 4) |
 | `long360`: a 360K window with a 1,024 MiB reserve, six tasks, recall at ~270K and ~345K tokens | a preset for prompts past 256K that keeps the rule (B-368), on the ~20 GiB this desktop has | 19.8 GiB | **done**: as fast as `daily`, ~346K tokens in 54.4 s, recall 85% at ~272K and 76% at ~346K; now the preset `long` (B-384) |
 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | **done**: Inkling 267, Muse STQ 2.5 298, STQ 3.0 69 write tok/s (B-380) |
-| `llamacpp`: Qwen4 on b13649, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |
+| `llamacpp`: Qwen4 on b13649, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | waits for the user (phase 4) |
 
 **The 2026-12-22 evening queue** (`docs/benchmarks/2026-12-22-no-ssd/queue.py`), closed:
 
@@ -191,8 +191,9 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 | Decision | What it could buy | Cost / risk |
 |---|---|---|
 | ~~What the no-SSD rule forbids~~ **answered 2026-12-22: everything, table included** (asked 2026-12-21): only weights placed on the SSD, or also Basalt's n-gram table read from it (31-74 KiB a generated token, reads only) | allowing the table keeps NVFP4 / STQ 4.0 at full speed on 32 GB; forbidding it leaves STQ 2.5 / 2.0 (KLD 0.166 / 0.262 against 0.072) or slower GGUF engines | reads barely wear an SSD (wear comes from writes); the table reads come to ~15 MB/s at 500 write tok/s (31 KiB a token × 500, inferred) |
+| Run llama.cpp on the GPU again after the blue screen of 2026-12-23 11:09 (`nvlddmkm.sys`, B-391): `card10-ram` and `llamacpp`, ~2 hours | a setup for a 10 GB card with 16 GB of RAM; Qwen4 on the newest llama.cpp, then b13638 can go | one crash in one night, cause not known: it could happen again, so save open work first. A test with `GGML_CUDA_DISABLE_GRAPHS=1` first |
 | Windows Update restarts at night (active hours or a pause) | a queue can run through the night: it restarted the PC at 02:31 on 2026-12-15 and changed the NVIDIA driver and BIOS | a system setting |
-| Delete two models that fail the no-SSD rule here: `strata-balanced-v3` (36.8 GB) and `basalt-stq-4.0` (32.5 GB) | ~69 GB of disk (49.6 GiB free on 2026-12-22) | a later re-test downloads them again. Recommended. Old engine versions are already deleted (8.4 GiB, B-358) |
+| Delete two models that fail the no-SSD rule here: `strata-balanced-v3` (36.8 GB) and `basalt-stq-4.0` (32.5 GB) | ~69 GB of disk (41.7 GiB free on 2026-12-23 11:13) | a later re-test downloads them again. Recommended. Old engine versions are already deleted (8.4 GiB, B-358) |
 | Delete the old `benchmark-suite` branch | one branch fewer (it is fully merged into `main`) | five links in report 11 and its PR comment point at it and would break |
 | Display on the CPU's iGPU (BIOS) | frees the ~1.2 GB dwm holds plus apps' VRAM: more expert-cache slots; writing can gain at most ~10% (the CPU wait), reading more (+10–16% at a 400 / 256 MiB reserve) | a BIOS change, monitor cable to the motherboard |
 | "Prefer no sysmem fallback" for `basalt.exe` (NVIDIA driver setting) | stops silent spill to shared memory under VRAM pressure | driver setting |

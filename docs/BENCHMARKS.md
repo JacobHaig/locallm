@@ -120,6 +120,13 @@ A game takes 57 s at the lowest effort and 244 s at the default; the agent task 
 **Getting stuck** (`loop_check.py`, BIBLE B-388): 0 of 24 long answers with this pack on the whole card, 0 of 24 with Basalt's pack, 3 of 24 with ISTA's smaller IQ3_S. In an
 earlier run at 8 GiB one of two agent answers ran silent to the cap; none of these three did.
 
+**With the whole card** (`card16`, 10:25–11:09, `-fitt 1536`, a 5.8 GiB expert cache, 20.7 GiB of RAM available): 97 / 91 write / total tok/s at the lowest effort, 92 / 89 at the
+default; 49 of the first 50 MATH-500 problems and 48 of 50 HumanEval right at the lowest effort (Basalt's pack: 49 and 47). Basalt writes 267 with this model on this card.
+
+**That run ended in a blue screen.** From ~36 minutes in, writing fell from ~90 to ~20–45 tok/s, and at ~11:09 Windows stopped in the NVIDIA driver (`nvlddmkm.sys`, stop code
+0xD1). It is the first with that code in this PC's log since June, and the cause isn't known. The accuracy with reasoning on, the long reads and the SSD figures of that run are
+missing. BIBLE B-391.
+
 Files: [2026-12-23-basalt-011](benchmarks/2026-12-23-basalt-011/) (`matrix.json` `inkling-gguf:64k@b13649-card10`, `card10-probe/`, `loop-check.jsonl`).
 
 ## 2026-12-23 (05:14): Basalt v0.11.0 writes 2% faster than v0.10.0 with the same answers; the default pack's full accuracy; what it needs in memory

@@ -22,7 +22,7 @@ small    Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 (f4f4a07's 
 llamacpp llama.cpp b13649, table in RAM, prompt cache off, two starts (b13642 until 05:48, when b13649 was out and it hadn't run).
 card10   A model for the cards Basalt doesn't run on (RTX 20-40), sized for a 10 GB one: Inkling 2 Mini UD-IQ4_XS on llama.cpp b13649, 64K, with
          llama.cpp's expert cache (serve.py's settings, from card10-probe/). --fit is told to leave 7,270 MiB of this card, so the server takes
-         ~8 GiB. `card16`: the whole card, and the first 50 problems of MATH-500 and HumanEval. `card10-ram`: ISTA's smaller IQ3_S without a
+         ~8 GiB. `card16` (the whole card, with accuracy) was cut off by a blue screen at 11:09 on 2026-12-23 and isn't repeated (B-391). `card10-ram`: ISTA's smaller IQ3_S without a
          second copy of the experts in RAM, for a PC with 16 GB. One start each. IQ3_S was dropped from the rest after loop_check.py (B-388).
 """
 
@@ -75,7 +75,6 @@ JOBS = [
     *(job("card10", f"b13649-{name}", 15, f"{config}:64k", "b13649", flags, *TASKS, "--runs", "3", "--prefill", "32768,60000", *extra)
       for name, config, flags, extra in (
           ("card10", "inkling-gguf", "-fitt 7270", ()),
-          ("card16", "inkling-gguf", "-fitt 1536", ("--evals", "math500,humaneval", "--eval-limit", "50")),
           ("card10-ram", "inkling-gguf3", "-fitt 7270 --moe-cache-mib 0", ()))),
     *(job("llamacpp", f"b13649-{i}", 21.5, "llamacpp:h2h", "b13649", "-fitt 2048", *TASKS, "--prefill", "32768,61000") for i in (1, 2)),
 ]

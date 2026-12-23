@@ -227,7 +227,7 @@ of the NVFP4 pack onto the SSD on a 32 GB PC (measured 2026-12-21, [BENCHMARKS](
 
 On 2026-12-23 the RTX 3080 10 GB with 32 GB of RAM got a row again: Inkling 2 Mini as a GGUF on llama.cpp, 63 write tok/s in 8 GiB of the card, with 18 GiB of RAM
 available ([BENCHMARKS](BENCHMARKS.md#2026-12-23-1025-a-model-for-a-10-gb-card-without-basalt-inkling-2-mini-on-llamacpp-63-write-toks-in-8-gib-of-vram-nothing-off-the-ssd)). It is a smaller
-model than Qwen4 and always thinks a little. On such a PC:
+model than Qwen4 and always thinks a little. One long test of it on the whole RTX 5080 ended in a blue screen in the NVIDIA driver (cause not known, BIBLE B-391). On such a PC:
 
 ```
 make install-llamacpp VERSION=b13649 MODEL=inkling2-mini-gguf-iq4xs     # 16.2 GB
