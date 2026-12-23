@@ -28,6 +28,8 @@ million  The same pack at 1M context: how long can a prompt get before its memor
 long400  A 400K window that stays off the SSD, if it holds: `million` read ~414K tokens in 68 s with nothing from it and was stopped at ~552K.
          Six tasks and long reads, two starts; recall at ~270K and ~385K tokens, 5 runs each. From 21 GiB available: the copy has to
          cover 1,352 slots for the chunk and ~2,000 for the conversation.
+tight    `daily`'s pack with ~18.2 GiB of RAM available, what the user's own apps left at 21:23: there it doesn't start (818 copies for the
+         1,352 slots of a 4K chunk). Does a smaller --ram-reserve-mib make room without paging?
 small    The smaller models on main 807657b: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 (f4f4a07's results, BIBLE B-309).
 llamacpp llama.cpp b13638, the newest, n-gram table in RAM and prompt cache off: two starts from 21.5 GiB available. b13633 made
          Windows page on 2026-12-22 16:38 while the user worked on the PC.
@@ -96,6 +98,20 @@ def away(minutes=5):
         time.sleep(15)
 
 
+def ram(gib, hours=10):
+    """Wait until `gib` GiB of RAM is available: matrix.py's own wait gives up after an hour and starts anyway."""
+    end, said = time.time() + hours * 3600, False
+    while not DRY and common.ram_available_gib() < gib:
+        if time.time() > end:
+            say(f"skipped: under {gib} GiB of RAM available for {hours} h")
+            return False
+        if not said:
+            say(f"waiting: {common.ram_available_gib()} GiB of RAM available, this needs {gib}")
+            said = True
+        time.sleep(30)
+    return True
+
+
 def have(key):
     """Whether this folder already holds a complete session of this config: a queue started again goes on where it was."""
     try:
@@ -133,9 +149,9 @@ def matrix(name, config, runtime, tag, engine_args, *args, gib=19, tries=3):
     return code != 3
 
 
-def qwen(name, version, *args, config="stq25:long", extra=""):
+def qwen(name, version, *args, config="stq25:long", extra="", gib=19):
     """`make daily`'s setup on this version, with the chunk picked once per step; a smaller one if the guard stops the start."""
-    while not matrix(f"{name}-{version}", config, f"basalt-{version}", f"@{version}-{name}", f"{SETUP} --prefill {CHUNK[0]}{extra}", *args) \
+    while not matrix(f"{name}-{version}", config, f"basalt-{version}", f"@{version}-{name}", f"{SETUP} --prefill {CHUNK[0]}{extra}", *args, gib=gib) \
             and CHUNK[0] > 2048:
         CHUNK[0] //= 2
         say(f"again with --prefill {CHUNK[0]}")
@@ -201,9 +217,9 @@ def long400():
 
 
 def small():
-    for c in ("inkling", "muse25", "muse3"):
+    for c, gib in (("inkling", 17), ("muse25", 12), ("muse3", 12)):  # the Muse packs sit on the card whole
         matrix(f"small-{c}", f"{c}:long", f"basalt-{MAIN}", f"@{MAIN}", "", *TASKS, "--prefill", "32768,131072",
-               "--evals", "math500,humaneval", "--eval-limit", "50")
+               "--evals", "math500,humaneval", "--eval-limit", "50", gib=gib)
 
 
 def llamacpp():
@@ -212,12 +228,22 @@ def llamacpp():
                gib=21.5)
 
 
+def tight():
+    for name, flags in (("4k-r1024", "--ram-reserve-mib 1024 --prefill 4096"), ("2k-r1536", "--ram-reserve-mib 1536 --prefill 2048")):
+        if ram(17.8):
+            hold = ["--hold-ram-avail-gib", "18.2"] if common.ram_available_gib() > 18.7 else []
+            matrix(f"tight-{name}", "stq25:long", "basalt-v0.10.0", f"@v0.10.0-tight-{name}", f"{flags} --vision off", *TASKS,
+                   "--prefill", "32768,131072", *hold, gib=17.8)
+
+
 def evals():
-    qwen("evals", "v0.10.0", *NONE, "--evals", "humaneval,math500,aime25")
-    qwen("evals-off", MAIN, *NONE, "--evals", "humaneval,math500,aime25", "--reasoning", "off")
+    for name, v, more in (("evals", "v0.10.0", []), ("evals-off", MAIN, ["--reasoning", "off"])):
+        if ram(19.5):
+            pick_chunk()
+            qwen(name, v, *NONE, "--evals", "humaneval,math500,aime25", *more)
 
 
-STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, fulllen, loops, million, long400, small, llamacpp, evals)}
+STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, fulllen, loops, million, long400, tight, small, llamacpp, evals)}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv

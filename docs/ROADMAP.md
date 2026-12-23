@@ -86,6 +86,7 @@ gmake queue                  # all of it; gmake queue ONLY=recall runs one part 
 
 Every step runs under the no-SSD rule, on the newest versions. Each run waits by itself until the PC has had no keyboard or mouse input for 5 minutes and other
 programs hold no more than 2,000 MiB of VRAM. A file named `HOLD` in the queue's folder pauses it after the run in progress.
+Order since 21:25, by the RAM each needs: `small`, `tight`, `evals`, `long400`, `llamacpp`.
 
 | Order | Step | Why | State |
 |---:|---|---|---|
@@ -96,9 +97,10 @@ programs hold no more than 2,000 MiB of VRAM. A file named `HOLD` in the queue's
 | 3 | `loops`: the 3D game 40 times, both versions | main looped in 1 of 40 on NVFP4 (B-351) | **done**: no loop, but all games were identical, so `evals` is the loop test (B-367) |
 | 4 | `million`: the same pack at 1M context | how long a prompt stays off the SSD | **done**: ~414K tokens in 68 s; ~555K needs the SSD (B-368) |
 | 4b | `long400`: the same pack with a 400K window, six tasks, recall at ~270K and ~385K tokens | a preset for prompts past 256K that keeps the rule | queued, from 21 GiB available |
+| 4c | `tight`: `daily`'s pack at ~18.2 GiB available with `--ram-reserve-mib` 1024 (4K chunks) and 1536 (2K) | with the user's apps open it didn't start (B-370) | queued |
 | 5 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on 807657b | newest engine for the smaller models | queued |
 | 6 | `llamacpp`: b13638, table in RAM, two starts | b13633 made Windows page at 16:38 while the PC was in use (B-356) | queued, from 21.5 GiB available |
-| 7 | `evals`: all of HumanEval, MATH-500 and AIME 2025, reasoning off and on | what STQ 2.5's compression costs in right answers | queued |
+| 7 | `evals`: all of HumanEval, MATH-500 and AIME 2025, reasoning off and on | what STQ 2.5's compression costs in right answers | queued, from 19.5 GiB available |
 
 The afternoon queue (`docs/benchmarks/2026-12-22-basalt-main/queue.py`) is closed. Done: main 431e079 +2–3% on this setup (B-348) and +8% on NVFP4 with 1
 loop in 40 games (B-349, B-351); v0.10.0 finishes 1M context (B-354); capping its RAM copy writes 6% faster on NVFP4 (B-353). Dropped,
