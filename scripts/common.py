@@ -525,6 +525,19 @@ def kill_tree(pid):
             pass
 
 
+def input_idle_s():
+    """Seconds since the last key press or mouse movement on this PC (Windows); None elsewhere."""
+    if not WIN:
+        return None
+
+    class LastInput(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint32), ("tick", ctypes.c_uint32)]
+
+    info = LastInput(ctypes.sizeof(LastInput))
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
+    return ((ctypes.windll.kernel32.GetTickCount() - info.tick) & 0xFFFFFFFF) / 1000
+
+
 def server_pids():
     """This repo's servers: processes whose program file is under <HOME>/runtime."""
     root = os.path.normcase(os.path.abspath(RUNTIME)) + os.sep

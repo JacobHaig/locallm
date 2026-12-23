@@ -58,6 +58,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · `make strict` with 16K chunks · 256K, 23.4 GiB free; **no SSD reads** | 296 | 627 | 684 | **977** | 646 | 10,520 (33K); 11,715 (135K) | – |
 | 2026-12-22 | **Basalt v0.10.0 · STQ 2.5 v3 · `make daily`** (table in RAM, 4K chunks, vision off) · 256K, 21.2 GiB free, mean of 3 starts; **no SSD reads** | 288 | 596 | 658 | 941 | 630 | 5,711 (23K); 6,051 (33K); 6,507 (135K) | 0.8 GB |
 | 2026-12-22 | Basalt main 807657b · the same setup, mean of 3 starts; **no SSD reads** | 293 | 623 | 655 | 953 | 644 | 5,705 (23K); 6,065 (33K); 6,513 (135K) | 0.8 GB |
+| 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · the same setup with a **1M window**, 21.4 GiB free, one start per chunk size; **no SSD reads** up to ~414K tokens | – | 594 | – | – | – | 6,530 (135K); 6,303 (272K); 6,062 (414K) | 0.8 GB |
 | 2026-12-22 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, 24.3 GiB free; page file unchanged, but drive C: read 521 KiB per generated token (mapped GGUF re-read, B-325) | 126 | 144 | 166 | 174 | 145 | 3,001 (23K); 2,937 (33K); 3,021 (61K) | 0.7 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
@@ -79,6 +80,47 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-22 (20:35): with a 1M window the default pack reads prompts of ~414K tokens without the SSD; ~555K tokens needs it
+
+**In short.** `daily`'s 256K window is not the limit of what fits off the SSD. With a 1M window the same setup read a ~414K-token prompt in 68 s with nothing
+from the SSD, and the guard stopped it at ~555K tokens. A window of ~400K tokens for a new preset is being tested next (`long400`).
+
+**How to read the numbers.** Read tok/s = prompt tokens ÷ seconds to the first output token; higher is better. Write tok/s = (output tokens − 1) ÷ seconds
+from the first to the last output token.
+
+**Inputs.** Queue step `million` ([queue.py](benchmarks/2026-12-22-no-ssd/queue.py)), 20:20–20:34, PC idle, 21.4 GiB of RAM available, 0.8 GB of VRAM held by
+other programs. Basalt v0.10.0, Qwen4 STQ 2.5 v3, mode `max`: 1,048,576-token context, NVFP4 KV, table in RAM, vision off, `--ram-reserve-mib 2048`.
+Reasoning off. One start per chunk size, 2 reads per prompt size, each a new document; the mean is shown. The two reads differ by less than 1% at 4K.
+
+**Reading.**
+
+| Prompt | 4K chunks | Time to first token | 2K chunks | Time to first token |
+|---:|---:|---:|---:|---:|
+| 135,186 tokens | 6,530 read tok/s | 20.7 s | 4,153 read tok/s | 32.6 s |
+| 272,214 tokens | 6,303 read tok/s | 43.2 s | 4,042 read tok/s | 67.3 s |
+| 413,877 tokens | **6,062 read tok/s** | **68.3 s** | 3,845 read tok/s | 107.6 s |
+| ~555,500 tokens | stopped: 3,470 MiB read from the SSD | – | stopped: 811 MiB | – |
+
+**Writing.** The code task (55-token prompt, 768 tokens written) runs at 594 write tok/s with reasoning off and 403 with it on, in the 2K start: a larger window
+costs nothing until it is filled (`daily`: 596 off).
+
+**Why it stops there.** The conversation's memory takes expert slots on the card, and each of those experts then needs its copy in RAM.
+
+| Chunk | Slots with a copy in RAM | Needed at ~414K tokens (chunk + conversation) | Needed at ~555K tokens |
+|---|---:|---:|---:|
+| 4K | 3,768 | 1,352 + 2,017 = 3,369 | 1,352 + 3,073 = 4,425 |
+| 2K | 3,909 | 979 + 2,024 = 3,003 | 979 + 3,077 = 4,056 |
+
+The slot counts are from the engine log. From them the limit at 21.4 GiB available would be ~467K tokens with 4K chunks (inferred, not run). With less RAM at
+start the copy is smaller and the limit comes sooner: 1,897 copies at 18.7 GiB.
+
+**A fix to the harness.** `matrix.py` recorded the second stop as a refused request and the queue was about to repeat it, which would have read the SSD again.
+The server's processes outlived the failed request by a few seconds, so the script didn't wait for the guard's reason. It now reads the guard's message in the server log.
+No other session of the day was affected.
+
+Files: `million-c4096.json` and `engine-stq25-max_v0.10.0-million-c4096.log` (4K), `matrix.json` `stq25:max@v0.10.0-million` (2K), `server-stq25-max_v0.10.0-million.log`
+(both) in [2026-12-22-no-ssd](benchmarks/2026-12-22-no-ssd/).
 
 ## 2026-12-22 (20:20): at ~135K tokens the default finds 97% of the records and invents a block in 1 run of 10; a smaller RAM copy fails near the full window
 

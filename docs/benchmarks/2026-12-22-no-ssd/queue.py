@@ -25,6 +25,9 @@ loops    The 3D game 40 times, reasoning off, both versions: v0.10.0 did 40 with
 million  The same pack at 1M context: how long can a prompt get before its memory takes expert slots that have no copy in RAM (the guard
          stops it there)? ~135K, ~270K, ~410K and ~550K tokens. `fulllen` showed the mechanism: past ~135K tokens every further ~150
          tokens take a slot.
+long400  A 400K window that stays off the SSD, if it holds: `million` read ~414K tokens in 68 s with nothing from it and was stopped at ~552K.
+         Six tasks and long reads, two starts; recall at ~270K and ~385K tokens, 5 runs each. From 21 GiB available: the copy has to
+         cover 1,352 slots for the chunk and ~2,000 for the conversation.
 small    The smaller models on main 807657b: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 (f4f4a07's results, BIBLE B-309).
 llamacpp llama.cpp b13638, the newest, n-gram table in RAM and prompt cache off: two starts from 21.5 GiB available. b13633 made
          Windows page on 2026-12-22 16:38 while the user worked on the PC.
@@ -83,6 +86,16 @@ def held():
         time.sleep(30)
 
 
+def away(minutes=5):
+    """Wait until nobody has used the keyboard or mouse for `minutes`: the tests are for when the user is off the machine."""
+    said = False
+    while (common.input_idle_s() or 0) < minutes * 60 and common.WIN:
+        if not said:
+            say(f"waiting: the PC is in use (starts after {minutes} min without input)")
+            said = True
+        time.sleep(15)
+
+
 def have(key):
     """Whether this folder already holds a complete session of this config: a queue started again goes on where it was."""
     try:
@@ -104,6 +117,7 @@ def matrix(name, config, runtime, tag, engine_args, *args, gib=19, tries=3):
         return True
     if not DRY:
         held()
+        away()
     if not DRY and not vram_free():
         return True  # nothing to try again with a smaller chunk
     say(f"start {name}: {config} {runtime} {engine_args} {' '.join(args)}; RAM available {common.ram_available_gib()} GiB")
@@ -177,6 +191,15 @@ def million():
     qwen("million", "v0.10.0", "--workloads", "code", "--prefill", "131072,262144,393216,524288", config="stq25:max")
 
 
+def long400():
+    setup = f"{SETUP} --prefill 4096 --max-context 409600"
+    for i in (1, 2):
+        matrix(f"long400-{i}", "stq25:max", "basalt-v0.10.0", f"@v0.10.0-long400-{i}", setup, *TASKS, "--prefill", "131072,370000",
+               gib=21)
+    matrix("long400-recall", "stq25:max", "basalt-v0.10.0", "@v0.10.0-long400-recall", setup, *NONE, "--longctx", "262144,370000",
+           "--prefill-runs", "5", gib=21)
+
+
 def small():
     for c in ("inkling", "muse25", "muse3"):
         matrix(f"small-{c}", f"{c}:long", f"basalt-{MAIN}", f"@{MAIN}", "", *TASKS, "--prefill", "32768,131072",
@@ -194,12 +217,13 @@ def evals():
     qwen("evals-off", MAIN, *NONE, "--evals", "humaneval,math500,aime25", "--reasoning", "off")
 
 
-STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, fulllen, loops, million, small, llamacpp, evals)}
+STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, fulllen, loops, million, long400, small, llamacpp, evals)}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv
     if not DRY:
         held()
+        away()
         vram_free()
     pick_chunk()
     for n in [a for a in sys.argv[1:] if a != "--dry-run"] or list(STEPS):

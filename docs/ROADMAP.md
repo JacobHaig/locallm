@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-22 17:40** (Eastern).
+plans change. Last updated: **2026-12-22 20:45** (Eastern).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.10.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
@@ -84,7 +84,8 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 gmake queue                  # all of it; gmake queue ONLY=recall runs one part (docs/benchmarks/2026-12-22-no-ssd/queue.py)
 ```
 
-Every step runs under the no-SSD rule, on the newest versions. It waits by itself until other programs hold no more than 2,000 MiB of VRAM.
+Every step runs under the no-SSD rule, on the newest versions. Each run waits by itself until the PC has had no keyboard or mouse input for 5 minutes and other
+programs hold no more than 2,000 MiB of VRAM. A file named `HOLD` in the queue's folder pauses it after the run in progress.
 
 | Order | Step | Why | State |
 |---:|---|---|---|
@@ -93,7 +94,8 @@ Every step runs under the no-SSD rule, on the newest versions. It waits by itsel
 | 1c | `think`: 20 games with reasoning on, thinking saved | the pack thinks to the limit in 15 of 58 games (B-362) | **done**: 4 of 20; second-guessing, not a loop (B-363) |
 | 2 | `recall`: 60 records copied back from ~135K tokens, 10 runs, both versions | the user's prompt size; never tested on this pack (B-355) | **done**: 97% / 96%, 1 run of 10 lost a block (B-365) |
 | 3 | `loops`: the 3D game 40 times, both versions | main looped in 1 of 40 on NVFP4 (B-351) | **done**: no loop, but all games were identical, so `evals` is the loop test (B-367) |
-| 4 | `million`: the same pack at 1M context | how long a prompt stays off the SSD (`million-ssd` stays if it isn't enough) | running |
+| 4 | `million`: the same pack at 1M context | how long a prompt stays off the SSD | **done**: ~414K tokens in 68 s; ~555K needs the SSD (B-368) |
+| 4b | `long400`: the same pack with a 400K window, six tasks, recall at ~270K and ~385K tokens | a preset for prompts past 256K that keeps the rule | queued, from 21 GiB available |
 | 5 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on 807657b | newest engine for the smaller models | queued |
 | 6 | `llamacpp`: b13638, table in RAM, two starts | b13633 made Windows page at 16:38 while the PC was in use (B-356) | queued, from 21.5 GiB available |
 | 7 | `evals`: all of HumanEval, MATH-500 and AIME 2025, reasoning off and on | what STQ 2.5's compression costs in right answers | queued |

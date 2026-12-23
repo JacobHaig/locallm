@@ -103,6 +103,10 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-full-cap1.9 | prefill_229k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
 | stq25:long@v0.10.0-full-8k-cap2.9 | 135,185 | 8,949 | 8,970 | 15.1s |
 | stq25:long@v0.10.0-full-8k-cap2.9 | prefill_229k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
+| stq25:max@v0.10.0-million | 135,186 | 4,153 | 4,158 | 32.6s |
+| stq25:max@v0.10.0-million | 272,214 | 4,042 | 4,049 | 67.3s |
+| stq25:max@v0.10.0-million | 413,877 | 3,845 | 3,850 | 107.6s |
+| stq25:max@v0.10.0-million | prefill_512k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 

@@ -416,9 +416,9 @@ def main():
             log("ERROR " + entry["error"])
             traceback.print_exc()
         finally:
-            if not common.server_pids() and proc.poll() is None:  # the server is gone: serve.py is about to say why
+            if proc.poll() is None and (guard_stops(logpath, logstart) or not common.server_pids()):  # serve.py is about to say why
                 try:
-                    proc.wait(20)
+                    proc.wait(60)
                 except subprocess.TimeoutExpired:
                     pass
             if proc.poll() in serve.GUARD_RC.values():
@@ -439,6 +439,8 @@ def main():
                 if h:
                     h.terminate()  # through its own handle: never by image name (python.exe runs this too)
                     h.wait()
+            idle = common.input_idle_s()
+            session["pc_in_use"] = None if idle is None else idle < time.time() - t_start  # keyboard or mouse used during this run
             session["standby_events"] = awake.standby_events(t_start)  # the display went off; clocks hold (BIBLE B-260)
             if session["standby_events"]:
                 log(f"  note: the display went off or on {session['standby_events']} times during this run")
@@ -553,6 +555,14 @@ SELFTEST = {  # docs/benchmarks/2026-12-21-basalt-010/matrix.json: config -> the
 }
 
 
+def guard_stops(logpath, offset):
+    """Whether the SSD guard has said, in the server log from `offset` on, that it is stopping the server. It says so before it does;
+    the server's processes can outlive the request that failed by seconds (2026-12-22 20:34: that stop passed for a refused request)."""
+    with open(logpath, "rb") as f:
+        f.seek(offset)
+        return b"SSD guard: stopping the server" in f.read()
+
+
 def selftest():
     data = json.load(open(os.path.join(common.REPO, "docs", "benchmarks", "2026-12-21-basalt-010", "matrix.json"), encoding="utf-8"))
     bad = []
@@ -572,6 +582,9 @@ def selftest():
             bad.append(f"no_ssd_args({stack!r}) leaves the n-gram table on the SSD")
     if common.table_on_ssd("basalt", common.no_ssd_args("basalt", "--ple-io direct", None)) is not True:
         bad.append("no_ssd_args hides a --ple-io direct that was asked for, so serve.py wouldn't refuse it")
+    stopped = os.path.join(common.REPO, "docs", "benchmarks", "2026-12-22-no-ssd", "server-stq25-max_v0.10.0-million.log")
+    if (guard_stops(stopped, 0), guard_stops(stopped, os.path.getsize(stopped))) != (True, False):
+        bad.append("guard_stops misreads the log of a server the SSD guard stopped")
     print("\n".join(bad) if bad else f"matrix: {len(SELFTEST)} recorded sessions and one made-up one get their no-SSD verdict; flags read as the engines read them")
     return 1 if bad else 0
 
