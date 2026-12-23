@@ -159,9 +159,12 @@ in RAM. The guard now prints that length at start; its estimate fits seven start
 
 | | Write / total tok/s, off | on | Long prompt | RAM left after load |
 |---|---:|---:|---:|---:|
-| Inkling 2 Mini, 256K | 267 / 256 | 263 / 257 | 106,455 tokens, 6,568 read tok/s (16.2 s) | 6.4 GiB |
+| Inkling 2 Mini, 256K ("off" is its lowest effort, see below) | 267 / 256 | 263 / 257 | 106,455 tokens, 6,568 read tok/s (16.2 s) | 6.4 GiB |
 | Muse Glimmer 1.5 STQ 2.5, 135K | 298 / 256 | 224 / 209 | 106,591 tokens, 2,127 read tok/s (50.1 s) | 17.2 GiB |
 | Muse Glimmer 1.5 STQ 3.0, 160K | 69 / 66 | 70 / 68 | 106,593 tokens, 2,155 read tok/s (49.5 s) | 17.3 GiB |
+
+Inkling has no way to switch reasoning off, only an effort from 0 to 0.99. Its "off" column, here and in the 2026-12-21 sections, is effort 0, and it still thinks:
+4,600–7,300 of the tokens it wrote for a game or an agent task were reasoning.
 
 Files: [2026-12-23-basalt-011](benchmarks/2026-12-23-basalt-011/) (`matrix.json`, `evals/`, `longctx/`, engine and server logs).
 

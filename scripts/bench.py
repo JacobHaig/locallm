@@ -94,7 +94,9 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
         body.update(THINK_SAMPLING)
     else:
         body["temperature"] = 0.0
-        body["reasoning_effort"] = "off"
+        # "none", not "off": llama.cpp hands a template only the levels it lists, and Inkling's lists "none" (effort 0; it still
+        # thinks a little, by its card). "off" left it at its default effort of 0.9 (BIBLE B-388).
+        body["reasoning_effort"] = "none"
         body["chat_template_kwargs"] = {"enable_thinking": False}
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
@@ -137,10 +139,18 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
                         t_first = now
                     t_last = now
                     chunks += 1
+    t_end = time.perf_counter()
     if t_first is None:
         raise RuntimeError(f"server returned no tokens (finish {finish}; last event {last[:200]})")
     usage = usage or {}
     n = usage.get("completion_tokens") or chunks
+    # A server can go on generating tokens that carry no text (llama.cpp with Inkling, 2026-12-23: ~700 s of them up to the cap).
+    # They count in `tokens`, so their time counts too.
+    silent_s = t_end - t_last
+    if silent_s > max(1.0, 0.1 * (t_last - t0)):
+        t_last = t_end
+    else:
+        silent_s = 0.0
     decode_s = max(t_last - t_first, 1e-9)
     timings = timings or {}
     drafted = timings.get("draft_n")
@@ -159,6 +169,8 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
         "draft_accept": (timings.get("draft_n_accepted") / drafted) if drafted else None,
         "finish": finish,
     }
+    if silent_s:
+        r["silent_s"] = silent_s
     return r, "".join(content)
 
 

@@ -20,10 +20,10 @@ long360  A 360K-token window: v0.10.0 read ~414K tokens in 68 s with nothing off
          the user's apps open, so 360K with a 1,024 MiB reserve (the guard's estimate there: ~390K). Six tasks, long reads, recall at ~270K and ~345K.
 small    Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 (f4f4a07's results: B-309).
 llamacpp llama.cpp b13649, table in RAM, prompt cache off, two starts (b13642 until 05:48, when b13649 was out and it hadn't run).
-card10   A model for the cards Basalt doesn't run on (RTX 20-40), sized for a 10 GB one: Inkling 2 Mini on llama.cpp b13649, 64K, UD-IQ4_XS and
-         ISTA's smaller IQ3_S, with llama.cpp's expert cache (serve.py's settings, from card10-probe/). --fit is told to leave 7,270 MiB of this
-         card, so the server takes ~8 GiB. `card10-ram` keeps no second copy of the experts in RAM, for a PC with 16 GB. `card16`: IQ3_S with the
-         whole card, and the first 50 problems of MATH-500 and HumanEval. One start each, two runs a task: this is slow work.
+card10   A model for the cards Basalt doesn't run on (RTX 20-40), sized for a 10 GB one: Inkling 2 Mini UD-IQ4_XS on llama.cpp b13649, 64K, with
+         llama.cpp's expert cache (serve.py's settings, from card10-probe/). --fit is told to leave 7,270 MiB of this card, so the server takes
+         ~8 GiB. `card16`: the whole card, and the first 50 problems of MATH-500 and HumanEval. `card10-ram`: ISTA's smaller IQ3_S without a
+         second copy of the experts in RAM, for a PC with 16 GB. One start each. IQ3_S was dropped from the rest after loop_check.py (B-388).
 """
 
 import json
@@ -72,11 +72,11 @@ JOBS = [
     job("long360", f"{NEW}-long360-recall", 19.8, "stq25:max", NEW, LONG360, *NONE, "--longctx", "262144,330000", "--prefill-runs", "5"),
     *(job("small", f"{NEW}-{c}", gib, f"{c}:long", NEW, "", *TASKS, *READS, "--evals", "math500,humaneval", "--eval-limit", "50")
       for c, gib in (("inkling", 17), ("muse25", 12), ("muse3", 12))),  # the Muse packs sit on the card whole
-    *(job("card10", f"b13649-{name}", 15, f"{config}:64k", "b13649", flags, *TASKS, "--runs", "2", "--prefill", "32768,60000", *extra)
+    *(job("card10", f"b13649-{name}", 15, f"{config}:64k", "b13649", flags, *TASKS, "--runs", "3", "--prefill", "32768,60000", *extra)
       for name, config, flags, extra in (
-          ("card10", "inkling-gguf", "-fitt 7270", ()), ("card10-iq3", "inkling-gguf3", "-fitt 7270", ()),
-          ("card10-ram", "inkling-gguf3", "-fitt 7270 --moe-cache-mib 0", ()),
-          ("card16-iq3", "inkling-gguf3", "-fitt 1536", ("--evals", "math500,humaneval", "--eval-limit", "50")))),
+          ("card10", "inkling-gguf", "-fitt 7270", ()),
+          ("card16", "inkling-gguf", "-fitt 1536", ("--evals", "math500,humaneval", "--eval-limit", "50")),
+          ("card10-ram", "inkling-gguf3", "-fitt 7270 --moe-cache-mib 0", ()))),
     *(job("llamacpp", f"b13649-{i}", 21.5, "llamacpp:h2h", "b13649", "-fitt 2048", *TASKS, "--prefill", "32768,61000") for i in (1, 2)),
 ]
 
