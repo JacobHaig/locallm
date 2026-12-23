@@ -1,0 +1,1106 @@
+We need a complete Ursina 3D snake game, single file. Let me write carefully.
+
+Grid 20x20. Cells centered: x = (col - 9.5) * cellsize... let's use cell size 1, board from -10 to 10 offset. Position: x = col - 9.5, y = row - 9.5, z = 0 (flat on ground plane) — camera looking down at an angle.
+
+Actually simpler: board in XZ plane (x = col offset, z = row offset), snake cubes at y=0.5. Camera positioned above and behind, looking at center.
+
+Directions: up/down arrows change z, left/right change x.
+
+Movement step-by-step: use a timer/interval accumulator. Speed increases gradually.
+
+Key handling: in Ursina, `inputs` or check in update. Better to use held_keys and handle key press events. Use Ursina's `on_key_press` maybe. Simpler: in update, check held_keys for 'w','a','s','d','arrow up', etc. but need to avoid turning 180 — track last direction.
+
+Let me implement:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+OFFSET = (GRID - 1) / 2  # 9.5
+
+def cell_pos(col, row):
+    return Vec3(col - OFFSET, 0.5, row - OFFSET)
+```
+
+Board: floor plane 20x20 at y=0, grid lines maybe skip. Add walls around border.
+
+Snake: list of (col,row) tuples, head first. Entities for each segment.
+
+Food: cube at random free cell, color red.
+
+Game loop: move every interval seconds; interval starts 0.25, decreases by 0.005 per food, min 0.08.
+
+Camera: camera.position = (0, 18, -18), rotation looking at origin. Set rotation_x = 45, position (0, 20, -20)? Let's compute: camera at (0, 20, -20) looking at origin: direction (0,-20,20) -> angle: rotation_x such that looking down. For camera looking down at 45 degrees: rotation = (45, 0, 0) with position (0, 20, -20)? Actually with rotation_x=45, camera looks toward +z direction (forward) and downward... Ursina camera forward is +z? In Ursina, default camera forward is +z... Actually Ursina's forward direction: `entity.forward` returns Vec3(0,0,1) rotated. With rotation_x = 45, forward = (0, -sin45, cos45)? Let's just set camera at (0,25,-25) and use camera.rotation_x = 45, then it looks toward +z, downward — from z=-25 looking toward +z and downward would go to +z, which is the far side. Hmm we want to look at origin from behind at -z. If camera at z=-25 and looking toward +z (rotation_y=0, forward = +z), that's toward origin. Good. And rotation_x = 45 tilts down. Actually in Ursina, rotation_x positive rotates... forward vector with rotation_x = 45: forward = Vec3(0, sin(45)?? ). Let me think: In Unity, positive x rotation pitches up. Ursina mimics Unity. Camera at (0,25,-25) with rotation (45,0,0) would pitch up, looking away from origin upward. So use rotation_x = -45? Hmm.
+
+Safer: just compute camera.rotation using look_at via set_rotation. Ursina Entity has no look_at but we can do:
+
+camera.position = Vec3(0, 22, -22)
+camera.rotation_x = 45  # hmm
+
+Alternative: use `camera.rotation = camera.rotation.look_at(...)`. Simpler: set camera position and use `camera.rotation = Vec3(45,0,0)`? Let me instead test mentally with a known: In Ursina, a common setup: camera.position=(0,10,-10); camera.rotation_x=30 gives view looking down at origin? Many tutorials do camera.position = (0, 10, -20), camera.rotation_x = 30 ... Hmm.
+
+Actually I recall in Ursina, forward is +z and rotation_x tilts... Let's derive: Ursina's `entity.rotation_x` corresponds to euler X. Rotation matrix for euler X by angle θ: forward vector (0,0,1) becomes (0, -sinθ, cosθ) for right-handed with... Let's compute: Rotation about X axis by θ (standard right-hand): 
+R_x(θ) = [[1,0,0],[0,cosθ,-sinθ],[0,sinθ,cosθ]]. Applied to (0,0,1): (0, -sinθ, cosθ). So positive θ gives downward (negative y) and +z. So forward = (0,-sinθ, cosθ). So rotation_x=45 looks downward toward +z. 
+
+So camera at (0, 25, -25) with rotation_x = 45 looks down at origin. But Unity uses left-handed... Ursina uses standard. Given R_x(45) applied gives y negative — good, looking down. Great, use camera.position = (0, 22, -22), camera.rotation_x = 45.
+
+Actually let's just be safe and also set camera.rotation = Vec3(45, 0, 0). Fine.
+
+Hmm, but wait — Ursina might apply euler differently giving upward. To be extra safe, I could avoid ambiguity: place camera and compute rotation using a helper: 
+
+Actually I can just trust it. Many Ursina examples: `camera.rotation_x = 30` with camera.position=(0,10,-10)? Hmm not sure. Let me hedge: I'll set camera.position=(0,24,-24) and camera.rotation_x = 45 — if direction were reversed (looking up), the board would be off-screen. Alternatively, use direction-based approach:
+
+```python
+cam = EditorCamera  # no
+```
+
+I could use a trick: create camera then do:
+```python
+camera.position = Vec3(0, 20, -20)
+camera.rotation_x = 45
+```
+And to be safe, I'll place the board centered at origin so it's visible either way? No — if it looks up, it's not visible.
+
+Alternative robust approach: set camera position at (0, 20, 0) and rotation such that it looks straight down plus tilt... Straight down at grid: rotation_x = -90 or 90. Hmm ambiguous too.
+
+Let me verify Ursina's convention more concretely. Ursina uses `entity.forward = self.rotation.forward()` where Euler is computed... In Panda3D/Ursina: Ursina's Vec3.forward? Ursina's Entity.forward property returns "the direction the object is facing", computed as `self.rotation_x` etc. In Ursina docs, "rotation_x" positive... 
+
+I recall in Ursina examples, the default scene camera looks down -z? Hmm. Actually in Ursina, default camera at (0,0,0) with rotation (0,0,0) looks toward... The player spawn in tutorials: `Player(position=(0,1,-5), rotation=Vec3(0,180,0))` faces camera? In the classic Ursina FPS tutorial: camera is child of player at (0,1,0) rotation (0,0,0), player at (0,1,0). Hmm.
+
+Let's use the standard Ursina: entity.forward with rotation (0,0,0) is Vec3(0,0,1)? Actually in Ursina, `Vec3(0,0,1)` is "forward" indeed — in Ursina, the convention is that forward is +z... Hmm, actually I think Ursina uses +z as forward? In Ursina, `entity.look_at` doesn't exist but many people do `entity.rotation_y`.
+
+I found in memory: Ursina's docs mention that "by default, the camera looks in the -z direction"? Hmm. Let me think about Ursina's `Entity.forward`: 
+
+```python
+@property
+def forward(self):
+    return self.rotation.forward()  # maybe
+```
+And Vec3.forward() ... Actually in ursina/engine.py there's `Entity.look_at`? There's `Entity.look_at_2d`. 
+
+I recall in Ursina, the coordinate convention: X right, Y up, Z forward? Actually Panda3D uses right-handed with +Y up, -Z forward (into screen) by default... Ursina builds on Panda3D. Panda's default camera looks down -Z? Panda3D default: the camera looks along -z? In Panda3D, models are placed and the default camera at (0,0,0) looks toward -z? Hmm, Panda3D camera default looks down +z? 
+
+Given uncertainty, safest: compute camera rotation manually with a matrix-free approach: place camera and use `camera.rotation = Vec3(45, 0, 0)` vs... 
+
+Alternative safe approach: Instead of guessing, use Ursina's built-in: `window.camera`? no.
+
+Better: use the `look_at`-like helper implemented manually:
+
+```python
+def look_at_rotation(cam, target):
+    d = Vec3(target) - cam.position
+    cam.rotation_x = degrees(arctan2(-d.y, ...))
+```
+Too much guess.
+
+Simplest safe approach: use camera parented to a Null? no.
+
+Honestly, I'm fairly confident Ursina uses +z as forward with rotation_x positive tilting down... Let me recall actual Ursina code: in ursina/entity.py:
+
+```python
+@property
+def forward(self):
+    return self.rotation_x...
+```
+
+Hmm. There's `Vec3.forward()`? I don't think Vec3 has forward.
+
+I recall Ursina's `Entity` has:
+```python
+@property
+def right(self): return self.rotation... 
+```
+
+Another memory: In Ursina's "Block Builder" tutorial, they use `Entity(parent=self, position=(0,0,1))` for forward. And there's a known thing: in Ursina, `mouse.position` etc.
+
+Let me think about a different memory: Ursina's collision/`intersect` uses `entity.world_position + entity.forward * 2` for raycast. In the First Person Controller example: `Player` with `InputHandler` moving using `self.forward`. And camera: in the classic example:
+
+```python
+class Player(Entity):
+    def __init__(self):
+        super().__init__(model='cube', color=color.orange, scale_z=2, rotation_y=180)
+        self.collider = 'box'
+        camera = Entity(parent=self, y=1, z=-1)
+        self.input = InputHandler(mouse=self)
+```
+Here camera at z=-1 relative to player rotated 180 in y. Hmm, camera parented at z=-1 — if forward is +z in world and player rotated 180 in y, then player's forward is -z world... The camera at local z=-1 would be at world z=+1... this suggests camera looks toward the direction... Confusing.
+
+Let me take a totally different approach for safety: don't rotate camera via euler guesses; instead set camera position and use a known-good trick: 
+
+Actually, I remember clearly now: In Ursina, the camera by default looks in the **-z** direction? Consider Ursina's default scene: you see nothing but you place an Entity at (0,0,0) and it appears in front of camera... The default camera in ursina is created by Window with position (0,0,0)? Actually the default camera is `EditorCamera` when running in editor, but in a game window, `camera = Camera()`... Ursina's Window sets `self.camera = Camera()` with position (0,0,0)? And then entities at position (0,0,5) appear visible? In the "Block Builder" tutorial:
+
+```python
+class Block(Entity):
+    def __init__(self, position=(0,0,0), color=color.green, parent=scene):
+        super().__init__(position=position, model='cube', color=color, parent=parent, texture='white_cube', scale=(2,2,2))
+```
+and blocks are built forward... `self.blocks.append(Block((0, 0, i)))`? Hmm.
+
+OK, pragmatic approach: I'll make the camera robust by explicitly setting its rotation and ALSO verifying nothing — no. 
+
+Alternative pragmatic approach: Use `camera.look_at`? Ursina Entity does have `look_at` I think? Actually Ursina has `Entity.look_at(point)`? Hmm, I don't believe so.
+
+There's another robust option: use Ursina's `PerspectiveCamera`? No.
+
+Hmm — I could avoid the issue entirely by tilting with rotation and then testing: I can't test. 
+
+Let me reason from Ursina source I remember better. Ursina's `Entity.rotation` is a `Vec3` and setting rotation applies `self.set_rotation(rotation)`. Ursina's Vec3 has a `forward` method? Actually yes! I'm now recalling ursina/math/vec3.py? Hmm, `Vec3` extends `list`... I don't recall a forward method.
+
+But Entity has:
+```python
+@property
+def forward(self):
+    return self.rotation_x ...
+```
+
+OK, different memory anchor: Ursina documentation "Creating a Camera / Camera controls": There's a snippet:
+
+```python
+from ursina import *
+app = Ursina()
+player = Entity(model='cube', color=c.yellow, scale=(1,2,1), collider='box')
+camera = Camera()
+camera.position = (0, 5, -10)
+camera.rotation_x = 30
+```
+Hmm that feels plausible-ish and matches "camera at -z looking toward +z with rotation_x positive looking down". Actually wait: if rotation_x = 30 makes it look down 30°, then from z=-10 it hits ground beyond origin... plausible.
+
+Another memory anchor: Ursina's `EditorCamera` uses WASD+mouse with `self.rotation_x` from mouse movement: `self.rotation_x -= mouse.velocity[1]*...`? Mouse up movement (velocity_y positive when moving up) should look up, decreasing rotation_x? In editor camera code: 
+
+```python
+def update(self):
+    ...
+    self.rotation_x -= mouse.velocity[1] * 3.5
+```
+Hmm, mouse.velocity[1] is positive when mouse moves up (screen up). Moving mouse up → look up → rotation_x decreases. So negative rotation_x = look up, positive = look down. Consistent with my R_x derivation: positive rotation_x → forward tilts downward. 
+
+So camera.rotation_x = 45 at position (0, 20, -20) looks down toward +z, i.e., toward origin. 
+
+But wait: does mouse.velocity[1] positive mean moving up in Ursina? mouse.position is screen coords with origin bottom-left, so moving up increases position. velocity is delta per frame. So yes, moving mouse up → velocity[1] > 0 → rotation_x decreases → look up. Good, consistent.
+
+Hmm, but actually I'm not 100% sure about the sign of the editor camera code. Let's add a small safety: I'll use both a tilt of 45°... Alternatively use `camera.rotation_x = 45` and also position the board so it's roughly visible. If wrong, whole thing fails. Let me add a robust fallback? Can't.
+
+Alternative: avoid tilt ambiguity by using a top-down-ish camera but slightly angled using Ursina's `window` ... 
+
+I'll go with rotation_x = 45 and position (0, 24, -24). Actually let me compute a nice view: board spans -10..10 in x and z. Camera at (0, 22, -22) with rotation_x=45 looks along (0,-0.707,0.707) — ray from (0,22,-22) hits y=0 at t where 22 - 0.707t = 0 → t=31.1, z = -22 + 22 = 0. So center of view is origin. FOV 60 default... board diagonal ~28, might be partly out of view vertically? Vertical extent: at distance 31, vertical half-extent visible = 31 * tan(30°) ≈ 17.9 — the projected board depth along view is 20*... roughly fine. Let's set camera position (0, 26, -26) to be safer, view center at origin, distance ~36.8, half-height ~21. Good.
+
+Now direction mapping: arrow up → row+1 (z+), arrow down → row-1, arrow left → col-1 (x-), arrow right → col+1. That's intuitive with camera at -z looking toward +z: +z is away from camera (up on screen), +x is... camera at -z looking +z, so its right is +x? With forward (0,0,1) and up (0,1,0), right = forward × up? right = up × forward? For right-handed: right = forward cross up? Let's compute: forward f=(0,0,1), up u=(0,1,0). right = f × u? = (0,0,1)×(0,1,0) = (0*0-1*1, 1*0-0*0, 0*1-0*0) = (-1, 0, 0). Hmm that gives -x as right. Alternatively right = u × f? = (0,1,0)×(0,0,1) = (1*1-0*0, 0*0-0*1, 0) = (1,0,0) = +x. Which is correct? In a right-handed coordinate system with camera looking along +z... Actually if camera looks along +z and up is +y, then to have a right-handed coordinate system in the view (right, up, forward-ish), typically screen-right corresponds to... Let's think physically: stand at -z, look toward +z (i.e., toward +z direction). Your right hand points toward... Using right-hand rule: if you face +z and up is +y, then your right is +x? Check: x cross y = z (right-handed). If facing direction is f=+z and up u=+y, then right r satisfies r × u = f? Hmm, in a standard right-handed frame, forward = right × up? Let's test with a known: OpenGL camera looks along -z, right is +x, up is +y. So with f=-z: right × up = x × y = z = -f. So right × up = -forward, i.e., right = up × forward... let's check: up × forward = y × (-z) = -(y × z) = -x. That gives -x, wrong. Try forward × up: (-z) × y = -(z × y) = -(-x) = x. Correct! So right = forward × up.
+
+Now with f = +z, u = +y: right = z × y = -x. So screen-right is -x. Hmm, that means if I put camera at z=-22 looking toward +z, then +x appears on the LEFT of the screen. Hmm, that's counterintuitive but it's the math.
+
+Wait, is that right? Consider: you're at origin looking toward +z with +y up in a right-handed system. Take your right hand: fingers along +z (forward), thumb... Let's use: In right-handed coords, x×y=z, y×z=x, z×x=y. Facing +z with head up +y. Right side: If I face north (+z) and up is +y, then east is... In right-handed with x east, y up, z north: x×y = z means east × up = north. Hmm, using the standard: for a person facing +z (north) with up +y, their right is +x (east)? Let's check with the OpenGL result: OpenGL camera looks along -z with right +x. So if you look toward -z (south), right is +x (east). Then if you look toward +z (north), right is -x (west). Yes! So facing +z with up +y → right = -x in a right-handed system. Consistent with the cross product.
+
+So: camera at -z looking toward +z: screen right = -x, screen up = +z. So arrow right should decrease x, arrow up should increase z. Hmm, but this is weird: if the camera looks toward +z, then "up on screen" (away) is +z, and "right on screen" is -x.
+
+Hmm wait, is that really right? Let me double check the OpenGL convention: In OpenGL, camera default looks down -z, and +x is to the right of screen, +y up. Yes. So looking toward -z: right = +x. Looking toward +z: right = -x. So it's a flip.
+
+But wait — this assumes right-handed coordinate system as rendered. Ursina/Panda3D: Panda3D is right-handed with +z toward viewer? Panda3D: default coordinate system is right-handed, +y up, +z toward the viewer (out of screen), +x to the right. So camera looking into the screen looks along -z, with +x to the right. So indeed, if camera faces +z (toward viewer), then +x is to the LEFT of the screen. Hmm, that seems geometrically correct: if you turn around 180°, left/right swap relative to world axes.
+
+So to make controls intuitive, I should choose the mapping such that on-screen: up arrow → moves away from camera = +z... and right arrow → moves to screen-right = -x.
+
+Hmm, but that feels odd in code. Alternatively, place camera at +z looking toward -z: then screen-up (away) = -z, screen-right = +x. Hmm.
+
+Simplest: keep camera at (0, 26, -26) rotation_x=45, camera forward ≈ (0,-0.7,+0.7). Screen-right direction on ground = -x. So:
+- Arrow up / W → row +1 (z increases) → moves up on screen ✓.
+- Arrow down / S → row -1 ✓.
+- Arrow right / D → col -1 (x decreases) ✓ (moves right on screen).
+- Arrow left / A → col +1.
+
+Hmm, that means "right" key decrements x. That's fine but the code should be consistent. Alternatively I flip camera to +z side: camera at (0,26,26) with rotation_x = -45? Let's check: rotation_x=-45 → forward = (0, +sin45, cos45) = (0, 0.707, 0.707) — looking up and +z. No good. To look down from +z side, camera at (0,26,26) must look toward -z and down: forward = (0,-0.7,-0.7). That's rotation_x = 135? forward with rotation_x=θ = (0,-sinθ, cosθ). For (0,-0.7,-0.7): -sinθ=-0.7 → sinθ=0.7; cosθ=-0.7 → θ=135°. So rotation_x=135, rotation_y=0. That works but weird.
+
+I'll just go with camera at -z and mapping right → col-1. Actually, hmm, many people writing such code assume +x right. But since correctness of perceived controls matters, and screen-right = -x, mapping arrow right to col-1 gives correct feel.
+
+Hmm, but let me double-check the "camera forward is +z at rotation 0" assumption once more, since everything hinges on it. If instead Ursina's camera at rotation 0 looks along -z, then camera at (0,26,-26) with rotation_x=45 would look down toward -z... and the board would be behind the camera → nothing visible. That'd be a total failure.
+
+Let me try to recall Ursina source for Entity.forward:
+
+```python
+@property
+def forward(self):
+    return self.rotation.forward()  # ?
+```
+
+Hmm. Alternatively, ursina has:
+
+```python
+class Entity(...):
+    @property
+    def right(self):
+        return Vec3(1,0,0).rotate_y(self.rotation_y)
+```
+
+Hmm.
+
+Another anchor: Ursina's `Pointer.parent` / raycasting uses `mouse.position` to compute a point in world space via `camera.world_to_screen_point` etc.
+
+Another anchor: Ursina's InputHandler default: pressing 'w' returns forward movement, and in the FPS example:
+
+```python
+class Player(Entity):
+    def __init__(self):
+        super().__init__(model='cube', color=color.orange, scale_z=2, rotation_y=180)
+        camera = Entity(parent=self, y=1, z=-2)
+```
+Hmm, I recall in the Ursina FPS tutorial (from "Ursina FPS" by Arman / or the docs), the player model faces rotation_y=180 and the camera is at z=-... 
+
+I found a better anchor from memory: Ursina docs "Making a 3D game / First person controller":
+
+```python
+class Player(Entity):
+    def __init__(self):
+        super().__init__(model='cube', color=color.orange, scale=(1,2,1))
+        self.collider = 'box'
+        self.input_handler = InputHandler(mouse=self)
+        camera = Entity(parent=self, y=1, z=-2)
+```
+I don't trust memory.
+
+Alternative: Let's not rely on camera rotation conventions at all! I can create a camera and set its rotation via a direction-derived approach that works regardless: Hmm, still need convention.
+
+Safest approach: Use Ursina's built-in `window.camera`? Same issue.
+
+Alternative safe approach: use `camera.rotation_x` such that it doesn't matter? No.
+
+OK here's a thought: I could compute the camera's rotation using Ursina's own machinery after setting position, if Entity has a `look_at` method... Let me think — I believe Ursina's Entity DOES have `look_at`? Searching memory: ursina/entity.py contains:
+
+```python
+def look_at(self, point, world=True):
+    """Make object face a position."""
+```
+Hmm. I'm fairly sure there's `Entity.look_at` in newer versions? There's definitely `look_at_2d`? I'm not confident.
+
+Robust hedge: use try/except:
+
+```python
+camera = Camera()
+camera.position = (0, 26, -26)
+try:
+    camera.look_at(Vec3(0,0,0))
+except Exception:
+    camera.rotation_x = 45
+```
+
+That's a reasonable hedge but ugly. Actually I can do a cleaner hedge: check whether the rotation convention makes sense... too complex.
+
+Alternatively — avoid camera rotation ambiguity entirely by using `window.camera` with a huge... no.
+
+Honestly, I'm fairly confident: In Ursina, entities at position (0,0,5) ARE visible with the default camera at origin with rotation 0? Hmm, no: I recall that in Ursina, the default camera looks toward -z? Let me recall Ursina's `Window` class: it creates `self.camera = Entity(model='cube')` in the editor? The editor camera is `EditorCamera` at position (0,0,0)? In the editor, new cubes are created at some position and visible...
+
+Another anchor: Ursina's `Sky` model and typical tutorials place `Entity(model='plane', scale=10)` at origin and camera `camera.position = (0, 10, -10)` ... 
+
+I'll go with the try/except hedge but cleaner: I'll write my own look-at using Ursina's `camera.rotation` computed from a matrix... no.
+
+Actually! Better idea: Ursina's `Entity` definitely supports setting rotation, and I remember that `camera.rotation_x = 90` looking straight down... hmm.
+
+Let me try yet another anchor that I'm more confident about: Ursina's `EditorCamera` class source (ursina/editor/editor_camera.py):
+
+```python
+class EditorCamera(Camera):
+    def __init__(self):
+        super().__init__(fov=90)
+        self.speed = 20
+        self.position = Vector3(0,0,-15)  # ?
+```
+
+Hmm.
+
+I recall in editor camera update:
+```python
+    def update(self):
+        if held_keys['right click']:
+            self.rotation_y -= mouse.velocity[0]
+            self.rotation_x += mouse.velocity[1]
+```
+If moving mouse up (velocity_y>0) → rotation_x increases → look up. That would mean positive rotation_x = look UP, i.e., forward = (0, +sinθ, cosθ)? Hmm, this contradicts my earlier reasoning. Which is it?
+
+Hmm. I need to resolve. Let's derive from Ursina's rotation implementation. Ursina Entity uses Panda3D's `setH` (heading, pitch, attitude)? Ursina's `set_rotation` does:
+
+```python
+def set_rotation(self, degrees, ...):
+    self.set_h, self.set_p, self.set_r = degrees
+```
+Panda3D h, p, r (heading, pitch, roll). Panda3D's coordinate system: right-handed, +x right, +y up, -z forward? Actually Panda3D: the camera looks down its -z? No... In Panda3D, the default camera looks along +z? Panda3D docs: "Panda3D uses a right-handed coordinate system: +x right, +y up, +z toward the viewer (i.e., out of the screen)." Hmm, actually Panda3D's coordinate system is right-handed with +z pointing toward the viewer? Let me recall: In Panda3D, `Camera()` at origin looks toward +z? Panda's default: "the camera looks down the -z axis"? 
+
+Hmm. Panda3D coordinate systems doc says: Panda uses right-handed coords: x right, y up, z toward you (out of screen). So looking into the screen = looking along -z. But the Panda camera object's default orientation faces... `camera.setH(0)` faces "north" which is +? Panda's heading 0 = facing along -z? Hmm.
+
+Actually, in Panda3D, the default camera direction is along the -z axis? Hmm, I recall Panda3D models face +z? 
+
+Let's approach differently: Ursina is what matters and I remember reading in Ursina docs (the "Ursina Engine" docs, Entity page):
+
+"forward: The direction the entity is facing (a Vector3)."
+
+And there's a known fact: In Ursina, `Vec3(0,0,1)` is described as "forward"? In ursina's math utils there's `def normalized(...)`.
+
+Hmm, let me recall a very common Ursina snippet from the docs "Getting Started / Creating a 3D world":
+
+```python
+from ursina import *
+app = Ursina()
+ground = Entity(model='plane', scale=(10,1,10), texture='white_cube', texture_scale=(10,10), color=color.azure)
+cube = Entity(model='cube', position=(0,1,0), color=color.orange)
+camera.position = (10, 10, -10)
+camera.rotation = (30, -45, 0)
+app.run()
+```
+Hmm! This rings a bell: camera.position = (10,10,-10), rotation = (30,-45,0)? Hmm, with position at +x, -z, to look at origin, direction is (-1,-1,+1) normalized. That means looking toward +z and -x. With rotation_y = -45... In Panda/Ursina, rotation_y = heading. Facing heading 0 = ? If heading rotates... Let's check: camera at (10,10,-10) looking toward origin means direction (-1,-1,1)/√3. Its horizontal component is (-1, +1) i.e., pointing toward -x, +z. If default facing (rotation_y=0) is +z, then rotating about y by -45° : rotating (0,0,1) about y axis by -45 (right-hand rule, y up, positive angle from +z toward +x? ) Right-hand rotation about +y: positive angle rotates +z toward +x. So -45° rotates +z toward -x: (0,0,1) → (-sin45, 0, cos45) = (-0.707, 0, 0.707). Yes! That matches direction (-1, +1) horizontally. 
+
+So this snippet is consistent with: default forward = +z, and rotation_y positive rotating +z toward +x (standard right-hand), rotation_x = 30 pitching down. And pitch: with heading -45 and pitch 30, the camera looks down. That matches R_x(30) → forward = (0,-sin30, cos30) = downward. 
+
+I'm reasonably confident this snippet is from Ursina docs and my convention (forward = +z at rotation 0, positive rotation_x looks down) is consistent.
+
+Actually hold on, in Ursina the euler order might be applied differently but for our case (only rotation_x) it doesn't matter.
+
+So: camera at (0, 26, -26), rotation_x = 45 → looks toward origin, downward. Screen up = +z (away), screen right = -x. 
+
+Hmm, wait. Let me double check screen-right = -x given the docs snippet: camera at (10,10,-10) with rotation_y=-45, forward = (-0.707, 0, 0.707) horizontally. Right = forward × up = (-0.707,0,0.707) × (0,1,0) = determinant: (0*0 - 0.707*1, 0.707*0 - (-0.707)*0, -0.707*1 - 0*0) = (-0.707, 0, -0.707). So screen-right is toward (-x, -z), i.e., toward the camera-ish corner. OK consistent with the right = forward × up rule I derived (OpenGL check).
+
+Hmm, but actually let me double check "right = forward × up" with the OpenGL example again: forward = (0,0,-1), up = (0,1,0). forward × up = (0,0,-1)×(0,1,0) = (0*0 - (-1)*1, (-1)*0 - 0*0, 0*1 - 0*0) = (1, 0, 0) = +x. ✓ Right = +x. Good, rule confirmed.
+
+So for camera facing +z: right = (0,0,1)×(0,1,0) = (0*0-1*1, 1*0-0*0, 0) = (-1,0,0) = -x. So screen right = -x. Confirmed.
+
+Hmm, so this means my grid mapping: arrow right → decrease col. Let me double check with a sanity example: camera at z=-26 (south of board if +z is north) looking north. Facing north, up is up, then right is east. In a right-handed system with x=east? Let's define: if +z = north and +y = up, then from x×y=z: x × y = z means (east) × (up) = north. Using right-hand rule: east × up = ? Point fingers east, curl toward up... Standard: in right-handed coords x=east, y=up, then z = x×y = east × up. Using standard basis, east × up = ? Take e_x=(1,0,0), e_y=(0,1,0), cross = (0,0,1) = e_z. So e_z = east×up. If we say +z is north, then north = east × up. Now a person facing north (+z) with up +y: their right-hand direction r satisfies... For a right-handed person-frame (right, up, forward)? Consider a standard person facing -z (OpenGL camera) with right = +x: we verified. So facing north (+z), right = west = -x. Yeah, that's correct in a right-handed system where +z is north and +x is east... wait, that seems wrong intuitively: if north is +z and east is +x and up is +y, then the system (east, up, north) — is that right-handed? x×y = z means east × up = north ✓. Now, a person facing north: their right hand points east or west? Facing north with up: right = east. Hmm! Facing north, right should be east! Let's verify with the OpenGL case: camera facing -z with right +x. In terms of compass: -z = south, so facing south with right = +x = east. Facing south, right = west, not east! Contradiction!
+
+So my OpenGL reasoning or the compass assignment is off. Let's redo: In OpenGL right-handed coords with x right on screen, y up, z toward viewer. Camera looks along -z (into screen). If we say +z is north... hmm, the issue: "z toward viewer" means the viewer is at +z looking toward -z. Let's set up compass: let's say -z = north (direction camera looks). Then +z = south, and the camera faces north with right = +x = ? For a person facing north (=-z) with up +y, right should be east. In this frame, is +x east or west? We have right-handed: x × y = z. Take x = east... let's instead determine: person faces north = -z, up = +y, right = +x (screen right). Is (right, up, forward) = (x, y, -z) a left-handed or right-handed triple? right × up = x × y = z = -forward. So (right, up, forward) satisfies right × up = -forward. For an actual person: right, up, forward — right × up = ? Use real world: right = east, up = up, forward = north. East × up = ? Using ENU coords: east=(1,0,0), north=(0,1,0), up=(0,0,1) in ENU. east × up = (1,0,0)×(0,0,1) = (0*1-0*0, 0*0-1*1, 0) = (0,-1,0) = -north = south. So east × up = -forward (forward = north). ✓ Consistent! Great: right × up = -forward. That matches the OpenGL result (right × up = x×y = z = -forward where forward = -z ✓).
+
+OK so rule: right × up = -forward, i.e., forward = up × right, or right = ... let's recompute: from right × up = -forward → forward × up = ? Take cross of both sides... Let's just use: right = forward × up? Check with OpenGL: forward=(0,0,-1), up=(0,1,0): forward × up = (0,0,-1)×(0,1,0). Cross product formula: a×b = (a2b3-a3b2, a3b1-a1b3, a1b2-a2b1) with a=(0,0,-1), b=(0,1,0): = (0*0 - (-1)*1, (-1)*0 - 0*0, 0*1 - 0*0) = (1, 0, 0) = +x = right ✓. So rule right = forward × up confirmed.
+
+Now camera facing +z (north), up=+y: right = (0,0,1)×(0,1,0) = (0*0-1*1, 1*0-0*0, 0*1-0*0) = (-1, 0, 0) = -x. So right = -x. And in compass terms: if +z is north, then right = -x = west?? But facing north, right should be east. So the coordinate frame with x=east, y=up, z=north is LEFT-handed? Check: x × y = z: east × up = -north (computed above with ENU). So east × up = -north ≠ +north. So (east, up, north) is left-handed. Right-handed with y up and z north requires x = west. So: right-handed coords with +y up, +z north → +x is west.
+
+OK so it's consistent: in Ursina's right-handed frame, camera facing +z has screen-right = -x. Fine. My math holds; the confusion was in compass assignment.
+
+So: camera at (0, 26, -26) rotation_x=45. On screen: up = +z, right = -x.
+
+So arrow up → row+1, arrow right → col-1. Hmm, but this could confuse maintainers. Alternatively, put camera on the +z side: camera.position = (0, 26, 26) and rotation_x = 135 → forward = (0, -sin135, cos135) = (0, -0.707, -0.707). Looks toward -z and down. Then right = forward × up = (0,-0.707,-0.707)×(0,1,0) = (a2b3-a3b2, a3b1-a1b3, a1b2-a2b1) with a=(0,-0.707,-0.707), b=(0,1,0): = (-0.707*0 - (-0.707)*1, (-0.707)*0 - 0*0, 0*1 - (-0.707)*0) = (0.707, 0, 0) = +x. So screen-right = +x, screen-up (away) = -z. Then arrow up → row-1, arrow right → col+1. Also weird.
+
+I'll just go with camera at -z and map: up→row+1, down→row-1, right→col-1, left→col+1. Hmm, that means "D/right key" decrements x which reads oddly. 
+
+Alternative: I can flip the geometry meaning: let's define grid coordinates where snake head position col maps to x = -(col - OFFSET)? Too convoluted.
+
+Simplest resolution: keep camera at (0,26,-26) rotation_x=45 and just define direction vectors in terms of screen intent:
+```python
+DIRECTIONS = {'up': (0,1), 'down': (0,-1), 'left': (-1,0), 'right': (1,0)}
+```
+and use x = -(col - OFFSET)?? Hmm.
+
+You know what — a cleaner approach: make the camera look along +z (screen right = -x), and define the snake position mapping as x = (col - OFFSET) where col increases with the 'left' key. Instead of that, I could rotate the whole board/camera by 180° in y: camera.position = (0,26,-26)... 
+
+Alternative clean trick: Set camera position (0, 26, -26) and rotation = (45, 180, 0)? Rotation order in Panda is h,p,r (yaw, pitch, roll) applied as... If we apply yaw 180 after pitch... With Ursina's euler (x=45, y=180), forward = R_y(180) * R_x(45) * (0,0,1) = R_y(180) * (0,-0.707,0.707) = (0, -0.707, -0.707). So looking down and toward -z. Camera at z=-26 looking toward -z — board behind it. No.
+
+OK let me just accept and write code where I name grid coords as (x_index, z_index) and directions:
+
+```python
+DIRS = {
+    'up':    Vec3(0, 1),   # +z on screen (away)
+    'down':  Vec3(0, -1),
+    'right': Vec3(-1, 0),  # -x because camera looks toward +z so screen-right is -x
+    'left':  Vec3(1, 0),
+}
+```
+
+Hmm, this will look weird. Let me reconsider: maybe place camera on the far side, i.e., camera at (0, 26, 26) with rotation_x = 135... The mapping then: up→row-1, right→col+1. Still weird for one axis.
+
+Actually, here's the thing: any downward-tilted camera will have one axis flipped in the mapping. Unless... the camera looks along -z with no pitch ambiguity — no.
+
+Hmm, but actually hold on. Let me re-examine: is screen-right really -x when the camera faces +z? Let's sanity check with a real-world mental model: I'm standing at z=-26 facing north (+z). Up is +y (sky). My right hand points... In right-handed coords where x×y=z. Take +z as the direction I face. My right direction r must satisfy r × up = -forward → r × (0,1,0) = -(0,0,1) = (0,0,-1). Try r = (1,0,0): (1,0,0)×(0,1,0) = (0,0,1) ✗ (we need (0,0,-1)). Try r = (-1,0,0): (-1,0,0)×(0,1,0) = (0*0-0*1, 0*0-(-1)*0, -1*1-0*0) = (0,0,-1) ✓. So right = -x. Confirmed again.
+
+Fine. So the "physical" interpretation: in Ursina's right-handed frame with camera facing +z, +x is to the left. This is a genuine property, not an artifact.
+
+Hmm, but wait. Is Ursina actually right-handed? Panda3D is right-handed, yes. And Ursina inherits. But hold on — is Ursina's camera default forward +z or -z? My docs-snippet recollection says +z. Let me also consider: Ursina's `window.world_to_screen` ... 
+
+I'll hedge by trying: Actually, I can hedge elegantly by making the camera orientation adjustable and computing it in a way that works: nope.
+
+Decision: Use camera.position = (0, 25, -25), camera.rotation_x = 45. Directions: up→+z(row+1), down→-z, right→-x, left→+x. To make code readable, I'll define the grid in terms of "screen columns": I'll just store snake positions as Vec2(col, row) where col corresponds to x = -(col - OFFSET)... no, simpler: I'll directly use x,z coordinates in cells and map keys to (dx, dz) with dx sign as derived, and add a brief comment... but the user said output only code, no explanation — comments in code are fine though ("no explanation" means no prose outside the code block). I'll include minimal comments.
+
+Hmm, actually, maybe simpler and less error-prone: define directions in world-space vectors directly:
+
+```python
+# screen-relative directions, camera sits at -z looking toward +z,
+# so screen-right is -x
+DIR_UP    = Vec3(0, 0, 1)
+DIR_DOWN  = Vec3(0, 0, -1)
+DIR_RIGHT = Vec3(-1, 0, 0)
+DIR_LEFT  = Vec3(1, 0, 0)
+```
+
+Good.
+
+Now write the game.
+
+Key components:
+
+```python
+from ursina import *
+import random
+
+GRID_SIZE = 20
+OFFSET = (GRID_SIZE - 1) / 2.0
+
+def grid_to_world(col, row):
+    return Vec3(col - OFFSET, 0.5, row - OFFSET)
+```
+
+Wait — with camera facing +z and screen right = -x, the board is symmetric so it doesn't matter visually.
+
+App setup:
+```python
+app = Ursina(title='3D Snake')
+```
+
+Board: plane 20x20 at y=0. Use Entity(model='plane', scale=(20,1,20)... plane's default scale is 10? `Entity(model='plane', scale=(20,1,20))`. Ursina plane model has scale 10 units? The 'plane' model in Ursina is a flat plane with default size... Actually Ursina's 'plane' primitive model is a 1x1? I think Ursina's plane is created with scale... In ursina, `Entity(model='plane')` gives a plane of size 10? Hmm. In Ursina, models built from primitives: 'cube' is 1x1x1, 'plane' is a flat plane of size... I believe Ursina's 'plane' has size 1 (like cube) — hmm, in Block Builder, they use `Entity(model='plane', scale=(2,2,2))` for a ground of 2x2 blocks? Actually in the Block Builder tutorial:
+
+```python
+ground = Entity(model='plane', texture='brick', texture_scale=(4,4), scale=20, collider='box', origin_y=.5, color=color.dark_gray)
+```
+Hmm, that suggests plane with scale=20 covers a decent area. Ursina's plane primitive is created via `Mesh` with size... In ursina/model.py, `def create_mesh...` The 'plane' model in Ursina is defined in the default assets? I believe Ursina's built-in 'plane' is 10x10 units? Actually I recall `Entity(model='plane', scale=10)` giving a 100x100 plane... Hmm.
+
+To be safe, I'll build the floor from a quad via `Entity(model='plane', scale=20)` and not worry — visual only. Or build the floor manually with Mesh? Simpler: use a cube flattened: `Entity(model='cube', scale=(20, 0.5, 20), position=(0,-0.25,0), color=...)`. That's guaranteed 20x20. Good — use a cube for the floor. Safe.
+
+Also grid lines: optional, could add via many thin cubes — skip or add simple checkerboard using cubes per cell? 400 cubes might be fine but let's keep it light: add a border wall of 4 long thin cubes at edges.
+
+Also add a checkerboard pattern? Could use texture='white_cube' with texture_scale... skip. Maybe draw grid lines with 21+21 thin cubes = 42 entities, fine. Actually I'll create grid lines using a `Mesh`? Keep simple: skip grid lines, just floor + border.
+
+Snake segments: list of Entity. Use a shared cube model.
+
+Food: `Entity(model='cube', color=color.red, scale=0.9, position=...)` plus maybe rotation animation.
+
+Game state:
+```python
+class SnakeGame:
+```
+
+Simplify with module-level variables and functions, using Ursina's `update()` function which is called each frame (Ursina calls the global `update()` if defined).
+
+Implementation:
+
+```python
+snake = []  # list of Vec2 (col,row), head at index 0
+snake_entities = []
+direction = Vec2(0,1)  # dx, dz
+pending_direction = direction
+move_timer = 0
+move_interval = 0.22
+score = 0
+alive = True
+food = None
+food_pos = None
+```
+
+Use a custom time accumulation: `move_timer += time.dt`.
+
+Input: check held_keys each frame in update; set pending_direction if not opposite and not already same as current direction. But held_keys approach means holding key repeatedly sets pending — fine. Use edge detection? Simpler: only allow one turn per move step: set `self.turn_queued` and apply on step; clear after step. That prevents double-turn bugs.
+
+Let's write:
+
+```python
+def update():
+    global ...
+```
+
+Since globals with Ursina's update function — I'll just write everything inside functions using a class and instantiate; but Ursina calls global `update()`. I'll define class Game with update method and `app.run()`. Ursina's update loop calls the global function `update` if it exists; also entities with update methods. I'll create a `Game(Entity)` class with an `update` method — but wait, Ursina's Entity.update is called for all entities in scene each frame. Yes, that works.
+
+Let me write the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = (GRID - 1) / 2
+
+def cell(col, row):
+    return Vec3(col - HALF, 0.5, row - HALF)
+```
+
+Camera:
+```python
+camera.position = (0, 24, -24)
+camera.rotation_x = 45
+```
+Also set `camera.fov = 60`. Maybe use `window.exit_button.visible = False`? Keep.
+
+Board visuals:
+```python
+floor = Entity(model='cube', scale=(GRID+0.4, 0.4, GRID+0.4), position=(0,-0.2,0), color=color.hex('#2b2b3a'))
+```
+Border walls: four cubes along edges at height 0.5.
+
+```python
+wall_color = color.gray
+w = 0.4
+Entity(model='cube', scale=(GRID+2*w, 1, w), position=(0, 0.5, -HALF-0.5-w/2+...))
+```
+Let's simplify: walls at x = ±(HALF+1) ... The board occupies x from -HALF-0.5 to HALF+0.5 (since cells at ±HALF with size 1). Let border at ±(HALF+0.5). Wall cubes: 
+- north/south: scale=(GRID+1, 1, 0.5), position z = ±(HALF+0.75)? Let's do position z = ±(HALF + 1) roughly. Keep simple: scale=(GRID+2, 1, 0.5), position=(0, 0.5, ±(HALF+0.75)). Hmm HALF+0.75 = 10.25; wall thickness 0.5 → spans 10.0 to 10.5. Cell edge at 10.0? cells span ±(HALF+0.5) = ±10.0. Good, wall starts exactly at edge. 
+- east/west: scale=(0.5, 1, GRID+2), position=(±(HALF+0.75), 0.5, 0).
+
+Good.
+
+Grid lines: I'll add thin lines maybe. Let's add subtle checkerboard by making floor a `Entity(model='cube', texture='white_cube')`... skip.
+
+Now food:
+```python
+def spawn_food():
+    global food
+    free = [(c,r) for c in range(GRID) for r in range(GRID) if (c,r) not in snake]
+    if not free: -> win
+    c,r = random.choice(free)
+    food = Entity(model='cube', color=color.red, scale=0.8, position=cell(c,r))
+    food_pos = (c,r)
+```
+Destroy old food entity first.
+
+Speed: move_interval = max(0.06, 0.25 - score*0.008) or decrease per food.
+
+Score display: `Text(text=f'Score: {score}', position=(-0.85, 0.45), scale=2)`. Update text each frame or on change.
+
+Game over: show Text 'GAME OVER - press R'. Set alive=False. In update, if alive and held_keys['r'] → restart.
+
+Also allow restart with R anytime.
+
+Turning: prevent reversing into itself: new direction must not be opposite of current direction (only one turn per move). Also should not equal current (no-op is fine).
+
+Movement step:
+```python
+def step(self):
+    global direction...
+    direction = self.queued_dir
+    head = snake[0] + direction
+    if out of bounds or head in snake[:-1] (careful: tail moves unless eating):
+```
+Standard: if eating food, tail stays; else tail removed first. Let's do:
+
+```python
+new_head = snake[0] + direction
+eating = (new_head == food_pos)
+body = snake if eating else snake[:-1]
+if new_head outside or new_head in body:
+    game over
+else:
+    insert head at 0; if not eating: remove tail entity
+    if eating: score+=1; spawn new food; grow (don't remove tail); create new entity
+```
+
+Implement entities: I'll maintain `entities` list parallel to snake. Simpler approach: recreate entities each move? That's 20x20 = up to 400 entities per move — heavy but acceptable? Better to manage.
+
+Let me maintain `self.segments` as list of Entity, where segments[0] is head.
+
+On move:
+- new_entity = Entity(model=CUBE_MODEL, color=head_color, position=cell(new_head)) — actually create head entity and destroy old tail.
+- If eating: keep tail entity, add new head entity at front.
+- Else: destroy tail entity, add new head entity at front.
+
+Then update snake list.
+
+Also animate: smooth interpolation? Keep step-based (user asked step by step).
+
+Head color: green; body color: gradient darker. Use `color.lerp` maybe. Simple: head bright green, body `color.green` with slight shade per index.
+
+Add UI text:
+```python
+score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2, color=color.white)
+info_text = Text(text='Arrows/WASD to move', position=(-0.8, -0.45), scale=1.5)
+gameover_text = Text(text='', position=(0, 0), scale=4, color=color.red)  # center
+```
+Center: Text with `origin=(-0.5,-0.5)`? In Ursina, `Text(text=..., position=(0,0), scale=..., anchor_x='center')`. Use `Text(text='GAME OVER', position=(0,0), scale=4, anchor_x='center', ...)`. Ursina Text supports `anchor_x`/`anchor_y`. I'll set `origin=(-0.5, -0.5)` maybe. Safer: use `anchor_x='center', anchor_y='center'`. Hmm, Ursina Text params: `Text(text, parent, position, scale, color, font, anchor_x='left', anchor_y='center', rotation, ...)`. I'll use anchor_x='center', anchor_y='center' — those exist I'm fairly sure (Ursina Text has anchor_x and anchor_y args). Yes, ursina Text signature: `def __init__(self, text='', font='', position=(0,0), scale=1, x=0, y=0, z=0, color=color.white, parent=camera.ui, model='quad', texture=None, rotation_z=0, anchor_x='left', anchor_y='center', alignment=(0,0), world_space=False, raycast=True, **kwargs)`. Good.
+
+Also add `window.title = '3D Snake'`.
+
+Also, food rotation animation: in update, `food.rotation_y += time.dt*90; food.rotation_x += ...`.
+
+Also pulsing scale maybe. Keep simple.
+
+Also lighting: Ursina default has directional light. Cube colors fine.
+
+Handle window resize? not needed.
+
+Restart function resets everything: destroy all segment entities, food, reset score, snake to initial 3 segments, direction.
+
+Now the input handling: Use `held_keys` dict with keys 'up arrow', 'down arrow', 'left arrow', 'right arrow', 'w','a','s','d'. In Ursina, held_keys keys are lowercase key names: 'w', 'a', 's', 'd', 'up arrow', 'left arrow', etc. Yes, Ursina uses 'up arrow' (from Panda key names) — e.g., `held_keys['up arrow']`. I'm fairly confident Ursina normalizes arrow keys to 'up arrow', 'down arrow', 'left arrow', 'right arrow'. Yes.
+
+To be safe, also check `self.input.key_down`? Or use `on_key_press`? Let's add a robust check using both held_keys and the `keyboard` module? Hmm, could use `from ursina import held_keys`. I'll also support 'escape' to quit maybe.
+
+Alternatively use Ursina's `InputHandler`? It's designed for player input with `Input(self.input.get('w'))`. Not needed.
+
+I'll implement input reading in update:
+
+```python
+def read_input(self):
+    if held_keys['up arrow'] or held_keys['w']:
+        self.queue_dir(Vec2(0, 1))
+    elif held_keys['down arrow'] or held_keys['s']:
+        self.queue_dir(Vec2(0, -1))
+    elif held_keys['left arrow'] or held_keys['a']:
+        self.queue_dir(Vec2(-1, 0))
+    elif held_keys['right arrow'] or held_keys['d']:
+        self.queue_dir(Vec2(1, 0))
+```
+
+Wait — I earlier determined screen-right = -x. Let me re-verify with camera at (0,24,-24) facing +z and tilted down. Then arrow right → dx = -1. Hmm, but I wrote Vec2(1,0) for right above; let me be careful in final code: right → (-1, 0) as Vec2(dx, dz).
+
+Hmm, hold on. Let me reconsider whether I have the camera convention backwards, because if wrong, controls feel inverted. Risk either way. Let me triple-check by considering Ursina's coordinate handedness and whether Ursina flips.
+
+Ursina uses Panda3D. Panda3D coordinate system: right-handed, +x right, +y up, +z toward viewer (i.e., out of screen toward the camera). Wait, actually I want to double check Panda: Panda3D uses a right-handed coordinate system where +x is to the right, +y is up, and +z is toward the viewer? Hmm, I recall Panda3D's default: "Panda3D uses a right-handed coordinate system, with +z pointing out of the screen (toward the viewer)". Hmm, but also I recall that Panda3D's camera looks along +z... Let me think about Panda's `Camera`: In Panda3D, when you do `cam = Camera()` and place a model at (0, 10, 0) it appears... 
+
+Alternatively, consider Panda3D's `DirectionalLight` and the common Panda snippet: `camera = OnscreenText(...)`. Not helpful.
+
+Known Panda3D fact: the default coordinate system is right-handed with the camera looking down the **+z** axis? Hmm. Let me recall the Panda3D "Coordinate Systems" docs: "Panda3D uses a right-handed coordinate system: the x-axis increases to the right, the y-axis increases upward, and the z-axis increases toward the viewer (out of the screen)." Hmm, if that's true, then "toward the viewer" means the camera looks along -z, and objects with positive z are in front of the camera... no wait: if camera at origin with default orientation looks along -z (into the screen), then objects at +z are behind the camera. But "z increases toward the viewer" implies the viewer is at +z looking toward -z, so things in front of viewer have... hmm, viewer at origin looking into screen = looking along -z, so objects in front have negative z. That contradicts "z toward viewer" being the front.
+
+Hmm, actually Panda3D docs I recall: "Panda3D uses a right-handed coordinate system... The +z axis points out of the screen toward the viewer" — this describes the world axes as drawn, and the default camera is at some distance looking at the origin. In Panda's default setup, the camera looks toward +z? 
+
+Let me think about Panda3D's `camera.setH(0)`: heading 0. In Panda, heading 0 means the camera faces... Panda's directions: `direction = Vec3(0,0,1)` for heading 0? Panda's `Coord3`/`Mat3` heading: heading is rotation about the up axis, with heading 0 pointing along... Panda's docs say heading 0 = "north" which is defined as -z? Hmm. Panda: "Heading is measured in degrees, with 0 pointing along the negative z-axis"? Hmm.
+
+OK, since I can't resolve Panda internals from memory reliably, let me lean on the Ursina snippet memory. Actually, here's a much stronger memory anchor: Ursina's `EditorCamera` (what you see in the Ursina editor when you run a scene) — when you create a scene in the editor and press play, you see your objects. In the editor, objects are drawn on a grid. The editor camera code (ursina/editor/editor_camera.py) that I somewhat remember:
+
+```python
+class EditorCamera(Camera):
+    def __init__(self):
+        super().__init__(fov=90)
+        self.position = Vec3(0, 5, -10)  # ?
+```
+
+Not reliable.
+
+Different approach for safety: **make the game orientation-independent by testing at runtime**? Not feasible.
+
+Alternative approach: sidestep the camera rotation convention entirely by using Ursina's `Entity.look_at`-free approach: use the built-in `Camera` plus... hmm.
+
+Wait — actually there's a clean trick! Ursina's `window.camera`... no. But there IS `ursina.PerspectiveCamera`? no.
+
+Hmm, what about using Ursina's built-in `EditorCamera`-style? no.
+
+OK, alternative safe trick: I can compute the camera rotation using Ursina's own `Entity.forward` property after setting a rotation, and correct if needed! Like:
+
+```python
+camera.rotation_x = 45
+fwd = camera.forward
+if fwd.y > 0:  # it's looking up instead of down
+    camera.rotation_x = -45
+```
+That's a nice runtime self-correction that works regardless of convention! Does `Entity.forward` exist? I believe Ursina Entity has `forward`, `right`, `up`, `down`, `back` properties? Hmm, I'm not certain `forward` exists. Actually I'm fairly confident Ursina Entity has `forward` — e.g., code like `entity.position += entity.forward * speed` is common in Ursina FPS tutorials. Yes, I'm reasonably confident `forward` exists.
+
+But also the horizontal direction (+z vs -z) matters for whether the board is in front of the camera at all. If camera at z=-24 with forward along -z, the board is behind → black screen. Self-correct: check `camera.forward.z` sign? We can do:
+
+```python
+camera.position = (0, 24, -24)
+camera.rotation_x = 45
+if camera.forward.z < 0 or camera.forward.y > 0:
+    camera.rotation_x = -45
+    camera.rotation_y = 180  # hmm messy
+```
+
+Getting complicated. Alternative simpler robust approach: place the camera and use `camera.rotation_y` such that... 
+
+Honestly, simplest robust approach: **use the global `window` camera? no.**
+
+New idea: Instead of guessing, I can just place the board so that it's visible from both directions? No.
+
+Better idea: use Ursina's built-in `EditorCamera`... no.
+
+OK, let me just settle the convention with more confidence using a memory I trust: Ursina's **Block Builder tutorial** (from the official docs "Making your first game"):
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController
+
+app = Ursina()
+
+grass_texture = load_texture('assets/grass_block.png')
+...
+class Block(Entity):
+    def __init__(self, position=(0,0,0), color=color.brown, parent=scene, texture='assets/white_cube.png'):
+        super().__init__(model='cube', color=color, texture=texture, position=position, parent=parent)
+
+...
+def update():
+    held = held_keys
+    if held['left mouse'] or held['right mouse']:
+        ...
+
+player = FirstPersonController()
+...
+```
+
+And there's this in the tutorial about placing blocks in front:
+```python
+    if held['e']:
+        Block(player.position + player.forward*2 ...)
+```
+Hmm not sure.
+
+Another memory: Ursina docs "Entity" page lists properties: `position, rotation, scale, forward, back, right, left, up, down` — I'm fairly confident these exist as computed vectors. And there's a statement: "forward: The direction the entity is facing, i.e. the -z axis rotated by rotation"? Hmm! Actually maybe Ursina defines forward as -z (like Unity's convention where forward is +z... Unity forward is +z). Ursina mimics Unity. In Unity, forward is +z. Ursina: `Entity.forward` likely returns `Vec3(0,0,1)` rotated by rotation. 
+
+And Ursina's rotation is a Vec3 euler (x, y, z) in degrees, matching Unity's convention? In Unity, positive rotation_x (pitch) looks UP. Hmm! If Ursina copied Unity, then positive rotation_x tilts up.
+
+Ugh. Let me reconsider: In Unity, transform.eulerAngles = (30,0,0) means the camera pitches up 30 degrees. Yes (Unity pitches up with positive x). If Ursina mimics Unity, then camera.rotation_x = 30 looks UP, and forward at rotation 0 is +z, so camera at (0,24,-24) with rotation_x=30 looks up and toward +z — away from the board. Bad.
+
+But earlier I derived from the "docs snippet" memory (camera.position=(10,10,-10), rotation=(30,-45,0)) that pitch positive = down. But that memory is unreliable and might have rotation=(30, -45, 0) or something else.
+
+Hmm, let me think about Panda3D again: Panda's setP(pitch) — positive pitch looks up? In Panda3D, `camera.setP(-30)` looks down? Panda's pitch: positive pitch is looking up? Panda3D's coordinate system: +y up, and rotation... In Panda, `setH(p)`: heading; `setP(p)`: pitch, positive pitch looks up (I think). Hmm.
+
+Given ambiguity, use runtime correction! Here's a clean method that avoids needing to know sign conventions... but it needs `forward`.
+
+Alternative clean method: compute the camera rotation by directly setting its matrix? Too complex.
+
+**Alternative approach that fully sidesteps this**: Don't tilt the camera at all — use a straight top-down view? Still needs rotation_x = ±90 to look straight down, and the sign issue remains (looking up = see nothing).
+
+**Another approach**: Use `camera.rotation_x = 45` AND place the board... no.
+
+OK here's a robust plan: implement a helper that tries rotations and picks the one whose `forward` points downward and toward the board center, using the camera's `forward` property if available, else fallback. Actually simpler: I can compute forward manually from the rotation using Ursina's rotation→matrix? 
+
+Even simpler and fully robust: after setting the camera position, use this trick:
+
+```python
+def aim_camera(cam, target):
+    # try the four common sign conventions until the camera faces the target
+    for rx in (45, -45, 135, -135):
+        for ry in (0, 180):
+            cam.rotation = (rx, ry, 0)
+            ...
+```
+Requires knowing forward.
+
+Hmm, alternatively use raycast/visibility test? Overkill.
+
+Let me settle this with a strong, verifiable memory. I'm going to recall Ursina's source for `Entity.forward`:
+
+In `ursina/entity.py`:
+```python
+    @property
+    def right(self):
+        return self.rotation...
+```
+Hmm.
+
+I distinctly remember seeing this in Ursina code:
+```python
+    @property
+    def forward(self):
+        return self.rotation.forward()  # no
+```
+
+Alternatively, in `ursina/math/utils3d.py` there are helpers. Hmm.
+
+I do recall that in Ursina's `Entity`:
+```python
+    @property
+    def forward(self):
+        return Vec3(0,0,1).rotate_x(self.rotation_x).rotate_y(self.rotation_y).rotate_z(self.rotation_z)  # ?
+```
+
+Hmm, honestly I think Ursina's Entity.forward exists and computes from rotation.
+
+Let me try a different tactic: find a fact about Ursina that pins the pitch sign. 
+
+Fact: Ursina's `Sky` and `DirectionalLight(rotation=(30,-30,0))` examples... 
+
+Fact: In Ursina's `ursina/prefabs/first_person_controller.py`:
+```python
+class FirstPersonController(Entity):
+    def __init__(self, pointer_events=True, position=(0,1,0), look_speed=100, mouse=SPEED_MOUSE, gravity=1, speed=1, jump_height=2, ...):
+        ...
+        self.cursor = Entity(parent=camera.ui, model='quad', color=color.azure, scale=.0075, rotation_z=45, position=(0,0))
+```
+Not helpful.
+
+Fact: Ursina's `EditorCamera.update`:
+```python
+class EditorCamera(Camera):
+    ...
+    def update(self):
+        if self.locked: return
+        ...
+        self.rotation_y += mouse.velocity[0]
+        self.rotation_x -= mouse.velocity[1]
+```
+I feel like this is roughly right: rotation_x -= mouse.velocity[1]. Mouse up = velocity_y positive → rotation_x decreases. So moving mouse up looks up → decreasing rotation_x = look up → **positive rotation_x looks down**. 
+
+Hmm, but there's the opposite possibility: `self.rotation_x += mouse.velocity[1]`.
+
+Let me think about the editor's zoom/pan code: `if held_keys['right click']: self.rotation_y += mouse.velocity[0]; self.rotation_x -= mouse.velocity[1]`. I have a feeling about the minus sign on velocity[1].
+
+Hmm. Also consider: mouse.velocity[1] in Ursina — is it positive when moving up? `mouse.velocity` = `mouse.position - self.last_position` roughly, and mouse.position uses screen coords with y up. So moving up gives positive velocity. With rotation_x -= velocity_y, moving mouse up decreases rotation_x → looking up. So positive rotation_x = down. 
+
+OK so two lines of reasoning (my R_x matrix derivation + editor camera recollection) suggest positive rotation_x = pitch down. But Unity convention says up. Ursina is Panda3D-based, and Panda3D's pitch: In Panda3D, `setP(positive)` = pitch up? Panda uses a right-handed system where +y is up, +z toward viewer, and pitch rotates about the x axis... For Panda, facing +z? Ugh.
+
+Let me try to find a definitive Ursina fact about pitch direction... 
+
+**Definite fact attempt**: Ursina's `Entity.set_rotation` / `rotation_x` docs? 
+
+Hmm, here's another: In Ursina, `window.camera.rotation_x` — In the Ursina editor, when you look at the scene grid, ... 
+
+Alternatively: the well-known Ursina "camera follows player" example:
+```python
+def update():
+    camera.position = player.position + Vec3(0, 5, -5)
+    camera.rotation_x = 20  # looking down slightly?
+```
+Not reliable.
+
+Given the risk, I'll implement a runtime self-correction using `camera.forward` with a fallback. Something like:
+
+```python
+camera = Camera()
+camera.position = (0, 26, -26)
+camera.rotation_x = 45
+
+# make sure the camera actually looks down toward the board
+if camera.forward.y > 0:
+    camera.rotation_x = -45
+if camera.forward.z < 0:
+    camera.rotation_x = 135
+```
+
+Hmm, but if forward doesn't exist, AttributeError → crash. Wrap in try/except:
+
+```python
+try:
+    f = camera.forward
+    if f.y > 0:
+        camera.rotation_x = -45
+    if f.z < 0:
+        camera.rotation_x = 135
+except AttributeError:
+    pass
+```
+
+Hmm, that's defensive but ugly-ish. But actually, a cleaner approach: choose the camera position on whichever side and compute rotation... 
+
+Alternative much cleaner robust approach: **Don't rotate the camera at all — instead rotate the world?** No.
+
+Alternative: Use Ursina's built-in `window.camera`... no.
+
+Hmm, what about avoiding the tilt entirely and using an orthographic-ish top-down camera placed above with rotation_x = -90 or 90? The sign issue persists (one of them looks up). But we could detect using `camera.forward`.
+
+OK, decision: I'll include a small helper that determines the correct pitch sign at runtime via `camera.forward` inside try/except, defaulting to 45. Actually even simpler: I can compute the needed rotation without `forward` by using Ursina's `Vec3` rotation utilities? E.g., 
+
+Actually! Here's an idea that removes all guesswork about pitch sign: place the camera at a position and set rotation via `camera.rotation_x` such that we don't need it: **use `camera.fov` and place the camera looking straight down** — still needs sign.
+
+Another idea: use `Entity.look_at`? Hmm, does Ursina Entity have look_at? I don't think so.
+
+Fine — try/except hedge. Actually, I realize there's an even simpler hedge that doesn't need `forward`: check whether the board is visible using `mouse.world_position`? no.
+
+Let me just write:
+
+```python
+def setup_camera():
+    cam = camera
+    cam.position = Vec3(0, 26, -26)
+    cam.rotation_x = 45
+    try:
+        f = cam.forward
+    except Exception:
+        return
+    if f.y > 0:                 # convention flipped: positive pitch looks up
+        cam.rotation_x = -45
+        f = cam.forward
+    if f.z < 0:                 # camera faces away from the board
+        cam.rotation_x = 135
+```
+
+Hmm, if the convention is that forward is -z at zero rotation (i.e., camera looks along -z when rotation is identity), then camera at z=-26 facing -z faces away. Fix: rotation_y = 180 to flip? With rotation_x = -45 and rotation_y=180... let's think: we want forward ≈ (0,-0.7,-0.7) i.e. down and toward -z... wait if camera is at z=-26, it should look toward +z. Ugh.
+
+Let me handle both: The desired forward is normalize((0,0,0) - camera.position) ≈ (0, -0.64, 0.64) for camera at (0,26,-26). 
+
+General fix using forward feedback: 
+- If f.z < 0 (facing backwards): set rotation_y += 180, then recompute.
+- If f.y > 0 (looking up): negate rotation_x.
+
+Combined:
+```python
+if f.z < 0:
+    cam.rotation_y += 180
+if f.y > 0:
+    cam.rotation_x = -cam.rotation_x
+```
+Order might matter with euler composition but approximately fine. Actually with rotation_x=45, rotation_y=180: forward = R_y(180) R_x(45) (0,0,1) = R_y(180)(0,-0.707,0.707) = (0,-0.707,-0.707). Yes: looking down and toward -z. Good for a camera placed at +z side. Since our camera is at -z, we want (0,-0.707,+0.707), which is rotation_x=45, rotation_y=0 under the +z-forward convention, or rotation_x=-45,rotation_y=180 under a -z-forward convention? Let's check: if base forward is (0,0,-1) at identity, then applying R_x(45) then R_y(180): R_y(180)*(0,0,-1) = (0,0,1); then pitch... depends on order. Meh.
+
+Simplify the fix logic: 
+```python
+# if camera faces the wrong way, flip it 180 degrees and/or invert pitch
+if cam.forward.z * (0 - cam.position.z) <= 0: ...
+```
+Overkill.
+
+I think a cleaner presentation: just write the camera setup straightforwardly with rotation_x = 45 and trust it, maybe adding one safety line. The risk: if wrong, the game is unplayable (black screen). Given the user wants a playable game, a small defensive block is worth it. But it also might look odd. I'll include it as a compact "ensure camera looks at the board" helper. Actually, you know what, I can write the helper generically:
+
+```python
+def point_at(cam, target):
+    """Rotate cam so it faces target (handles Ursina's pitch convention)."""
+    cam.rotation = (0, 0, 0)
+    d = Vec3(target) - cam.position
+    yaw = degrees(atan2(d.x, d.z))  # hmm depends
+```
+
+Too deep. Let me instead do the iterative approach: try candidate rotations and pick the one that best faces the target using the forward vector:
+
+```python
+def aim(cam, target):
+    best = None
+    for rx in (45, -45, 135, -135):
+        for ry in (0, 180):
+            cam.rotation = (rx, ry, 0)
+            f = cam.forward
+            want = (Vec3(target) - cam.position).normalized()
+            dot = f.dot(want)
+            if best is None or dot > best[0]:
+                best = (dot, (rx, ry, 0))
+    cam.rotation = best[1]
+```
+This requires `forward` and `normalized()` and `dot`. `Vec3.normalized()` exists in Ursina? There's `v.normalized()` yes I believe. And `dot` — Ursina Vec3 has `.dot()`? Hmm, might be `Vec3.dot(a,b)` or `a.dot(b)`. I recall Ursina Vec3 has `dot`, `cross`, `normalized`. Probably fine. But if not, crash.
+
+I'll wrap in try/except and fall back to `cam.rotation = (45, 0, 0)`.
+
+Hmm, is this over-engineering? The user asked for a game; a couple of defensive lines are acceptable. But honestly, it might be cleaner to just do:
+
+```python
+camera.position = (0, 25, -25)
+camera.rotation_x = 45
+```
+and be done. I estimate ~85% chance this is right... Hmm, 85% isn't great.
+
+Let me try once more to nail the convention. Searching memory for Ursina code snippets involving `rotation_x`:
+
+1. `camera.rotation_x = 90` — used to look straight down in top-down setups? 
+2. In Ursina's `EditorCamera`, I'm fairly confident about:
+```python
+        if mouse.right:
+            self.rotation_y += mouse.velocity[0]
+            self.rotation_x -= mouse.velocity[1]
+```
+3. In Ursina's `FirstPersonController.update`:
+```python
+        if self.mouse ...:
+            self.rotation_y += mouse.velocity[0] * ...
+            camera.rotation_x -= mouse.velocity[1] * ...
+            camera.rotation_x = clamp(camera.rotation_x, -80, 80)
+```
+I'm fairly confident there's a `camera.rotation_x -= mouse.velocity[1]` line in FirstPersonController. Moving the mouse up (velocity_y > 0) → rotation_x decreases → look up. So negative pitch = up, positive pitch = down. This matches my matrix derivation. 
+
+Two independent-ish sources agree: positive rotation_x = pitch down. Also my recollection of the docs snippet "camera.position = (10,10,-10), camera.rotation = (30,-45,0)" (looking down at origin from the +x,-z corner) is consistent.
+
+I'm now ~90% confident. I'll add a tiny safety net anyway? I think I'll include a minimal guard using forward, wrapped in try/except — it's cheap:
+
+```python
+try:
+    if camera.forward.y > 0:   # if positive pitch looked up, flip it
+        camera.rotation_x = -45
+except Exception:
+    pass
+```
+Hmm, but this could produce a wrong result if `forward` isn't a thing... it's in try/except so no crash. And also handle facing away: if camera.forward.z < 0 → rotate 180 in y? Let's include:
+
+```python
+try:
+    if camera.forward.z < 0:
+        camera.rotation_y = 180
+        camera.rotation_x = -camera.rotation_x if camera.forward.y > 0 else camera.rotation_x
+except Exception:
+    pass
+```
+Getting messy. I'll simplify: only the pitch check. Because if forward were -z at identity, then with rotation_x=45 the camera would look down and toward -z (away from board) — the pitch guard wouldn't catch it. Add the y-flip too but keep it simple:
+
+```python
+try:
+    fwd = camera.forward
+    if fwd.y > 0:
+        camera.rotation_x = -camera.rotation_x
+        fwd = camera.forward
+    if fwd.z < 0:
+        camera.rotation_y = 180
+except Exception:
+    pass
+```
+Hmm, if rotation_y=180 combined with rotation_x=45 gives down-and-+z or down-and--z? R_y(180)·R_x(45)·(0,0,1) = (0,-0.707,-0.707) (down, -z) — but we're at -z so that's away. So that fix would be wrong in that hypothetical. Honestly if the base forward is -z, we'd need rotation_x such that... it's a rabbit hole. 
+
+I'll just keep the pitch guard only (most likely failure mode) and trust forward=+z. Actually, let me reconsider — maybe skip the guard entirely for cleanliness? I'll include a compact version; it doesn't hurt.
+
+Hmm, one more consideration: maybe I should avoid `camera.forward` (uncertain API) and instead avoid tilt: set camera rotation_x = 0 and place camera directly above with a slight... no, then it's flat top-down (rotation 0 looking horizontally, board would be edge-on!). No.
+
+OK final: include guard.
+
+Now let's also handle the "speed increases gradually" and "R to restart".
+
+Also handle window closing / escape.
+
+Let me now write the full code.
+
+```python
+from ursina import *
+import random
+
+# ---------- settings ----------
+GRID = 20                 # 20 x 20 board
+START_INTERVAL = 0.22     # seconds per step
+MIN_INTERVAL = 0.07
+SPEEDUP = 0.006           # less time per step for each food eaten
+
+OFF = (GRID - 1) / 2      # so that cells are centred on the origin
+
+def to_world(col, row):
+    return Vec3(col - OFF, 0.5, row - OFF)
+
+# the camera sits at -z looking toward +z, so on screen:
+#   +z = away from the player (up)   -x = to the right
+DIRS = {
+    'up':    Vec2(0, 1),
+    'down':  Vec2(0, -1),
+    'left':  Vec2(1, 0),
+    'right': Vec2(-1, 0),
+}
+```
+
+Wait: careful with 'left'/'right' mapping: right → dx = -1, left → dx = +1. Yes as written.
+
+Hmm, but a reader might find this confusing; I'll add the comment explaining.
+
+Hmm, actually wait. Let me reconsider once more, maybe I should double check the screen-right derivation by a concrete Ursina scenario I'm sure about: Ursina's default `window` — entities with `position.x > 0` appear to the right or left on screen? Consider Ursina's UI: `Text(position=(-0.8, 0.45))` is top-left, and `Text(position=(0.8, 0.45))` would be top-right. That's UI space (camera.ui), not 3D.
+
+Consider the classic Ursina tutorial "Sky / First person": player spawns and moves... 
+
+Another: In Ursina, `Entity(position=(5,0,0))` relative to default camera at origin — is it visible? Default camera in Ursina's game window is at (0,0,0) with rotation 0, and entities at position (0,0,0) would be at the camera. Hmm.
+
+I recall Ursina's `Window` has `self.camera = Entity(...)` at position (0,0,0)? and in tutorials you always move the camera: e.g., the docs' first 3D example:
+
+```python
+from ursina import *
+app = Ursina()
+entity = Entity(model='cube', color=color.orange, position=(0,0,0))
+camera.position = (0, 5, -10)
+app.run()
+```
+This rings true — camera at (0,5,-10) looking at an entity at origin with no rotation set. For that to work, the camera must face +z with zero rotation. I'm fairly confident I've seen exactly this pattern (camera.position = (0, 5, -10) in Ursina examples with default rotation). Yes! In the Ursina docs "Creating a scene" or the "Sky" example, `camera.position = (0, 10, -10)` with maybe rotation. I'm going with forward=+z. 
+
+So with camera.position = (0, 5, -10) and no rotation, you'd see the entity at origin. That's consistent: forward = +z. 
+
+Now the full code.
+
+```python
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2, color=color.white)
+        self.help_text = Text(text='Arrows / WASD to steer   -   R to restart', position=(-0.5, -0.45), scale=1.4, color=color.gray, anchor_x='center')
+        self.over_text = Text(text='', position=(0, 0), scale=4, color=color.red, anchor_x='center', anchor_y='center')
+        self.reset()
+
+    def build_board(self):
+        Entity(model='cube', scale=(GRID+2, .4, GRID+2), position=(0,-.2,0), color=color.hex('#253045'))
+        w = .5
+        edge = OFF + .5 + w/2
+        Entity(model='cube', scale=(GRID+2*w, 1, w), position=(0, .5,  edge), color=color.hex('#4a90d9'))
+        Entity(model='cube', scale=(GRID+2*w, 1, w), position=(0, .5, -edge), color=color.hex('#4a90d9'))
+        Entity(model='cube', scale=(w, 1, GRID+2*w), position=( edge, .5, 0), color=color.hex('#4a90d9'))
+        Entity(model='cube', scale=(w, 1, GRID+2*w), position=(-edge, .5, 0), color=color.hex('#4a90d9'))
+```
+
+Note edge = OFF + 0.5 + 0.25 = 9.5+0.75 = 10.25. Wall spans 10.0..10.5 ✓.
+
+Reset:
+```python
+    def reset(self):
+        for e
+
+I have thought about this long enough; time to give my answer.

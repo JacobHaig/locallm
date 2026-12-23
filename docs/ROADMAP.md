@@ -89,8 +89,8 @@ Every step runs under the no-SSD rule, on the newest versions. It waits by itsel
 | Order | Step | Why | State |
 |---:|---|---|---|
 | 1 | `daily`: Basalt v0.10.0 against main 807657b, three alternating starts each | the default's figures on three starts; is main (51 commits newer than the last one tested) faster? | **done**: main +2% writing, same reading (B-361); `daily` averages 638 / 565 |
-| 1b | `margin`: `daily` with a smaller RAM copy of the experts | it leaves other programs only ~1.3–1.8 GB before Basalt refuses requests (B-360) | running |
-| 1c | `think`: 20 games with reasoning on, thinking saved | the pack thinks to the limit in 15 of 58 games (B-362) | queued |
+| 1b | `margin`: `daily` with a smaller RAM copy of the experts | it leaves other programs only ~1.3–1.8 GB before Basalt refuses requests (B-360) | **done**: 1.6 GiB more left free at the same reading speed (B-364); `fulllen` checks ~245K-token prompts before it goes into `daily` |
+| 1c | `think`: 20 games with reasoning on, thinking saved | the pack thinks to the limit in 15 of 58 games (B-362) | **done**: 4 of 20; second-guessing, not a loop (B-363) |
 | 2 | `recall`: 60 records copied back from ~135K tokens, 10 runs, both versions | the user's prompt size; never tested on this pack (B-355) | queued |
 | 3 | `loops`: the 3D game 40 times, both versions | main looped in 1 of 40 on NVFP4 (B-351) | queued |
 | 4 | `million`: the same pack at 1M context | can long prompts stay off the SSD too, so `million-ssd` can go? | queued |

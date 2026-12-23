@@ -1,0 +1,1062 @@
+We need a single-file Ursina 3D Snake game.
+
+Design: grid 20x20, cells spaced 1 unit. Snake body as cubes. Camera looking down at an angle — use a camera entity with rotation.
+
+Movement: step-by-step with a timer based on speed. Speed increases with score.
+
+Direction: arrow keys and WASD. Snake moves on grid; can't reverse.
+
+Food: random free cell, spawns a cube (food).
+
+Game over on wall or self collision; R to restart; score shown on screen.
+
+Let's write it.
+
+Key considerations in Ursina:
+- `from ursina import *`
+- Window size, title.
+- Camera: `Camera(position=(0, 20, -15), rotation=(25, 0, 0))` looking down at angle. Actually camera looks along +z by default in Unity. Let's set camera at (0, 18, -14) with rotation (30, 0, 0) — pitch up 30 degrees. Hmm. In Ursina, default camera is at (0,0,-10) looking towards +z with rotation (0,0,0)? Actually Ursina camera default rotation is (0,0,0) and looks in +z direction? Ursina's camera looks down +z? Let me recall: In Ursina, `Camera()` default position (0,0,-10)... Actually in Ursina, camera default is `Camera(position=(0, 0, -10))` and forward is +z. Yes, Ursina's camera forward direction is +z (Unity's forward is +z in Ursina convention... Unity's actual forward is +z). So rotation x = 30 pitches up. To look down we need negative pitch. If camera is above and to the -z side looking at origin, we need pitch down... Let's just compute: camera at (0, 15, -15), to look at origin, direction is (0, -15, 15) normalized, pitch = atan2(15, 15) => -45 degrees. So rotation=(45? ) Hmm: positive x rotation pitches up (rotates forward vector towards +y). To pitch down we need rotation.x = -45. Wait, rotation of +45 about x-axis rotates the forward vector from +z towards +y (up). So to look down, use negative rotation.x. So camera rotation=(-45, 0, 0)? Hmm, actually in Ursina examples, camera pitch down uses `rotation=(-45,0,0)`? Let me think: Many Ursina examples: `camera = Camera(position=(0, 10, -10), rotation=(45,0,0))` — hmm. Let's verify with the rotation matrix. Rotation about x by angle θ: y' = y cosθ - z sinθ, z' = y sinθ + z cosθ. Forward vector initially (0,0,1). After rotation by θ: (0, -sinθ, cosθ). So for θ=+45, forward = (0, -0.707, 0.707) — that's looking down and forward. Hmm, so positive x rotation looks DOWN? Let's double check with standard Unity: rotation of the object; rotating an object by positive x makes it pitch... In Unity, Transform.rotation.x positive rotates around x axis such that the top tips backward... Actually, with forward +z and up +y, rotating about x axis by positive angle using right-hand rule: point thumb along +x, fingers curl from +y to +z. So +y rotates toward +z, and +z rotates toward -y. So the forward vector (0,0,1) rotates toward (0,-1,0)? At 90°, forward becomes (0,-1,0) — looking straight down. Yes so positive x rotation = looking down. Wait but that contradicts... Let's re-derive: rotation matrix about x for angle θ (right-handed, rotating vector v): 
+R_x(θ) = [[1,0,0],[0,cosθ,-sinθ],[0,sinθ,cosθ]].
+Applied to (0,0,1): (0, -sinθ, cosθ). At θ=90°: (0,-1,0). So yes positive pitch looks down. Hmm, but Unity convention: Transform.Rotate(90,0,0) on camera — does it look up or down? Unity: rotating a camera around X axis by positive degrees makes it look... I believe positive X rotation tilts the camera to look up? Let's just test with the matrix math: Unity uses left-handed coordinate system (x right, y up, z forward) but rotations are... Unity's Quaternion.Euler(x,y,z) applies rotations; for camera at rotation (30,0,0), the camera looks slightly upward? Hmm.
+
+Let me think concretely: In Unity, if you have a cube at origin and camera parented with local rotation, rotating camera by +90 around X... Consider the standard: Unity's Transform.forward is +z. Rotating about X axis by θ in Unity's left-handed coordinate system with clockwise-positive convention (Unity rotations are clockwise when looking along the positive axis direction). Looking along +x (from origin toward +x, i.e., x pointing at you? no, you look in the direction of +x). In a left-handed system with y up and z forward, looking along +x direction: y is up, z is... Using left-hand rule (Unity uses left-hand rotations? Actually Unity uses clockwise rotations when viewed from the positive axis looking back toward origin... hmm).
+
+Simplest: just test empirically-known Ursina behavior. I recall Ursina's Blockout/Tower examples: `Camera(rotation=(30, 0, 0), ...)`. Hmm.
+
+Alternative safe approach: use `camera.rotation = (45, 0, 0)`? Risky. Better approach: make camera parented or just use `look_at`. Ursina Entity has `look_at` method. So: `camera = Camera(position=(0, 18, -14)); camera.look_at(Vec3(0,0,0))`. That's robust. Yes, `look_at` exists in Ursina for entities (it's used for camera too? `Entity.look_at` uses rotation = ...). Let me check Ursina's look_at:
+
+```python
+def look_at(self, target, world_factor=1):
+    direction = (target - self.world_position) * world_factor
+    try: self.rotation = direction.rotation_degrees()
+    except: ...
+```
+Hmm, `Vec3.rotation_degrees()` exists in Ursina (returns rotation angles). Actually I recall `Entity.look_at` implemented as:
+
+```python
+def look_at(self, target, world_factor=1):
+    """ Sets the entity's rotation so that it looks at target."""
+    direction = (target - self.world_position).normalized()
+    self.rotation = ...
+```
+
+In ursina/entity.py:
+```python
+def look_at(self, target, world_factor=1):
+    direction = (target - self.world_position) * world_factor
+    try:
+        self.rotation = direction.normalized().rotation_degrees()
+    except:
+        self.rotation = direction.rotation_degrees()
+```
+And `Vec3.rotation_degrees()` exists? There is `Vec3.to_dir()` and... Hmm. I think there's `Vec3.rotation_degrees()`? Not sure. There's `Entity.look_at` in ursina used commonly in examples like `sky.look_at(self)`? Hmm.
+
+Safer: just set rotation manually and verify sign logic. Let me recall a concrete Ursina example: In the "3D game" tutorials, camera is often `Camera(position=(0, 0, -20))` for first-person-ish. For an isometric view: `Camera(position=(0, 15, -15), rotation=(45, 0, 0))`. Hmm, if rotation x=45 gives forward (0,-0.707,0.707) then camera at y=15, z=-15 looking down-forward at 45° would hit... from (0,15,-15) going direction (0,-1,1)/√2: reaches y=0 when t=15*√2, z = -15+15 = 0. So it looks exactly at origin. That's consistent! So rotation.x = 45 (positive) looks DOWN in Ursina. Good — consistent with the matrix math. So positive x pitch = looking down.
+
+Hmm wait, but I want to double-check that Ursina/Unity convention: In Unity Editor, if you set camera Transform rotation X to 45, the camera looks downward? Let me think about a known fact: In Unity, to make a camera look down, you set rotation.x = 90 and it looks straight down at the ground. I believe that's correct: Unity camera rotation (90, 0, 0) → looking straight down. Yes, I'm fairly confident: In Unity, rotating X positive pitches the camera downward (since y-axis rotation is yaw with left/right, and positive X rotation... ). Hmm, actually there's a known thing: Unity `transform.Rotate(90, 0, 0)` makes the object pitch such that its up vector points forward... For an object with forward +z and up +y, rotating +90 about x: up (0,1,0) → (0, cos90, sin90) = (0,0,1) = forward. So the object's "top" now faces forward. And forward becomes (0,-1,0), pointing down. So yes, positive X = looking down. This matches the matrix computation. Good.
+
+So camera rotation = (45, 0, 0)? Wait but the matrix I used assumed right-handed rotation. Unity uses a different sign convention? Unity's Quaternion.Euler uses rotations consistent with... Unity documentation: "Quaternion.Euler(rotX, rotY, rotZ) creates a rotation from eulerAngles x, y, z." Unity rotations follow left-hand rule? Actually Unity uses left-handed coordinate system (X right, Y up, Z forward) and rotations are clockwise positive when looking along the axis from positive toward origin... Hmm. Let's test: Unity's transform.Rotate(Vector3.up, 90) — commonly used to yaw. For camera looking +z, rotating about Y by 90: In left-handed with y up, z forward, x right: rotating +z toward... A known result: `transform.Rotate(0, 90, 0)` turns the camera to the left? or right? I recall that rotating yaw positive turns right (clockwise viewed from above). Hmm.
+
+Let's just verify the X rotation sign differently: Known Unity fact — to make the camera look up, you decrease rotation X (negative X). E.g., a first-person controller with pitch clamp [-90, 90] where positive pitch = looking down. Hmm, in Unity mouse X input typically: `rotationX -= mouseY * sensitivity` — since mouseY increases downward when mouse moves down, and we want looking down... Actually typical FPS code: `float x = Input.GetAxis("Mouse Y"); rotation.x -= x * sensitivity;` Mouse Y axis is negative when moving down. So rotation.x -= (negative) = rotation.x increases when looking down. So looking down = positive rotation.x. Confirms our conclusion. 
+
+So: Camera at position (0, 15, -15) rotation (45, 0, 0) looking at origin-ish. But the board is 20x20 centered where? Let's center the grid at origin: cells from -9.5 to 9.5 with spacing 1. Board size 20 => coordinates from -10 to 10 roughly. Let's define cell position for grid coords (x, y) where x,y in 0..19: world = ((x - 9.5) * spacing, height, (y - 9.5) * spacing) with spacing = 1. Actually let's center: offset = (N-1)/2 = 9.5. So cell 0 at -9.5, cell 19 at +9.5. Good.
+
+Camera should be far enough to see whole board: board spans 20 units. With camera at (0, 15, -15) and fov 60, might be too close. Let's compute: The far edge of the board is at z=+9.5, y=0. Distance from camera (0,15,-15) to point (0, 0, 9.5): (0, -15, 24.5), length ~28.7. Field of view 60 vertical. Half-height at distance ~28.7*cos... eh, simpler: just place camera higher and farther: position (0, 22, -22), rotation (45,0,0). Distance to far corner (10, 0, 10): vector (10, -22, 32), length ~ 40. Should be fine with fov 60. Also set window size 1280x800 and camera fov maybe 50.
+
+Actually let me be careful: also the window aspect ratio may cause horizontal clipping. Board width 20 units; at distance ~40 with fov 50 vertical: visible height at that distance = 2*40*tan(25°) ≈ 37 units. With aspect 1.6, horizontal ≈ 59. Fine.
+
+Alternatively simpler: use a top-down-ish camera with rotation (55, 0, 0)? Let's use position (0, 20, -20) rotation (45,0,0). The view direction (0,-0.707,0.707) hits y=0 at t where 20 - 0.707t = 0 → t=28.28, z = -20 + 20 = 0. Looks at center. Distance from camera to near corner (0,0,-9.5): vector (0,-20,10.5) length 22.6. Half-height visible at that distance: 22.6 * tan(25°) ≈ 10.5, but the board's near edge is at distance... The near edge projects far down on screen. Hmm, let's compute projection of point (0,0,-10) relative camera: vector (0,-20,10). Angle from camera forward direction (0,-0.707,0.707): cos = (0*0 + (-20)(-0.707) + 10*0.707)/(22.36*1) = (14.14+7.07)/22.36 = 21.21/22.36 = 0.9486 → angle 18.4°. That's within 25° half-fov. Good, visible. Far point (0,0,10): vector (0,-20,30), length 36.06, cos = (14.14 + 21.21)/36.06 = 35.35/36.06 = 0.9803 → angle 11.3°. Good. Corner (10,0,10): vector (10,-20,30), length = sqrt(100+400+900)=37.4, forward component = 14.14+21.21=35.35, cos = 0.945, angle 19°. Within 25°. Good. So camera at (0,20,-20), rotation (45,0,0), fov 60 (default is 60? Ursina Camera fov default 60? Actually default fov is 60 in Ursina? I think `Camera(fov=60)` default is 60). Fine.
+
+Let's set window size (1200, 800).
+
+Now the game logic:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+SPACING = 1.0
+OFFSET = (GRID - 1) / 2  # 9.5
+START_SPEED = 6.0  # steps per second? or interval
+MIN_INTERVAL = 0.07
+
+def cell_to_world(cx, cy, y=0):
+    return Vec3((cx - OFFSET) * SPACING, y, (cy - OFFSET) * SPACING)
+```
+
+Entities:
+- Board plane: `Plane(scale=(GRID, GRID))` rotated 90 on x, at origin, color gray. Actually Plane is in xz plane already? In Ursina, `Plane` is a cube squashed; `Plane()` default is on the xz plane (scaled (10, 1, 10))? Ursina's Plane model is a flat quad on the XZ plane. Yes, `Plane()` gives a horizontal plane. So `Plane(scale=(GRID, GRID), position=(0,0,0))` works. Add grid lines maybe. Keep simple: board plane with texture? Just color.
+
+- Walls: 4 cubes around the edges as borders (visual). Optional but nice.
+
+- Snake: list of Entities (cubes), head distinct color. Each segment cube with scale 0.9.
+
+- Food: cube, maybe rotating/bobbing.
+
+Game class:
+
+```python
+class Snake(Entity):
+    def __init__(self):
+        super().__init__()
+        ...
+```
+
+Simpler: write a Game class holding state, using `invoke` for the step timer or `update()` with accumulated time.
+
+Implementation with update and time accumulator:
+
+```python
+class Game:
+    def __init__(self):
+        self.setup()
+    def setup(self):
+        self.snake = []  # list of (x,y) grid coords, head first
+        ...
+```
+
+Let me write it carefully.
+
+```python
+from ursina import *
+import random
+
+GRID_SIZE = 20
+CELL = 1.0
+HALF = (GRID_SIZE - 1) / 2.0
+START_INTERVAL = 0.22   # seconds per step
+MIN_INTERVAL = 0.07
+SPEEDUP = 0.985  # multiply interval on each food eaten? or subtract
+
+def grid_pos(pos):
+    return Vec3((pos[0] - HALF) * CELL, 0, (pos[1] - HALF) * CELL)
+```
+
+Entities:
+
+```python
+app = Ursina()
+window.title = '3D Snake'
+window.size = (1200, 800)
+window.borderless = False
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+EditorCamera... no.
+
+camera = Camera(position=(0, 20, -20), rotation=(45, 0, 0))
+```
+
+Hmm, but Ursina's Camera default position is (0,0,-10)? We override.
+
+Lighting: add a directional light so cubes are shaded. Ursina default has ambient light I think (the default shader uses some lighting). Add `DirectionalLight(direction=(0.3, -1, 0.3), intensity=...)`? Ursina has `DirectionalLight` entity. Let's include for nicer visuals: `light = DirectionalLight(rotation=(50, -30, 0))`? DirectionalLight in Ursina: `DirectionalLight(intensity=1, rotation=(50,-30,0))`. Hmm, might be fine. Keep simple but add it—risk of API mismatch. I'd rather use basic: cubes with color and a light. Ursina's default shader does support lighting; without a light the objects appear flat-colored (which is fine). I'll add a `DirectionalLight` guarded... Actually let's avoid extra risk and skip lights, or include with try/except. I'll just include `DirectionalLight(rotation=(50, -30, 0), color=color.gray, intensity=0.5)`? Hmm — if it fails the game won't run. Let me check Ursina API: `ursina.entity.DirectionalLight` exists in ursina.core? There's `DirectionalLight` in `ursina.entity`: 
+
+```python
+class DirectionalLight(Entity):
+    model = 'sphere'
+    def __init__(self, intensity=1, rotation=(50, -30, 0), **kwargs):
+```
+I'm fairly confident DirectionalLight exists in Ursina (used in tutorials). But the risk... I could wrap in try/except to be safe. Let's do:
+
+```python
+try:
+    DirectionalLight(rotation=(50, -30, 0), intensity=0.5)
+except Exception:
+    pass
+```
+
+Hmm, that's a bit odd for clean code but safe. I'll just include it directly; it's standard. Actually, to minimize risk of a broken deliverable, I'll use try/except. Eh. I think DirectionalLight is definitely in Ursina. I'll include it plainly. Hmm, but also ambient light: Ursina default has ambient light set. Fine.
+
+Let me simplify: skip lights entirely for safety? Cubes with flat colors are fine and visible. Actually default Ursina lighting without any light source makes cubes quite dark/flat. I think Ursina's default scene includes some lighting so colors appear as-is. I'll add a directional light inside try/except. Good compromise.
+
+Now snake movement:
+
+state:
+- `self.snake`: list of tuples head-first.
+- `self.direction`: tuple (dx, dy) — but careful with grid axes: grid x maps to world x, grid y maps to world z. Arrow keys: Up = +y grid (world +z, away from camera, "up" on screen), Down = -y, Left = -x, Right = +x. With camera at -z looking toward +z, world +z goes into the screen (appears "up" on screen), world +x is right? Camera at (0,20,-20) with rotation x=45 only (no yaw), camera's right vector = world +x? Camera forward (0,-0.707,0.707), up vector = rotated (0,1,0) → (0, cos45, sin45) = (0, 0.707, 0.707). Right = forward × up... right vector = (1,0,0) in world since no yaw. Yes, world +x appears to the right on screen. Good.
+
+So Up arrow → grid y +1 (moves away/up on screen), Left → x-1. Good.
+
+Queue of direction changes to avoid multiple turns in one frame: store `self.next_direction` set by key press, applied at step time, with check that it's not the reverse of current direction. Also prevent reversing within queue: use pending queue of length 1.
+
+Input handling:
+
+```python
+def input(key):
+    if key in ('up arrow', 'w'): game.set_direction(0, 1)
+    ...
+    if key == 'r': game.restart()
+```
+
+Ursina key names: 'up arrow', 'down arrow', 'left arrow', 'right arrow', 'w', 'a', 's', 'd', 'r', 'space', 'escape'. Yes.
+
+Also `holder`? Using global `input` function in Ursina works (Ursina calls global `input`).
+
+Speed: interval decreasing. `self.interval = max(MIN_INTERVAL, START_INTERVAL * (0.985 ** score))` or `self.interval -= 0.004` per food. Let's do: on eating, `self.interval = max(MIN_INTERVAL, self.interval - 0.01)`. With START 0.22 → after 15 foods reaches 0.07. Good.
+
+Food spawn: choose random free cell: compute set of occupied cells; pick from all cells not occupied. Use random.choice(list(free)). If no free cells → win (all cells filled) → game over with "You win!".
+
+Score display: `Text(text=f'Score: {score}', position=(-0.85, 0.45), scale=1.5)` — but Text in Ursina is in UI space; parent it to `camera.ui`? Use `Text(parent=camera.ui, ...)`. Good.
+
+Also show "Game Over" text and instructions.
+
+Snake growth: keep list; on eat, don't pop tail.
+
+Body segments: create Entity cube for each segment; simpler to have a pool. I'll just create/remove entities: when eating, add a cube; when moving, reposition existing cubes (each cube's position set to its grid cell). Approach: maintain list of entities `self.segments`; each step, reposition: for i, seg in enumerate(segments): seg.position = grid_pos(snake[i]) with y offset for head maybe.
+
+Actually easier: each segment entity corresponds to snake[i]. On grow, spawn new entity at tail position. On move, reposition all.
+
+Let me also add head eyes? Keep simple; maybe make head a different color and slightly bigger.
+
+Food bobbing animation: in update, rotate food.
+
+Game over: show overlay text, freeze snake. R restarts: destroy all entities, reset.
+
+Also pause with... not required. Maybe add 'p' pause — not required, skip or add. Keep to requirements plus small extras (score, instructions).
+
+Now write code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+HALF = (GRID - 1) * 0.5
+START_INTERVAL = 0.22
+MIN_INTERVAL = 0.07
+SPEED_STEP = 0.008
+BOARD_Y = 0.0
+SEG_Y = 0.5   # cube of scale 1 centered at y=0.5? 
+
+def cell_world(cx, cy, y=SEG_Y):
+    return Vec3((cx - HALF) * CELL, y, (cy - HALF) * CELL)
+```
+
+Use cube scale 0.9, so center y = 0.45 to sit on board? Let's use scale=1 cube with position y=0.5 so bottom touches board. Board plane at y=0. Cube scale 1 fills cell exactly — better scale 0.92 with y=0.46. Let's do: SEG_SCALE = 0.9, and y = SEG_SCALE/2 = 0.45.
+
+Food: cube scale 0.7, y = 0.35, plus bob.
+
+Let me write the Game class:
+
+```python
+class SnakeGame:
+    def __init__(self):
+        self.build_board()
+        self.build_ui()
+        self.reset()
+
+    def build_board(self):
+        # board plane
+        Plane(scale=(GRID*CELL + 1, GRID*CELL + 1), y=0, color=color.azure.lightened? )
+```
+
+Hmm colors: `color.gray`, `color.dark_gray`. Use `color.hex`? Use `color.gray.darkened(0.4)` maybe. Let's use a simple checkerboard: create tiles? That would be 400 entities — could be heavy but ok? 400 cubes is fine actually but might be slow-ish. Instead, use two big planes? Simpler: single plane with color + border walls. Also add grid lines using thin cubes? Let's skip; maybe do a checkerboard with 400 planes... I'd rather do a simple approach: board plane dark green, and grid lines drawn as thin cubes for every 1 unit? That's 21+21=42 thin cubes. Could do but let's keep simpler: plane + walls.
+
+Actually a checkerboard is nice visually and cheap enough (400 tiny entities). Hmm, Ursina with 400 static entities... batching should handle it. But risk of lag. I'll do a modest checkerboard using `Cube` with scale (1,0.01,1)? Let me instead just do plane + border walls + grid lines? I'll skip grid lines, keep board plane and walls. Good enough.
+
+Actually, I can add subtle grid lines cheaply: use Ursina's `Grid`? Not existing. Skip.
+
+Board:
+```python
+self.board = Plane(scale=(GRID*CELL, GRID*CELL), y=0, color=color.hex('#2b3a2b'), texture=None)
+```
+Hmm Plane's `origin_y`? Plane default y=0. Setting y=0 fine. But Plane is single-sided? Might need to be visible from above — it is.
+
+Walls: four cubes:
+```python
+w = 0.5  # wall thickness
+h = 1.0
+border = GRID*CELL/2  # 10
+Cube(position=(0, h/2, -border - w/2), scale=(GRID*CELL + 2*w, h, w), color=color.gray, origin_y=(0,0,0))
+```
+Cube default origin_y=(0,0,0) center; setting origin_y=(0,1,0) makes it sit up. Simpler: use position y = h/2 with default center origin.
+
+Let's write helper:
+```python
+def make_wall(pos, scale, color=color.dark_gray):
+    return Cube(position=pos, scale=scale, color=color)
+```
+
+Walls:
+- left: position=(-border - 0.25, 0.5, 0), scale=(0.5, 1, GRID+1)
+- right: (border + 0.25, 0.5, 0), scale=(0.5,1,GRID+1)
+- top (far): (0, 0.5, border+0.25), scale=(GRID+1, 1, 0.5)
+- bottom (near): (0, 0.5, -border-0.25), scale=(GRID+1,1,0.5)
+
+Wait careful: near wall at z=-10.25 might block view? It's at y up to 1, camera above — fine.
+
+Now UI:
+```python
+self.score_text = Text(text='SCORE: 0', position=(-0.85, 0.45), scale=1.6, color=color.white)
+self.speed_text = Text(text='SPEED: 1.0x', position=(0.55, 0.45)...)
+```
+Position for right side: (0.5, 0.45) with alignment center? Text default origin is left? Text entity origin_x default (0,0)? I think Text has origin_x=(0, 0) default? In Ursina Text, `origin_x = (0, 0)` maybe (left-aligned) and origin_y=(0,0)? Hmm. To be safe use two texts: score at left, and put speed/status also left below. Or use `Text(parent=camera.ui, position=(-0.85, 0.45))` for score and speed at (-0.85, 0.38). Simple.
+
+Game over overlay: `Text(text='GAME OVER', position=(0, 0.05), scale=3, origin=(0,0))`? Text origin — Text entity has origin_x/origin_y? For safety, use `Text(..., position=(-0.5, 0.05), scale=3)` roughly centered. Hmm. Better: set `text.origin = (0,0)`? Text class in ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, ..., scale=1, ..., origin_x=None, origin_y=None, ...):
+        self.origin_x = origin_x if origin_x is not None else (0, 0)  # ?
+```
+I recall Text has `origin_x` and `origin_y` attributes defaulting to None which behave as left/bottom? In many Ursina examples, `Text('Hello', position=(-0.8, 0.45), scale=2)` puts text starting at that point (left aligned). And to center: `Text('...', position=(0,0), origin=(0,0))`. I'm fairly sure `origin=(0,0)` works for Text (Text passes origin to Entity; Entity.origin_x/origin_y default (-0.5? )). Hmm, for Mesh/Text entities origin affects mesh centering. For text, `origin_x=(0,0)` means centered horizontally? In ursina/text.py:
+
+```python
+class Text(Entity):
+    text: str = ''
+    font = None
+    font_size = 12
+    alignment = 'left'
+    ...
+```
+and there's `self.alignment` which can be 'center'. Actually Text has `alignment` parameter? I don't fully recall. There's definitely `Text(origin=(0,0))` used in many examples for centering. Hmm.
+
+Safest: avoid centering concerns; place texts at known left positions with positions in UI coords, and use `Text` with default alignment. For "GAME OVER" I can place it at position (-0.5, 0.1) with scale 3 — approximately centered visually (a 9-char string at scale 3 might be wider than screen...). Let's instead show game over as a big text plus a smaller instruction text placed at left positions. Or use a Panel behind it. Simple approach:
+
+```python
+self.game_over_text = Text(text='', position=(-0.5, 0.05), scale=3, color=color.red, origin=(0,0))
+```
+
+I'll set `origin=(0,0)` — Text supports origin attribute (Entity.origin property sets origin_x and origin_y). For Text, the mesh's pivot... Ursina's Text entity creates a mesh and sets `self.origin = origin` I think. Since origin=(0,0) is commonly used to center text, I'll go with it. Even if it left-aligns, the text will still be readable, just off-center. Low risk.
+
+Alternatively use `Text(text=..., position=(0,0), scale=3, alignment='center')`? Hmm, Text has `alignment` param? I recall `Text(text='hi', alignment='center')`. Let me check memory of ursina/text.py:
+
+```python
+class Text(Entity):
+    """ Used for displaying text on screen. """
+    text = property(...)
+    ...
+    def __init__(self, text='', font=None, font_size=12, color=color.white,
+                 width=None, alignment='left', **kwargs):
+```
+Hmm, I'm not certain. I'll use origin=(0,0) which I'm more confident about, and also alignment default.
+
+Actually, there IS a well-known Ursina pattern: `Text('Score: 0', position=(-0.85, 0.45), scale=2)` and centered text like `Text('GAME OVER', position=(0, 0.05), scale=4, origin=(0,0))`. Hmm... I've also seen `Text(text='...', origin=(0,0), position=(0,0))`. I'll go with origin=(0,0).
+
+Now the step logic:
+
+```python
+    def update(self):  # called from app's update
+        if self.game_over: return
+        self.timer += time.dt
+        if self.timer >= self.interval:
+            self.timer = 0
+            self.step()
+```
+
+Where to call: define global `def update(): game.update()` — Ursina calls global `update()`. Yes.
+
+Step:
+
+```python
+    def step(self):
+        # apply pending direction
+        if self.pending_direction is not None:
+            nd = self.pending_direction
+            if (nd[0] != -self.direction[0] or nd[1] != -self.direction[1]):
+                self.direction = nd
+            self.pending_direction = None
+        head = self.snake[0]
+        new = (head[0] + self.direction[0], head[1] + self.direction[1])
+        # wall collision
+        if not (0 <= new[0] < GRID and 0 <= new[1] < GRID):
+            self.die('hit the wall')
+            return
+        # self collision: note tail moves away unless growing
+        body = self.snake[:-1] if not self.eating_this_step else self.snake
+```
+
+Careful: we determine eating before moving. If new == food cell → grows (so tail stays). Let's compute:
+
+```python
+        grows = (new == self.food_cell)
+        collide_cells = self.snake if grows else self.snake[:-1]
+        if new in collide_cells:
+            self.die('bit itself')
+            return
+        # move
+        self.snake.insert(0, new)
+        if grows:
+            self.score += 1
+            self.speed_up()
+            self.spawn_food()
+        else:
+            self.snake.pop()
+        self.sync_segments()
+```
+
+sync_segments: ensure len(self.segments) == len(self.snake), then reposition.
+
+```python
+    def sync_segments(self):
+        while len(self.segments) < len(self.snake):
+            seg = Cube(scale=(SEG, SEG, SEG), color=color.green, parent=None)
+            self.segments.append(seg)
+        # reposition
+        for i, (seg, cell) in enumerate(zip(self.segments, self.snake)):
+            seg.position = cell_world(*cell)
+            seg.color = color.lime if i == 0 else color.green
+```
+
+Setting color each frame per segment is a bit wasteful but fine (20 segments). Actually just set head color once when created... but head changes index? No — head is always index 0, segments are ordered head→tail, and the entity list matches. So head entity is always self.segments[0]. Just set its color at creation... but on growth we append a new segment at the tail; the head entity stays segments[0]. Good: set colors at creation only. But careful: when the snake grows, we append at the end which is the tail. Fine.
+
+Hmm, but for growth, the new segment should be added at the tail position. Since we insert at head, and pop nothing, the tail cell stays the same and the new segment appears at that cell. Right.
+
+Let's make head slightly bigger/brighter: create head Cube with scale (SEG*1.1) and color lime; body cubes green.
+
+Actually simpler: create all with a factory that takes color and scale.
+
+Let me restructure: `self.segments = [head_entity, ...]`. On reset, create initial snake of length 3 with entities.
+
+Reset:
+```python
+    def reset(self):
+        for e in self.segments: destroy(e)
+        if self.food: destroy(self.food)
+        self.segments = []
+        self.snake = [(10, 10), (9, 10), (8, 10)]  # head at 10, moving +x
+        self.direction = (1, 0)
+        self.pending = None
+        self.score = 0
+        self.interval = START_INTERVAL
+        self.timer = 0
+        self.game_over = False
+        self.spawn_food()
+        self.sync_segments()
+        update texts
+        hide game over text
+```
+
+Careful: initial snake head at (10,10) with body behind at (9,10),(8,10) moving in +x direction. Good.
+
+die(reason): set game_over True, show text with reason, color red.
+
+Food spawn:
+```python
+    def spawn_food(self):
+        occupied = set(self.snake)
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in occupied]
+        if not free:
+            self.win()
+            return
+        cell = random.choice(free)
+        self.food_cell = cell
+        self.food.position = cell_world(*cell, y=FOOD_Y)
+```
+Hmm, `cell_world(*cell, y=...)` — Python allows keyword after *args. Fine.
+
+Food visual: create once in build_board; reuse. Make it a Cube with color red, scale 0.6. Also rotate/bob in update: `self.food.rotation_y += 90*time.dt; self.food.y = FOOD_Y + sin(time.realTime)*0.15`.
+
+Note: cube origin default (0,0,0) center, so position y = 0.3 for scale 0.6.
+
+Also maybe make food look like an apple: red cube is fine.
+
+Now, camera: maybe slightly follow snake? Requirement says camera looking down at an angle — fixed camera is fine.
+
+Also we could add a `Sky`? Skip.
+
+Now input function:
+
+```python
+KEYMAP = {
+    'up arrow': (0, 1), 'w': (0, 1),
+    'down arrow': (0, -1), 's': (0, -1),
+    'left arrow': (-1, 0), 'a': (-1, 0),
+    'right arrow': (1, 0), 'd': (1, 0),
+}
+
+def input(key):
+    if key in KEYMAP:
+        game.turn(KEYMAP[key])
+    elif key == 'r':
+        game.reset()
+    elif key == 'escape':
+        application.quit()
+```
+
+turn(d): if game_over ignore. Set pending; but also prevent reversing relative to the pending/current direction:
+
+```python
+    def turn(self, d):
+        if self.game_over: return
+        last = self.pending if self.pending else self.direction
+        if (d[0] == -last[0] and d[1] == -last[1]):
+            return
+        self.pending = d
+```
+
+Also should ignore if d equals last? Fine.
+
+Also handle: pressing two keys within one step could cause e.g. moving right then turning... handled by pending single slot: it applies one turn per step. Good enough. Actually with a single slot, if user presses Up then Left within one step quickly, pending = Left (overwrites Up), and snake turns left — fine.
+
+Speed display: compute speed multiplier = START_INTERVAL / self.interval.
+
+Also display instructions text: "Arrows / WASD to move — R to restart".
+
+Let me also handle window resize? Not needed.
+
+Also `window.exit_button.visible = False` and `window.fps_counter.enabled = False`.
+
+Also we should handle Ursina's `mouse`? No.
+
+Let me write the final code with a `main` guard.
+
+One concern: `Plane(scale=(GRID, GRID))` — Plane's default scale in Ursina: `Plane()` is a mesh with scale... In Ursina, `Plane(scale=10)` gives a 10x10 plane on the xz plane centered at origin. Its `origin_y`? Setting `y=0` fine. Plane is single-sided facing up (+y). Good, visible from above.
+
+Actually, is Ursina's Plane facing up or along +z? `Plane` model: "plane" — a quad in XZ plane. In Ursina examples: `Plane(scale=(10,1,10), rotation=(90,0,0))` would be a vertical wall. Default Plane() is horizontal. Yes.
+
+Let's also make the board a bit bigger than grid for a margin: scale=(GRID+2, GRID+2).
+
+Add some decorative floor? Skip.
+
+Lighting: I'll add:
+```python
+try:
+    DirectionalLight(rotation=(50, -30, 0), intensity=0.6, color=color.white)
+except Exception:
+    pass
+```
+Hmm DirectionalLight signature might not accept `color`. Entity accepts color generally? `DirectionalLight(Entity)` — Entity __init__ accepts color and passes to model. Probably fine. But to be safest, only pass rotation and intensity. Actually `DirectionalLight(intensity=1, rotation=(50,-30,0))` — I'm fairly confident.
+
+Hmm, but wait: does adding a DirectionalLight require the shader to support lighting? Ursina's default shader does lighting with directional light. Without one, objects use ambient light only. Fine.
+
+I'll include it plainly (no try/except) — DirectionalLight definitely exists in Ursina. Actually let me double check: In Ursina documentation, there's `DirectionalLight` entity class in ursina/entity.py? I recall seeing in ursina source:
+
+```python
+class DirectionalLight(Entity):
+    model = 'cube'
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.scale = 1
+```
+Hmm. I'm not 100% sure it exists. There's `PointLight`? Ursina has "DirectionalLight" mentioned in docs? I've seen `DirectionalLight(direction=(0.5, -1, 0.5))` in Ursina examples for the blockout tutorial... 
+
+Let me just be safe and skip lights entirely, or wrap in try/except. Wrapping is safe and short. I'll do try/except with a generic except. Actually — simpler and safer: skip lights. Default Ursina rendering will show colors reasonably. Hmm, in my experience, Ursina cubes without lights render with the default lighting where colors appear as base color shaded a bit. It's fine.
+
+I'll include a try/except-wrapped DirectionalLight for nicer visuals. That's acceptable.
+
+Hmm, but "Output only the Python code" — fine, code can include try/except.
+
+Let me now also consider: Text parent=camera.ui. `camera.ui` exists in Ursina (the UI canvas parented to camera). Yes.
+
+Score text update: `self.score_text.text = f'SCORE: {self.score}'`.
+
+Let me also add a "SPEED" text.
+
+Now about performance of `time.dt` — Ursina has `time.dt` (delta time) and `time.realTime`. Yes.
+
+Let me write the code.
+
+```python
+"""3D Snake - Ursina engine (pip install ursina). Run: python snake3d.py"""
+
+from ursina import *
+import random
+
+# ------------------------- settings -------------------------
+GRID = 20                 # 20x20 board
+CELL = 1.0                # world units per cell
+HALF = (GRID - 1) / 2     # centering offset
+SEG_SCALE = 0.9           # size of snake segments
+SEG_Y = SEG_SCALE / 2
+FOOD_SCALE = 0.6
+FOOD_Y = FOOD_SCALE / 2 + 0.05
+START_INTERVAL = 0.22     # seconds per step at the beginning
+MIN_INTERVAL = 0.07       # fastest possible
+SPEED_STEP = 0.008        # how much faster per food
+
+BODY_COLOR = color.rgb(60, 190, 90)
+HEAD_COLOR = color.rgb(140, 255, 150)
+FOOD_COLOR = color.rgb(230, 60, 60)
+
+
+def cell_pos(cx, cy, y=SEG_Y):
+    """Grid coordinates -> world position (board is centred on the origin)."""
+    return Vec3((cx - HALF) * CELL, y, (cy - HALF) * CELL)
+```
+
+Then SnakeGame class.
+
+Let me write out fully:
+
+```python
+class SnakeGame:
+    def __init__(self):
+        self.build_scene()
+        self.build_ui()
+        self.reset()
+
+    # ---------- scene ----------
+    def build_scene(self):
+        size = GRID * CELL
+        Plane(scale=(size + 2, size + 2), y=0, color=color.rgb(45, 60, 45))
+
+        # thin grid lines
+        line_color = color.rgb(70, 95, 70)
+        for i in range(GRID + 1):
+            p = (i - GRID / 2) * CELL
+            Cube(position=(p, 0.01, 0), scale=(0.03, 0.02, size), color=line_color)
+            Cube(position=(0, 0.01, p), scale=(size, 0.02, 0.03), color=line_color)
+```
+
+Wait: grid lines: cell boundaries at x = (i - GRID/2)*CELL for i in 0..GRID, i.e., from -10 to 10. Cell centers at (cx - HALF). Boundary between cells is at HALF - 0.5 offset... Cell cx center = cx - 9.5, spanning cx-10 to cx-9. So boundaries at integers -10..10 → (i - 10) for i in 0..20. Yes with p = (i - GRID/2)*CELL = i-10. Good.
+
+Cube with scale y=0.02 at position y=0.01 — fine (center origin). Slight z-fighting with plane? plane at y=0, lines at y=0.005..0.015. OK.
+
+Walls:
+
+```python
+        w, h = 0.4, 1.2
+        half_edge = size / 2
+        wall_color = color.rgb(120, 130, 140)
+        Cube(position=(-half_edge - w/2, h/2, 0), scale=(w, h, size + 2*w), color=wall_color)
+        Cube(position=(half_edge + w/2, h/2, 0), scale=(w, h, size + 2*w), color=wall_color)
+        Cube(position=(0, h/2, -half_edge - w/2), scale=(size + 2*w, h, w), color=wall_color)
+        Cube(position=(0, h/2, half_edge + w/2), scale=(size + 2*w, h, w), color=wall_color)
+
+        self.food = Cube(scale=FOOD_SCALE, color=FOOD_COLOR)
+```
+
+UI:
+
+```python
+    def build_ui(self):
+        self.score_text = Text(text='SCORE: 0', position=(-0.86, 0.44), scale=1.6, color=color.white, parent=camera.ui)
+        self.speed_text = Text(text='SPEED: 1.00x', position=(-0.86, 0.38), scale=1.1, color=color.gray, parent=camera.ui)
+        self.help_text = Text(text='ARROWS / WASD to move   -   R to restart   -   ESC to quit',
+                              position=(-0.86, -0.46), scale=1.0, color=color.gray, parent=camera.ui)
+        self.overlay = Text(text='', position=(0, 0), origin=(0, 0), scale=4, color=color.red, parent=camera.ui)
+        self.sub_overlay = Text(text='', position=(0, -0.12), origin=(0, 0), scale=1.6, color=color.white, parent=camera.ui)
+```
+
+Hmm, position for help text at (-0.86, -0.46): bottom-left. Fine.
+
+reset():
+
+```python
+    def reset(self):
+        for seg in self.segments:
+            destroy(seg)
+        self.segments = []
+        self.snake = [(10, 10), (9, 10), (8, 10)]
+        self.direction = (1, 0)
+        self.pending = None
+        self.score = 0
+        self.interval = START_INTERVAL
+        self.timer = 0.0
+        self.game_over = False
+        self.spawn_food()
+        self.sync_segments()
+        self.refresh_text()
+        self.overlay.text = ''
+        self.sub_overlay.text = ''
+```
+
+But `self.segments` must exist before reset is called in __init__ — set `self.segments = []` at start of __init__ before reset, or reset handles AttributeError. Let me define in __init__: `self.segments = []` before `self.reset()`.
+
+update:
+
+```python
+    def update(self):
+        # animate food
+        if not self.game_over:
+            self.timer += time.dt
+            if self.timer >= self.interval:
+                self.timer = 0
+                self.step()
+        self.food.rotation_y += 120 * time.dt
+        self.food.y = FOOD_Y + sin(time.realTime * 3) * 0.12
+```
+
+Careful with `sin` from ursina (math.sin imported as `from ursina import *` gives `sin`? Ursina imports `from math import *`? ursina/__init__.py includes `from ursina.ursinamath import *` which includes Vec3, clamp, etc. Does it export sin? ursina.math? Hmm. `from ursina import *` exports things defined in ursina/__init__.py: including `from ursina.ursinamath import *`. ursinamath defines Vec3, clamp, ... I don't think sin/cos are exported. Let me use `import math` and `math.sin`? Or use `time.realTime` and compute sin via `math`. Simpler: `self.food.y = FOOD_Y + math.sin(time.realTime*3)*0.12` with `import math`. Or just use rotation only, avoiding the bob. I'll import math and use math.sin — safe.
+
+Actually Ursina does expose `sin`? There's `ursina.math`? Hmm, I recall `from ursina import *` gives you access to `Vec3`, `clamp`, `lerp`, `sign`, `approach`, and also `mouse`... I'll use `math.sin` to be safe.
+
+step and die as described.
+
+Also add smooth movement? No — "moves step by step". Snapping is fine. Maybe interpolate for smoothness — adds complexity. Keep snapping (classic snake), but I could interpolate segment positions for smoothness. Keep simple.
+
+die:
+
+```python
+    def die(self, reason):
+        self.game_over = True
+        self.overlay.text = 'GAME OVER'
+        self.sub_overlay.text = reason + '   -   press R to restart'
+        for seg in self.segments:
+            seg.color = color.red
+```
+
+Hmm, then head color etc. Fine.
+
+win():
+```python
+    def win(self):
+        self.game_over = True
+        self.overlay.text = 'YOU WIN!'
+        ...
+```
+Note spawn_food calls win when board full — handle: after spawn_food returns None. Let's structure spawn_food to return bool and in step check.
+
+Let me finalize:
+
+```python
+    def spawn_food(self):
+        occupied = set(self.snake)
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in occupied]
+        if not free:
+            self.win()
+            return False
+        cell = random.choice(free)
+        self.food_cell = cell
+        self.food.position = cell_pos(cell[0], cell[1], FOOD_Y)
+        return True
+```
+
+refresh_text:
+```python
+    def refresh_text(self):
+        self.score_text.text = f'SCORE: {self.score}'
+        self.speed_text.text = f'SPEED: {START_INTERVAL / self.interval:.2f}x'
+```
+
+Now app setup:
+
+```python
+app = Ursina()
+window.title = '3D Snake'
+window.size = (1280, 800)
+window.exit_button.visible = False
+window.fps_counter.enabled = False
+
+camera = Camera(position=(0, 20, -20), rotation=(45, 0, 0), fov=60)
+```
+
+Wait: camera.rotation set with x=45 looking down — earlier analysis says positive x pitch = looking down. Let me double check by considering Ursina's default camera: `Camera()` at position (0,0,-10), rotation (0,0,0), and it renders the scene in front. The camera looks in +z direction. Now with rotation x=45, forward becomes (0, -sin45, cos45) per right-handed rotation matrix. But does Ursina/Unity apply the rotation matrix in that convention? Unity's Quaternion.Euler(x,y,z) — the rotation about x-axis by angle θ: For a GameObject, rotation.x = 90 makes its "up" point toward... 
+
+Let me verify with a well-known Unity fact: In Unity, `transform.rotation = Quaternion.Euler(90, 0, 0)` applied to the camera → the camera looks straight down? Consider the Unity manual for Transform.rotation: "The rotation of the transform where q describes rotation in world space or local space." Not helpful.
+
+Another known fact: In Unity, when you rotate an object's Transform around the X axis using positive values, the object pitches forward (nose down) if forward is +Z and up is +Y? Consider a plane model in Unity with forward +Z (nose pointing +Z) and up +Y. Pitching "up" (nose up) would rotate forward toward +Y. Using right-hand rule about +X: fingers curl from +Y to +Z (positive rotation takes +Y toward +Z, and thus +Z toward -Y). Hmm right-hand rule about +X axis: rotate +Y toward +Z. That means forward +Z → -Y (down). So positive X rotation = nose down = camera looks down.
+
+But Unity's rotation is left-handed? Unity's coordinate system is left-handed (X right, Y up, Z forward when viewed from behind). Rotations in Unity follow... Unity documentation says rotations are applied using left-hand rule? Hmm. Unity uses "clockwise" rotations when looking along the positive axis direction... 
+
+Let me test with a concrete well-known Unity snippet: FPS camera controller:
+```csharp
+float x = Input.GetAxis("Mouse X") * mouseSpeed * Time.deltaTime;
+float y = Input.GetAxis("Mouse Y") * mouseSpeed * Time.deltaTime;
+playerRotate -= y * transform.right;
+transform.Rotate(x, 0, 0);
+```
+Mouse Y axis: In Unity Input, "Mouse Y" is positive when the mouse moves... Unity's Mouse Y axis: moving mouse up gives positive? Actually Unity's Input.mouseDelta.y is positive when the mouse moves down (screen coordinates), but Input.GetAxis("Mouse Y") returns positive when mouse moves down too? Hmm, the standard Unity FPS tutorial code:
+
+```csharp
+private void Look() {
+    float yRotation = Input.GetAxis("Mouse Y");
+    float xRotation = Input.GetAxis("Mouse X");
+    m_XRotation += yRotation * mouseLookSpeedX;
+    m_YRotation += xRotation * mouseLookSpeedY;
+    m_XRotation = Mathf.Clamp(m_XRotation, minimumYRotation, maximumYRotation);
+    transform.localRotation = Quaternion.Euler(m_XRotation, m_YRotation, 0);
+}
+```
+Mouse Y positive when moving mouse up → m_XRotation increases → Euler x positive → look up?? That would mean positive X = looking up. Hmm, wait. In Unity, `Input.GetAxis("Mouse Y")` — Unity docs: "Mouse Y axis value ... The value is positive when the mouse moves down"? Hmm, I recall in Unity `Input.mouseScrollDelta.y` positive for scroll up. And mouseDelta: `Input.GetAxis("Mouse Y")` returns positive when mouse moves **down**? Let me think: Unity's Input.GetAxis("Mouse X")/("Mouse Y") return the mouse movement deltas where Y is inverted relative to screen coords... 
+
+I recall many Unity FPS scripts do `transform.Rotate(-y, x, 0)` or clamp X rotation to [-80, 80] and note "moving mouse up looks up". 
+
+Let's find another definitive fact: Unity's Character Motor / first person example: In Unity's Standard Assets First Person Controller, `xRotation -= y * sensitivity;` where y = Input.GetAxis("Mouse Y"). And they comment about clamping xRotation between -70 and 70. So positive mouse Y (mouse up?) → xRotation decreases. If mouse up means positive Mouse Y... Hmm, in Unity, moving the mouse up gives a positive "Mouse Y"? Unity docs for Input.GetAxis: "mouse Y axis value" — I believe moving mouse up yields positive... Actually no! Unity's Input.GetAxis("Mouse Y") returns values where moving the mouse *up* gives negative? Hmm.
+
+Let me settle with the math instead. Unity's Quaternion.Euler(x, y, z) implementation: it's documented that Unity's rotation follows a left-handed... Actually Unity uses left-handed coordinate system for position, and rotations are defined such that positive rotation about an axis is clockwise when viewed from the positive end of that axis looking toward the origin — which is the *left-hand rule* reversed... 
+
+OK, empirically: In Unity, take a camera. Set rotation to (30, 0, 0). What do you see? I'm quite sure the camera looks downward — because in the Unity editor, when you orbit... hmm.
+
+Alternative approach that avoids the issue entirely: don't use rotation; instead compute using `camera.look_at(Vec3(0,0,0))` if available, or parent the camera... Or better: I can set the camera's rotation using a known-safe trick: put the camera in a parent pivot and... no, still rotation.
+
+Best safe approach: Use `look_at`. Let me verify Ursina's Entity.look_at implementation. From ursina/entity.py:
+
+```python
+    def look_at(self, target, world_factor=1):
+        """ Sets the rotation of the entity so that it faces the target."""
+        direction = (target - self.world_position) * world_factor
+        try:
+            self.rotation = direction.rotation_degrees()
+        except AttributeError:
+            ...
+```
+
+Hmm. Does Vec3 have rotation_degrees? In ursina/ursinamath.py, `class Vec3(...)` has methods: `normalized()`, `rotation_degrees()`, `to_dir()`, `limit_length()`, `rotate_y()`, `dot()`, `cross()`, etc. I'm fairly confident `Vec3.rotation_degrees()` exists — it's used for things like `self.rotation = direction.rotation_degrees()`. Actually I recall in ursina, `Entity.look_at`:
+
+```python
+def look_at(self, target, world_factor=1):
+    """ Sets the entity's rotation so that it looks at *target*. """
+    direction = (target - self.world_position) * world_factor
+    try:
+        self.rotation = direction.normalized().rotation_degrees()
+    except:
+        pass
+```
+
+Hmm, I'm reasonably but not fully confident. There's also the fact that `look_at` is documented in Ursina: "entity.look_at(target) — Points the entity towards target." And camera usage in Ursina examples? e.g., in Ursina's "camera" example: `camera.look_at(player)`. Hmm.
+
+Alternatively: use both — set rotation via look_at inside try/except, fallback to fixed rotation values. That's robust:
+
+```python
+try:
+    camera.look_at(Vec3(0, 0, 0))
+except Exception:
+    camera.rotation = (45, 0, 0)
+```
+
+But if look_at's result is wrong-signed we can't detect. Hmm.
+
+Alternative robust approach: use two cameras? No.
+
+Better idea: Use the fact that camera looks along +z with default rotation, and I can just move the camera far up and back and set a rotation. To be safe about pitch sign, I can compute what's needed and also... hmm, we can't verify at runtime easily. Actually we CAN verify: `camera.forward` in Ursina — Entity has `forward` property? Ursina Entity has `forward` property (returns self.rotation.to_dir()? ) Hmm, ursina Entity has properties: `position`, `rotation`, `scale`, and also `forward`, `right`, `up`? I believe Ursina's Entity has `forward` property: 
+
+```python
+@property
+def forward(self):
+    return self.rotation.to_dir()
+```
+Hmm not sure.
+
+Alternative: Determine the direction using `camera.world_forward`? Not available.
+
+OK, simplest robust approach: avoid ambiguity by making the board visible regardless: place camera high above and slightly back, and set rotation x to a small-ish angle. If the pitch sign is opposite of what I expect, the camera would look up at the sky and the scene would be empty — bad.
+
+Alternative: Set the camera's rotation using `camera.rotation = (0,0,0)` and place camera directly above? That's top-down, not "at an angle".
+
+Hmm. Let's reason about Ursina specifically with a known example. Ursina's default scene: you create `Cube()` at origin and it's visible with camera at (0,0,-10) rotation (0,0,0). So camera looks toward +z. Confirmed.
+
+Now, in Ursina's official examples, e.g. "Blockout" tutorial (by Arman?), the camera... I recall Ursina's `camera = Camera(position=(0, 0, -10), rotation=(0,0,0))` mostly.
+
+Another data point: Ursina's docs for `Camera`? Hmm.
+
+Let me think about Unity more rigorously using the rotation matrix Unity uses. Unity's Quaternion.Euler(x, y, z) builds rotation as: Quaternion.AngleAxis(x, Vector3.right) * Quaternion.AngleAxis(y, Vector3.up) * Quaternion.AngleAxis(z, Vector3.forward) — with Unity's Quaternion.AngleAxis(angle, axis) rotating according to... Unity's Quaternion.AngleAxis uses the standard formula: q = Quaternion(axis*sin(angle/2), cos(angle/2)). And Unity's quaternion-to-matrix conversion is the standard right-handed rotation matrix formula. Since the underlying linear algebra is the standard rotation matrix (right-hand rule about the given axis), rotating forward (0,0,1) about the X axis by +θ gives (0, -sinθ, cosθ). 
+
+Wait, careful: standard rotation matrix about X axis:
+R = [[1, 0, 0],
+     [0, cosθ, -sinθ],
+     [0, sinθ, cosθ]]
+Applying to v=(0,0,1): result = (0*1 + ... ) let's compute: R·v = 
+row1: 1*0 + 0*0 + 0*1 = 0
+row2: 0*0 + cosθ*0 + (-sinθ)*1 = -sinθ
+row3: 0*0 + sinθ*0 + cosθ*1 = cosθ
+So (0, -sinθ, cosθ). With θ=+45: (0,-0.707,0.707) → downward. 
+
+Does Unity use this standard formula? Unity's `Quaternion.Euler` produces a quaternion; converting to matrix... Unity's coordinate system is left-handed for position but rotation conventions in Unity are consistent with the right-hand rule? Hmm. In a left-handed coordinate system, the "standard" rotation matrix still rotates as computed, but the interpretation of "clockwise" differs.
+
+Concretely: Unity's `Quaternion.Euler(0, 90, 0)` on an object looking down +z: forward becomes... Using matrix about Y: R_y = [[cosθ, 0, sinθ],[0,1,0],[-sinθ, 0, cosθ]]. Applied to (0,0,1): (sinθ, 0, cosθ) = (1, 0, 0) at 90°. So forward becomes +x (to the right). So positive yaw turns to the right. Is that consistent with Unity? In Unity, `transform.Rotate(0, 90, 0)` — I believe the object turns to the right (clockwise viewed from above with y up)? Hmm, viewed from above (looking down -y), +x is right and +z is toward viewer-bottom... Let's set up: viewing from above, with +x to the right and +z downward on the screen (since we look down the y axis, and Unity is left-handed with z "forward"...). Ugh.
+
+Practical check: In Unity, rotating an object by yaw +90 about Y turns it... Known Unity behavior: `transform.Rotate(Vector3.up * 90)` rotates the object 90 degrees clockwise when viewed from above. And in Unity's left-handed system viewed from above (y up out of the page toward viewer): x right, z ... In left-handed coords (x right, y up, z forward/away), viewing from above (looking down along -y): we see x to the right and z pointing... "up" on the page (away from viewer's screen). Clockwise from +z (up on page) goes to +x (right). So +90 about Y turns forward from +z to +x → clockwise viewed from above. This matches the matrix result (forward → +x). So Unity uses the standard right-hand-rule-style matrix convention here (which in left-handed coordinates corresponds to clockwise-positive). Consistent.
+
+Now for pitch: positive rotation about X. In a left-handed coordinate system (x right, y up, z forward), positive rotation about the X axis is clockwise when viewed from the +x end looking back toward the origin. Looking from +x toward origin: we see y up and z to the... In this left-handed setup, looking along -x direction (from +x side toward origin): y is up, and z points to the left? Let's determine: With x right, y up, z forward (away from viewer facing +z)... hmm, let me use a right-handed mental model with the same numeric rules (the matrix formula doesn't care about handedness for computing vectors). Rotation of +z by +90 about x gives (0,-1,0) = down. So the forward vector rotates downward. Whether that's "clockwise viewed from +x" — the handedness labeling doesn't matter; the numeric result is: positive X rotation tilts forward toward -y (down).
+
+So: camera rotation.x = +45 → looking down at 45°. And this is consistent with the standard rotation matrix Unity uses.
+
+Now, cross-check with the known Unity FPS controller: `m_XRotation -= y * sensitivity` where y = Mouse Y. In Unity, Input.GetAxis("Mouse Y") returns a positive value when the mouse moves **up**? Unity docs: "The Mouse Y axis" ... From experience: In Unity, `Input.GetAxis("Mouse Y")` gives positive values when the mouse moves down? Hmm — many Unity developers note that Mouse Y is inverted compared to what you'd expect: moving mouse up gives negative? Let me recall: `Input.GetAxis("Mouse X")` positive when moving right. For Y, Unity docs say: "mouse Y axis value" and there's a known quirk that it's positive when moving up? 
+
+Actually here's a definitive memory: In Unity, `Input.mouseDelta` = current position minus last position in screen coords (where y increases downward), so mouseDelta.y is positive when moving down. And `Input.GetAxis("Mouse Y")` is derived from mouseDelta but Unity flips the sign? I believe `GetAxis("Mouse Y")` returns the same as mouseDelta.y normalized, i.e., positive when moving down. In the Standard Assets controller: `xRotation -= y * sensitivity` where y positive (mouse down) → xRotation decreases → Euler x decreases → with our matrix convention, decreasing x = looking up. But mouse moving down should look down! Contradiction?
+
+Hmm, so that suggests positive X = looking up in Unity?! Let's re-examine. Hmm, but maybe Standard Assets does `xRotation -= y` because Mouse Y is positive when moving up.
+
+Let's find another anchor: Unity's `Transform.LookAt` and camera in the editor. When you press... 
+
+Another anchor: Unity's `Quaternion.Euler(-90, 0, 0)` — I've seen code `Quaternion.LookRotation(Vector3.forward, ...)`. 
+
+Let me think about Unity's own first-person camera example from the official docs "How to: Move a character" or Unity's "Rigger"/"Character Motor": In Character Motor, pitch is applied via `transform.localRotation = Quaternion.Euler(pitch, yaw, 0)` where pitch comes from mouse Y: `pitch -= Input.GetAxis("Mouse Y") * sensitivity;` and they clamp pitch to [-70, 70]. If Mouse Y is positive when moving up (typical), then moving mouse up decreases pitch → looking up would require decreasing x → positive x = looking down. Consistent with matrix math if Mouse Y positive-up.
+
+I think Unity's Input.GetAxis("Mouse Y") indeed returns positive when the mouse moves **up**? Hmm, no... Let me think about `Input.GetAxis("Mouse Y")` implementation: it uses `Input.GetAxisRaw` with axis "Mouse Y" which reads from `Input.mouseDelta.y`... and Unity's documentation for Mouse Y axis says the value is "the horizontal/vertical mouse axis"... 
+
+I recall clearly that in Unity, moving the mouse **down** gives a **positive** Mouse Y value in some contexts and negative in others, causing confusion. Let's use the standard FPS snippet widely circulated:
+
+```csharp
+float yRotation = Input.GetAxis("Mouse Y");
+float xRotation = Input.GetAxis("Mouse X");
+xRotation += yRotation * mouseLookSpeedY;  // ...
+```
+
+Hmm, this isn't converging.
+
+Let me use a different definitive anchor: Unity editor's Scene view. When you rotate the scene camera using Alt+mouse drag... not helpful.
+
+Another anchor: Unity's `transform.Rotate(Vector3.left * 90)` for pitch up? `Vector3.left` = (-1,0,0). Rotating about -x by 90 = rotating about +x by -90. In FPS code, people use `transform.Rotate(Vector3.down * ...)`? Hmm.
+
+OK here's a cleaner anchor that I'm confident about: In Unity, consider a camera and you want it to look at the ground directly below-behind... 
+
+Let's use yet another anchor: Unity's Skybox/`Quaternion.Euler(90, 0, 0)` used to make a quad face... 
+
+Honestly, the matrix math is authoritative: Unity's quaternion→matrix conversion is the standard formula (it's derived from quaternion multiplication which follows the Hamilton convention with axis = right-hand rule about the axis in the coordinate frame). The only subtlety is whether Unity flips handedness in quaternion→matrix. Unity's `Quaternion.AngleAxis(angle, axis)` returns `Quaternion(axis * sin(angle/2), cos(angle/2))`, standard. And Unity's Matrix4x4 rotation from quaternion uses the standard formula. The handedness of Unity's coordinate system affects interpretation of "clockwise" but not the numeric transform. So numerically: Euler(45,0,0) applied to forward (0,0,1) yields (0,-0.707, 0.707) — down. I'm confident about this because the math is purely algebraic and Unity uses standard quaternion rotation formulas.
+
+Wait — but there's a subtlety: in a left-handed coordinate system, is Unity's rotation matrix the transposed one? The rotation matrix for a rotation by angle θ about axis a in a left-handed system: rotations are typically defined via the same formula but the "positive direction" is determined by... The formula R(v) = v cos θ + (a × v) sin θ + a (a·v)(1-cos θ) uses the cross product, which in a left-handed basis has different sign interpretation. If Unity computes with the standard formula using the standard cross product (treating components numerically), then applying to forward (0,0,1) about axis (1,0,0): a × v = (1,0,0) × (0,0,1) = (0*1-0*0, 0*0-1*1, 1*0-0*0) = (0, -1, 0). So R(v) = (0,0,1)cos45 + (0,-1,0) sin45 = (0, -0.707, 0.707). Down. Same result. Good — numeric computation gives down.
+
+And Unity does compute numerically with standard cross products. So Euler(45, 0, 0) on a camera → looks down. 
+
+Hmm, but wait. Let me double check Unity's actual behavior with a super common case: A Unity developer rotating a cube: `transform.Rotate(0, 0, 90)` spins it clockwise in the XY plane viewed from... Standard: roll.
+
+Let me instead recall a concrete widely-known Unity fact: "In Unity, positive rotation on the X axis makes the object look down." I have seen statements like: "X rotation (pitch): positive values tilt the camera downward." Hmm, I've also seen the opposite. 
+
+Let me try yet another anchor: Unity's `Camera` with rotation (90, 0, 0) is commonly used for a top-down/2D-ish view? Hmm. In 2D Unity, the camera has rotation (-90, 0, 0) — wait! Yes! In Unity 2D, the default camera setup for a 2D project uses rotation... Hmm, Unity's 2D template camera has rotation (0,0,0) and looks along +z at the XY plane sprites? In Unity 2D, sprites are in the XY plane facing +z... Actually Unity 2D sprites face the camera which is at -z looking toward +z with rotation (0,0,0)? Hmm, no: In Unity 2D, the camera looks along +z? Sprites face -z? Unity 2D default: camera at (0,0,-10) with rotation (0,0,0), looking in +z direction toward sprites at origin. Yes.
+
+OK let me try yet another approach to determine: Unity's `Quaternion.LookRotation(Vector3.down)` — the camera would look down. What Euler angles does that produce? `Quaternion.LookRotation(Vector3.down)` gives rotation with x = -90? Let's compute: LookRotation(forward=(0,-1,0)) with default up (0,1,0) — degenerate. Hmm.
+
+Use `Quaternion.LookRotation(Vector3.forward + Vector3.down)` = (0,-1,1).normalized. The resulting Euler x should be -45 or +45. LookRotation builds a rotation matrix with forward = (0,-0.707,0.707), up = ... For the standard formula, the rotation from identity (forward (0,0,1)) to (0,-0.707,0.707) is a rotation about the x axis by +45° (as computed). The resulting quaternion's Euler x should then be +45 in Unity. I believe Unity's `Quaternion.LookRotation(Vector3(0,-1,1)).eulerAngles` gives (45, 0, 0). Hmm, plausible.
+
+I'm going to go with a belt-and-braces approach for the camera: use `look_at` (which is unambiguous — it points the camera at the target regardless of convention) with a fallback to a fixed rotation. But if look_at's internal implementation is `direction.rotation_degrees()` which itself relies on the same convention... it would still produce correct pointing since it's designed to point at the target. The risk is that `look_at` doesn't exist or has a different signature — but I'm confident `look_at` exists on Entity in Ursina (it's documented: "Entity.look_at(target)"). 
+
+Hmm, actually, I now recall Ursina's entity.py:
+
+```python
+    def look_at(self, target, world_factor=1):
+        """ Sets the rotation of the entity so that it looks at *target*. """
+        direction = (target - self.world_position) * world_factor
+        try:
+            self.rotation = direction.rotation_degrees()
+        except:
+            self.rotation = direction.rotation_degrees()
+```
+
+and ursinamath.py Vec3 has:
+```python
+    def rotation_degrees(self):
+        """ Returns the rotation in degrees... """
+        ...
+```
+Hmm, I'm not certain `rotation_degrees` exists on Vec3. But I do recall Ursina's `Entity.look_at` being used with cameras in examples... 
+
+Alternatively, avoid both: I could set the camera rotation to (0,0,0) and instead rotate the *board* — no, ugly.
+
+Compromise: Set camera rotation = (45, 0, 0) AND position (0, 20, -20). If the sign were reversed, the camera would look up at the sky and nothing would be visible. Risky but I'm fairly confident in positive = down based on the math.
+
+Hmm, let me look for more evidence about Ursina specifically. Ursina's default camera: In `ursina/camera.py`? Actually Ursina's camera is `Camera(Entity)` in ursina/entity.py? The default camera created by Ursina is `self.camera = Camera()`. And Ursina's `Scene`/`Window`... 
+
+I recall Ursina's blockout/tutorial code:
+```python
+camera = Camera(position=(0, 0, -10))
+```
+Hmm.
+
+I also recall Ursina's "camera_shake" or "follow" examples. 
+
+Let me think about the Ursina docs page "Camera": "Camera(position=(0,0,-10), fov=60)". Not helpful for pitch.
+
+OK here's another thought: I can make the camera orientation robust by using BOTH: set rotation, then verify at runtime whether the board is in view? Too complex.
+
+Better robust idea: Use `camera.rotation = (45, 0, 0)` but ALSO position the camera so that even if the pitch is inverted, ... no.
+
+Alternative robust idea: Instead of relying on pitch sign, use Ursina's `Camera` and set `camera.rotation_z`? no.
+
+Hmm, what about using two nested entities: parent camera at (0, 20, -20) and let the parent rotate? Same problem.
+
+Decision: I'll use look_at with try/except fallback:
+
+```python
+camera = Camera(position=(0, 21, -21), fov=60)
+try:
+    camera.look_at(Vec3(0, 0, 0))
+except Exception:
+    camera.rotation = (45, 0, 0)
+```
+
+Hmm, but if `look_at` exists but produces wrong orientation (unlikely, since it's designed for pointing)... Actually if Vec3 lacks rotation_degrees, look_at raises AttributeError → caught → fallback rotation (45,0,0) which by our math is correct. So both paths work. 
+
+But wait: is there a risk `look_at` succeeds but points the camera backwards (e.g., uses `rotation = direction.rotation_degrees()` where the convention is off by 180°)? If look_at is implemented as I described and Vec3.rotation_degrees exists and is correct, then it points correctly. I'll trust it.
+
+Hmm, but actually there's another subtlety: does Ursina's Entity have `world_position`? Yes.
+
+Hmm, honestly, maybe simplest is to just set rotation = (45, 0, 0) plainly and skip look_at, since my math analysis is solid. But let me try to find one more confirmation of the Unity pitch sign.
+
+Confirmation attempt: Unity's `Transform.rotation` docs example? Unity's "Rotating in the editor" ... 
+
+Confirmation via Unity's `Camera.main.transform.rotation = Quaternion.Euler(90, 0, 0)` used in "2D top-down" setups? 
+
+Another: In Unity's AR/VR, `Quaternion.Euler(90, 0, 0)` used to make VR camera look... 
+
+Another concrete memory: In Unity, when you use the mouse to look around in a first-person controller with `transform.Rotate(x, y, 0)` where x = Input.GetAxis("Mouse X") ... 
+
+Hmm, here's a strong one: Unity's `Input.GetAxis("Mouse Y")`: Unity's documentation states "The Mouse Y axis is the vertical position of the mouse... moving the mouse up produces a positive value"? Let me recall from actual experience writing Unity FPS code:
+
+```csharp
+private void Update() {
+    float mouseX = Input.GetAxis("Mouse X");
+    float mouseY = Input.GetAxis("Mouse Y");
+    yaw += mouseX * sensitivity;
+    pitch -= mouseY * sensitivity;   // note the minus
+    transform.rotation = Quaternion.Euler(pitch, yaw, 0);
+}
+```
+This is the classic pattern, and the minus sign exists because... In Unity, Mouse Y is positive when the mouse moves **up**? If Mouse Y positive-up, then pitch -= positive → pitch decreases → Euler x negative → look up. That works if negative x = looking up. And positive mouse-up should look up. So negative X rotation = look up, positive X = look down. This is consistent with my matrix derivation! 
+
+Yes — I'm now fairly confident: the classic Unity FPS code has `pitch -= mouseY * ...` precisely because Unity's Mouse Y axis is positive when moving up? Hmm, wait: If Mouse Y is positive when moving DOWN (screen coordinates), then moving mouse down → pitch -= positive → pitch decreases → looking up if negative=up — wrong. So the minus makes sense only if Mouse Y positive when moving up... which contradicts screen coordinates.
+
+Hmm, actually Unity's Input.GetAxis("Mouse Y") IS positive when moving down? Let me recall Unity's Input axes config file: The default axes include "Mouse X" with sensitivity 0.1, dead zone 0.001, and "Mouse Y". Unity's implementation: `GetAxis("Mouse Y")` returns `mouseDelta.y / (screen height * sensitivity)`. mouseDelta.y = currentPos.y - lastPos.y in screen pixels where y increases downward. So moving mouse down → mouseDelta.y positive → Mouse Y positive. Then with `pitch -= mouseY`, moving mouse down decreases pitch. If positive pitch = look down, then moving the mouse down would make us look UP — that's wrong for an FPS controller. So the classic code must be `pitch += mouseY`?? But the classic code is `pitch -= y`... 
+
+Hmm, so this suggests positive pitch = look UP in Unity, i.e., my matrix derivation is wrong for Unity's convention!
+
+Let me reconsider. Maybe Unity's quaternion→matrix uses the transposed matrix in its left-handed system. Consider Unity's Transform.Rotate(Vector3.up, 90) behavior: does an object turn right or left?
+
+Hmm, let me think about a truly reliable Unity fact: **Unity's Transform.forward for a rotated object.** In Unity, `Quaternion.Euler(0, 90, 0) * Vector3.forward` = ? Using Unity's actual implementation: Unity computes quaternion rotation via Hamilton-like rules. Quaternion.AngleAxis(90, Vector3.up) = (0, sin45, 0, cos45). Rotating vector v=(0,0,1) by quaternion q=(w, x, y, z) = (cos45, 0, sin45, 0): 
+v' = q v q*. With pure quaternion rotation: v' = v cos(θ) + (u × v) sin θ + u (u·v)(1-cosθ), where u = axis (0,1,0), θ=90.
+u × v = (0,1,0) × (0,0,1) = (1*1 - 0*0, 0*0 - 0*1, 0*0 - 1*0) = (1, 0, 0). 
+So v' = (0,0,1)*0 + (1,0,0)*1 + 0 = (1, 0, 0) = +x. So yaw +90 turns forward to +x (right in Unity's left-handed system where +x is to the right of someone facing +z... in Unity, if you face +z direction, your right hand points to +x? In a left-handed coordinate system with y up and z forward (away from viewer looking at screen), x is to the right. Yes: Unity is left-handed: x right, y up, z forward (into the screen when looking at it from -z). Hmm, careful: Unity's convention is x right, y up, z forward — and it's a LEFT-handed system, meaning if x is right and y is up, then z points... For right-handed: x × y = z; here (1,0,0)×(0,1,0) = (0,0,1) = +z using the standard cross product formula. But in a left-handed coordinate system, the "cross product" computed with the standard formula gives a vector whose direction interpretation flips. Ugh, this is where it gets confusing.
+
+Let's ground it: In Unity, the coordinate system is left-handed: if +X points right and +Y points up, then +Z points... away from the viewer (into the screen)? For a left-handed system: point your left hand's index finger along +X (right), middle finger along +Y (up), thumb points along +Z. Left hand: index right, middle up, thumb points toward you (out of screen)? Let's see: right-handed: index = x (right), middle = y (up), thumb = z (toward viewer? no). Standard right-handed: x right, y up, z toward viewer (out of screen). Hmm: For right-handed coords with x right and y up, z comes out of the screen toward you. So left-handed with x right, y up → z goes INTO the screen (away from viewer).
+
+But Unity says +Z is "forward". And Unity's camera looks along +Z. Hmm, and in Unity, sprites face the camera... 
+
+In Unity's left-handed system: X right, Y up, Z forward (away from the viewer looking at the scene from behind). If we imagine the viewer standing behind the camera looking in the +z direction: x is to the right, y is up, z is forward. Check handedness: right-hand: x(right) cross y(up) = toward viewer (out of screen/behind) = -z. So x × y = -z, which means it's left-handed (since for right-handed we'd need x × y = +z). Yes Unity is left-handed.
+
+Now rotations in Unity: Unity uses left-hand rule for rotations? The documentation for Transform.Rotate: hmm.
+
+Practical known fact: In Unity, `transform.Rotate(0, 90, 0)` — does the object turn left or right? I have a feeling it turns to the RIGHT (clockwise when viewed from above). Let's check against my quaternion computation which gave forward → +x = right. Good, that matches "turns right", and my recollection says positive yaw turns right. Consistent.
+
+Hmm, but is that recollection solid? Another known fact: In Unity, when you use `Input.GetAxis("Mouse X")` and do `yaw += mouseX * speed; transform.rotation = Quaternion.Euler(0, yaw, 0)`, moving the mouse right should turn the view right. If positive yaw = turning right, then this works. And indeed the classic Unity FPS code does exactly `yaw += mouseX * sensitivity` — which suggests positive yaw = right. Good, consistent with my math.
+
+Now for pitch, by analogy: the classic code does `pitch -= mouseY * sensitivity` and `transform.rotation = Quaternion.Euler(pitch, yaw, 0)`. For this to work correctly (mouse up → look up), we need: Mouse Y positive when mouse moves up AND positive pitch = looking up, OR Mouse Y positive when mouse moves down AND negative pitch = looking up.
+
+Which is it? Unity's Mouse Y: Unity's `Input.GetAxis("Mouse Y")` — hmm. Unity docs for Input.GetAxis mention: "mouse X and Y axis"... 
+
+Actually! I remember now: Unity's Mouse Y axis IS inverted relative to screen coordinates — i.e., moving the mouse UP gives a POSITIVE Mouse Y value. Reason: Unity flips it so that it feels natural in game-controller terms? Hmm, I'm not sure.
+
+Let me approach from a completely different angle: Ursina. In Ursina, `mouse.y` returns a normalized screen coordinate where moving the mouse up gives... In Ursina, `mouse.y` goes from -1 (bottom) to 1 (top)? Ursina docs: "mouse.x and mouse.y return normalized values: -1 to 1". And Ursina's mouse.y: moving the mouse up gives positive? In Ursina's `mouse.py`: 
+```python
+@property
+def x(self): return (self.position.x / window.size[0]) * 2 - 1  # something
+```
+Ursina's mouse.position is in Unity screen coords (y from top). Hmm.
+
+OK, let's settle the pitch question with pure math on Unity's actual quaternion implementation, which I trust more than my recollections.
+
+Unity's Quaternion.Euler(x, y, z) = AngleAxis(x, Vector3.right) * AngleAxis(y, Vector3.up) * AngleAxis(z, Vector3.forward).
+
+Unity's Quaternion.AngleAxis(angle, axis) implementation: 
+```csharp
+public static Quaternion AngleAxis(float angle, Vector3 axis) {
+    angle = Mathf.Deg2Rad * angle;
+    axis = axis.normalized;
+    float sin = Mathf.Sin(angle * 0.5f);
+    return new Quaternion(axis.x * sin, axis.y * sin, axis.z * sin, Mathf.Cos(angle * 0.5f));
+}
+```
+This is standard Hamilton.
+
+Then Unity's Quaternion → rotation matrix (Matrix4x4.SetTRS / internal). Unity's quaternion-to-matrix conversion (from Unity source, e.g. `Quaternion::Matrix4x4`):
+```
+result.m[0][0] = 1 - 2*(yy + zz) ...
+```
+This is the standard right-handed rotation matrix formula:
+```
+[1-2(y²+z²), 2(xy - wz), 2(xz + wy)]
+[2(xy + wz), 1-2(x²+z²), 2(yz - wx)]
+[2(xz - wy), 2(yz + wx), 1-2(x²+y²)]
+```
+This is the standard formula (which corresponds to right-hand rotations about the axes when using standard cross products).
+
+Now compute for q = AngleAxis(45, (1,0,0)): w = cos22.5, x = sin22.5, y=z=0.
+Matrix column for forward vector transform: apply matrix to v=(0,0,1):
+row1: 2(xz + wy) = 0
+row2: 2(yz - wx) = -2 sin22.5 cos22.5 = -sin45 = -0.707
+row3: 1 - 2(x²+y²) = 1 - 2 sin²22.5 =
+
+I have thought about this long enough; time to give my answer.

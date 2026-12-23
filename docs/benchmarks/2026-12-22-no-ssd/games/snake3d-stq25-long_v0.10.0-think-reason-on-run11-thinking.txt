@@ -1,0 +1,356 @@
+We need to write a 3D snake game in a single file using the Ursina engine. Requirements:
+- 20x20 grid board
+- Camera positioned at an angle looking down
+- Arrow keys and WASD to control direction
+- Food cube appears in a random empty cell
+- Snake grows when it eats
+- Colliding with a wall or self causes game over
+- R to restart
+- Score display
+- Speed gradually increases
+
+Let's write clean Ursina code.
+
+Use Entity for grid tiles (could be a single large plane plus grid lines, or just tiles). Use a parent. Camera setup: set window title, camera position something like (0, 25, -18), looking at origin.
+
+Grid coordinates: cell (i, j) mapped to world position (i - 9.5, 0, j - 9.5) or (i - 10, 0, j - 10) * 1.
+
+Snake: a list of cube entities. Movement: update every tick interval. Direction control: prevent 180-degree turns.
+
+Speed increase: tick interval decreases each time you eat. Example: interval = max(0.08, 0.2 - score*0.005).
+
+Use Input on key events, and either schedule movement with a custom component or use update with a timer. In Ursina, you can use the `run_method` coroutine, but for restart you need to cancel it. Simpler: use update() with an accumulator.
+
+Camera setup in Ursina: default camera is at (0,0,0) facing +Z direction? The default camera position is roughly (0, 1, -3). Set camera.position = (0, 22, -16), camera.rotation_x = 50. Actually looking down from +Z... let me calculate: I want the camera above and behind the board looking at the origin. Camera position (0, 20, -15), rotation_x ≈ 52 (downward). The board spans -10 to 10 on X and Z axes.
+
+Grid: create tiles as an alternating-color checkerboard, 400 entities is fine, or just a green plane. Simple: 400 cubes with scale (1, 0.1, 1) arranged in a checkerboard pattern. 400 entities is acceptable.
+
+Game over: display "GAME OVER" text and score, R to restart.
+
+Score: Text at the top of the screen.
+
+Input: arrow keys and WASD. In Ursina, key names: 'up arrow', 'down arrow', 'left arrow', 'right arrow', 'w', 'a', 's', 'd', 'r'.
+
+Direction handling: snake moves in direction d. New input sets pending direction as long as it isn't the reverse.
+
+Implementation:
+
+```python
+from ursina import Entity, Ursina, Vec3, color, mouse, hold_key, held_keys, destroy
+from ursina.prefabs.first_person_controller import FirstPersonController  # unnecessary
+
+app = Ursina(title='3D Snake')
+```
+
+Use a Grid class, and Snake logic via update with time accumulation.
+
+Code:
+
+```python
+from ursina import *
+
+GRID = 20
+CELL = 1
+
+app = Ursina(title='3D Snake', fullscreen=False, vsync=True)
+window.color = color.gray
+
+# camera
+camera.position = (0, 22, -17)
+camera.rotation = (50, 0, 0)
+```
+
+Hmm, camera.rotation_x = 50 tilts downward. With position z=-17, y=22, looking roughly at origin: angle from vertical... well, close enough, just pick values and tune: position (0, 25, -18), rotation_x 55.
+
+Grid tiles:
+
+```python
+for i in range(GRID):
+    for j in range(GRID):
+        Entity(model='cube', position=(i-GRID//2+0.5, -0.1, j-GRID//2+0.5), scale=(1,0.2,1),
+               color=color.dark_gray if (i+j)%2 else color.gray, origin_y=-.5)
+```
+
+Wait, scale and position: place the top surface of the tile at y=0? Use origin_y so that the top is at y=0. The snake cube sits at y=0.5.
+
+Food: red cube.
+
+Snake head: green cube, body: slightly darker green.
+
+Game class:
+
+```python
+class Game:
+    def __init__(self):
+        self.score_text = Text(...)
+        self.reset()
+
+    def reset(self):
+        destroy everything...
+```
+
+Write it with functions:
+
+- new_game(): destroy existing snake/food entities and initialize.
+- tick(): advance the snake.
+- update(): handle input and timing.
+
+Direction: tuple (dx, dz). Keys:
+
+```python
+def input(key):
+    global pending_dir
+    dirs = {'up arrow':(0,1), 'w':(0,1), 'down arrow':(0,-1), 's':(0,-1),
+            'left arrow':(-1,0), 'a':(-1,0), 'right arrow':(1,0), 'd':(1,0)}
+    if key in dirs and not game_over: set pending
+    if key == 'r': restart
+```
+
+Prevent reverse: if pending == (-dx,-dz), ignore.
+
+Movement mapping: position x = i, z = j; direction (dx, dz) means i += dx, j += dz. World position = (i - 9.5, 0.5, j - 9.5).
+
+Tick interval: base 0.22 sec, decrease: self.delay = max(0.07, 0.22 - len(snake)*0.006) or based on score.
+
+Use update():
+
+```python
+def update():
+    global acc
+    if game_over: return
+    acc += time.dt
+    if acc >= delay:
+        acc = 0
+        step()
+```
+
+Food appearance: random empty cell. Compute occupied set from snake positions.
+
+Score text: Text(text=f'Score: {score}', position=(-0.85, 0.45), scale=1.5). Also show speed if needed.
+
+Game over text: display "GAME OVER — press R to restart" centered.
+
+Restart: destroy all snake segments and food, create new food, reset score, delay, direction, pending, length 3 at center.
+
+Initial snake: 3 segments heading right: positions (10,10), (9,10), (8,10)? Direction (1,0). Head at (10,10).
+
+Entity creation:
+
+```python
+def make_cell(i, j, color_):
+    return Entity(model='cube', position=(i-GRID/2+0.5, 0.5, j-GRID/2+0.5), scale=(0.9,0.9,0.9), color=color_, origin_y=-.5)
+```
+
+Actually with origin_y=-0.5, position.y=0.5 means the bottom is at 0. Good — the snake sits on top of the board (tiles have top at y=0).
+
+Snake body color is green; head could be a brighter color. When growing, update the head entity's color? Simpler: keep a list of entities, head is separate? Let's make the last-added one the head. Movement: compute new head cell; if body contains new_head excluding tail (when not eating)... classic logic:
+
+- new_head = head + dir
+- If new_head is out of range, or in body: game over. But allow moving into the tail cell if the tail moves (unless eating). Simplification: check collision with the whole body; this avoids tail movement. Fine for a simple game.
+- If new_head == food: score++, grow (don't remove tail), spawn new food, decrease delay.
+- Otherwise: remove tail entity, add head entity at new position.
+
+Update entity positions: set position via world coordinates.
+
+Let me write the complete code.
+
+```python
+from ursina import *
+
+GRID = 20
+
+app = Ursina(title='3D Snake')
+window.color = color.color(230, 0.3)  # dark background? window.color takes a color
+
+camera.position = (0, 24, -18)
+camera.rotation_x = 52
+```
+
+Angle check: camera at y=24, z=-18. Direction to origin: dz=18, dy=-24, angle below horizontal = atan(24/18) ≈ 53°. So rotation_x = 53. Good.
+
+Board: tiles from i 0..19, world x = i - 9.5, z = j - 9.5.
+
+Checkerboard tiles.
+
+Full code:
+
+```python
+from ursina import *
+
+GRID = 20
+
+app = Ursina(title='3D Snake')
+window.color = color.gray.darken(.5)
+
+camera.position = (0, 24, -18)
+camera.rotation_x = 53
+
+# Board
+for i in range(GRID):
+    for j in range(GRID):
+        c = color.dark_gray if (i + j) % 2 else color.gray
+        Entity(model='cube', scale=(1, 0.2, 1), origin_y=-0.5,
+               position=(i - GRID/2 + 0.5, 0, j - GRID/2 + 0.5), color=c)
+
+score_text = Text(text='', position=(-0.85, 0.45), scale=1.4, color=color.white)
+gameover_text = Text(text='', position=(0, 0), scale=2, color=color.red, anchor_center=True)
+
+def cell_pos(i, j):
+    return Vec3(i - GRID/2 + 0.5, 0.5, j - GRID/2 + 0.5)
+
+class SnakeGame:
+    def __init__(self):
+        self.snake = []      # entities
+        self.cells = []      # list of (i,j), head at end
+        self.food = None
+        self.food_cell = None
+        self.dir = (1, 0)
+        self.pending = (1, 0)
+        self.acc = 0.0
+        self.game_over = False
+        self.reset()
+
+    def reset(self):
+        for e in self.snake:
+            destroy(e)
+        if self.food:
+            destroy(self.food)
+        self.snake = []
+        self.cells = []
+        self.game_over = False
+        self.dir = (1, 0)
+        self.pending = (1, 0)
+        self.acc = 0.0
+        self.score = 0
+        gameover_text.text = ''
+        # initial snake: 3 cells heading right, near center
+        start = GRID // 2
+        for i, j in [(start-2, start), (start-1, start), (start, start)]:
+            e = Entity(model='cube', scale=(0.9, 0.9, 0.9), position=cell_pos(i, j), color=color.green, origin_y=-0.5)
+            self.snake.append(e)
+            self.cells.append((i, j))
+        self.spawn_food()
+
+    def delay(self):
+        return max(0.07, 0.22 - self.score * 0.008)
+
+    def spawn_food(self):
+        free = [(i, j) for i in range(GRID) for j in range(GRID) if (i, j) not in self.cells]
+        if not free:
+            self.win()
+            return
+        self.food_cell = random.choice(free)
+        i, j = self.food_cell
+        self.food = Entity(model='cube', scale=(0.9, 0.9, 0.9), position=cell_pos(i, j), color=color.red, origin_y=-0.5)
+        # pulse animation would be nice but omit
+
+    def win(self):
+        self.game_over = True
+        gameover_text.text = 'YOU WIN! Press R to restart'
+
+    def game_over_now(self):
+        self.game_over = True
+        gameover_text.text = 'GAME OVER  -  press R to restart'
+
+    def step(self):
+        self.dir = self.pending
+        dx, dz = self.dir
+        hi, hj = self.cells[-1]
+        ni, nj = hi + dx, hj + dz
+        if not (0 <= ni < GRID and 0 <= nj < GRID) or (ni, nj) in self.cells:
+            self.game_over_now()
+            return
+        eating = (ni, nj) == self.food_cell
+        if not eating:
+            old = self.cells.pop(0)
+            e = self.snake.pop(0)
+            destroy(e)
+        self.cells.append((ni, nj))
+        e = Entity(model='cube', scale=(0.9, 0.9, 0.9), position=cell_pos(ni, nj), color=color.green, origin_y=-0.5)
+        self.snake.append(e)
+        if eating:
+            self.score += 1
+            destroy(self.food)
+            self.spawn_food()
+        score_text.text = f'Score: {self.score}'
+
+game = SnakeGame()
+
+def update():
+    if not game.game_over:
+        game.acc += time.dt
+        if game.acc >= game.delay():
+            game.acc = 0
+            game.step()
+
+def input(key):
+    dirs = {'up arrow': (0, 1), 'w': (0, 1),
+            'down arrow': (0, -1), 's': (0, -1),
+            'left arrow': (-1, 0), 'a': (-1, 0),
+            'right arrow': (1, 0), 'd': (1, 0)}
+    if key in dirs and not game.game_over:
+        nd = dirs[key]
+        # ignore 180-degree turn
+        if (nd[0] == -game.dir[0] and nd[1] == -game.dir[1]):
+            return
+        game.pending = nd
+    if key == 'r':
+        game.reset()
+
+app.run()
+```
+
+Issues:
+- random import: ursina imports random into its namespace (from ursina import * exposes random because ursina imports the random module). Safer: `import random` at the top.
+- `game.delay()` collides with... no, fine. But Entity has a delay attribute; here it's a method on SnakeGame, so it's fine. Actually I named the method delay; calling game.delay() works. But I also set self.acc... fine. Hmm, name collision: none.
+- Window color: window.color = color.gray.darken? Does color.darken exist as a Color method? In Ursina, does Color have darken/lighten? I think there are `.darken(amount)` and `.lighten(amount)` methods — yes, Ursina's Color has darken/lighten. To be safe: color.dark_gray or color.color(30,0,0).
+- Text position: Text by default has anchor... Text(position=(-0.85, 0.45)) uses default anchor... Is Text's origin default (0.5, 0.5)? Text uses ui scale; position is normalized. Fine.
+- gameover_text anchor_center=True is fine.
+- Key check for 'r': Ursina's key names are lowercase 'r'. Yes.
+- Direction semantics: direction (dx, dz) — pressing 'up arrow' should move toward the far end of the screen. Camera is at z=-18 facing +z. So far on the board = larger z, so 'up' = +z = (0,1). Good. Left arrow: camera looks in +z direction; screen left corresponds to world -x? With camera facing +z direction, right-handed... in Ursina the camera faces +Z (default is z+? actually the default camera faces +Z with rotation (0,0,0)). If the camera faces +z with up being +y, then screen right is... facing +z, right-hand direction is -x? Let me think: camera forward = +z, up = +y. Right = forward × up? Right vector = cross(forward, up)? cross((0,0,1),(0,1,0)) = (0*0-1*1, 1*0-0*0, 0*1-0*0) = (-1, 0, 0). So screen right = -x. Then 'right arrow' should decrease i (dx=-1), and 'left arrow' should be dx=+1. Hmm, so the controls are reversed.
+
+Re-check Ursina's coordinate convention: is Ursina's camera by default at (0,0,-1) facing +z? Yes, and the default cube at origin appears in front of the camera. Camera rotation_x tilts. If camera faces +Z with Y up, world +X appears to the... In Ursina, if the camera is at the origin facing +Z (with rotation_y=0), a cube at (1,0,1) — is it to the right or left? Cross-product logic: viewer faces +z, up is +y. Right = up × forward? Use: right = forward × up gives (-1,0,0)? forward × up = (0,0,1)×(0,1,0) = determinant: i(0*0-1*1) - j(0*0-1*0) + k(0*1-0*0) = (-1,0,0). Hmm, so "right" = forward × up = (-1,0,0). But standard right = up × forward? up × forward = (0,1,0)×(0,0,1) = (1*1-0*0, 0*0-0*1, 0*0-1*0) = (1,0,0). Which is correct? For a right-handed view: right = forward × up in left-handed, up × forward in right-handed...
+
+Let me think concretely: stand facing north (+z), up is +y. Your right hand points to... facing north, right is east. In a coordinate system where x is east and z is north, right = +x. Cross product: forward=(0,0,1), up=(0,1,0). forward × up = (0,0,1)×(0,1,0) = ((0)(0)-(1)(1), (1)(0)-(0)(0), (0)(1)-(0)(0)) = (-1, 0, 0). up × forward = (0,1,0)×(0,0,1) = ((1)(1)-(0)(0), (0)(0)-(0)(1), (0)(0)-(1)(0)) = (1,0,0). So right = up × forward = +x. Therefore screen right = +x, i.e., 'right arrow' = +1 on i. Good, my original mapping (right = +x = (1,0)) is correct.
+
+Wait, but the cross product formula: (a×b) where a=(0,0,1), b=(0,1,0): i component = a_y b_z − a_z b_y = 0*0 − 1*1 = −1. j component = a_z b_x − a_x b_z = 1*0 − 0*0 = 0. k = a_x b_y − a_y b_x = 0. So forward×up = (−1,0,0). up×forward: a=(0,1,0), b=(0,0,1): i = 1*1−0*0=1, j=0*0−0*1=0, k=0. = (1,0,0). And physically, facing +z with +y up, right is +x (right-handed, x cross y = z: x east, y up, z north... x × y = z means east × up = north, consistent). Right-handed: right × up = forward? Actually forward = right × up: (1,0,0)×(0,1,0) = (0,0,1). Yes, so right = +x. Good: right arrow → dx=+1. My mapping is correct.
+
+Hmm, but actually Ursina's camera... I recall that in Ursina, when looking forward, the default camera looks in the +Z direction. And WASD in the first-person controller: 'd' strafes right, which... anyway, right = +x is consistent with a standard setup. Fine.
+
+- Text: does Text's default anchor exist via anchor_center property? In Ursina, Text supports anchor_x/anchor_y or anchor_center. Yes, Text has anchor properties.
+
+- `random` — import explicitly.
+
+- window.color: assignment works.
+
+- One more concern: the `delay` method returns max... fine.
+
+- Food pulse: optional; add a simple animation via update using scale? Could add: if food exists, pulse the food scale: s = 0.9 + sin(time.time())*0.1. Add in update. Nice polish but optional. Include it.
+
+- Speed display: could add speed to score text. Optional.
+
+- Game over on self-collision check `(ni,nj) in self.cells` — cells includes the tail, which will be removed next if not eating. Minor; acceptable. Could be more lenient: exclude tail if not eating. Let's do it properly:
+
+```python
+eating = (ni, nj) == self.food_cell
+body = self.cells if eating else self.cells[:-1]
+if out of range or (ni,nj) in body: game over
+```
+
+Good.
+
+- Restart with R during gameplay also allowed — fine, spec says R to restart; always allow.
+
+- Make sure the score text is initialized: score_text.text = 'Score: 0'.
+
+- window.exit() on close? Not needed.
+
+Edge case: pending is updated only once per key press; since direction changes take effect on the next step, multiple turns within one tick are lost. Fine. Could queue them but keep it simple. Actually rapid double turn within a tick: first press sets pending relative to current dir, second press is compared to game.dir (not pending), so a reverse input could be accepted against dir but pending would equal -pending? Example: dir=(1,0), press up → pending=(0,1); press left quickly: check nd=(-1,0) vs dir (1,0) — is that reverse? (-1,0) == -(1,0), yes, ignore. Good, the check against game.dir prevents reversal. But if press up and then left within the same tick: pending=(0,1), then left: nd=(-1,0), reverse against dir? dir=(1,0), -(1,0)=(-1,0), so ignored. Hmm, but a valid sequence would be up then left (a turn). Ignored due to comparison with dir. Trivial. Compare pending instead? If nd is reverse of pending, ignore. Check against self.pending to allow queued turns; also ensures no duplicate. Check: if nd == reverse(pending), ignore; otherwise pending=nd. Reverse check against pending: dir=(1,0), pending becomes (0,1); then 's' gives nd=(0,-1), reverse of pending, ignore. Good. This allows up→left. Use pending.
+
+Write the final code. Also add a direction indicator? Not needed.
+
+Add title/instructions text: "Arrow keys / WASD to steer, R to restart" small at bottom right. Nice.
+
+Food pulse in update: guard None.
+
+Final code below.

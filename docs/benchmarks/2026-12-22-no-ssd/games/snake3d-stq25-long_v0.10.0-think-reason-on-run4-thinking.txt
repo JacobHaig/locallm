@@ -1,0 +1,235 @@
+We need a complete Ursina 3D snake game. Let's write it carefully.
+
+Grid 20x20, cell size 1. Snake segments are cubes. Camera at an angle: position (0, 20, -18), looking at (0,0,0). Ursina: window.title, camera position and rotation.
+
+Input handling: arrow keys via 'up arrow', 'down arrow', etc. In Ursina, the key names for arrow keys are 'up arrow', 'down arrow', 'left arrow', 'right arrow'. WASD: 'w', 'a', 's', 'd'.
+
+Prevent 180-degree reversal.
+
+Food spawns at a random empty cell. Score is a Text at the top. Speed increases: movement interval decreases according to score.
+
+Snake body positions are grid coordinates -> world coordinates: x = (gx - 9.5), z = (gy - 9.5), y=0.5.
+
+Board: a large plane or cube with grid lines? Simply: a dark-colored plane 20x20, plus boundary walls if needed.
+
+Camera: set camera.position = (0, 22, -20), camera.rotation_x = 48. In Ursina, is the default camera looking in +z? Is Ursina's default camera at (0,0,0) looking in +z? Actually, the default camera is at (0,1,-10)? For now let's set camera.position = (0, 20, -18); camera.rotation_x = 50. In Ursina the camera faces forward, and does -z? Hmm. Ursina coordinates: forward is +z? In Ursina, the default camera is at (0, 0, -10) facing the origin, so the front direction is +z. rotation_x = 45 tilts it downward. Actually, positive rotation_x tilts... if the camera is at z=-18 and facing +z toward the board, then rotation_x positive means tilting down? Let me think: rotation_x rotates around the x axis; rotating 45 degrees with positive x rotation pitches up or down. In Ursina, does the camera's rotation_x default to 0 facing horizontal +z? Actually, Ursina's default camera is at (0,0,0) looking at... engine default camera position (0,0,0). Many examples set camera.position=(0,5,-10) with no rotation, and it faces the board. To tilt it downward, use camera.rotation_x = 30? Common usage: camera.rotation_x = 30 looks downward? In Ursina, rotation_x positive means looking upward (pitch up) I think. Hmm. Safer: just use camera.look_at or point_at: camera.position = (0, 20, -20); camera.look_at(Vector3(0,0,0)). Ursina's Entity has look_at. That's robust.
+
+Walls: create 4 cubes at the edges of the boundary.
+
+Game loop with clock: use scheduled interval, or input with a timer variable. Use update() with an accumulator.
+
+Restart with 'r' when game is over.
+
+Food cube: color, bobbing animation too—keep it simple.
+
+Write the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.reset()
+
+    def build_board(self):
+        self.floor = Entity(model='plane', scale=(GRID,1,GRID), texture_scale=(GRID,GRID), color=dark_royal_blue, position=(0,0,0))
+        # Grid lines optional
+        wall_color = color.gray
+        h = 1
+        Entity(model='cube', position=(0, h/2, -GRID/2-0.5), scale=(GRID+2, h, 1), color=wall_color)
+        ...
+```
+
+Position mapping: cell (gx,gy) -> world (gx - (GRID-1)/2, 0.5, gy - (GRID-1)/2).
+
+Direction: direction vector. Input sets a pending direction.
+
+Score Text: Text(text='Score: 0', position=(-0.85,0.45), scale=2).
+
+Speed: move_interval = max(0.08, 0.25 - score*0.005).
+
+Use update: accumulate time; step.
+
+Game over: disable update, display Text.
+
+Let me write the complete code.
+
+Also handle the snake head cube and body cubes; list of Entities.
+
+Food spawn: random empty cell excluding snake cells.
+
+Reversal prevention: only allow new direction that is not opposite of current direction.
+
+Complete code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+OFF = (GRID - 1) / 2
+
+def to_world(cell):
+    return Vec3(cell[0] - OFF, 0.5, cell[1] - OFF)
+
+app = Ursina()
+window.title = '3D Snake'
+window.color = color.rgb(20, 20, 35)
+
+camera.position = (0, 22, -16)
+camera.look_at(Vec3(0, 0, 0))
+
+# Board
+Entity(model='plane', scale=(GRID, 1, GRID), color=color.dark_gray)
+# Grid lines
+for i in range(GRID + 1):
+    Entity(model='plane', scale=(GRID, 1, 0.02), position=(0, 0.01, i - GRID/2), color=color.gray)
+    ... 
+```
+
+Grid lines: lines along the x direction with z at i - GRID/2, lines along the z direction with x at... use a thin plane model.
+
+Boundary walls:
+
+```python
+Entity(model='cube', scale=(GRID+1, 1, 0.5), position=(0, 0.5, -GRID/2 - 0.25), color=color.maroon)
+```
+etc. But the camera is looking from -z; the walls might occlude the view. The front wall is at z=-10.25 and may block the view of the board. Make walls low or transparent. Use height 0.5, color gray; the front wall may still partially occlude but that's fine. Could also make all walls transparent. Keep walls low (0.4) so the camera sees over them.
+
+Game class:
+
+```python
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.score_text = Text(...)
+        self.msg = Text(text='', position=(0, 0), scale=3, color=color.red)
+        self.reset()
+
+    def reset(self):
+        self.destroy_snake()...
+```
+
+More simply: write a single class with entities and reset.
+
+Let me write it:
+
+```python
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self.timer = 0
+        self.game_over = False
+        self.msg = Text(text='', position=(0, 0.35), scale=3, color=color.orange)
+        self.score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2)
+        self.new_game()
+
+    def new_game(self):
+        self.game_over = False
+        self.msg.text = ''
+        self.score = 0
+        self.score_text.text = 'Score: 0'
+        start = [(5, 10), (4, 10), (3, 10)]
+        self.cells = start
+        self.direction = Vec3(1, 0, 0)
+        self.pending = None
+        self.timer = 0
+        self.segments = []
+        for c in self.cells:
+            self.segments.append(Entity(model='cube', position=to_world(c), scale=(1,1,1), color=color.green))
+        self.segments[0].color = color.lime
+        self.spawn_food()
+        self.interval = 0.25
+
+    def spawn_food(self):
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in self.cells]
+        cell = random.choice(free)
+        self.food_cell = cell
+        self.food = Entity(model='cube', position=to_world(cell), scale=0.8, color=color.red)
+
+    def input(self, key):
+        if self.game_over:
+            if key == 'r':
+                self.new_game()
+            return
+        dirs = {
+            'up arrow': (0, 1), 'w': (0, 1),
+            'down arrow': (0, -1), 's': (0, -1),
+            'left arrow': (-1, 0), 'a': (-1, 0),
+            'right arrow': (1, 0), 'd': (1, 0),
+        }
+        if key in dirs:
+            dx, dy = dirs[key]
+            nd = Vec3(dx, 0, dy)
+            if nd != -self.direction:
+                self.pending = nd
+
+    def update(self):
+        if self.game_over:
+            return
+        self.timer += time.dt
+        if self.timer < self.interval:
+            return
+        self.timer = 0
+        if self.pending:
+            self.direction = self.pending
+            self.pending = None
+        head = self.cells[0]
+        new = (head[0] + int(self.direction.x), head[1] + int(self.direction.z))
+        if not (0 <= new[0] < GRID and 0 <= new[1] < GRID) or new in self.cells:
+            self.game_over = True
+            self.msg.text = 'GAME OVER - press R to restart'
+            return
+        grew = new == self.food_cell
+        self.cells.insert(0, new)
+        e = Entity(model='cube', position=to_world(new), color=color.green)
+        self.segments.insert(0, e)
+        if grew:
+            self.score += 1
+            self.score_text.text = f'Score: {self.score}'
+            self.interval = max(0.07, 0.25 - self.score * 0.006)
+            self.spawn_food()
+        else:
+            old = self.cells.pop()
+            self.segments.pop().destroy()
+```
+
+Note: collision check for self-collision when not eating: moving into the tail cell that will be vacated is technically OK, but the simple way: check if it's in cells; that's fine.
+
+Also the reversal check via pending: pending is compared to direction; if two quick key presses within one step, the second might reverse relatively... it's trivial and acceptable. Could also compare against the already-applied direction.
+
+Direction as a 3D Vec3: self.direction is Vec3(1,0,0); new cell: head[0]+direction.x, head[1]+direction.z. Good.
+
+Food animation: add a rotation to food in update — either use invoke or add to update: if there's a food, food.rotation_y += time.dt * 90.
+
+Board construction before camera? Camera is at module level. Build the board within game init or at module level. Let's build it at module level.
+
+Grid lines:
+
+```python
+line_color = color.rgb(60,60,80)
+for i in range(GRID + 1):
+    Entity(model='cube', scale=(GRID, 0.01, 0.03), position=(0, 0.02, i - GRID/2), color=line_color)
+    Entity(model='cube', scale=(0.03, 0.01, GRID), position=(i - GRID/2, 0.02, 0), color=line_color)
+```
+
+Cube scale z=0.03 is fine.
+
+Walls: 4 cubes, low height.
+
+app.run().
+
+Note: in Ursina, is Entity's update called automatically? Yes, Entity.update is called. input is also called globally.
+
+Text default anchor: position uses anchor point; fine.
+
+Ursina key names: 'up arrow', 'down arrow', 'left arrow', 'right arrow'. Yes.
+
+camera.look_at exists (Entity.look_at). Camera is an Entity. OK.
+
+Output only the code.

@@ -1,0 +1,241 @@
+We need a complete Ursina snake game. Write code carefully.
+
+Use a grid, snake body as cubes, food, camera angle, WASD + arrow keys, R to restart, score text, gradual speed increase.
+
+Implementation: use update() with a timer, or input() keys. Use the keys held down with input and use key press events to prevent reverse turns.
+
+Grid 20x20, cell size 1. Board centered. Camera at (0, 20, -15), looking at (0,0,0).
+
+Coordinate mapping: grid x 0..19 -> world x = (x - 9.5) * 1, grid y -> world z.
+
+Movement: snake's head moves every tick, interval decreases with score.
+
+Use input('up') etc. In Ursina: hold_keys or pressed_keys. Use a queue of pending directions.
+
+Write the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+class Game:
+    ...
+```
+
+Simply, a single app with a function.
+
+Code plan:
+
+- app = Ursina()
+- window.title
+- camera position (0, 18, -14), rotation looking at center: camera.rotation_x = 45 maybe. Set rotation_x=50.
+- ground plane entity.
+- walls optional.
+- text = Text(...)
+- snake segments: list of Entities, list of positions (tuples of (x,y)).
+- direction (dx,dy), pending direction.
+- timer accumulate dt, interval = max(0.08, 0.25 - score*0.01).
+- move snake: compute new head; check walls, collision with body (excluding tail if not growing). Eat food -> grow, respawn food, update score, speed up.
+- Input: key 'up'/'w' etc. prevent 180-degree turn: compare with current direction; queue pending_direction.
+
+Ursina's key names: 'up arrow', 'left arrow', 'down arrow', 'right arrow', 'w','a','s','d','r'.
+
+Use input(key='up arrow') etc., and set pending direction with reverse-turn check.
+
+Reverse-turn check against last-applied direction (save current_dir at the last tick). Actually, check pending against current direction.
+
+Handling tail: when moving without eating, remove tail entity and pop position; the collision check should exclude the tail cell being vacated. Standard: new_head collides with body[:-1].
+
+Food spawn: random empty cell from set of free cells.
+
+Restart: clear everything, reinitialize.
+
+Use Entity model='cube', color.
+
+Score display: text.text = f'Score: {score}'
+
+Game over: display text, wait for 'r'.
+
+Writing:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+window.fps_counter.visible = False
+
+camera.position = (0, 20, -14)
+camera.rotation_x = 52
+
+floor = Entity(model='plane', scale=(GRID, GRID, GRID), texture=None, color=color.gray, position=(0,-0.01,0))
+# grid lines optional, skip
+walls...
+
+score_text = Text(...)
+```
+
+Grid lines: either create a plane with a texture or omit. Maybe add simple border walls (4 cube entities).
+
+Position conversion: world = ((x - (GRID-1)/2), 0.5, (y - (GRID-1)/2))
+
+Game state variables, init function.
+
+Movement inside update with time accumulator:
+
+```python
+move_timer = 0
+interval = 0.25
+
+def update():
+    global ...
+```
+
+Use a class or nonlocal. Simpler: use a module-level dict or class. For clarity, write a SnakeGame class.
+
+Let's write the full code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+def grid_to_world(x, y):
+    return Vec3(x - (GRID - 1) / 2, 0.5, y - (GRID - 1) / 2)
+
+class Snake3D:
+    def __init__(self):
+        Entity(parent=camera.ui)  # unnecessary
+        ...
+```
+
+Actually, the UI text parented to camera.ui is automatic. Text(..., position=(-0.85,0.45)).
+
+Full code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+def to_world(x, y):
+    return Vec3(x - (GRID - 1) / 2, 0.5, y - (GRID - 1) / 2)
+
+class SnakeGame:
+    def __init__(self):
+        self.snake_entities = []
+        self.food = None
+        self.reset()
+
+    def reset(self):
+        destroy entities, etc.
+        mid = GRID // 2
+        self.positions = [(mid, mid), (mid - 1, mid), (mid - 2, mid)]
+        self.direction = Vec2(1, 0)
+        self.pending_dir = self.direction
+        self.score = 0
+        self.interval = 0.25
+        self.timer = 0.0
+        self.game_over = False
+        for (x, y) in self.positions:
+            e = Entity(model='cube', color=color.green, position=to_world(x, y), scale=0.9)
+            self.snake_entities.append(e)
+        self.head.color = color.lime
+        spawn food
+        update text; hide game over text.
+
+    def spawn_food(self):
+        occupied = set(self.positions)
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in occupied]
+        x, y = random.choice(free)
+        self.food = Entity(model='cube', color=color.red, position=to_world(x,y), scale=0.8)
+        self.food.position.y = 0.5
+        animate a little? skip, or simple pulse in update: self.food.rotation_y += time.dt*90
+```
+
+Input:
+
+```python
+def input(key):
+    if game.game_over:
+        if key == 'r': game.reset()
+        return
+    dirs = {'up arrow': (0,1), 'w': (0,1), 'down arrow': (0,-1), 's': (0,-1), 'left arrow': (-1,0), 'a': (-1,0), 'right arrow': (1,0), 'd': (1,0)}
+    if key in dirs:
+        game.set_direction(dirs[key])
+```
+
+set_direction: if the new direction is opposite of the current direction -> ignore; otherwise pending = new direction.
+
+update():
+
+```python
+def update():
+    if game.game_over: return
+    game.timer += time.dt
+    if game.timer >= game.interval:
+        game.timer = 0
+        game.step()
+    if game.food:
+        game.food.rotation_y += time.dt * 90
+```
+
+step():
+
+```python
+def step(self):
+    self.direction = self.pending_dir
+    hx, hy = self.positions[0]
+    nx = hx + self.direction.x
+    ny = hy + self.direction.y
+    if not (0 <= nx < GRID and 0 <= ny < GRID):
+        return self.die()
+    if (nx, ny) in self.positions[:-1]:
+        return self.die()
+    old = (nx, ny)
+    self.positions.insert(0, old)
+    head = Entity(...)
+    self.snake_entities.insert(0, head)
+    if (nx, ny) == food_pos:
+        self.score += 1
+        self.interval = max(0.07, self.interval - 0.006)
+        respawn food
+        update score text
+    else:
+        tail = self.positions.pop()
+        destroy(self.snake_entities.pop())
+    set head position; maybe recolor head.
+```
+
+Note: check collision with positions[:-1] — the last position is the tail that moves. But if eating, the tail doesn't move; check against the full positions. Standard: if eating, check against the full positions. But we don't know whether eating... we can tell: if (nx,ny)==food_pos, tail stays. So:
+
+```python
+eating = (nx, ny) == food_cell
+collision = self.positions[:-1] if not eating else self.positions
+if (nx,ny) in collision: die
+```
+
+Head color: keep head entity a different color; recoloring: when creating new head, set the color of the previous head (entities[1]) to green.
+
+die(): game_over=True; display text "GAME OVER - Press R to restart".
+
+Border walls: create 4 cube entities around the perimeter.
+
+Grid texture: could add a plane with checker texture 'whiteCube'? Simpler: draw grid lines as a model with line mesh, or omit. Make a simple grid with Edges? Keep simple: gray floor with border walls.
+
+Camera look-at: position (0, 16, -14), rotation_x = 45.
+
+Score text and maybe interval too. Write final code.
+
+Also, in newer versions, window.exit_button.visible might not exist — use `window.exit_button.visible = False` with try? In ursina >= 0.4 window.exit_button exists; in older ones full_screen etc. Just skip, or use try/except.
+
+Write the final single file.

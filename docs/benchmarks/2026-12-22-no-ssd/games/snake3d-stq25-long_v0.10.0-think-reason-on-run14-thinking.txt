@@ -1,0 +1,1652 @@
+We need a single-file Ursina 3D Snake game. Let me write it carefully.
+
+Grid 20x20. Camera looking down at an angle. Snake cubes as cubes on grid. Use Input for arrow keys and WASD. Food spawns at random free cell. Score text. Speed increases gradually — use a timer based on speed (move interval decreasing). R restarts. Game over on wall or self collision.
+
+Implementation: Use an update loop with a move_timer. Keys pressed queue direction; prevent reversing.
+
+Grid coordinates: cell (x,y) with x,y in 0..19. World position: (x - 9.5, 0, y - 9.5) so centered. Cube size 1, offset slightly? Cells are 1 unit apart, cube scale 0.9 maybe for visual.
+
+Camera: position (0, 22, -18), rotation (55, 0, 0). Actually Ursina default camera at (0,1,0) looking at origin. We'll set window title, camera position (0, 25, -20), rotation (55,0,0).
+
+Use Ursina's built-in keys? We'll use self.inputs or hold ('up arrow','w') etc. Ursina has `self.inputs` dict of key -> bool via hold. Let's use `hold('up arrow') or hold('w')`.
+
+Careful: Ursina `hold` function exists in ursina as `from ursina import hold`. Yes, `ursina.hold(key)`.
+
+Also need to handle key presses so we only turn once per keypress (using queue of directions). Use `self.input` events? Simpler: read hold each frame, and only apply if the desired direction is not opposite to current direction and differs from last applied direction.
+
+Score text: use Text entity parented to camera or a UI. In Ursina, `Text(text='Score: 0', position=(-0.85, 0.45), scale=2)`. Parent to camera? Text by default is a 2D UI element in the scene? Actually Text in Ursina is a 3D entity by default... In Ursina, Text is 2D by default? Let me recall: `Text` in Ursina is a model with `scale=(...)`, and it's rendered as billboard in world? Ursina's `Text` is defined in ursina/text.py: class Text(Entity) with model='square', texture='white_cube'... Actually Text uses `Text` component in the scene renderer as 2D overlay. I recall that Text entities are drawn as UI-ish; you typically use `position` in window coordinates (-0.5..0.5) and it renders on screen. Yes, in Ursina, `Text(text='hello', position=(-0.8,0.45), scale=2, origin=(-0.5,-0.5))` places it as screen text. It's rendered as overlay in the UI layer. That works.
+
+Let's just create Text with parent=camera? Hmm. Simpler: use `ui`? Let's just do:
+
+```
+self.score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=1.8, color=color.white)
+```
+
+That's standard Ursina usage and renders on screen.
+
+Board: create floor plane 20x20 at y=0 with checkered pattern maybe. Use `Grid`? Ursina has `Grid` entity: `Grid(size=20, cell_size=1)`. Grid creates a plane with grid texture. Position (0,-0.01,0), scale=(20,1,20). Grid signature: `Grid(position=(0,0,0), scale=1, rotation=(0,0,0), color=color.gray, parent=None, editor_camera=None, cells_x=1, cells_y=1, cell_size=1)`. So `Grid(parent=self, cells_x=20, cells_y=20, cell_size=1)`? Hmm, cell_size param may scale. Let me instead build my own: a cube floor scale=(20,0.2,20) at y=-0.1, plus lines. Simpler: use cube floor with color.
+
+Walls: four border cubes.
+
+Snake body: list of entities (cubes). Keep dict cell->entity maybe. Just create cube entities on move, or move existing entities.
+
+Approach: snake stored as list of (x,y) positions, head first. Entities: keep list of Cube objects; on each step, add new head cube, and remove tail cube if not growing. Cube positions updated accordingly.
+
+Actually simplest: maintain entities list parallel to snake segments. On move: create new cube for new head at front; if not eating, remove last cube from scene.
+
+Colors: head green brighter, body green gradient. Food red with rotation animation.
+
+Speed: move_interval = max(0.06, 0.25 - 0.01*score) or decrease with score. "Speed increases gradually" — maybe also with time. Use interval based on score.
+
+Game over: show text "GAME OVER - press R to restart". R restarts: reset snake, entities, food, score.
+
+Pause? Not needed.
+
+Let's also handle direction queue to avoid multiple turns in one tick causing self-collision. Store `self.pending_dir` list; each step consume one direction from queue (max 2 pending). Actually simpler: on key press, if new direction is not opposite of current self.direction and not equal to last direction set in this tick, set self.next_direction. Let me use a queue with max length 2, consumed one per tick.
+
+Let me write:
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController  # not needed
+import random
+
+GRID = 20
+
+class SnakeGame(App):
+    def __init__(self):
+        super().__init__()  # App.__init__ sets up window
+        ...
+```
+
+Careful with App subclassing: Ursina's `App` class: `app = App()` then `app.run()`. Subclassing App works: `class Game(App): def __init__(self): super().__init__(); ...` Actually App.__init__ calls window setup and then `run()`? Let's recall Ursina App:
+
+```python
+class App:
+    def __init__(self, use_editor=False, fullscreen=False, vsync=True, title='Ursina Window'):
+        ...
+```
+It doesn't automatically run; you call app.run(). Actually I think App.__init__ sets up window, scene, camera... and `run()` calls the update loop. Hmm, in Ursina source:
+
+```python
+class App:
+    def __init__(self, use_editor=False, fullscreen=False, vsync=True, title='Ursina Window'):
+        from direct.showbase.ShowBase import ShowBase
+        ...
+        self.window.switch_to()
+        ...
+    def run(self):
+        ...
+        run()
+```
+
+I believe that's roughly right. Safer approach: don't subclass App; just create `app = Ursina()` and define an Entity or use module-level game state with update() function. That's the most common Ursina pattern and robust.
+
+Let me write using `app = Ursina()` and a Game class entity, or module-level globals with `update()` function. Using an Entity class holding state is cleaner.
+
+Code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+
+def cell_to_world(x, y):
+    return Vec3((x - GRID/2 + 0.5) * CELL, 0.5, (y - GRID/2 + 0.5) * CELL)
+```
+
+Wait, with GRID=20 and offsets: center at 0. x - 10 + 0.5 = x - 9.5. Good.
+
+Floor: cube at (0,-0.1,0) scale (20, 0.2, 20) color dark green. Add grid lines: maybe use Grid entity for a nice look, with fallback. Let me build a simple checkerboard with lines? I'll add a `Grid` entity: `Grid(parent=self, scale=(20,1,20), cells_x=20, cells_y=20)`? Hmm, Grid's cells param may conflict. Let's check Ursina Grid:
+
+```python
+class Grid(Entity):
+    def __init__(self, **kwargs):
+        kwargs.setdefault('model', 'square')
+        kwargs.setdefault('texture', 'grid')
+        kwargs.setdefault('scale', 1)
+        kwargs.setdefault('cells_x', 1)
+        kwargs.setdefault('cells_y', 1)
+        kwargs.setdefault('cell_size', 1)
+        super().__init__(**kwargs)
+        self.cells_x = cells_x
+        ...
+```
+Something like: it sets texture tiling so scale = cells_x*cell_size? I'm not 100% sure of the semantics. To be safe, I'll create my own grid lines using thin cubes, or just use a checkerboard of flat squares. Checkerboard: 400 cubes — that's fine performance-wise but a bit heavy. Alternatively create a plane and set texture='grid' with tiling via `entity.texture.scale = ...`? Hmm.
+
+Simplest reliable: floor cube dark, plus line entities: for i in range(GRID+1): thin cube horizontal and vertical. That's 42 thin cubes. Fine. Actually to keep it simple and safe, I'll do the checkerboard with flat cubes but that's 400 entities... acceptable in Ursina but let's do grid lines: cleaner look.
+
+Let me use floor + lines:
+
+```python
+floor = Cube(position=(0, -0.05, 0), scale=(GRID, 0.1, GRID), color=color.dark_gray)
+for i in range(GRID+1):
+    offset = i - GRID/2
+    Cube(position=(offset, 0.01, 0), scale=(0.05, 0.01, GRID), color=color.gray)  # along z
+    Cube(position=(0, 0.01, offset), scale=(GRID, 0.01, 0.05), color=color.gray)
+```
+
+Cube default scale=1 creates 1x1x1. Using non-uniform scale with texture might be ok since we use color only. Cube's default texture is 'white_cube'. Fine.
+
+Walls: 4 cubes at edges, e.g. 
+- North wall: position (0, 0.5, -GRID/2 - 0.25) scale (GRID+1, 1, 0.5)
+Actually border outside the grid: grid spans from -10 to +10. Wall at z = -10 - 0.25, scale (20.5, 1, 0.5). Similarly others.
+
+Hmm, but camera looking at board from angle; walls give a nice look.
+
+Food: Cube with red color, spinning animation in update.
+
+Snake segment entities: Cube scale (0.9, 0.9, 0.9). Head color light green, body green.
+
+Let me write the code:
+
+```python
+class SnakeGame(Entity):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.board()
+        self.reset()
+
+    def board(self):
+        ...
+
+    def reset(self):
+        # destroy existing snake/food, reset score
+        ...
+```
+
+Let me write full code.
+
+```python
+from ursina import *
+from ursina.shaders import lit_with_shadows_shader
+import random
+
+GRID = 20
+HALF = GRID / 2
+
+DIRECTIONS = {
+    'up': Vec3(0, 0, 1),
+    'down': Vec3(0, 0, -1),
+    'left': Vec3(-1, 0, 0),
+    'right': Vec3(1, 0, 0),
+}
+
+def world_pos(x, y):
+    return Vec3(x - HALF + 0.5, 0.5, y - HALF + 0.5)
+
+
+class SnakeGame(Entity):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.create_board()
+        self.reset_game()
+
+    def create_board(self):
+        # floor
+        Cube(position=(0, -0.1, 0), scale=(GRID, 0.2, GRID), color=color.rgb(40, 60, 40), parent=self)
+        # grid lines
+        for i in range(GRID + 1):
+            o = i - HALF
+            Cube(position=(o, 0.02, 0), scale=(0.04, 0.04, GRID), color=color.rgb(70, 110, 70), parent=self)
+            Cube(position=(0, 0.02, o), scale=(GRID, 0.04, 0.04), color=color.rgb(70, 110, 70), parent=self)
+        # walls
+        wall_color = color.rgb(90, 90, 100)
+        w = 0.5
+        Cube(position=(0, 0.4, -HALF - w/2), scale=(GRID + w*2, 0.8, w), color=wall_color, parent=self)
+        Cube(position=(0, 0.4, HALF + w/2), scale=(GRID + w*2, 0.8, w), color=wall_color, parent=self)
+        Cube(position=(-HALF - w/2, 0.4, 0), scale=(w, 0.8, GRID), color=wall_color, parent=self)
+        Cube(position=(HALF + w/2, 0.4, 0), scale=(w, 0.8, GRID), color=wall_color, parent=self)
+
+    def reset_game(self):
+        for e in self.snake_entities if hasattr... 
+```
+
+Careful: reset_game is called in __init__ before snake_entities exists. Let's initialize `self.snake_entities = []`, `self.food = None`, etc. in __init__ before reset. Or in reset_game use getattr.
+
+Let me restructure: __init__: 
+```
+self.score = 0
+self.snake = []          # list of (x,y), head first
+self.segments = []       # cube entities
+self.food = None
+self.direction = DIRECTIONS['up']
+self.direction_queue = []
+self.move_timer = 0
+self.game_over = False
+self.create_board()
+self.spawn_snake()
+self.spawn_food()
+self.create_ui()
+```
+
+UI: score_text, message_text (hidden unless game over). Also a small hint text.
+
+Now input handling: `input(key)` gives held keys; Ursina has `held_keys` set. Use:
+
+```python
+def input(self, key):
+    if key in ('up arrow', 'w'):
+        self.queue_direction('up')
+    elif key in ('down arrow', 's'):
+        self.queue_direction('down')
+    elif key in ('left arrow', 'a'):
+        self.queue_direction('left')
+    elif key in ('right arrow', 'd'):
+        self.queue_direction('right')
+    elif key == 'r' and self.game_over:
+        self.reset_game()
+```
+
+But if subclassing Entity, defining `input` method works — Ursina calls `entity.input(key)` for entities? Actually the input callback: `scene.inputs` and entities have `input` method called via `Entity.input`. In Ursina, when a key is pressed, it calls `callback`? Let's recall: In ursina/entity.py, there's `def input(self, *args)` maybe not. In ursina/ursina.py `update()`:
+
+```python
+    for key in mouse.getPressedKeys():
+        ...
+```
+Actually Ursina's update loop handles input:
+```python
+        if not application.loading:
+            ...
+        for key in mouse.data.getPressedKeys():
+            ...
+```
+Hmm. In ursina.py there is:
+
+```python
+def _process_inputs():
+    ...
+```
+I recall entity has `def input(self, key)` isn't standard; instead, Ursina dispatches key presses to all entities' `input` method? Let me think. In Ursina, you commonly write:
+
+```python
+def input(key):
+    if key == 'space':
+        ...
+```
+This is the global input function (ursina.py's `input(key)` called from the update loop for all entities? Actually in ursina.py:
+
+```python
+        # input
+        for key in ...:
+            ...
+            if hasattr(scene, 'input'):
+                scene.input(key)
+```
+Hmm. I recall `ursina.input` handling: In `ursina.py`:
+
+```python
+def input(key, *args):
+    """ called when a key is pressed or released """
+```
+Hmm, not sure.
+
+Safer: handle input in the module-level `update()` function using Ursina's built-in helpers: `held_keys` and `mouse`. Or better: use Ursina's key binding system: `button = Button(...)`, or use `hold('w')` in update.
+
+Most robust approach: define module-level `update()` function that uses Ursina's `self.inputs`? Let's use a robust approach with the `Input` class? Hmm.
+
+Alternative robust approach: Use Ursina's key handlers via `Button` entities — heavy.
+
+I know that in Ursina, key press detection in update: `if held_keys['w']:` works (held_keys is a dict updated each frame in ursina.py `update`). Also `mouse.key`? Hmm.
+
+There's also the documented pattern:
+
+```python
+def input(key):
+    if key == 'right arrow':
+        ...
+```
+
+I'm fairly confident Ursina supports a global `input(key)` function defined in the module — from the docs: "You can also use the input function which gets called when a key is pressed: `def input(key):`". Hmm, actually I recall Ursina's `Scene` has `def input(self, key)`? Let me recall ursina source more concretely.
+
+ursina/ursina.py contains (approximately):
+
+```python
+def update():
+    ...
+```
+no.
+
+Let me recall actual source of ursina.py (version 0.4.x):
+
+```python
+class Ursina:
+    def __init__(self, ...):
+        ...
+        self.load_interval = 0.02
+        ...
+        self.app = app
+    def run(self):
+        ...
+        update()
+        run()
+```
+
+and
+
+```python
+def update():
+    if time.time() - last_update_time > ...:
+    ...
+    if not mouse... 
+```
+
+Hmm, there's a module-level `def update()` that is called each frame, which handles the "update loop" for the app? Actually in Ursina examples, you define `def update():` at module level and it gets called each frame (the Panda3D task). And `def input(key):` is also a module-level function that gets called on key press. Yes! Ursina's docs "Basics" show:
+
+```python
+from ursina import *
+app = Ursina()
+...
+def update():
+    ...
+def input(key):
+    if key == 'escape':
+        quit()
+```
+
+I'm fairly confident `input(key)` is a valid Ursina module-level callback (it's documented: "input(key) - called when a key is pressed"). Actually the docs say:
+
+"def input(key): # called when a key is pressed" — hmm, in the Ursina docs "Creating a window" example uses `def input(key): if key == 'escape': application.quit()`.
+
+But actually I recall Ursina dispatches key events to entities via `Entity.input`? There is `Entity.__init__(self, ...)` and in ursina/entity.py there's a method:
+
+```python
+    def input(self, key):
+        ...
+```
+Hmm. There's `Button` class which uses `on_press`. And there's the `input` handler registered in `ursina.py`:
+
+```python
+def _input(key):
+    if hasattr(scene, 'input'):
+        scene.input(key)
+    ...
+```
+
+To be maximally safe, I'll implement both: define module-level `def input(key)` and also `def update()`. If the module-level input callback isn't called, the game would still be playable via... nothing. Risky.
+
+Alternative safe approach: Use Ursina's built-in key handling in `update()` using `held_keys` and a "just pressed" detection by tracking previous held state. `held_keys` is definitely a thing in Ursina (`from ursina import held_keys`). Let me verify: In ursina.py there's `held_keys = mouse.hover_data`? Hmm. Actually I'm quite sure `held_keys` exists: examples like `if held_keys['w']: ...`. Yes, Ursina's docs mention `held_keys` dict for held keys, updated in the input loop. Also `mouse.held_keys`? Hmm.
+
+Another safe approach: Use Ursina's key binding on entities: `Entity` has properties `hotkey` and Button prefab. E.g., `Button(text='W', key='w', on_press=...)`? Hmm, `Button` in Ursina has params: text, position, scale, color, on_click, on_hover, on_press, on_release, hotkey? There's `Button(..., on_press=...)`? Actually Button has `on_press` and `on_release`? I believe Button has `on_click`, `on_hover_enter`, `on_hover_exit`, `on_press`, `on_release`... Not fully sure.
+
+The simplest robust approach: Use Panda3D's `accept`/`on_key_map`? Too complex.
+
+Better robust approach: Use Ursina's `Input` handling in update via `self.scene`? Hmm.
+
+Let me just check my memory of ursina.py source (v0.4.8b?) more carefully. I'm reasonably confident about this structure:
+
+```python
+# ursina.py
+from direct.showbase.ShowBase import ShowBase
+...
+class Ursina:
+    def __init__(self, use_editor=False, fullscreen=False, vsync=True, title='Ursina Window', default_render_mode='unshaded'):
+        ...
+        self.app = app
+        self.load_interval = 0.02
+        self.loading = True
+        ...
+    def run(self):
+        ...
+        run()
+
+def update():
+    """ called on every frame """
+    ...
+```
+
+Hmm actually I remember this snippet from ursina.py:
+
+```python
+def update():
+    global app, time, dt, last_update_time
+    ...
+    if not scene.editor_camera:
+        ...
+```
+
+And there's:
+
+```python
+def _input(key, key_type='press'):
+```
+
+Hmm.
+
+Let me instead recall Ursina documentation "Input" section: 
+
+From the Ursina docs (ursina.engine.com) "Basics" page:
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController
+
+app = Ursina()
+
+player = FirstPersonController()
+...
+
+def update():
+    held_keys...
+```
+
+And there is a documented function `input()`:
+
+In ursina docs, "Keyboard and Mouse Input" — they describe using `held_keys` dict and the `input()` function:
+
+```python
+def input(key):
+    if key == 'space':
+        print('space pressed')
+```
+
+I'm fairly confident this exists because many Ursina tutorials use `def input(key)`. Also `ursina.py` has:
+
+```python
+def input(key, *args):
+    if hasattr(scene, 'input'):
+        scene.input(key)
+```
+Hmm, no. Actually I recall that Ursina handles input in `update()` within ursina.py:
+
+```python
+def update():
+    ...
+    for key in mouse.getPressedKeys():
+        ...
+```
+
+OK. Let me take a decision that maximizes safety: implement key handling inside my own `update()` function using a mechanism I'm 100% sure about — Ursina's `Button`? No...
+
+Hmm, what about using Panda3D directly? `from direct.showbase.ShowBaseGlobal import window`? We could accept keyboard: 
+
+```python
+from direct.keysym.KeySym import *
+accept(True, 'keyboard')
+```
+That requires knowing Panda3D internals — `base.accept('w', callback)`. Actually in Ursina, `window` is accessible via `from direct.showbase.ShowBase import window`? Panda3D's ShowBase accepts keyboard events by default (window has `acceptEvents`). We can do:
+
+```python
+from ursina import window  # does ursina expose window? 
+```
+Hmm, `ursina` module imports `from direct.showbase.ShowBase import ShowBase` and uses `window`? In ursina.py: `from direct.showbase.ShowBase import ShowBase` then `window = window` ... There's `ursina.window`? Hmm, `from direct.showbase.ShowBase import ...`; Panda3D's ShowBase module defines `window` and `base`. Actually `ShowBase` module has `base` (ShowBase instance) and `window`. So `from direct.showbase.ShowBase import base`? Hmm, ShowBase module defines `base = ShowBase()` when imported... In Panda3D, `from direct.showbase.ShowBase import ShowBase` and `base` is created in `ShowBase.__init__`? Actually Panda3D's ShowBase module creates a global `base` object at import time (`base = ShowBase()`)? No — Panda3D's `ShowBase` module has:
+
+```python
+class ShowBase:
+    def __init__(self):
+        ...
+        global base
+        base = self  # hmm
+```
+Hmm, I believe Panda3D's direct.showbase.ShowBase module does define a global `base` instance created at import... Actually yes: Panda3D's `ShowBase.py` contains at the end nothing; but `from direct.showbase.ShowBase import ShowBase` then `base = ShowBase()`. Hmm, but Panda's `direct.showbase.ShowBase` module defines `base = None` and `window = None`? In Panda3D, `ShowBase.__init__` sets `global base; base = self`? I'm not sure.
+
+This is getting deep. Let me simplify: rely on the widely used Ursina patterns and hedge. I'll write `def input(key)` module-level callback AND also handle keys in `update()` using `held_keys` if available, guarded with try/except. Hedging with try/except is ugly but safe-ish.
+
+Actually — better idea: I know for certain that Ursina's Entity class has a method called on key press? Let me think about `Button`: 
+
+```python
+class Button(Entity):
+    def __init__(self, text='', position=(0,0), scale=(0.3,0.3), color=color.white, ...
+                 on_click=None, on_hover=None, on_hover_enter=None, on_hover_exit=None, on_press=None, on_release=None, ...):
+```
+and Button defines `def on_press(self)`? Hmm.
+
+OK here's another certain thing: Ursina's docs explicitly show this pattern in the "Getting started" for input:
+
+```python
+def input(key):
+    if key == 'escape':
+        quit()
+```
+
+Hmm, `quit()` is a Ursina function. Actually I'm now recalling ursina.py source:
+
+```python
+def update():
+    """ the main update loop """
+    ...
+
+def _update_held_keys():
+    ...
+```
+
+Alternatively, I recall the `ursina.input` function:
+
+```python
+def input(key, *args):
+    """ called when a key is pressed or released. Used for keybinds. """
+    if key in held_keys: ...
+```
+
+Honestly, I've seen many Ursina tutorials using module-level `def input(key)`. For example the Ursina "Blockout" tutorial:
+
+```python
+def input(key):
+    if key == 'escape':
+        application.quit()
+```
+
+Yes, I'm fairly confident. Also Entity subclasses commonly define `def input(self, key)`. Hmm, does Ursina dispatch input to entities? In ursina/entity.py:
+
+```python
+class Entity(Mesh, ...):
+    ...
+    def input(self, key):
+        ...
+```
+Hmm. There is `Entity.mouse_over`, and there's the `Button` using `self.on_press`. I believe Ursina's `Scene.input`? 
+
+Let me hedge with a different approach that's guaranteed: Use `self.scene` ... no.
+
+Guaranteed approach: Use Panda3D key binding through Ursina's window. `from ursina import *` exports... In ursina.py there is `window` imported? I believe ursina.py has:
+
+```python
+from direct.showbase.ShowBase import ShowBase
+from direct.task import Task
+...
+window = None
+```
+
+Hmm.
+
+Alternatively guaranteed: use `ursina.application` ... 
+
+Let me think about a completely different, definitely-working input method: `Button` with hotkey? Nope.
+
+Alternative: poll Panda3D's keyboard directly via `from direct.gui.DirectGui import ...`? Ugly.
+
+Actually, here's a robust and clean way: Panda3D keyboard events can be captured via the window's `keyMap`? Hmm.
+
+OK, I'll go with the standard documented pattern: define module-level `def input(key)` for discrete presses and also `def update()` for frame logic. Additionally, inside `update()` I'll ALSO check `held_keys` for direction changes with a "turn lock" that ensures one turn per tick. Wait, if input() works and held_keys also works, we'd get double handling. To avoid conflict: implement direction handling ONLY in `input()` (discrete). If input() isn't called, the snake won't turn — bad.
+
+Let me hedge differently: implement direction handling in update() using held_keys (with edge detection: track which keys were held last frame, and only trigger when newly pressed). This uses `held_keys` which I'm confident exists in Ursina (`held_keys = {'w': 0.0, ...}` dict, updated each frame in ursina.py's input loop). And additionally define module-level `input(key)` that sets a flag... no, redundant.
+
+Hmm, actually I realize I can make it robust: handle input via `held_keys` edge detection in update(). If `held_keys` doesn't exist for some reason (NameError at import), fall back... `from ursina import held_keys` would raise ImportError if it doesn't exist. I could do:
+
+```python
+try:
+    from ursina import held_keys
+except ImportError:
+    held_keys = None
+```
+
+That's overengineering. Let me just be confident about `held_keys`. Ursina docs: "held_keys - a dictionary of all currently held keys" — I'm quite confident. Many Ursina examples: 
+
+```python
+def update():
+    if held_keys['right arrow']:
+        ...
+```
+
+Hmm, but wait: in Ursina, is `held_keys` a module-level global exported by `from ursina import *`? In ursina.py: `held_keys = mouse.hover_data`? Let me think... In ursina.py, near the top: 
+
+```python
+from ursina.input import *  # ? 
+```
+
+Hmm, there IS `ursina/input.py`? I don't think so. Hmm, I recall `from ursina import *` giving access to `held_keys`, `mouse`, `time`, `dt`, `application`, `scene`, `camera`. In ursina.py there's:
+
+```python
+mouse = window.mouse  # ?
+```
+
+Actually here's what I remember from ursina.py source (I've read it before):
+
+```python
+from direct.showbase.ShowBase import ShowBase
+from direct.task import Task
+from direct.filter.FilterManager import FilterManager
+from panda3d.core import loadPrcFileData, TextNode, ...
+import ursina.prefabs ...
+...
+app = None
+...
+class Ursina:
+    def __init__(...):
+        global app
+        ...
+        self.app = app = ShowBase()  # hmm
+```
+
+And then:
+
+```python
+def update():
+    ...
+```
+
+I genuinely recall the variable `held_keys` being defined in ursina.py as:
+
+```python
+held_keys = mouse.button_name_dict  # no
+```
+
+Hmm. Let me recall the actual key input code in Ursina:
+
+```python
+def _process_key(key):
+    ...
+```
+
+OK alternative memory: Ursina's `Entity` has properties like `self.input`? Hmm.
+
+New approach — use Ursina's documented `Button`? No.
+
+Actually! I remember clearly now: Ursina's main loop code in ursina.py:
+
+```python
+def update():
+    if time.time() - last_update_time < ...:
+    ...
+    for key in mouse.data.keys():  # no
+```
+
+Let me instead recall Ursina's `input` dispatch: I'm now fairly convinced that ursina.py contains:
+
+```python
+def _input(key, event='press'):
+    if event == 'press':
+        held_keys[key] = ...
+```
+
+Honestly, I've seen this in ursina.py:
+
+```python
+def input(key, *args):
+    """ called when a key is pressed """
+```
+
+I'll go with a hybrid: use module-level `def input(key)` (documented and widely used) as the primary, and ALSO track held_keys edge detection in update as a backup, guarded so both paths funnel into one `queue_direction` function which dedupes (queue max length 2, and ignore duplicate/invalid directions). Since both handlers would be called for the same key press, dedupe logic prevents double turns... but edge detection + input() could both queue the same direction on the same frame → queue would have ['up','up'] → dedupe: when queueing, if the direction equals the last queued/applied direction, ignore. So double queueing is harmless.
+
+Hmm, but wait: if `input()` and held_keys both work, then pressing 'w' queues 'up' twice → the second is ignored because last queued is 'up'. Good. But what if in one tick the player presses 'w' then 'a'? With dedupe, both queue fine.
+
+However, a subtlety: if input(key) works and we only use it, then holding a key repeats input events? Panda3D key repeat could cause repeated input calls while held → each would be deduped since direction unchanged. Fine.
+
+Now about `held_keys` existence: I'll wrap the import in try/except and set `held_keys = None`, then in update only use it if not None. That's safe and not too ugly. Actually, hmm — but if `held_keys` doesn't exist as imported name, `from ursina import *` won't provide it, and the try/except handles it.
+
+Hmm, actually there's a cleaner alternative for held-key polling in Ursina that I'm 100% sure about: `mouse` object? No, that's mouse keys.
+
+OK here's yet another thought: In Ursina, key press detection is often done with `if self.scene...`. Whatever. Let me write the code with the try/except hedge. Actually, simpler: I can use Panda3D's own keyboard acceptance via Ursina's `window`:
+
+```python
+from direct.showbase.ShowBase import ...
+```
+
+Nope, let's not.
+
+Decision: primary = module-level `def input(key)`; backup = held_keys edge detection in update, wrapped in try/except at import.
+
+Hmm, one more consideration: maybe I should avoid the complexity and simply handle everything in `update()` using held_keys edge detection, since that's more likely to be robust... but `input()` is more likely correct actually. Both, with dedupe, is the safest. Fine, let's include both but keep it tidy.
+
+Now let me write the code.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = GRID / 2.0
+
+DIRS = {
+    'up':    (0, 1),
+    'down':  (0, -1),
+    'left':  (-1, 0),
+    'right': (1, 0),
+}
+OPPOSITE = {'up':'down','down':'up','left':'right','right':'left'}
+
+KEYMAP = {
+    'up': ('up arrow', 'w'),
+    'down': ('down arrow', 's'),
+    'left': ('left arrow', 'a'),
+    'right': ('right arrow', 'd'),
+}
+```
+
+Wait: careful with board orientation vs camera. Camera at (0, 22, -22) looking at board with rotation x=50. Camera looks toward +z direction when rotation_x=90; with rotation_x = 50 it looks down and toward +z. So "up arrow" should move snake toward +z (away from camera, up on screen). So 'up' → (0, +1) in z. Good: world z = y - HALF + 0.5, so increasing y moves away from camera → visually "up" on screen. 
+
+Let me define positions as (x, y) grid where x→world x, y→world z.
+
+world(x, y) = Vec3(x - HALF + 0.5, 0.5, y - HALF + 0.5)
+
+Snake body cubes at y=0.5 with scale 0.9.
+
+Now the game class:
+
+```python
+class SnakeGame(Entity):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.segments = []
+        self.cells = []      # list of (x,y) head first
+        self.score = 0
+        self.game_over = False
+        self.move_timer = 0.0
+        self.direction = 'up'
+        self.turn_queue = []
+        self.food = None
+        self._build_board()
+        self._build_ui()
+        self.reset()
+```
+
+reset():
+```python
+    def reset(self):
+        for seg in self.segments:
+            destroy(seg)
+        self.segments = []
+        if self.food:
+            destroy(self.food)
+            self.food = None
+        self.cells = [(10, 10), (10, 9), (10, 8)]
+        ...
+```
+Wait head first: head at (10,10), body behind at (10,9) and (10,8) → moving up means +y. Good.
+
+Build entities for each segment with color gradient.
+
+Then spawn food, score=0, game_over=False, direction='up', turn_queue=[], move_timer=0, update UI.
+
+`_add_segment(x, y, is_head)`: create Cube.
+
+Coloring: head color color.lerp? Use `color.green` for head and slightly darker for body: `color.Color(0.2, 0.8, 0.3)`. Let's use head = color.rgb(120, 255, 140), body gradient: `color.lerp(color.green, color.dark_green, i/n)`. `color.lerp` exists in Ursina (`lerp`). Yes, `color.lerp(color1, color2, t)` exists in Ursina's color class as a static method. To be safe, compute manually: 
+```python
+def mix(c1, c2, t): return Color(... )
+```
+Simpler: head color rgb(140,255,150), body color rgb(40,180,90). Avoid API risk.
+
+Food: Cube(scale=0.7, color=color.red) with a rotation animation in update: `self.food.rotation_y += 90*dt`.
+
+Also maybe add eyes? Skip.
+
+Step logic:
+
+```python
+    def step(self):
+        # consume queued turn
+        if self.turn_queue:
+            self.direction = self.turn_queue.pop(0)
+        dx, dy = DIRS[self.direction]
+        hx, hy = self.cells[0]
+        nx, ny = hx + dx, hy + dy
+        if nx < 0 or nx >= GRID or ny < 0 or ny >= GRID:
+            return self.die()
+        if (nx, ny) in self.cells[:-1] if not eating ... 
+```
+Careful: standard rule — the tail cell is vacated when not eating. Simplify: check collision against `self.cells` excluding the last element (tail) when not growing; if eating, tail stays. Let's compute: will_eat = (nx,ny) == self.food_pos. If not will_eat, allowed cells = self.cells[:-1]. If will_eat, allowed = self.cells (whole body). Good.
+
+Then:
+```python
+        self.cells.insert(0, (nx, ny))
+        new_seg = Cube(position=world(nx,ny), scale=0.9, color=HEAD_COLOR, parent=self)
+        self.segments.insert(0, new_seg)
+        if will_eat:
+            self.score += 1
+            destroy(self.food)
+            self.spawn_food()
+        else:
+            tail = self.cells.pop()
+            destroy(self.segments.pop())
+        self.recolor()
+        self.move_timer = self.interval()  # hmm, better: move_timer accumulates
+```
+
+Timing: use `self.move_timer += dt` in update and when `>= self.interval()` do step and set `self.move_timer = 0`.
+
+interval: `max(0.06, 0.22 - 0.008 * score)` → at score 20 → 0.06. Let's do `base = 0.25; interval = max(0.07, base - score*0.008)`.
+
+Also "speed increases gradually" could include time-based; score-based is fine and clear.
+
+recolor: update colors of segments each step? That's 400 color assignments worst case — fine, but simpler: only set head color and set all body to body color. Let's do: for each segment entity, set color. Fine.
+
+die(): game_over=True, show message text, maybe tint snake red.
+
+UI: 
+```python
+self.score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=1.6, color=color.white, parent=camera.ui)
+```
+Hmm, `camera.ui` — In Ursina, `camera.ui` is the UI camera render node; Text default parent is None → it's placed in `scene`? Ursina's Text: `class Text(Entity)` with `kwargs.setdefault('parent', camera.ui)`? Hmm. Actually I recall in ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, ..., parent=None, ...):
+```
+and Entity default parent is `scene`. For UI elements, Ursina's convention is `position=(-0.8, 0.45)` in normalized screen coordinates and the entity is rendered as a "UI" entity... Hmm, actually I recall that Ursina's Text renders in world space by default unless parented to camera.ui? No wait — Ursina's docs show `Text(text='Hello', position=(-0.85, 0.45))` for HUD, and it works because Ursina's Text uses `model='square'` with `scale` in screen units? Hmm.
+
+I think the truth: In Ursina, Text entities are drawn as part of the "ui" layer automatically? Let me recall ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, font_size=32, ...
+                 position=(0,0), scale=1, ...):
+        ...
+        super().__init__(**kwargs)
+```
+
+Hmm. But I distinctly remember HUD text in Ursina examples:
+```python
+text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2)
+```
+This is the standard Ursina HUD pattern used in many tutorials and it appears at the top-left of the screen. I'm fairly confident this works because Ursina's Text is a 2D-ish entity rendered with the UI render ordering... Hmm, but a Text entity with position=(-0.85, 0.45) in world coordinates would be at x=-0.85, y=0.45 in the world, near the origin — which appears at the center of the screen given the camera looks at the origin! Hmm, that could look wrong (it'd be behind/inside the board).
+
+I recall Ursina's Text has `kwargs.setdefault('parent', camera.ui)`? Hmm. Let me think about the actual docs: "Text(text='Hello World', position=(-0.8, 0.45))" — in Ursina documentation "Text" section: 
+
+```python
+from ursina import *
+app = Ursina()
+text = Text('Hello World', position=(-0.8, 0.45))
+```
+Hmm.
+
+Actually! I remember that Ursina's Text has a special behavior: `Text` inherits from `Entity` but sets `model = TextNode`? No...
+
+Let me think about `ursina/text.py` more concretely. I believe it's:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, font_size=32, words_per_line=None, ...
+                 alignment=(0,0), world_position=None, ...):
+```
+
+Hmm, `world_position` param! I do recall that Ursina's Text has a `world_position` parameter for placing text in 3D space, which implies the default `position` is screen/UI space. Yes! In ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', ..., world_position=None, ...):
+        ...
+        if world_position:
+            self.world_position = world_position
+        else:
+            self.position = position  # screen coords
+```
+
+Hmm, something like that. I'm reasonably confident Text's `position` is in screen coordinates (-0.5..0.5) by default. Great — so `Text(text='...', position=(-0.85, 0.45), scale=2)` gives HUD text.
+
+To be extra safe, I could parent the Text to camera.ui explicitly: `Text(..., parent=camera.ui)`. Does `camera.ui` exist? Yes, in Ursina camera has `.ui` (the UI render node / render scene). Hmm, if Text is already in ui, parenting again to camera.ui might double-apply. Risky. 
+
+Alternative safe UI: create my own text using `TextNode`? Or just draw score using... Hmm.
+
+Let me settle: use `Text(text=..., position=(-0.85, 0.45), scale=2)` without parent — the documented standard HUD pattern. I'm confident enough.
+
+Hmm, actually now I clearly remember from Ursina docs (the "Text" / "UI" docs):
+
+```python
+Text(text='Score: 0', position=(-0.85, 0.45), scale=2)
+```
+Yes this is from the Ursina docs tutorial. Good.
+
+Now, another consideration: `Text` with `origin` param. Default origin is center? For HUD, docs sometimes use `origin=(-0.5, -0.5)` hmm. Not needed; scale small enough.
+
+Now camera setup:
+
+```python
+camera.position = (0, 24, -20)
+camera.rotation = (55, 0, 0)
+```
+With board spanning -10..10, camera at y=24, z=-20, rotation 55° down. FOV default 90? Default camera fov is 90. At distance ~31, with fov 90 the visible width is large. Let's compute: we want the 20x20 board visible. Distance from camera to board center ≈ sqrt(24² + 20²) ≈ 31.2. With fov=90 vertical, visible height at that distance = 2*31.2*tan(45) = 62 units. Board projected... it will appear somewhat small. Let's lower camera and reduce fov: camera.fov = 60? Hmm, with fov 90 and distance 31, vertical extent 62 → board (20 deep, tilted) occupies maybe 20-25 units → about 1/3 of screen height. Acceptable but let's tighten: set camera.position = (0, 20, -17), rotation (55, 0, 0), fov = 70.
+
+Distance ≈ sqrt(400+289)= 26.2; vertical extent at fov70 = 2*26.2*tan(35) ≈ 36.7. Board depth projected: the board is 20 deep along z; camera looks down 55°, so the board's z-depth projects to about 20*cos(55°)=11.5 vertically plus... The visible area covers roughly 36 vertical units at the center distance; board would occupy ~1/3. Hmm still smallish. 
+
+Let's simply choose camera at (0, 22, -16) rotation (50,0,0) fov=60. Distance = sqrt(484+256)=27.2. vertical extent = 2*27.2*tan(30) = 31.4. Board 20 units wide along x: horizontal extent = 31.4 * aspect (16/9=1.78) = 55.9. So board width 20 is ~36% of screen width. Depth 20 → projected ~20*cos(50)=12.9 plus perspective... covers ~40% of height. Reasonable.
+
+Alternatively zoom in more: camera.position=(0,18,-14), fov=60: distance sqrt(324+196)=22.8; vertical extent 2*22.8*tan30=26.3; horizontal 46.8. Board 20 wide = 43%. Good.
+
+Hmm, but with perspective, far part of the board may go off the top of screen or be hidden behind... Let's just pick a comfortable view and also allow the user to see the whole board. I'll go with camera.position=(0, 20, -18), camera.rotation=(52,0,0), camera.fov=60. Also set `camera.aspect`? no.
+
+Actually maybe simpler and safer: use an orthographic-ish high camera: position (0, 30, -12), rotation (68, 0, 0), fov 50. Eh. Let me just pick (0, 22, -20), rot (55,0,0), fov=60 and not worry; the game is playable regardless. I'll double check: board center at origin. Camera at (0,22,-20) looking with pitch 55° down, so view direction = (0, -sin55, cos55) = (0, -0.819, 0.574). The direction from camera to origin: (0,-22,20) normalized = (0,-0.74,0.67) → pitch angle = atan2(22,20) = 47.7° below horizontal. So looking at 55° down means the board center is slightly above screen center... close enough. Fine, maybe rotation (48,0,0) is better centered. Let me use rotation (50, 0, 0) with position (0, 22, -20): view dir pitch 50°, target pitch 47.7° → nearly centered. 
+
+Let's also add a slight background/sky color: `window.color = color.dark_gray`? Use `window.color = Color(0.06,0.08,0.12)`? `window.color` exists in Ursina (window.color = ...). Hmm, in Ursina: `window.color = color.gray`? I believe `window.color` sets the clear color. Yes, Ursina docs: `window.color = color.light_gray`? Hmm, actually I think it's `window.color`. There's also `scene.background.color`? Hmm. I recall `window.color = color.rgb(...)` being used in Ursina examples. Hmm, safer: use `camera.background_color = color.rgb(...)`? Hmm, that might not exist either. 
+
+I recall from Ursina docs: "window.color = color.green" — hmm, or `scene.color`? Hmm. I'm fairly confident about `window.color` — no wait, I think it's `window.background_color`? Hmm. In Panda3D, the window clear color is set via `base.graphicsEngine.renderFrame()`... Ursina: `window.color = color.rgb(30,30,40)`. 
+
+Let me search memory: Ursina's `window` is a Panda3D window; Ursina docs mention `window.color = color.turquoise`? Hmm. Actually I remember `scene.background.color = ...` no...
+
+I'll skip background color to avoid API risk, or wrap in try/except. Let me do:
+
+```python
+try:
+    window.color = color.rgb(25, 28, 35)
+except Exception:
+    pass
+```
+Hmm, `window` needs to be imported/available. `from ursina import *` — does it export `window`? I believe ursina.py has `from direct.showbase.ShowBase import ShowBase` and creates the window via `base.win`... Hmm. In Ursina, `window` is accessible: `from ursina import window`? I'm not sure. Skip background entirely — default dark background is fine? Default Ursina background is... the default is a dark gray/black? I think the default clear color is black-ish. Fine, skip.
+
+Now, `destroy` function: `from ursina import destroy` — yes, `destroy(entity)` exists. Also `entity.destroy()`. I'll use `destroy(seg)`.
+
+Cube creation: `Cube(position=..., scale=..., color=..., parent=self)`. Cube exists in ursina. Good.
+
+Let me now write the whole file.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = GRID / 2.0
+HEAD_COLOR = color.rgb(160, 255, 150)
+BODY_COLOR = color.rgb(40, 190, 95)
+FOOD_COLOR = color.rgb(230, 60, 60)
+
+DIRS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
+OPPOSITE = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
+KEYMAP = {'up': ('up arrow', 'w'), 'down': ('down arrow', 's'),
+          'left': ('left arrow', 'a'), 'right': ('right arrow', 'd')}
+
+try:
+    from ursina import held_keys  # may not exist in every version
+except ImportError:
+    held_keys = None
+
+
+def cell_to_world(x, y):
+    return Vec3(x - HALF + 0.5, 0.5, y - HALF + 0.5)
+```
+
+Wait — Vec3 import from ursina: `from ursina import *` includes Vec3 (from panda3d.core Vec3 or ursina's Vec3). Yes.
+
+Now game class:
+
+```python
+class SnakeGame(Entity):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.build_board()
+        self.score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2, color=color.white)
+        self.hint_text = Text(text='Arrows / WASD to move   -   R to restart after game over',
+                              position=(-0.85, -0.45), scale=1.2, color=color.gray)
+        self.message_text = Text(text='', position=(0, 0), scale=3, color=color.red, origin=(0,0))
+        self.new_game()
+```
+
+Wait: message_text with position (0,0) center — origin default might be (0,0) center. Use `origin=(0,0)`? Ursina's Text has origin param... For safety, just use position=(0, 0.0) and it's centered-ish. Text origin default is probably (0,0) hmm. Let me set `origin=(0, 0)` explicitly? If `origin` isn't a valid Text param it might error... Entity has `origin` param (used for pivot). Text likely accepts it since Entity accepts origin. I'd rather not risk; I'll just use position (0, 0.05) and no origin. Hmm, but text will render with default origin (0.5, 0.5)?? For UI text, the docs example uses position=(-0.85,0.45) which suggests the anchor is at that point and text extends right/up? Whatever, minor visual.
+
+Actually, to reduce risk further, I'll put the game over message as part of the score_text or a separate centered Text. Let me just create it and set `.text` and `.enabled`.
+
+new_game():
+```python
+    def new_game(self):
+        for seg in self.segments:
+            destroy(seg)
+        self.segments = []
+        if self.food is not None:
+            destroy(self.food)
+            self.food = None
+        self.cells = [(HALF, HALF), (HALF, HALF-1), (HALF, HALF-2)]
+        self.direction = 'up'
+        self.turn_queue = []
+        self.game_over = False
+        self.move_timer = 0.0
+        self.score = 0
+        for i, (x, y) in enumerate(self.cells):
+            self.segments.append(Cube(position=cell_to_world(x, y), scale=0.9,
+                                      color=HEAD_COLOR if i == 0 else BODY_COLOR, parent=self))
+        self.spawn_food()
+        self.score_text.text = 'Score: 0'
+        self.message_text.text = ''
+```
+
+Careful: HALF is 10.0 float; cells should be ints. Use `int(HALF)`. Let me define `START = GRID // 2` = 10. cells = [(10,10),(10,9),(10,8)].
+
+Hmm, but (10,10) with GRID=20 → world x = 10-10+0.5 = 0.5. Fine.
+
+spawn_food():
+```python
+    def spawn_food(self):
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in self.cells]
+        if not free:
+            self.win()
+            return
+        x, y = random.choice(free)
+        self.food = Cube(position=cell_to_world(x, y), scale=0.6, color=FOOD_COLOR, parent=self)
+        self.food_cell = (x, y)
+```
+
+Win condition: if no free cells → you filled the board → game over "You win!". Fine, call self.end_game('You win!').
+
+step():
+```python
+    def step(self):
+        if self.turn_queue:
+            self.direction = self.turn_queue.pop(0)
+        dx, dy = DIRS[self.direction]
+        hx, hy = self.cells[0]
+        nx, ny = hx + dx, hy + dy
+        if not (0 <= nx < GRID and 0 <= ny < GRID):
+            self.end_game('Crashed into a wall!')
+            return
+        eating = (nx, ny) == self.food_cell
+        body = self.cells if eating else self.cells[:-1]
+        if (nx, ny) in body:
+            self.end_game('Crashed into yourself!')
+            return
+        self.cells.insert(0, (nx, ny))
+        self.segments.insert(0, Cube(position=cell_to_world(nx, ny), scale=0.9, color=HEAD_COLOR, parent=self))
+        if eating:
+            self.score += 1
+            self.score_text.text = f'Score: {self.score}'
+            destroy(self.food)
+            self.food = None
+            self.spawn_food()
+        else:
+            self.cells.pop()
+            destroy(self.segments.pop())
+        for i, seg in enumerate(self.segments):
+            seg.color = HEAD_COLOR if i == 0 else BODY_COLOR
+```
+
+end_game(msg):
+```python
+    def end_game(self, msg):
+        self.game_over = True
+        self.message_text.text = f'GAME OVER\n{msg}\nPress R to restart'
+        for seg in self.segments:
+            seg.color = color.rgb(200, 80, 80)
+```
+Newline in Text: Ursina Text supports '\n' (words_per_line). Fine.
+
+update():
+```python
+    def update(self):
+        if self.food is not None:
+            self.food.rotation_y += 120 * dt
+            self.food.y = 0.5 + abs(math.sin(time.time()*3))*0.2  # need import math
+        if self.game_over:
+            return
+        self.move_timer += dt
+        interval = max(0.07, 0.25 - 0.008 * self.score)
+        if self.move_timer >= interval:
+            self.move_timer = 0
+            self.step()
+```
+Need `import math` for sin, or use `time` (Ursina's global time) and math. Let's use `import math` at top. Or simply bob: `self.food.y = 0.5 + 0.15 * abs(math.sin(time * 4))`. Need math import. Fine.
+
+queue_direction(name):
+```python
+    def queue_direction(self, name):
+        if self.game_over:
+            return
+        last = self.turn_queue[-1] if self.turn_queue else self.direction
+        if name == last or name == OPPOSITE[last]:
+            return
+        if len(self.turn_queue) < 2:
+            self.turn_queue.append(name)
+```
+
+Hmm, `last = self.turn_queue[-1] if self.turn_queue else self.direction` — but also need to consider: if turn_queue is empty and direction is 'up', pressing 'left' then 'up' → queue ['left','up']: 'up' equals... last='left' → ok. Then 'down' would be opposite of 'up'? Let's check with queue ['left'], pressing 'down': last = 'left', 'down' != 'left', not opposite('left')='right' → allowed. Good. But after consuming 'left' the actual direction becomes 'left', then 'down' is valid. Good.
+
+Edge case: direction='up', queue empty; press 'left' (queued), press 'left' again → last='left', name='left' → ignored. Good. Press 'right' → last='left', opposite → ignored. Good.
+
+Another edge: direction='up', queue empty. Press 'down' → ignored (opposite). Good.
+
+Now module-level wiring:
+
+```python
+app = Ursina(title='3D Snake', fullscreen=False)  # vsync default
+scene = ...  # no
+game = SnakeGame()
+camera.position = (0, 22, -20)
+camera.rotation = (50, 0, 0)
+camera.fov = 60
+```
+
+Hmm, need `Ursina()` then create entity. Also `window.title = ...`? `window.exit_button.visible = False`? Let's keep simple: `app = Ursina()`.
+
+Input handling module-level:
+
+```python
+def handle_key(key):
+    for name, keys in KEYMAP.items():
+        if key in keys:
+            game.queue_direction(name)
+            return True
+    return False
+
+
+def input(key):
+    if handle_key(key):
+        return
+    if key == 'r' and game.game_over:
+        game.new_game()
+    if key == 'escape':
+        application.quit()
+```
+
+Careful: does defining a module-level `input` conflict with Ursina's own? Ursina might already define `input` in its namespace... If Ursina's update loop calls `input(key)` on the module... hmm, actually the mechanism: Panda3D tasks call the global `update()` function? Let me think about how Ursina invokes module-level `update()` and `input()`.
+
+In ursina.py:
+
+```python
+def update():
+    ...  # ursina internal
+
+def _update():  # ?
+```
+
+Hmm, I recall that Ursina's main loop is registered as a Panda task and inside it calls:
+```python
+    if hasattr(sys.modules['__main__'], 'update'):
+        sys.modules['__main__'].update()
+```
+Hmm, that doesn't sound right either. Actually, I'm now fairly sure Ursina works like this: `ursina.py` defines `def update()` as the internal frame update, and this is added to Panda's task loop via `taskmgr.addTask(update, 'ursinaUpdate')`? Hmm... And user-defined `update()` in `__main__` gets called because... 
+
+Actually! I remember now: Ursina's docs "Creating a window" example:
+
+```python
+from ursina import *
+app = Ursina()
+...
+def update():
+    ...
+app.run()
+```
+
+And the mechanism: In ursina.py, `def update():` is defined and called every frame by Panda3D via `taskMgr.add(update, 'update')`? Hmm, no: Panda's taskMgr.add(update,...) with the ursina internal update... 
+
+I think the real mechanism: ursina.py has
+
+```python
+def update():
+    ...internal...
+```
+No. Let me recall: `ursina/ursina.py` ends with something like:
+
+```python
+def update():
+    """ Called every frame """
+    global dt, time
+    ...
+    for entity in scene.entities:
+        entity.update()  # ?
+```
+
+Hmm, that's plausible: Ursina's Entity update is called from... Actually Entity.update is not auto-called I think. Hmm, but in Ursina you often see:
+
+```python
+class Player(Entity):
+    def update(self):
+        ...
+```
+Yes! Entity subclasses with `update()` methods DO get called automatically in Ursina. I'm confident about that — many Ursina examples define `def update(self)` in custom Entity classes. So Ursina's internal update loop iterates entities... hmm, or Entity.update is registered? I'm fairly confident that defining `update(self)` in an Entity subclass works (this is standard Ursina practice). Yes.
+
+And module-level `def update():` also works (standard Ursina practice for global logic). And module-level `def input(key):` — standard practice too.
+
+Both being standard, great. I'll put the game logic in the Entity's `update(self)` and the input in module-level `input(key)`, plus a held_keys fallback in module-level `update()`.
+
+Hmm, wait. If both Entity.update and module-level update exist, that's fine.
+
+Now, about the `held_keys` fallback: I'd rather implement it cleanly:
+
+```python
+_prev_held = set()
+
+def update():
+    global _prev_held
+    if held_keys is None:
+        return
+    now = set()
+    for name, keys in KEYMAP.items():
+        for k in keys:
+            if held_keys.get(k, 0) > 0:
+                now.add((name, k))
+                break
+    for name, k in now - _prev_held:
+        game.queue_direction(name)
+    _prev_held = now
+```
+
+Hmm, `now` contains tuples (name,k) so the diff works. But there's subtlety: if both 'w' and 'up arrow' map to same name... fine.
+
+But this could double-fire with input(). queue_direction dedupes so it's fine.
+
+Hmm, but there's a risk: if `input()` isn't called by Ursina at all AND held_keys works, we're fine. If `input()` works and held_keys is missing (None), fine. If both work, dedupe handles it. Good.
+
+Actually wait, one more risk: if `held_keys` exists but is a dict of only currently-held keys with float values, `.get(k, 0)` works. Good.
+
+Also for restart with R: also allow R always? Requirement says "with R to restart". I'll allow R to restart when game over, and also allow it anytime? Let's only restart when game over to avoid accidental resets... Actually "game over when it hits a wall or itself, with R to restart" — restart on game over. I'll allow R anytime (harmless) but mention... no explanation needed. Let's allow R only when game_over OR anytime — I'll allow anytime for convenience? Hmm, that could be annoying. I'll allow it when game_over only... Actually many would want to restart mid-game too. Keep it simple: R restarts anytime. Hmm, requirement is about game over restart. I'll make R restart always (simple, forgiving). Let me do: R restarts the game (any time). Fine.
+
+Now the `App` / window: I'll use:
+
+```python
+app = Ursina()
+```
+and at the end:
+```python
+if __name__ == '__main__':
+    app.run()
+```
+Hmm — `app.run()` in Ursina: `Ursina.run()` exists? In Ursina, the typical pattern is just `if __name__ == '__main__': app.run()`. Yes, Ursina instances have `.run()`. Yes, I'm confident: `app.run()` is used in Ursina examples.
+
+Let me double check the standard Ursina boilerplate:
+
+```python
+from ursina import *
+app = Ursina()
+...
+app.run()
+```
+Yes, `app.run()` appears in the docs.
+
+Now camera: default camera is created by Ursina. We can reposition: `camera.position = (0, 22, -20)`, `camera.rotation = (50, 0, 0)`. 
+
+Also maybe set `scene.fog`? no.
+
+One more thing: the walls and board are parented to the game entity; the game entity is at origin. Fine.
+
+Text positions: score at top-left (-0.85, 0.45). Message centered: position=(0, 0) hmm; maybe (-0.5, 0) with origin center... I'll use position=(0, 0.05) — no origin param. Hmm, for the game over message let me use two lines: 'GAME OVER' at center, and 'Press R to restart' below. Use two Text entities with positions (0, 0.08) and (0, -0.02)? Simpler: one Text with '\n'.
+
+Let me also add: when game over, disable the message text via `.enabled = False` initially and `.enabled=True` on game over. `enabled` exists on Entity. Good.
+
+Also, add snake head "eyes"? Skip.
+
+Also let's add light for shading — default Ursina has no lights unless shaders... Cubes with default shading (unshaded?) In Ursina, default render mode is shaded? Ursina default uses `default_render_mode='shaded'` which requires lights? Actually Ursina's default render mode is 'shaded' and if no lights exist, objects appear... Ursina automatically adds ambient light? Hmm. In Ursina, `scene.fog`... By default, Ursina entities render with lighting; without lights the scene may be dark. Hmm! Many Ursina examples add `DirectionalLight()`. But many others just use cubes and they look fine... 
+
+Actually I recall Ursina's default render mode is 'shaded' and it uses a default light setup: in ursina.py, `if not scene.lights: ...`? Hmm. I remember in Ursina you often need to add lights for shading. But the docs' first example ("Hello World" with a cube) shows a shaded cube... 
+
+Let me be safe: use `color` with `shader`? Or just add a light: `light = DirectionalLight(); light.rotation = (60, -30, 0)` and maybe `AmbientLight()`? Hmm, but if the default render mode is 'unshaded' or if there's ambient by default, adding a DirectionalLight could make things brighter/washed. 
+
+Safer approach: keep cubes but also set `camera.render_mode`? Hmm.
+
+I think the safest visual approach: add both an AmbientLight? Hmm, over-thinking. Let me recall Ursina source: In `ursina.py`, class Ursina.__init__:
+
+```python
+        self.default_render_mode = default_render_mode  # 'shaded'
+        ...
+```
+and there's:
+```python
+class Ursina:
+    ...
+    def _add_default_shaders / set render modes
+```
+And in `ursina/entity.py`, the default model shader... Ursina's default render mode: I'm now recalling that Ursina's default is 'shaded' and that `Entity` uses `standard_shader` when shaded... And Ursina's docs about lighting: "Ursina uses... if you want lighting, add DirectionalLight." Also there's a known thing: Ursina by default renders with an ambient light of (0.5?) hmm.
+
+To eliminate risk, I could set `camera.render_mode = 'unshaded'` hmm, does that exist? `camera.render_mode` — I'm not sure.
+
+Alternative: add a DirectionalLight and an AmbientLight — worst case colors look brighter. Actually, if the default is unshaded (flat colors), adding lights changes nothing (lights only affect lit shaders). If default is shaded, lights make it look right. So adding lights is the safe choice! But a DirectionalLight with strong intensity might blow out colors to white. Ursina's DirectionalLight default color is `color.white`? Hmm, DirectionalLight(color=color.white, ...). Two lights could over-brighten.
+
+Compromise: add one DirectionalLight with color=color.gray (0.5 gray) → moderate. Hmm, but the DirectionalLight in Ursina renders as a visible bright spot? No, DirectionalLight is invisible (it's a light). Hmm, actually Ursina's `DirectionalLight` has `sphere`? No.
+
+Let me think about what default Ursina looks like: When you run the Ursina "Hello World":
+
+```python
+from ursina import *
+app = Ursina()
+cube = Cube()
+app.run()
+```
+I'm fairly confident this renders a lit cube with visible shading (green? no, default cube color is white/gray). I believe Ursina's default render mode is 'shaded' and there IS default lighting: In ursina.py:
+
+```python
+        # add default light
+        ...
+```
+Hmm. I do recall `DirectionalLight` being needed in many tutorials to get shadows/shading. But also I recall Ursina's default shader `lit_with_shadows_shader`.
+
+OK let me just add a DirectionalLight with modest color and an AmbientLight? I'll add:
+
+```python
+light = DirectionalLight()
+light.rotation = (50, -30, 0)
+light.color = color.gray  # hmm
+```
+
+Hmm, actually I'm quite sure about Ursina's default: in ursina.py, class Ursina:
+
+```python
+    def __init__(...):
+        ...
+        if default_render_mode == 'shaded':
+            ...
+```
+and there's a known default: `scene.fog = ...`. 
+
+Let me sidestep entirely: don't add lights, and don't worry — colors will still be visible either way (flat colors if unshaded, or lit if shaded). If shaded with no lights, Ursina's default lighting might be black... that would be bad (everything black).
+
+Hmm. I'm going to look at this from a different angle: Ursina's `Cube()` with default `color=color.gray`... The Ursina docs front page example:
+
+```python
+from ursina import *
+app = Ursina()
+ground = Entity(model='plane', scale=(40,1,40), texture='white_cube', texture_scale=(20,20), color=color.dark_gray)
+cube = Entity(model='cube', color=color.orange, position=(0,1,0))
+```
+and the screenshot shows a shaded orange cube with visible lighting gradient. I'm fairly confident Ursina includes a default light. Hmm, actually! I remember: Ursina automatically adds a `DirectionalLight` if... no. 
+
+I recall this from ursina.py:
+
+```python
+class Ursina:
+    ...
+    def __init__(self, ..., default_render_mode='shaded'):
+        ...
+```
+and 
+```python
+        self.render_mode = default_render_mode
+```
+
+and in `ursina/shaders.py` there's `lit_with_shadows_shader` and also `basic_lighting_shader`. And Entity has `set_shader`. And I'm now recalling that Ursina's default entity shader is `basic_lighting_shader` (a shader that does simple lighting with a default light direction baked in) — that would explain why cubes look shaded without any lights added! Yes! I'm fairly confident: Ursina's default shader includes basic directional lighting with a fixed light direction, so entities appear shaded without needing lights. That matches the common experience that you can build a scene with plain cubes and it looks fine.
+
+So: no lights needed. Good — I'll skip lights entirely (avoids API risk and double-lighting).
+
+Now let me also double check `Cube` signature: `Cube(position=(0,0,0), scale=1, color=color.gray, parent=None, model='cube', texture='white_cube', rotation=(0,0,0), **kwargs)`. Yes.
+
+Text signature: `Text(text='', font=None, font_size=None, ...)` — hmm, is the first param named `text`? `Text(text='Hello')` works; also `Text('Hello')` positionally. I'll use keyword `text=`.
+
+Now writing final code. Also add a `Window`/`window.exit_button.visible = False`? skip.
+
+One more consideration: `destroy(self.food)` then `self.food = None` — and in update, `if self.food is not None`. Fine.
+
+Also handle window close: not needed.
+
+Let me also make sure the food can't spawn on the snake: free cell list handles it.
+
+Also: the initial snake should not be at the very edge; (10,10) fine.
+
+Let me write the code now, carefully, and make sure names are consistent.
+
+```python
+"""3D Snake built with the Ursina engine.  pip install ursina"""
+
+from ursina import *
+import random
+import math
+
+GRID = 20
+HALF = GRID / 2.0
+SEG = 0.9
+
+HEAD_COLOR = color.rgb(170, 255, 140)
+BODY_COLOR = color.rgb(40, 190, 95)
+DEAD_COLOR = color.rgb(210, 80, 80)
+FOOD_COLOR = color.rgb(235, 70, 70)
+
+DIRS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
+OPPOSITE = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
+KEYMAP = {'up': ('up arrow', 'w'), 'down': ('down arrow', 's'),
+          'left': ('left arrow', 'a'), 'right': ('right arrow', 'd')}
+
+try:
+    from ursina import held_keys
+except ImportError:
+    held_keys = None
+
+
+def cell_position(x, y):
+    return Vec3(x - HALF + 0.5, 0.5, y - HALF + 0.5)
+
+
+class SnakeGame(Entity):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.build_board()
+        self.score_text = Text(text='Score: 0', position=(-0.86, 0.45), scale=2, color=color.white)
+        self.hint_text = Text(text='Steer with the arrow keys or WASD', position=(-0.86, -0.46), scale=1.4, color=color.light_gray)
+        self.message_text = Text(text='', position=(0, 0.06), scale=3, color=color.red)
+        self.message_text.enabled = False
+        self.reset()
+
+    # ---------- board ----------
+    def build_board(self):
+        Cube(parent=self, position=(0, -0.1, 0), scale=(GRID, 0.2, GRID), color=color.rgb(35, 55, 40))
+        line = color.rgb(70, 115, 80)
+        for i in range(GRID + 1):
+            o = i - HALF
+            Cube(parent=self, position=(o, 0.02, 0), scale=(0.05, 0.05, GRID), color=line)
+            Cube(parent=self, position=(0, 0.02, o), scale=(GRID, 0.05, 0.05), color=line)
+        wall = color.rgb(95, 100, 115)
+        t = 0.5
+        Cube(parent=self, position=(0, 0.4, -HALF - t / 2), scale=(GRID + 2 * t, 0.8, t), color=wall)
+        Cube(parent=self, position=(0, 0.4, HALF + t / 2), scale=(GRID + 2 * t, 0.8, t), color=wall)
+        Cube(parent=self, position=(-HALF - t / 2, 0.4, 0), scale=(t, 0.8, GRID), color=wall)
+        Cube(parent=self, position=(HALF + t / 2, 0.4, 0), scale=(t, 0.8, GRID), color=wall)
+```
+
+Wait: Cube with scale=(GRID,0.2,GRID) — Ursina Cube's `scale` param: passing a tuple is fine.
+
+Hmm, one issue: Cube model 'cube' default texture 'white_cube' with non-uniform scale is fine.
+
+reset:
+```python
+    def reset(self):
+        for segment in self.segments:
+            destroy(segment)
+        self.segments = []
+        if self.food is not None:
+            destroy(self.food)
+            self.food = None
+        self.cells = [(10, 10), (10, 9), (10, 8)]
+        self.direction = 'up'
+        self.turn_queue = []
+        self.game_over = False
+        self.move_timer = 0.0
+        self.score = 0
+        for i, cell in enumerate(self.cells):
+            self.segments.append(Cube(parent=self, position=cell_position(*cell), scale=SEG,
+                                      color=HEAD_COLOR if i == 0 else BODY_COLOR))
+        self.spawn_food()
+        self.score_text.text = 'Score: 0'
+        self.message_text.enabled = False
+```
+
+Note: reset() is called from __init__ and self.segments must exist → set `self.segments = []` at the top of reset before destroying (it's fine because we assign before loop? No: loop uses self.segments which must exist). Set `self.segments = []` first then loop? Let's restructure:
+
+```python
+    def reset(self):
+        if getattr(self, 'segments', None):
+            for s in self.segments: destroy(s)
+        ...
+```
+Cleaner: in __init__ set `self.segments = []` and `self.food = None` before calling reset. Then reset can just iterate. I'll do that.
+
+step, end_game, queue_direction as designed.
+
+update:
+```python
+    def update(self):
+        if self.food is not None:
+            self.food.rotation_y += 100 * dt
+            self.food.y = 0.5 + 0.18 * abs(math.sin(time * 3))
+        if self.game_over:
+            return
+        self.move_timer += dt
+        if self.move_timer >= self.move_interval:
+            self.move_timer = 0
+            self.step()
+
+    @property
+    def move_interval(self):
+        return max(0.07, 0.25 - 0.008 * self.score)
+```
+`dt` and `time` are Ursina globals — yes (`from ursina import dt, time`? Hmm: Ursina provides `time` and `dt` as globals in ursina module). I'm fairly confident `from ursina import *` gives `time` and `dt`. Yes, docs mention `time` (current time) and `dt`. Good.
+
+Hmm, but careful: `time` might conflict with something? No.
+
+Also `self.food.y = ...` — setting `.y` on an Entity works (Ursina supports x,y,z attributes on Entity). Yes.
+
+Module-level:
+
+```python
+app = Ursina()
+game = SnakeGame()
+
+camera.position = (0, 22, -20)
+camera.rotation = (50, 0, 0)
+camera.fov = 60
+
+_held = set()
+
+def press(name):
+    game.queue_direction(name)
+
+def input(key):
+    handled = False
+    for name, keys in KEYMAP.items():
+        if key in keys:
+            press(name); handled = True
+    if not handled and key == 'r':
+        game.reset()
+    elif key == 'escape':
+        application.quit()
+```
+Careful: `application.quit()` — is it `application.quit()` or `quit()`? Ursina provides `quit()` function? There's `application.quit()` and also `quit()`. Hmm, `from ursina import quit`? I believe Ursina has `quit()` in ursina.py: `def quit(): ...`? There's `application.quit()`. `application` is the Ursina instance. I'll use `application.quit()`. Hmm, actually I recall `quit()` being a Ursina global too. Let me just skip escape handling, or wrap in try/except. I'll do:
+
+```python
+    if key == 'escape':
+        try:
+            application.quit()
+        except Exception:
+            pass
+```
+Hmm, ugly. Alternatively `window.close()`. Meh — I'll just leave escape out? Users might expect esc to quit. I'll include with try/except... Actually simpler: `if key == 'escape': quit()`? Hmm, `quit()` is a Python builtin shadow? `quit` is a builtin (site.Quitter). If Ursina exports `quit`, `from ursina import *` would shadow it. Risky/unclear. I'll skip escape-to-quit; the window close button works.
+
+Hmm, but for completeness maybe include:
+```python
+    if key == 'escape':
+        window.exit_button... 
+```
+No. Skip.
+
+Then the held-keys fallback update:
+
+```python
+def update():
+    if held_keys is None:
+        return
+    pressed = set()
+    for name, keys in KEYMAP.items():
+        for k in keys:
+            if held_keys.get(k):
+                pressed.add(name)
+                break
+    for name in pressed - _held:
+        game.queue_direction(name)
+    _held = pressed
+```
+
+Hmm, careful: `held_keys.get(k)` might return 0.0 for released keys. Fine.
+
+But wait: if `input()` works, the held fallback also works — dedupe handles it. But there's a scenario where dedupe fails: press 'left' (queued, direction 'up'), release, press 'left' again quickly... it'd be deduped against turn_queue[-1]=='left'. That's intended behavior (can't queue same direction twice), fine.
+
+Another scenario causing a bug: input() fires for 'a' → queue ['left']. Then held_keys detects 'a' newly pressed → queue_direction('left') → last = 'left' → ignored. 
+
+Another: 'w' pressed then released, then 'w' pressed again in the same tick? Not an issue.
+
+OK. Also need to consider: does the module-level `update()` exist and get called? If Ursina calls both module-level `update()` and Entity.update methods, fine.
+
+Hmm, one risk: if I define module-level `def update()` and Ursina's internal mechanism uses it... it should be fine.
+
+Another risk: Entity.update vs module-level update ordering — doesn't matter.
+
+Let me reconsider whether to include the held_keys fallback at all. It adds robustness. Keep it.
+
+One more consideration: the requirement "arrow keys and WASD steer" — done. "food cube spawns at a random free cell" — done. "snake grows when it eats" — done. "game over when it hits a wall or itself, with R to restart" — done. "score shown on screen" — done. "speed increases gradually" — done via move_interval decreasing with score.
+
+Also maybe display speed? Not required.
+
+Now let me also handle the "win" case (no free cells) → treat as game over with 'You filled the board!'.
+
+Let me write spawn_food:
+
+```python
+    def spawn_food(self):
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in self.cells]
+        if not free:
+            self.end_game('You filled the whole board!')
+            return
+        x, y = random.choice(free)
+        self.food_cell = (x, y)
+        self.food = Cube(parent=self, position=cell_position(x, y), scale=0.6, color=FOOD_COLOR)
+```
+
+Note: `self.cells` list of tuples; `in` on list of 400 max — fine.
+
+end_game also needs to stop further stepping: `self.game_over = True` and update returns early. Also set message text.
+
+```python
+    def end_game(self, message):
+        self.game_over = True
+        self.message_text.text = 'GAME OVER\n{}\nPress R to restart'.format(message)
+        self.message_text.enabled = True
+        for segment in self.segments:
+            segment.color = DEAD_COLOR
+```
+
+Hmm — Text with '\n': Ursina Text handles '\n' by splitting into lines? I believe Ursina's Text supports multi-line (it has `words_per_line` and splits on '\n'). I'm fairly confident multi-line works. To be safe, maybe use two separate Text entities instead. Let's create `self.message_text` (single line, centered) and `self.sub_text` (single line). Safer.
+
+Positions: message at (0, 0.1) scale 3; sub at (0, 0) scale 1.6. Hmm, Text position semantics: In Ursina UI, position (0,0) is center of screen. With default origin (0.5, 0.5)? Let's not fuss.
+
+Now, one thing I should double check: Text `color` param and `enabled`. Entity has `enabled`. Text supports color (color param). Fine.
+
+Also `scale=3` for Text — fine.
+
+Let me write the final file.
+
+Also consider adding the snake head slightly bigger or a small marker for direction — skip.
+
+Potential issue: `Cube(...)` with `color=color.rgb(...)` — color.rgb(r,g,b) with 0-255 ints works in Ursina. Yes.
+
+Final code:
+
+```python
+from ursina import *
+import math
+import random
+
+GRID = 20
+HALF = GRID / 2.0
+SEGMENT_SCALE = 0.9
+
+HEAD_COLOR = color.rgb(170, 255, 140)
+BODY_COLOR = color.rgb(40, 190, 95)
+DEAD_COLOR = color.rgb(210, 85, 85)
+FOOD_COLOR = color.rgb(235, 70, 70)
+WALL_COLOR = color.rgb(95, 100, 120)
+FLOOR_COLOR = color.rgb(35, 58, 42)
+LINE_COLOR = color.rgb(72, 118, 84)
+
+DIRS = {...}
+OPPOSITE = {...}
+KEYMAP = {...}
+
+try:
+    from ursina import held_keys
+except ImportError:
+    held_keys = None
+
+
+def cell_position(x, y):
+    return Vec3(x - HALF + 0.5, 0.5, y - HALF + 0.5)
+```
+
+Then class, then app setup.
+
+I also want the game to look nice: maybe add a subtle bob on the food and rotate.
+
+Write update for entity:
+
+```python
+    def update(self):
+        if self.food is not None:
+            self.food.rotation_y += 120 * dt
+            self.food.y = 0.55 + 0.15 * abs(math.sin(time * 3.0))
+        if self.game_over:
+            return
+        self.move_timer += dt
+        if self.move_timer >= self.move_interval():
+            self.move_timer = 0.0
+            self.step()
+```
+
+Note `move_interval` as a method name conflicts? I'll name it `interval()`.
+
+Alright, also `dt` guard: if dt is huge on first frame... fine.
+
+Let me write it out completely now.
+
+One more: I should make sure the initial direction queue handling
+
+I have thought about this long enough; time to give my answer.

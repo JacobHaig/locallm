@@ -1,0 +1,523 @@
+We need to write a complete Ursina 3D snake game in a single file. Requirements:
+
+- 20x20 grid
+- Camera angled downward to view the board
+- Arrow keys + WASD for controls
+- Random empty food
+- Growth
+- Game over on wall or self-collision, R to restart
+- Score display
+- Speed increases
+
+Use Ursina's grid positions. Use a Snake entity. Movement steps. Use `update()` with a timer.
+
+Snake coordinates are integers 0–19, world position = (x-9.5, 0.25, z-9.5), scale 1.
+
+Movement: accumulate time in update, step every interval (decreasing with score).
+
+Direction change: queue up input to prevent reversal.
+
+Camera: positioned above and behind, look_at the center. Example: camera.position = (0, 22, -18), camera.rotation... Use look_at((0,0,0)).
+
+Board: a plane with scale (20,1,20), placed at y=0. Wall boundaries can be represented by four walls.
+
+Score: Text attached to camera, or a Text at the origin with scale set.
+
+Food: a red cube, random placement.
+
+Let me try writing the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+def app():
+    pass
+
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.reset()
+
+    def build_board(self):
+        self.board = Entity(model='plane', texture=None, color=color.dark_gray, scale=(GRID,1,GRID), y=0)
+        for i in range(GRID+1):
+            ...
+        Grid lines are optional — can be omitted for simplicity, but they look nicer. Skip the grid lines, or add them? Keep it simple: just board + walls.
+
+        Wall: four thin cubes at the edges.
+
+    def reset(self):
+        # clear the snake
+        destroy(self.snake_parts) ...
+```
+
+Implementation:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+
+def world(x, z):
+    return Vec3(x - GRID/2 + 0.5, 0.5, z - GRID/2 + 0.5)
+```
+
+Game class inside the update loop:
+
+```python
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.setup()
+        self.restart()
+
+    def setup(self):
+        Entity(model='plane', scale=(GRID, 1, GRID), color=color.gray.scale(.3))
+        # Walls
+        for pos, scale in [((0, .5, -GRID/2-.25), (GRID+1, 1, .5)), ...]:
+            Entity(position=pos, scale=scale, color=color.maroon, model='cube')
+        self.score_text = Text(text='', position=(-0.85, 0.45), scale=2)
+        self.message = Text(...)
+
+    def restart(self):
+        if self.snake:
+            for e in self.snake: destroy(e)
+        if self.food: destroy(self.food)
+        self.snake = []
+        start = GRID//2
+        dir = Vec3(1,0,0)
+        # Snake head at center, body behind
+        for i in range(3):
+            x = start - i
+            seg = Entity(model='cube', position=world(x, start), scale=.9, color=color.green)
+            self.snake.append(seg)
+        self.snake.reverse()? 
+        self.cells = [(x, start) ...]
+        self.direction = Vec3(1,0,0)
+        self.pending_dir = self.direction
+        self.dead = False
+        self.score = 0
+        self.move_timer = 0
+        self.move_interval = 0.25
+        self.spawn_food()
+        self.message.text = ''
+```
+
+Store the snake as a list of cells (x, z) with the head at the front, and have entities correspond by index. Simpler: a list of cells and a list of entities.
+
+update():
+
+```python
+def update(self):
+    if self.dead:
+        return
+    self.move_timer += time.dt
+    if self.move_timer >= self.move_interval:
+        self.move_timer = 0
+        self.step()
+```
+
+Input: use input key events:
+
+```python
+def on_key_down... 
+```
+
+Does Ursina Entity support `def on_key_press(key, mod)`? There's `held_keys`. Simpler: check held keys with mapping in update, and prevent the 180-degree reversal relative to the current direction (use self.direction before step, i.e., the direction of the last move).
+
+```python
+KEYMAP = {'right arrow': (1,0), 'd': (1,0), 'left arrow': (-1,0), 'a': (-1,0), 'up arrow': (0,1)...}
+```
+
+Ursina's key names: 'right arrow', 'left arrow', 'up arrow', 'down arrow', 'w', 'a', 's', 'd'. Direction vector in grid coords: (dx, dz). Forward mapping: up arrow → +z? Depends on the camera. Camera at (0, 20, -18) looking at origin — does the camera look from -z toward +z? camera.position=(0,20,-16), camera.rotation=(35,0,0). Then +z is farther, "up" = +z. OK.
+
+Reversal check: compare with self.direction (the actual last move).
+
+step():
+
+```python
+self.direction = self.pending_dir
+head = self.cells[0]
+new = (head[0]+self.direction.x, head[1]+self.direction.z)
+nx, nz = new
+# Wall collision
+if not (0 <= nx < GRID and 0 <= nz < GRID): game_over; return
+# Self-collision: note: if not eating, the tail moves so the tail cell is safe, but keep it simple: check against body excluding the last tail cell when not eating
+if new in self.cells[:-1] if eating? 
+```
+
+Simpler: check if new is in cells, but if not eating and the tail moves, then the tail cell is fine. Compute eating first: eating = new == self.food_cell. body_check = self.cells[:-1] if not eating else self.cells. If new in body_check: game over.
+
+Then move:
+```python
+old_head_entity = self.entities[0]
+if eating:
+    self.spawn_food()
+    self.score += 1
+    self.move_interval = max(0.08, 0.25 - self.score*0.01)
+    # keep all segments and add a new one at the old head position
+    new_entity = Entity(model='cube', position=world(*new), scale=.9, color=color.green)
+    self.entities.insert(0, new_entity)
+    self.cells.insert(0, new)
+else:
+    tail = self.cells.pop()
+    tail_entity = self.entities.pop()
+    destroy(tail_entity)
+    self.cells.insert(0, new)
+    self.entities[0].position = world(*new)
+```
+
+Wait: head entity's color — make the head brighter. Optionally set the color per index.
+
+Game over:
+```python
+self.dead = True
+self.message.text = 'GAME OVER - press R'
+```
+On key 'r', restart. Also check inside update: if held_keys['r'] and self.dead: restart.
+
+Camera setup: camera.position=(0, 24, -18), camera.rotation_x=45? Use look_at: `camera.look_at(Vec3(0,0,0))`. Actually, Ursina's camera is the base camera; just set it.
+
+Score text: `Text(parent=camera, ...)`. Use the default Text scale; set scale=1.
+
+Write the full code. Add grid lines? Skip for brevity, but checkered pattern via a texture? Can generate a checker texture with a small loop... Use `Texture` from pixels? Simpler: just make the board plain and add subtle grid lines with line entities? Keep simple: dark plane + walls.
+
+Actually you could also add grid lines cheaply:
+
+```python
+for i in range(1, GRID):
+    Entity(model='plane', scale=(GRID,1,.02), position=(i-GRID/2, .01, 0), color=color.gray.scale(.5))
+    Entity(model='plane', scale=(.02,1,GRID), position=(0,.01,i-GRID/2), color=color.gray.scale(.5))
+```
+
+That works, 40 entities is fine.
+
+Food: red cube at world position of food_cell, pulsing animation optional — skip.
+
+Write the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+def cell_pos(x, z):
+    return Vec3(x - GRID/2 + 0.5, 0.5, z - GRID/2 + 0.5)
+
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.restart()
+
+    def build_board(self):
+        Entity(model='plane', scale=(GRID, 1, GRID), color=color.dark_gray)
+        for i in range(1, GRID):
+            Entity(model='quad', scale=(GRID, 0.02), position=(i - GRID/2, 0.01, 0), rotation=(90,0,0), color=color.gray.scale(0.5))
+            Entity(model='quad', scale=(0.02, GRID), position=(0, 0.01, i - GRID/2), rotation=(90,0,-90), color=color.gray.scale(0.5))
+```
+
+Hmm, a quad rotated to lie on the floor: a 'quad' lies on the XY plane; rotating 90 on the x axis lays it flat. scale=(width, height) applies to the quad in XY. Rotation (90,0,0): the quad's x stays as x, y maps to z. scale=(GRID, 0.02) gives a thin line along the x direction... actually the y extent becomes a line in the z direction — a thin band of thickness 0.02 in the z direction, spanning GRID in x. Position y is 0.01. OK.
+
+Second one: rotation (90,0,-90)? A line along z: scale=(0.02, GRID) — after rotation (90,0,0), quad's x→x, y→z. I want to span the z direction with the quad's y dimension: scale=(0.02, GRID) with rotation (90,0,0) works. But then position x = i-GRID/2, z=0. OK, both rotation (90,0,0), just swap the scale. Simpler:
+
+```python
+for i in range(1, GRID):
+    Entity(model='quad', scale=(GRID, 0.03), rotation=(90,0,0), position=(0, 0.01, i - GRID/2), color=color.gray.scale(0.4))
+    Entity(model='quad', scale=(0.03, GRID), rotation=(90,0,0), position=(i - GRID/2, 0.01, 0), color=color.gray.scale(0.4))
+```
+
+Wait, with rotation (90,0,0), the quad's y axis maps to -z or +z; either is fine, the line is centered. First: spans GRID in x, 0.03 in z, centered at z = i-GRID/2. OK. Second: 0.03 in x, GRID in z, at x=i-GRID/2. OK.
+
+Walls:
+
+```python
+wall_color = color.maroon
+Entity(model='cube', scale=(GRID+1, 1, 0.5), position=(0, 0.5, -GRID/2 - 0.25), color=wall_color)
+... 4 walls
+```
+
+UI: self.score_text = Text(parent=camera, ...) — Text's parent=camera, position=(-0.85,0.45), scale=2? Text's scale parameter is a multiplier. Use default scale=1, position at the top-left.
+
+Message is centered.
+
+Input handling in update:
+
+```python
+def update(self):
+    if held_keys['r'] and self.dead:
+        self.restart()
+        return
+    if self.dead:
+        return
+    # Steering
+    dirs = []
+    if held_keys['up arrow'] or held_keys['w']: self.want_dir = Vec3(0,1)
+    ...
+```
+
+Better: set want on key press, but hold-based is fine with reversal protection:
+
+```python
+new = None
+if held_keys['up arrow'] or held_keys['w']: new = Vec3(0, 1)
+elif held_keys['down arrow'] or held_keys['s']: new = Vec3(0, -1)
+elif held_keys['left arrow'] or held_keys['a']: new = Vec3(-1, 0)
+elif held_keys['right arrow'] or held_keys['d']: new = Vec3(1, 0)
+if new and new + self.direction != Vec3(0,0):
+    self.want_dir = new
+```
+
+self.direction is Vec3(dx, dz, 0) — new + direction != zero works componentwise; Vec3 supports +. Zero check: `new + self.direction != Vec3(0,0,0)`.
+
+step():
+
+```python
+self.direction = self.want_dir
+hx, hz = self.cells[0]
+nx, nz = hx + self.direction.x, hz + self.direction.z
+if not (0 <= nx < GRID and 0 <= nz < GRID):
+    self.game_over(); return
+eating = (nx, nz) == self.food_cell
+body = self.cells[:-1] if not eating else self.cells
+if (nx, nz) in body:
+    self.game_over(); return
+```
+
+Wait, when eating, the tail stays, so check against the full cells. As written. OK.
+
+Then update the snake as described above. Then update the score text, spawn food:
+
+```python
+def spawn_food(self):
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in self.cells]
+    if not free:
+        self.win()... handle: game over victory. Or just keep it simple: message 'YOU WIN'. Rare; handle as game_over with win text.
+    self.food_cell = random.choice(free)
+    self.food = Entity(model='cube', position=cell_pos(*self.food_cell), scale=0.9, color=color.red)
+```
+
+Destroy the old food first.
+
+Snake entities: head is light green, body is darker. On growth, set the color of index 1. Keep it simple: all green, head color.green, body color.green.scale(0.7).
+
+game_over:
+
+```python
+def game_over(self, won=False):
+    self.dead = True
+    self.message.text = ('YOU WIN!' if won else 'GAME OVER') + '  -  press R to restart'
+```
+
+Restart: destroy snake entities and food, reset everything.
+
+Main:
+
+```python
+app = Ursina()
+camera.position = (0, 26, -20)
+camera.look_at(Vec3(0, 0, 0))
+window.title = '3D Snake'
+window.exit_button.visible = False
+Game()
+app.run()
+```
+
+Does camera.look_at exist? Ursina Entity has look_at. Yes.
+
+Note: camera.rotation after look_at: fine.
+
+Food animation: pulsing via update in the Game class: scale food based on time. Optional; add a small pulse:
+
+Inside update: if self.food: self.food.scale = 0.8 + 0.15*sin(time.time()*5)? Need to import sin from ursina: `from ursina import sin`? Does ursina expose sin? I think from ursina.ursinamath there's `sin`... actually ursina exports a math module: `from ursina import *` includes the functions of `ursina.ursinamath`? Ursina's __init__ does `from ursina.ursinamath import *`, so `sin` is available. Use `import math`.
+
+Score text update: self.score_text.text = f'Score: {self.score}   Speed: ...' just score.
+
+Also speed display is optional.
+
+Final code:
+
+```python
+from ursina import *
+import random
+import math
+
+GRID = 20
+
+def cell_pos(x, z):
+    return Vec3(x - GRID / 2 + 0.5, 0.5, z - GRID / 2 + 0.5)
+
+
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.restart()
+
+    def build_board(self):
+        Entity(model='plane', scale=(GRID, 1, GRID), color=color.dark_gray)
+        for i in range(1, GRID):
+            Entity(model='quad', scale=(GRID, 0.03), rotation=(90, 0, 0),
+                   position=(0, 0.02, i - GRID / 2), color=color.gray.scale(0.4))
+            Entity(model='quad', scale=(0.03, GRID), rotation=(90, 0, 0),
+                   position=(i - GRID / 2, 0.02, 0), color=color.gray.scale(0.4))
+        for pos, scale in [((0, 0.5, -GRID/2 - 0.25), (GRID + 1, 1, 0.5)),
+                           ((0, 0.5,  GRID/2 + 0.25), (GRID + 1, 1, 0.5)),
+                           ((-GRID/2 - 0.25, 0.5, 0), (0.5, 1, GRID + 1)),
+                           (( GRID/2 + 0.25, 0.5, 0), (0.5, 1, GRID + 1))]:
+            Entity(model='cube', position=pos, scale=scale, color=color.maroon)
+        self.score_text = Text(parent=camera, text='', position=(-0.85, 0.45), scale=1.5)
+        self.message = Text(parent=camera, text='', origin=(-0.5, -0.5), position=(0.5, -0.5), scale=2, color=color.yellow)
+```
+
+Hmm, Text positioning: default origin for Text is (0, 0.5)? Default for Text is origin=(-0.5,-0.5)? Ursina's Text: origin=(-0.5,-0.5), pivot=(-0.5,-0.5). Centering: Text(text, origin=(-0.5,-0.5), position=(0.5,0)) centers horizontally. Set the message's origin to (0.5,0.5), position (0.5, 0.5), so it's centered. Fine.
+
+restart:
+
+```python
+    def restart(self):
+        if self.snake:
+            for e in self.snake: destroy(e)
+        if self.food: destroy(self.food)
+        self.snake = []
+        self.cells = []
+        start = GRID // 2
+        for i in range(3):
+            c = (start - i, start)
+            self.cells.append(c)
+            seg = Entity(model='cube', position=cell_pos(*c), scale=0.9,
+                         color=color.green if i == 0 else color.green.scale(0.7))
+            self.snake.append(seg)
+        self.direction = Vec3(1, 0, 0)
+        self.want_dir = self.direction
+        self.dead = False
+        self.score = 0
+        self.move_interval = 0.25
+        self.move_timer = 0
+        self.message.text = ''
+        self.spawn_food()
+```
+
+update:
+
+```python
+    def update(self):
+        if held_keys['r'] and self.dead:
+            self.restart()
+            return
+        if self.dead:
+            return
+        if self.food:
+            self.food.scale = 0.8 + 0.15 * math.sin(time.time() * 6)
+            self.food.rotation_y += time.dt * 90
+        new_dir = None
+        if held_keys['up arrow'] or held_keys['w']:
+            new_dir = Vec3(0, 1)
+        elif held_keys['down arrow'] or held_keys['s']:
+            new_dir = Vec3(0, -1)
+        elif held_keys['left arrow'] or held_keys['a']:
+            new_dir = Vec3(-1, 0)
+        elif held_keys['right arrow'] or held_keys['d']:
+            new_dir = Vec3(1, 0)
+        if new_dir and new_dir + self.direction != Vec3(0, 0, 0):
+            self.want_dir = new_dir
+        self.move_timer += time.dt
+        if self.move_timer >= self.move_interval:
+            self.move_timer = 0
+            self.step()
+```
+
+step:
+
+```python
+    def step(self):
+        self.direction = self.want_dir
+        hx, hz = self.cells[0]
+        nx, nz = hx + self.direction.x, hz + self.direction.z
+        if not (0 <= nx < GRID and 0 <= nz < GRID):
+            self.game_over()
+            return
+        eating = (nx, nz) == self.food_cell
+        body = self.cells if eating else self.cells[:-1]
+        if (nx, nz) in body:
+            self.game_over()
+            return
+        if eating:
+            self.score += 1
+            self.move_interval = max(0.08, self.move_interval - 0.008)
+            self.cells.insert(0, (nx, nz))
+            self.snake.insert(0, Entity(model='cube', position=cell_pos(nx, nz), scale=0.9, color=color.green))
+            self.spawn_food()
+        else:
+            tail = self.cells.pop()
+            destroy(self.snake.pop())
+            self.cells.insert(0, (nx, nz))
+            self.snake[0].position = cell_pos(nx, nz)
+        self.score_text.text = f'Score: {self.score}'
+```
+
+Hmm, if you destroy and then insert a new entity, the head color stays bright; fine.
+
+Wait: head color — the original head keeps the green scale; after insertion, the old head becomes index 1 but stays bright. Fix: on growth, set self.snake[1].color = color.green.scale(0.7). Add that.
+
+game_over:
+
+```python
+    def game_over(self, won=False):
+        self.dead = True
+        self.message.text = ('YOU WIN!  ' if won else 'GAME OVER  ') + '-  press R to restart'
+```
+
+spawn_food:
+
+```python
+    def spawn_food(self):
+        if self.food:
+            destroy(self.food)
+            self.food = None
+        free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in self.cells]
+        if not free:
+            self.game_over(won=True)
+            return
+        self.food_cell = random.choice(free)
+        self.food = Entity(model='cube', position=cell_pos(*self.food_cell), scale=0.8, color=color.red)
+```
+
+Note: game_over is called during restart→spawn_food before self.message exists? build_board runs before restart, so message exists. But restart sets message.text='' before spawn_food — order inside restart: message exists, fine. However, self.dead is set False in restart before spawn_food; game_over might set dead to True — fine.
+
+Also, `restart` is called in __init__ before the self.snake attribute exists; use `if hasattr` or initialize self.snake=None, self.food=None before restart. Set in __init__: self.snake = None; self.food = None before restart.
+
+Main:
+
+```python
+def main():
+    app = Ursina()
+    window.title = '3D Snake'
+    window.exit_button.visible = False
+    window.fps_counter.enabled = False
+    camera.position = (0, 26, -20)
+    camera.look_at(Vec3(0, 0, 0))
+    Game()
+    app.run()
+
+main()
+```
+
+Verify the camera angle: position (0,26,-20), look at origin: downward angle atan(26/20) ≈ 52°, a nice angle. Distance is enough to see the 20x20 board? Camera FOV default 80; board width 20, distance ~33. OK.
+
+Direction mapping: camera at -z looks toward +z, so up arrow = +z moves away from camera = "up" on screen. Correct.
+
+Note: held_keys key names: 'up arrow', etc. Yes.
+
+One issue: `new_dir + self.direction != Vec3(0,0,0)` — Vec3 comparison works.
+
+Also, direction is stored as Vec3(x, 0, z). want_dir likewise.
+
+Write the final answer in a single python block.

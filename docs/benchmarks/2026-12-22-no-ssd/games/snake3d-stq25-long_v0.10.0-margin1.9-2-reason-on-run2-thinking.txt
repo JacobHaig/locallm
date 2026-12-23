@@ -1,0 +1,219 @@
+We need a Ursina single-file 3D snake game. Grid is 20×20, camera at an angle, arrow keys/WASD, food spawns in an empty cell, snake grows, game over on wall/self collision, R to restart, score displayed, speed increases.
+
+Write clean code. Camera: position (0, 20, -15), rotation looking at origin. Grid centered: cells from -10..9, or use offset so board center becomes (0,0). Place cubes at (x-9.5, 0.5, z-9.5) for x,z in 0..19? More simply: coordinates range from -10 to 9, cell center at (x+0.5, 0.5, z+0.5), range -10..9. Boundary check -10 <= x < 10.
+
+Movement: accumulate time, move at interval; interval decreases as score increases.
+
+Input: prevent reversing into the opposite direction. Queue direction.
+
+Ursina code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+class SnakeGame:
+    def __init__(self):
+        ...
+```
+
+More simply: build the whole thing using window entities.
+
+Use a list of Entities for the snake segments. Score text via Text entity or UI.
+
+Implementation:
+
+```python
+from ursina import *
+import random
+
+app = Ursina()
+camera.position = (0, 22, -18)
+camera.rotation = (35, 0, 0)
+
+GRID_SIZE = 20
+MIN = -GRID_SIZE // 2
+MAX = GRID_SIZE // 2 - 1
+
+# Board floor
+floor = Entity(model='plane', scale=(GRID_SIZE, 1, GRID_SIZE), position=(0, 0, 0), texture_scale=(GRID_SIZE, GRID_SIZE), color=color.dark_gray)
+# Might want grid lines; skip, or use texture... Keep simple: checkerboard? Use color.
+
+score_text = Text(text='Score: 0', position=(-0.85, 0.45), scale=2)
+```
+
+Game class holds snake segments (list of Entity), body_cells list, direction, pending_direction, food entity, move_timer, interval, alive, score.
+
+Update: timer += time.dt; if timer >= interval: step.
+
+Direction vector (dx,dz). Arrow keys: right=(1,0) etc. In Ursina, hold_keys works.
+
+Cell center: (x + 0.5, 0.5, z + 0.5), x in range -10..9.
+
+Restart with R.
+
+Speed: interval = max(0.06, 0.25 - score*0.01) or so.
+
+Snake initial state: 3 segments near center, direction (1,0)? Direction going in +x direction.
+
+Write step():
+
+```python
+def step(self):
+    if self.pending != opposite(self.direction): direction = pending
+    head = (self.cells[0][0]+dir[0], ...)
+    if out of bounds or head is in self.cells[1:] (should we exclude the tail since it moves? Simpler to include all of them): game over
+    if head == food position: grow (don't pop tail), score+=1, new food spawn, speed up
+    else pop tail
+    Insert head at front; update segment entity positions.
+```
+
+Self collision: check head against body after tail is removed (tail moves away). Standard: new_head in cells (excluding tail) → dead. Compute new cells first, then check.
+
+Game over display: Text "GAME OVER - press R", disable movement.
+
+Segment entities: create as needed. Head might be slightly different color.
+
+Food spawn: random empty cell.
+
+Let's write the code.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+MINC = -GRID // 2
+MAXC = GRID // 2 - 1
+
+app = Ursina()
+
+camera.position = (0, 24, -18)
+camera.rotation_xz = ... 
+```
+
+camera.rotation = (38, 0, 0). Actually camera looks toward +z? Camera default faces +z (in Ursina, forward is +z? Ursina camera looks in +z direction? Yes, default forward is +z). So rotation_x=35 tilts down. Position is (0, 22, -20) looking toward the board.
+
+Board: plane scale (20,1,20). Might add grid lines with entity model 'grid'? Keep it simple: create thin lines with cube models, or skip the grid. Could add a border wall.
+
+Direction keys: use Ursina's `held_keys` set in update.
+
+Direction mapping:
+- up arrow / w: (0, 1) → +z
+- down / s: (0, -1)
+- left / a: (-1, 0)
+- right / d: (1, 0)
+
+opposite map.
+
+Code:
+
+```python
+class Game:
+    def __init__(self):
+        self.segments = []
+        self.cells = []
+        self.direction = (1, 0)
+        self.pending = (1, 0)
+        self.timer = 0
+        self.interval = 0.25
+        self.score = 0
+        self.alive = True
+        self.food = Entity(model='cube', color=color.red, scale=1, position=(0,0.5,0))
+        self.reset()
+
+    def cell_pos(self, c):
+        return (c[0] + 0.5, 0.5, c[1] + 0.5)
+
+    def reset(self):
+        for s in self.segments:
+            destroy(s)
+        self.segments = []
+        start = [(-1, 0), (-2, 0), (-3, 0)]
+        self.cells = start
+        for c in start:
+            e = Entity(model='cube', color=color.green, scale=1, position=self.cell_pos(c))
+            self.segments.append(e)
+        self.direction = (1, 0)
+        self.pending = (1, 0)
+        self.timer = 0
+        self.interval = 0.25
+        self.score = 0
+        self.alive = True
+        score_text.text = 'Score: 0'
+        if gameover_text: destroy...
+        self.spawn_food()
+```
+
+Careful with references. Manage everything in one class, and create Game instance after entities.
+
+Update loop inside Ursina window update function: call game.update().
+
+input function: handle key presses for pending direction and R restart.
+
+Ursina's `input(key)`: for keys, check key names 'right arrow', 'up arrow', 'w', 'a', 'r', etc.
+
+pending setting: only set if not opposite of current direction.
+
+Write step logic:
+
+```python
+def step(self):
+    self.direction = self.pending
+    hx, hz = self.cells[0]
+    nx, nz = hx + self.direction[0], hz + self.direction[1]
+    if not (MINC <= nx < MAXC+1 and MINC <= nz < MAXC+1):
+        self.game_over(); return
+    # Tail: if not eating, tail cell will be freed
+    eating = (nx, nz) == self.food_pos
+    body = self.cells[:-1] if not eating else self.cells
+    if (nx, nz) in body:
+        self.game_over(); return
+    self.cells.insert(0, (nx, nz))
+    if eating:
+        self.score += 1
+        score_text.text = f'Score: {self.score}'
+        self.interval = max(0.07, self.interval - 0.008)
+        self.spawn_food()
+        # Add new segment entity
+        self.segments.insert(0, Entity(model='cube', color=color.green, scale=1, position=self.cell_pos((nx,nz))))
+    else:
+        destroyed = destroy(self.segments.pop())
+    # Move entities
+    for e, c in zip(self.segments, self.cells):
+        e.position = self.cell_pos(c)
+```
+
+Head color: set segment[0] color brighter. Optional.
+
+spawn_food: pick random from empty cells:
+
+```python
+free = [(x, z) for x in range(MINC, MAXC+1) for z in range(MINC, MAXC+1) if (x, z) not in self.cells]
+self.food_pos = random.choice(free)
+self.food.position = self.cell_pos(self.food_pos)
+```
+
+game_over: alive=False; show gameover text.
+
+update: if alive: timer += dt; while timer >= interval: timer -= interval; step(); break if not alive.
+
+Grid appearance: add grid lines? Could generate a checkerboard texture programmatically but keep simple: floor color plus border walls.
+
+Also add a Text for controls hint.
+
+Let me write the final code.
+
+Note: destroy returns None; no problem.
+
+gameover_text variable set to None initially.
+
+In reset, destroy gameover text if it exists.
+
+Edge case: self collision when snake length is 1 — body will be empty, no problem.
+
+Also destroy food on restart? Keep food entity persistent.
+
+Final code.

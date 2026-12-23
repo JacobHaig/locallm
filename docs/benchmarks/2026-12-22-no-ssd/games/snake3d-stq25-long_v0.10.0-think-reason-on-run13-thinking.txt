@@ -1,0 +1,149 @@
+We need a single-file Ursina 3D snake game. Use a flat camera view with a top-down perspective (tilted). Grid is 20x20, snake moves in 2D on the grid (directions are x, z). Arrow keys and WASD control it. Use step timing via a timer (e.g., interval based on speed). Food spawns in an empty cell. Score display via Text, restart with R.
+
+Camera: position like (0, 18, -14), rotation x=55.
+
+Implement Snake as a Ursina app class or functions. Keep it simple: build cubes as Entity models 'cube', scale to fit the grid. Board is 20x20, cell size 1, positions are -9.5..9.5.
+
+Write the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+class Game(Ursina):  # Actually Ursina is a function. The pattern is: app = Ursina(); then define update inside. Simpler: use global variables and an update function.
+```
+
+Simplest approach: write procedural code with entity lists, update() function, input() function.
+
+Let me try writing it:
+
+```python
+from ursina import *
+import random
+
+GRID_SIZE = 20
+CELL = 1.0
+OFF = (GRID_SIZE - 1) / 2  # offset so the center is roughly at the origin
+
+def grid_pos(x, z):
+    return Vec3(x - OFF, 0.5, z - OFF)
+```
+
+Hmm, snake cubes have scale (0.9, 0.9, 0.9) with y=0.45.
+
+Global variables: snake list of (x,z), dirs, direction, food, score, alive, speed, timer.
+
+update(): accumulate time, and when time exceeds interval, move the snake.
+
+Steering: prevent 180-degree reversal.
+
+Collision detection: if out of range, or if head is in the body (excluding the tail if it's moving... more simply: check against the body before removing the tail. But since we're appending then popping, check the head against the body segments excluding the last one... standard approach: compute new head. If it hits a wall -> die. If the head is in snake[0:-1] -> die (the tail moves away unless growing). If eating food: grow (don't pop), respawn food, score+=1, speed up.
+
+UI: Text entity score, possibly game over text.
+
+Restart: R key to reset.
+
+Camera: camera.position=(0, 20, -15); camera.rotation_x = 55.
+
+Ground: a plane entity 'plane', scale=(20,1,20), color probably dark green. Border walls are optional.
+
+Use invoke or a timer: in update, if time() - last_step > interval then step.
+
+Let me write the complete code.
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+OFF = (GRID - 1) / 2.0
+
+app = Ursina()
+window.title = '3D Snake'
+
+# board
+ground = Entity(model='plane', scale=(GRID, 1, GRID), texture_scale=(GRID, GRID),
+                color=color.dark_gray, position=(0, 0, 0))
+```
+
+Ursina's plane default is scale (10,1,10). Setting scale=(GRID,1,GRID) is fine.
+
+Walls: 4 cubes.
+
+Snake entities: each segment is an Entity model='cube', scale 0.9, colored green.
+
+Food: red cube.
+
+Text: score_text = Text(...), position=(-0.85, 0.45).
+
+Step function.
+
+Speed: start interval at 0.20, decrease by 0.005 per food, min 0.07.
+
+Direction: keys: 'w'/'up arrow' -> (0,1) i.e. +z? Camera faces +z direction from negative z. Camera is at z=-15 facing the board. Up direction on screen is +z? The camera is at -z looking toward +z, so +z looks "up" on the screen. WASD: W = +z, S = -z, A = -x, D = +x. Fine.
+
+input(key): map keys to desired direction, store pending direction. To avoid double-turning within one step, queue it but restrict reversal relative to the current direction.
+
+Code:
+
+```python
+direction = Vec3(0, 1)
+pending = direction
+```
+
+In input():
+
+```python
+def input(key):
+    global pending, alive
+    if key in ('up arrow', 'w'):
+        new = Vec3(0, 1)
+    elif ...
+    if new == -direction and len(snake) > 1: return
+    pending = new
+```
+
+Note: does -direction work on Vec3? Vec3 supports unary minus, yes.
+
+step():
+
+```python
+global direction, pending
+direction = pending
+head = snake[0] + direction
+if out of range or head in snake[:-1]: game_over()
+snake.insert(0, head)
+if head == food_pos: eat
+else: pop tail, remove tail entity
+move entities to match the snake
+```
+
+Keep entity list parallel to the snake: seg_entities[i] is at grid_pos(snake[i]). On step, just update positions: for i,e in enumerate(seg_entities): e.position = grid_pos(snake[i]).
+
+Food spawn: randomly from empty cells.
+
+game_over(): alive=False, show game over text.
+
+restart(): clear entities, reset.
+
+Update loop:
+
+```python
+last_step = time()
+def update():
+    global last_step, interval, alive, score
+    if not alive: return
+    if time() - last_step >= interval:
+        last_step = time()
+        step()
+```
+
+Restart on input 'r': rebuild.
+
+Write a build_board function that creates ground/walls just once, and reset creates snake and food.
+
+Complete code below. Keep walls simple: 4 dark-colored cubes.
+
+Let's write it.

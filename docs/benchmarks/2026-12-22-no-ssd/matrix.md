@@ -19,6 +19,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@807657b-daily-4 | on | 494 | 465 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.10.0-margin-1 | off | 632 | 559 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.10.0-margin-1 | on | 438 | 417 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-margin1.9-1 | off | 629 | 559 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-margin1.9-1 | on | 471 | 433 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-margin1.9-2 | off | 625 | 559 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.10.0-margin1.9-2 | on | 506 | 469 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -40,6 +44,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@807657b-daily-4 | on | 293 | 409 | 583 | 739 | 427 | 17561 (15555) | 42s | 3/3 | 96 / 263 |
 | stq25:long@v0.10.0-margin-1 | off | 282 | 596 | 657 | 957 | 615 | 2157 (0) | 4s | 3/3 | 92 / 247 |
 | stq25:long@v0.10.0-margin-1 | on | 292 | 366 | 528 | 609 | 366 | 22759 (21000) | 62s | 3/3 | 96 / 257 |
+| stq25:long@v0.10.0-margin1.9-1 | off | 280 | 588 | 642 | 942 | 615 | 2157 (0) | 4s | 3/3 | 92 / 247 |
+| stq25:long@v0.10.0-margin1.9-1 | on | 274 | 408 | 566 | 661 | 443 | 8969 (7413) | 21s | 3/3 | 96 / 259 |
+| stq25:long@v0.10.0-margin1.9-2 | off | 285 | 604 | 634 | 904 | 617 | 2157 (0) | 4s | 3/3 | 93 / 250 |
+| stq25:long@v0.10.0-margin1.9-2 | on | 283 | 398 | 584 | 832 | 451 | 3907 (2401) | 9s | 3/3 | 96 / 258 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -62,6 +70,10 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@807657b-daily-4 | on | 23,400 | 5,598 | 511 | 422 | 193 | 4.2s | 24s | 9871 (5291) | 3/3 |
 | stq25:long@v0.10.0-margin-1 | off | 23,401 | 5,601 | 687 | 378 | 378 | 4.2s | 9s | 3477 (0) | 3/3 |
 | stq25:long@v0.10.0-margin-1 | on | 23,399 | 5,536 | 467 | 371 | 173 | 4.2s | 21s | 7848 (4183) | 3/3 |
+| stq25:long@v0.10.0-margin1.9-1 | off | 23,401 | 5,687 | 710 | 391 | 391 | 4.1s | 9s | 3588 (0) | 3/3 |
+| stq25:long@v0.10.0-margin1.9-1 | on | 23,400 | 5,688 | 473 | 417 | 150 | 4.1s | 30s | 12873 (7570) | 3/3 |
+| stq25:long@v0.10.0-margin1.9-2 | off | 23,401 | 5,675 | 708 | 396 | 396 | 4.1s | 9s | 3745 (0) | 3/3 |
+| stq25:long@v0.10.0-margin1.9-2 | on | 23,399 | 5,538 | 488 | 414 | 168 | 4.2s | 26s | 10552 (6257) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -81,3 +93,7 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@807657b-daily-4 | 135,185 | 6,471 | 6,491 | 20.9s |
 | stq25:long@v0.10.0-margin-1 | 32,969 | 5,989 | 6,023 | 5.5s |
 | stq25:long@v0.10.0-margin-1 | 135,187 | 6,444 | 6,460 | 21.0s |
+| stq25:long@v0.10.0-margin1.9-1 | 32,970 | 6,055 | 6,086 | 5.4s |
+| stq25:long@v0.10.0-margin1.9-1 | 135,185 | 6,498 | 6,515 | 20.8s |
+| stq25:long@v0.10.0-margin1.9-2 | 32,970 | 6,013 | 6,056 | 5.5s |
+| stq25:long@v0.10.0-margin1.9-2 | 135,186 | 6,487 | 6,506 | 20.8s |

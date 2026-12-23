@@ -1,0 +1,317 @@
+We need a complete Ursina snake game. Let me try writing it carefully.
+
+Design: grid 20x20, cells are placed at (x - 9.5)*1. The camera looks down at an angle, e.g. position (0, 25, -20), looking at rotation (55, 0, 0).
+
+Snake body: cube list. Movement by steps: timer interval decreases according to score/speed.
+
+Direction: arrow keys/WASD, prevent reversing.
+
+Food spawns at a random empty cell.
+
+Collision with wall or self => game over, R to restart.
+
+Score Text is displayed on screen.
+
+Write the code:
+
+```python
+import random
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController  # not needed
+```
+
+Keep it simple.
+
+```python
+app = Ursina()
+window.title = '3D Snake'
+
+GRID = 20
+CELL = 1
+WALL_COLOR = color.gray
+
+# board floor
+floor = Entity(model='quad', scale=(GRID, GRID), rotation=(90,0,0), position=(0,0,0), color=color.dark_gray, texture_scale=(GRID,GRID))
+```
+
+Hmm, a quad rotated 90 degrees around the x-axis lies flat on the XZ plane. Texture scale gives a checkerboard pattern with the default texture. Good.
+
+Walls: 4 thin cubes.
+
+Camera: camera.position=(0,20,-16), camera.rotation_x=50.
+
+Snake segment entities: list. Head is a cube.
+
+Game logic inside a step() function called on a timer.
+
+Speed: interval = max(0.08, 0.25 - score*0.005) or level-based. Use invoke with a reschedule.
+
+Use Input: set pending direction on key press; ignore reversal.
+
+Text: Text entity parented to camera? In Ursina, Text(entity) is displayed in world space by default; parent it to camera... actually, simpler: use a Text with parent=camera placed at the screen position? Does a Text entity parented to the camera move with the camera; is the position relative to the camera in screen space? Ursina has a built-in HUD: Text(text, parent=camera.ui). camera.ui is screen space. Yes.
+
+Writing step:
+
+```python
+snake = []
+direction = Vec3(1,0,0)
+pending_dir = direction
+food = None
+game_over = False
+score = 0
+
+def cell_pos(v):
+    return (v.x - GRID/2 + .5, 0.5, v.z - GRID/2 + .5)
+```
+
+Coordinate mapping: snake cells as Vec3(x,z)? Simpler: use 2D integer positions (x, z) as ints within [0, GRID).
+
+Movement: new head = pos + dir. Check wall: out of range -> game over. Self-collision: if in body (unless it moves and doesn't eat food — simplification: check collision with body excluding the tail cell that moves away, but excluding when eating). For simplicity: if new position is in snake (excluding last if not eating) => game over.
+
+Implementation:
+
+```python
+def step():
+    global ...
+    new = snake[0] + direction
+    if not (0 <= new.x < GRID and 0 <= new.z < GRID): die
+    eating = food and new == food.position2d? keep food as a Vec3.
+    body_to_check = snake if eating else snake[:-1]
+    if new in body_to_check: die
+    # add head entity
+    Entity model cube position cell_pos(new), color green
+    snake.insert(0, new)
+    if eating: score+=1; grow; spawn food; update text; speed up
+    else:
+        tail = snake.pop()
+        destroy tail entity
+```
+
+Need to track entities: store (pos, entity) pairs? snake is a list of entities. Simpler: snake is a list of entities, head = snake[0], position is entity.position // ... but cell coordinates are integer pairs. Maintain parallel lists: cells (list of Vec2-like) and entities.
+
+Write:
+
+```python
+class SnakeEntity(Entity): pass
+```
+
+Keep it simple with lists.
+
+Timer:
+
+```python
+def step():
+    if game_over: return
+    ...
+    delay = max(0.07, 0.22 - score*0.004)
+    invoke(step, delay=delay)
+```
+
+Restart: destroy all snake entities and food, reset.
+
+Key handling:
+
+```python
+def input(key):
+    global pending_dir
+    if key in ('right arrow','d'): set dir (0,0,1)... 
+```
+
+Define directions on the XZ plane: up = z decreasing? Map: W/up => (0, -1)? Choose board coordinates: x is 0..19 along world X, z is 0..19 along world Z. Camera looks from -z toward +z? Camera at (0, 22, -14) with rotation_x ~52 looks toward +z. Then pressing 'up' means away from camera => world +z. Good: up => z+1? Wait, looking toward +z, "up" on screen is world +z. So up arrow direction is (0,1) for (x, z): dz=+1. Down is dz=-1. Left is dx=-1, right is +1.
+
+Prevent reversal: pending_dir != -direction.
+
+Direction queue: apply pending_dir at the start of each step (only once per step to avoid rapid double turns). Simple: input sets pending; step applies pending to direction if it isn't the reverse.
+
+Food spawn: random empty cell.
+
+Wall entities: 4 cubes around the border.
+
+Score text: Text with parent=camera.ui, position=(-0.85, 0.45).
+
+Game over text displayed, R to restart.
+
+Write the complete code:
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+window.title = '3D Snake'
+window.exit_button.visible = False
+
+GRID = 20
+
+# camera
+camera.position = (0, 24, -18)
+camera.rotation = (52, 0, 0)
+
+# board
+board = Entity(model='quad', texture_scale=(GRID, GRID), scale=(GRID, GRID),
+               rotation=(90, 0, 0), color=color.dark_gray)
+
+# walls
+def wall(pos, rot, scale):
+    return Entity(model='cube', position=pos, rotation=rot, scale=scale, color=color.gray)
+
+wall((0, .5, -GRID/2 - .25), None, (GRID + 1, 1, .5))
+...
+```
+
+Wait, the board quad centered on the origin spans -10..10 in x and z. Cell centers: (x - GRID/2 + 0.5, 0.5, z - GRID/2 + 0.5) for x,z in 0..19 -> range -9.5..9.5. Walls at z=±(10+0.25), x=±(10+0.25).
+
+Walls: 2 along x: position (0, .5, ±10.25), scale (GRID+1, 1, .5). 2 along z: position (±10.25, .5, 0), scale (.5, 1, GRID+1).
+
+Food: cube of color red at the cell position, y=0.5.
+
+Snake entities are green cubes; head might be a brighter color.
+
+Text:
+
+```python
+score_text = Text(text='Score: 0', position=(-0.87, 0.45), scale=1.2)
+over_text = Text(text='', position=(0, 0), origin=(0,0), scale=2, color=color.red)
+```
+
+Game state variables.
+
+```python
+def cell_pos(c):
+    return Vec3(c.x - GRID/2 + .5, .5, c.z - GRID/2 + .5)
+
+snake = []  # list of (cell, entity), index 0 is head
+direction = Vec2(1, 0)
+pending = direction
+food = None
+score = 0
+game_over = False
+
+def spawn_food():
+    global food
+    free = [Vec2(x, z) for x in range(GRID) for z in range(GRID) if Vec2(x, z) not in snake]
+    if not free:
+        win()
+        return
+    food = Entity(model='cube', scale=.9, color=color.red, position=cell_pos(random.choice(free)))
+
+def reset():
+    global snake, direction, pending, food, score, game_over
+    for cell, ent in snake:
+        destroy(ent)
+    if food: destroy(food)
+    snake = []
+    start = Vec2(GRID//2, GRID//2)
+    direction = Vec2(1, 0)
+    pending = direction
+    score = 0
+    game_over = False
+    over_text.text = ''
+    for dx in range(3):
+        c = start - Vec2(dx, 0)
+        snake.append((c, Entity(model='cube', scale=.9, position=cell_pos(c), color=color.green)))
+    snake_text.text = ...
+    spawn_food()
+    invoke(step, .3)
+```
+
+Hmm, snake cells as Vec2 — Vec2 supports addition and equality. Yes.
+
+Step:
+
+```python
+def step():
+    global direction, pending, food, score, game_over
+    if game_over: return
+    if (pending - direction) != ... check reverse: if pending == -direction: pending = direction?
+```
+
+Reverse check: if pending == -direction: ignore. Apply: if pending != -direction: direction = pending. Actually set pending in input; verify at step time.
+
+```python
+    if pending != -direction:
+        direction = pending
+    new = snake[0][0] + direction
+    eating = food and new == cell(food)  # need food's cell
+```
+
+Track food's cell separately: food_cell variable. Simpler: keep a food_cell global; the food entity's position follows.
+
+Self-collision: body check.
+
+```python
+    cells = [c for c, _ in snake]
+    eating = (new == food_cell)
+    if not (0 <= new.x < GRID and 0 <= new.z < GRID):
+        return die()
+    check = cells if eating else cells[:-1]
+    if new in check:
+        return die()
+    # move
+    ent = Entity(model='cube', scale=.9, position=cell_pos(new), color=color.green)
+    snake.insert(0, (new, ent))
+    if eating:
+        score += 1
+        score_text.text = f'Score: {score}'
+        destroy(food)
+        food = None
+        spawn_food()
+    else:
+        _, tail_ent = snake.pop()
+        destroy(tail_ent)
+    delay = max(0.07, 0.22 - score * 0.004)
+    invoke(step, delay)
+```
+
+die():
+
+```python
+def die():
+    global game_over
+    game_over = True
+    over_text.text = 'GAME OVER\nPress R to restart'
+    for _, ent in snake:
+        ent.color = color.red
+```
+
+Input:
+
+```python
+def input(key):
+    global pending
+    if game_over:
+        if key == 'r':
+            reset()
+        return
+    if key in ('up arrow', 'w'): cand = Vec2(0, 1)
+    elif key in ('down arrow', 's'): cand = Vec2(0, -1)
+    elif key in ('left arrow', 'a'): cand = Vec2(-1, 0)
+    elif key in ('right arrow', 'd'): cand = Vec2(1, 0)
+    else: return
+    if cand != -direction and cand != -pending:
+        pending = cand
+```
+
+Hmm, comparing against pending could block valid quick turns, but oh well. Also 'r' for restart should always work; handle 'r' before the game_over check: if key == 'r': reset(); return.
+
+Also note: direction is Vec2; negation works.
+
+Also, when snake length is 1, check with cells[:-1] is empty... the length is always ≥3.
+
+Speed: maybe based on level = score//5. Fine.
+
+Also add lighting: a directional light so cubes are visible. Ursina's default lighting is okay-ish; add DirectionalLight().
+
+Run: reset(); app.run().
+
+Edge cases: win if free is empty -> handle: display "You win". Add inside spawn_food: if not free: over_text.text='YOU WIN! Press R'. Then set game_over.
+
+Also, ensure invoke(step) isn't invoked multiple times: reset only invokes once. But old invokes might still be pending after die/step — invoke isn't cancelled; die stops scheduling because step returns early. After game over, pending scheduled invokes... step checks game_over and returns, so fine. On reset after restart, old queue is empty. Good.
+
+Also destroy food inside reset when game_over; food might be None.
+
+One issue: pending direction reversal guard in input — comparing cand != -pending prevents double-turns within one step, good.
+
+Also handle window.exit_button? Fine.
+
+Write the final code.

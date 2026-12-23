@@ -17,6 +17,8 @@ think    The 3D game 20 times with reasoning on, its thinking saved: on this pac
          on NVFP4 5 of 60. Is that a loop or long thinking?
 recall   60 records copied back out of a ~135K-token prompt, 10 runs, both versions: only v0.7.3 on another pack had this test at the
          user's prompt size (BIBLE B-355).
+fulllen  Prompts of ~135K and ~245K tokens, close to the 256K window, with `margin`'s smaller RAM copies: a long conversation takes expert
+         slots too, and past the copy those experts would come off the SSD.
 loops    The 3D game 40 times, reasoning off, both versions: v0.10.0 did 40 without a loop on the NVFP4 pack only.
 million  The same pack at 1M context: does it fit without the SSD, and how far do prompts go? ~135K, ~556K and 1M tokens.
 small    The smaller models on main 807657b: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 (f4f4a07's results, BIBLE B-309).
@@ -159,6 +161,13 @@ def recall():
         qwen("recall", v, *NONE, "--longctx", "131072", "--prefill-runs", "10")
 
 
+def fulllen():
+    for name, flags in (("base", "--prefill 4096"), ("cap1.9", "--prefill 4096 --resident-budget-gib 1.9"),
+                        ("8k-cap2.9", "--prefill 8192 --resident-budget-gib 2.9")):
+        matrix(f"full-{name}", "stq25:long", "basalt-v0.10.0", f"@v0.10.0-full-{name}", f"{SETUP} {flags}", "--workloads", "",
+               "--prefill", "131072,235000")
+
+
 def loops():
     for v in ("v0.10.0", MAIN):
         qwen("loops", v, "--workloads", "game", "--runs", "40", "--reasoning", "off", "--no-prefill")
@@ -185,7 +194,7 @@ def evals():
     qwen("evals", "v0.10.0", *NONE, "--evals", "humaneval,math500,aime25")
 
 
-STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, loops, million, small, llamacpp, evals)}
+STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, fulllen, loops, million, small, llamacpp, evals)}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv
