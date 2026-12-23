@@ -3,11 +3,11 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-22 20:45** (Eastern).
+plans change. Last updated: **2026-12-23 00:42** (Eastern).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.10.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
-2026-12-22 evening queue measures them (Phase 2). [Report 14](reports/14-2026-12-22-0644.md) is the last report; 15 follows this queue.
+2026-12-23 queue measures them (Phase 2). [Report 14](reports/14-2026-12-22-0644.md) is the last report; 15 follows this queue.
 
 **The user's rule (2026-12-22): "I never want it" — nothing reads the model from the SSD while it runs.** Loading it once is fine. Exceptions
 carry `-ssd` in their name (`low-ram-ssd`, `million-ssd`) and are never benchmarked. The scripts enforce it: `serve.py` refuses, `ssd_guard.py`
@@ -78,15 +78,30 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
   ~135K-token read), install and build, upkeep (2026-12-17).
 - Record: journal per day, the Bible, LANDSCAPE, BENCHMARKS, reports 1–12 in `docs/reports/`, working files archived.
 
-## Phase 2: now (the 2026-12-22 evening queue)
+## Phase 2: now
 
 ```
-gmake queue                  # all of it; gmake queue ONLY=recall runs one part (docs/benchmarks/2026-12-22-no-ssd/queue.py)
+gmake queue                  # all of it; gmake queue ONLY=recall runs one part (docs/benchmarks/2026-12-23-basalt-011/queue.py)
 ```
 
 Every step runs under the no-SSD rule, on the newest versions. Each run waits by itself until the PC has had no keyboard or mouse input for 5 minutes and other
-programs hold no more than 2,000 MiB of VRAM. A file named `HOLD` in the queue's folder pauses it after the run in progress.
-Order since 21:25, by the RAM each needs: `small`, `tight`, `evals`, `long400`, `llamacpp`.
+programs hold no more than 2,000 MiB of VRAM, and no server of this repo is running. The first unfinished job that fits the RAM available runs next.
+A file named `HOLD` in the queue's folder pauses it after the run in progress.
+
+**The 2026-12-23 queue**: Basalt v0.11.0 (released 2026-12-22 22:42 local) replaces main 807657b, llama.cpp b13642 replaces b13638.
+
+| Step | Why | RAM it needs available | State |
+|---|---|---:|---|
+| `daily`: v0.11.0 against v0.10.0, three alternating starts each | is the new release faster on this setup? It becomes the default if it is, and answers as well | 19.5 GiB | queued |
+| `evals`: all of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 off | what STQ 2.5's compression costs in right answers; a loop test with 694 texts | 19.5 GiB | queued |
+| `recall`: 60 records from ~135K tokens, 10 runs, v0.11.0 | v0.10.0: 97% (B-365) | 19.5 GiB | queued |
+| `spec32`: v0.11.0 with `--spec 32` | its notes: 1,456 → 2,336 tok/s on repeating JSON on an RTX 5090 | 19.5 GiB | queued |
+| `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | queued |
+| `long400`: a 400K window, six tasks, recall at ~270K and ~385K tokens | a preset for prompts past 256K that keeps the rule (B-368) | 21 GiB | queued |
+| `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | queued |
+| `llamacpp`: b13642, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |
+
+**The 2026-12-22 evening queue** (`docs/benchmarks/2026-12-22-no-ssd/queue.py`), closed:
 
 | Order | Step | Why | State |
 |---:|---|---|---|
@@ -96,11 +111,11 @@ Order since 21:25, by the RAM each needs: `small`, `tight`, `evals`, `long400`, 
 | 2 | `recall`: 60 records copied back from ~135K tokens, 10 runs, both versions | the user's prompt size; never tested on this pack (B-355) | **done**: 97% / 96%, 1 run of 10 lost a block (B-365) |
 | 3 | `loops`: the 3D game 40 times, both versions | main looped in 1 of 40 on NVFP4 (B-351) | **done**: no loop, but all games were identical, so `evals` is the loop test (B-367) |
 | 4 | `million`: the same pack at 1M context | how long a prompt stays off the SSD | **done**: ~414K tokens in 68 s; ~555K needs the SSD (B-368) |
-| 4b | `long400`: the same pack with a 400K window, six tasks, recall at ~270K and ~385K tokens | a preset for prompts past 256K that keeps the rule | queued, from 21 GiB available |
-| 4c | `tight`: `daily`'s pack at ~18.2 GiB available with `--ram-reserve-mib` 1024 (4K chunks) and 1536 (2K) | with the user's apps open it didn't start (B-370) | queued |
-| 5 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on 807657b | newest engine for the smaller models | queued |
-| 6 | `llamacpp`: b13638, table in RAM, two starts | b13633 made Windows page at 16:38 while the PC was in use (B-356) | queued, from 21.5 GiB available |
-| 7 | `evals`: all of HumanEval, MATH-500 and AIME 2025, reasoning off and on | what STQ 2.5's compression costs in right answers | queued, from 19.5 GiB available |
+| 4b | `long400`: the same pack with a 400K window, six tasks, recall at ~270K and ~385K tokens | a preset for prompts past 256K that keeps the rule | moved to 2026-12-23 |
+| 4c | `tight`: `daily`'s pack at ~18.2 GiB available with `--ram-reserve-mib` 1024 (4K chunks) and 1536 (2K) | with the user's apps open it didn't start (B-370) | moved to 2026-12-23 |
+| 5 | `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on 807657b | newest engine for the smaller models | moved to 2026-12-23 |
+| 6 | `llamacpp`: b13638, table in RAM, two starts | b13633 made Windows page at 16:38 while the PC was in use (B-356) | moved to 2026-12-23 |
+| 7 | `evals`: all of HumanEval, MATH-500 and AIME 2025, reasoning off and on | what STQ 2.5's compression costs in right answers | moved to 2026-12-23 |
 
 The afternoon queue (`docs/benchmarks/2026-12-22-basalt-main/queue.py`) is closed. Done: main 431e079 +2–3% on this setup (B-348) and +8% on NVFP4 with 1
 loop in 40 games (B-349, B-351); v0.10.0 finishes 1M context (B-354); capping its RAM copy writes 6% faster on NVFP4 (B-353). Dropped,

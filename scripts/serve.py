@@ -246,6 +246,8 @@ def main(argv=None):
         if (where := c.table_on_ssd(a.stack, a.engine_args, a.model)) is not False:
             c.die(f"{a.stack} started this way {'reads' if where else 'may read'} {a.model} from the SSD while it runs, and nothing "
                   "here does that unless its name says so: `make low-ram-ssd`, or --allow-ssd")
+        if c.last_flag(a.engine_args, "--kv-disk"):  # Basalt v0.11.0: the conversation's memory in a file, written while it answers
+            c.die("--kv-disk keeps the conversation's memory on the SSD while the model runs, and nothing here does that")
     if a.api_key_file and a.stack not in ("basalt", "betelgeuse", "llamacpp"):
         c.die(f"an API key is not set up for {a.stack}")
     if a.model not in c.PINS["models"]:
