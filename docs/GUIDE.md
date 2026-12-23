@@ -225,6 +225,15 @@ not model weights, but it is the SSD: `make fit` counts it as a miss unless you 
 of the NVFP4 pack onto the SSD on a 32 GB PC (measured 2026-12-21, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd));
 `daily`'s smaller pack leaves room for it.
 
+On 2026-12-23 the RTX 3080 10 GB with 32 GB of RAM got a row again: Inkling 2 Mini as a GGUF on llama.cpp, 63 write tok/s in 8 GiB of the card, with 18 GiB of RAM
+available ([BENCHMARKS](BENCHMARKS.md#2026-12-23-1025-a-model-for-a-10-gb-card-without-basalt-inkling-2-mini-on-llamacpp-63-write-toks-in-8-gib-of-vram-nothing-off-the-ssd)). It is a smaller
+model than Qwen4 and always thinks a little. On such a PC:
+
+```
+make install-llamacpp VERSION=b13649 MODEL=inkling2-mini-gguf-iq4xs     # 16.2 GB
+make fit                                                               # prints the command that starts it
+```
+
 Smaller machines are measured by holding memory on this one (a 10 GB card, a 16 GB-RAM PC); those rows say "(held)" and
 their speeds are still this RTX 5080's. A card bigger than this one (a 5090) can't be imitated, so its row only lists
 what fit here.

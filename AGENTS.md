@@ -191,6 +191,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   `PrefetchVirtualMemory`, inferred). `--load-mode none` doesn't stop it: `--lazy-mode auto` maps tensors over 4 GiB.
   So `matrix.py` fails llama.cpp and L0xRE without `--lazy-mode off` by placement. To see what a mapping reads, evict the
   file cache (read a bigger file) and time reads of the GGUF (`docs/benchmarks/2026-12-21-basalt-010/cache_probe.py`).
+- llama.cpp passes on only the reasoning efforts a model's template lists: send `"none"`, never `"off"` (it is dropped and the model runs at its
+  default). Inkling can't switch reasoning off: its lowest effort still thinks. A server can also go on writing tokens that carry no text; `bench.py` counts
+  their time as `silent_s`. Before trusting a new model or pack, run the loop check (`docs/benchmarks/2026-12-23-basalt-011/loop_check.py`, BIBLE B-388).
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
   ~12,000 pages/s; 2026-12-15 00:35). llama.cpp-based servers need `--load-mode none` here: with mmap the mapped

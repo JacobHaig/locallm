@@ -2,187 +2,229 @@ from ursina import *
 import random
 import math
 
-# ---------------- constants ----------------
 GRID = 20
-BASE_INTERVAL = 0.16   # seconds per step at start
-MIN_INTERVAL = 0.05    # fastest possible interval
-SPEED_STEP = 0.006     # interval reduction per food eaten
-
-# ---------------- app / scene ----------------
 app = Ursina()
-Sky(color=color.rgb(18, 22, 38))
 
-camera.position = (0, 20, -15)
-camera.rotation_x = 55
+camera.position = (0, 21, -15)
+camera.fov = 55
+camera.look_at(Vec3(0, 0, 1))
 
-DirectionalLight(direction=(0.3, -1, 0.2), intensity=0.8)
-AmbientLight(color=color.rgb(70, 70, 70), intensity=0.8)
+board = Entity(model='cube', scale=(20, 0.4, 20), color=color.black, position=(0, -0.2, 0))
+for b in range(-10, 11):
+    Entity(model='cube', scale=(20, 0.03, 0.07), color=color.gray, position=(0, 0.02, b))
+    Entity(model='cube', scale=(0.07, 0.03, 20), color=color.gray, position=(b, 0.02, 0))
 
-# ---------------- board ----------------
-Entity(model='plane', scale=(GRID, 1, GRID), color=color.rgb(30, 70, 40), y=0)
+score_text = Text(text='Score: 0', position=(0, 0.43), scale=2.5, color=color.white)
+game_over_text = Text(text='Game Over\nPress R to restart', position=(0, 0.0), scale=4, color=color.white, enabled=False)
 
-wall_color = color.rgb(170, 150, 80)
-Entity(model='cube', scale=(GRID + 1.5, 0.8, 0.5), position=(0, 0.4, GRID / 2 + 0.25), color=wall_color)
-Entity(model='cube', scale=(GRID + 1.5, 0.8, 0.5), position=(0, 0.4, -GRID / 2 - 0.25), color=wall_color)
-Entity(model='cube', scale=(0.5, 0.8, GRID + 1.5), position=(GRID / 2 + 0.25, 0.4, 0), color=wall_color)
-Entity(model='cube', scale=(0.5, 0.8, GRID + 1.5), position=(-GRID / 2 - 0.25, 0.4, 0), color=wall_color)
+snake_cells = []
+segments = []
+food_cell = None
+food_entity = None
+score = 0
+running = False
+current_dir = (1, 0)
+pending_dir = (1, 0)
+step_timer = 0.0
+step_interval = 0.20
+anim_time = 0.0
 
-# ---------------- UI ----------------
-score_text = Text(text='Score: 0', parent=camera.ui, position=(-0.82, 0.45), scale=2,
-                  color=color.white, background=True)
-hint_text = Text(text='Arrow keys / WASD to steer   |   R to restart', parent=camera.ui,
-                  position=(-0.5, -0.46), scale=1.4, color=color.light_gray)
-gameover_text = Text(text='', parent=camera.ui, position=(-0.42, 0.05), scale=3.5,
-                     color=color.red, background=True, visible=False)
 
-# ---------------- food ----------------
-food_entity = Entity(model='cube', scale=0.6, color=color.rgb(255, 70, 70),
-                     emissive=color.rgb(140, 0, 0), rotation_x=0.5, rotation_y=0.5)
+def cell_to_world(cell):
+    i, j = cell
+    return Vec3(i - 9.5, 0.45, j - 9.5)
 
-# ---------------- state ----------------
-state = {
-    'snake': [],       # list of (x, z) grid cells, head first
-    'direction': (1, 0),
-    'pending': (1, 0),
-    'food': None,
-    'score': 0,
-    'over': False,
-    'timer': 0.0,
-    'entities': [],
-}
 
-def cell_world(gx, gz):
-    return (gx - GRID / 2 + 0.5, 0.5, gz - GRID / 2 + 0.5)
+def rand_free_cell(occupied):
+    free = [(i, j) for i in range(GRID) for j in range(GRID) if (i, j) not in occupied]
+    if not free:
+        return None
+    return random.choice(free)
 
-def update_score():
-    score_text.text = f'Score: {state["score"]}'
 
-def sync_entities():
-    # create missing entities
-    while len(state['entities']) < len(state['snake']):
-        e = Entity(model='cube')
-        state['entities'].append(e)
-    # destroy extra entities
-    while len(state['entities']) > len(state['snake']):
-        destroy(state['entities'].pop())
-    # position / style every segment (head first)
-    for i, (cell, e) in enumerate(zip(state['snake'], state['entities'])):
-        e.position = cell_world(*cell)
-        if i == 0:
-            e.scale = 0.95
-            e.color = color.rgb(190, 255, 110)
-        else:
-            e.scale = 0.82
-            e.color = color.rgb(50, 200, 80)
+def make_segment(cell, is_head=False):
+    return Entity(
+        model='cube',
+        scale=(0.82, 0.72, 0.82),
+        color=(color.yellow if is_head else color.green),
+        position=cell_to_world(cell)
+    )
+
+
+def destroy_entities(entities):
+    for e in entities:
+        if e is not None:
+            e.destroy()
+
 
 def spawn_food():
-    occupied = set(state['snake'])
-    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in occupied]
-    if not free:
-        game_over(win=True)
-        return
-    state['food'] = random.choice(free)
-    food_entity.position = cell_world(*state['food'])
+    global food_cell, food_entity
+    occupied = set(snake_cells)
+    food_cell = rand_free_cell(occupied)
+    if food_entity is not None:
+        food_entity.destroy()
+        food_entity = None
+    if food_cell is not None:
+        food_entity = Entity(
+            model='cube',
+            scale=(0.72, 0.72, 0.72),
+            color=color.red,
+            position=cell_to_world(food_cell)
+        )
+    return food_cell is not None
 
-def game_over(win=False):
-    state['over'] = True
-    if win:
-        gameover_text.text = 'YOU WIN!\nPress R to restart'
-        gameover_text.color = color.rgb(120, 255, 120)
+
+def update_score_text():
+    score_text.text = f'Score: {score}'
+
+
+def show_game_over(msg):
+    game_over_text.text = msg
+    game_over_text.enabled = True
+
+
+def hide_game_over():
+    game_over_text.enabled = False
+
+
+def reset():
+    global snake_cells, segments, food_cell, food_entity, score, running
+    global current_dir, pending_dir, step_timer, step_interval
+
+    destroy_entities(segments)
+    segments = []
+
+    if food_entity is not None:
+        food_entity.destroy()
+        food_entity = None
+    food_cell = None
+
+    snake_cells = [(10, 9), (9, 9), (8, 9)]
+    current_dir = (1, 0)
+    pending_dir = (1, 0)
+    score = 0
+    running = True
+    step_timer = 0.0
+    step_interval = 0.20
+
+    for idx, cell in enumerate(snake_cells):
+        segments.append(make_segment(cell, is_head=(idx == 0)))
+
+    update_score_text()
+    hide_game_over()
+
+    if not spawn_food():
+        running = False
+        show_game_over('Board full!\nPress R to restart')
+
+
+def game_over(msg):
+    global running
+    if not running:
+        return
+    running = False
+    show_game_over(msg)
+
+
+def move_step():
+    global current_dir, snake_cells, segments, score, step_interval
+
+    current_dir = pending_dir
+    head_i, head_j = snake_cells[0]
+    new_i = head_i + current_dir[0]
+    new_j = head_j + current_dir[1]
+    new_head = (new_i, new_j)
+
+    if new_i < 0 or new_i >= GRID or new_j < 0 or new_j >= GRID:
+        game_over('Game Over\nPress R to restart')
+        return
+
+    is_eating = food_cell is not None and new_head == food_cell
+    tail = snake_cells[-1]
+    body_without_head = snake_cells[1:]
+    forbidden = set(body_without_head)
+    if not is_eating:
+        forbidden.discard(tail)
+
+    if new_head in forbidden:
+        game_over('Game Over\nPress R to restart')
+        return
+
+    old_cells = snake_cells
+    old_count = len(snake_cells)
+
+    if is_eating:
+        new_cells = [new_head] + old_cells
+        score += 1
+        step_interval = max(0.075, 0.20 - score * 0.008)
+        update_score_text()
     else:
-        gameover_text.text = 'GAME OVER\nPress R to restart'
-        gameover_text.color = color.rgb(255, 90, 90)
-    gameover_text.visible = True
+        new_cells = [new_head] + old_cells[:-1]
 
-def new_game():
-    for e in state['entities']:
-        destroy(e)
-    state['entities'] = []
-    state['snake'] = [(9, 9), (8, 9), (7, 9)]
-    state['direction'] = (1, 0)
-    state['pending'] = (1, 0)
-    state['score'] = 0
-    state['timer'] = 0.0
-    state['over'] = False
-    gameover_text.visible = False
-    sync_entities()
-    update_score()
-    spawn_food()
+    for idx in range(old_count):
+        segments[idx].position = cell_to_world(new_cells[idx])
 
-def move_snake():
-    state['direction'] = state['pending']
-    dx, dz = state['direction']
-    head = state['snake'][0]
-    new_head = (head[0] + dx, head[1] + dz)
+    if is_eating:
+        new_tail = make_segment(new_cells[old_count], is_head=False)
+        segments.append(new_tail)
 
-    # wall collision
-    if not (0 <= new_head[0] < GRID and 0 <= new_head[1] < GRID):
-        game_over()
-        return
+    for idx, seg in enumerate(segments):
+        seg.color = color.yellow if idx == 0 else color.green
 
-    eating = (new_head == state['food'])
-    # tail cell is vacated this step, unless we're eating (tail stays)
-    body_to_check = state['snake'] if eating else state['snake'][:-1]
+    snake_cells = new_cells
 
-    # self collision
-    if new_head in body_to_check:
-        game_over()
-        return
+    if is_eating:
+        if not spawn_food():
+            game_over('Board full!\nPress R to restart')
 
-    state['snake'].insert(0, new_head)
-
-    if eating:
-        state['score'] += 1
-        update_score()
-        spawn_food()  # snake grows (no pop)
-    else:
-        state['snake'].pop()
-
-    sync_entities()
 
 def input(key):
-    if key.lower() == 'r':
-        new_game()
-        return
-    if state['over']:
-        return
+    key_name = str(key).lower()
 
     dirs = {
-        'up': (0, 1), 'w': (0, 1),
-        'down': (0, -1), 's': (0, -1),
-        'left': (-1, 0), 'a': (-1, 0),
-        'right': (1, 0), 'd': (1, 0),
+        'a': (-1, 0),
+        'left': (-1, 0),
+        'arrow_left': (-1, 0),
+        'left arrow': (-1, 0),
+        'd': (1, 0),
+        'right': (1, 0),
+        'arrow_right': (1, 0),
+        'right arrow': (1, 0),
+        'w': (0, 1),
+        'up': (0, 1),
+        'arrow_up': (0, 1),
+        'up arrow': (0, 1),
+        's': (0, -1),
+        'down': (0, -1),
+        'arrow_down': (0, -1),
+        'down arrow': (0, -1),
     }
-    d = dirs.get(key)
-    if d is None:
+
+    if key_name in dirs:
+        new_dir = dirs[key_name]
+        if running and not (new_dir[0] == -pending_dir[0] and new_dir[1] == -pending_dir[1]):
+            pending_dir = new_dir
+
+    if key_name == 'r':
+        reset()
+
+
+def update(dt):
+    global step_timer, anim_time
+
+    anim_time += dt
+
+    if food_entity is not None and food_cell is not None:
+        food_entity.y = 0.45 + math.sin(anim_time * 5.0) * 0.12
+
+    if not running:
         return
 
-    cur = state['direction']
-    pend = state['pending']
-    if (d[0], d[1]) == (-cur[0], -cur[1]):
-        return
-    if (d[0], d[1]) == (-pend[0], -pend[1]):
-        return
-    if d == pend:
-        return
-    state['pending'] = d
+    step_timer += dt
+    if step_timer >= step_interval:
+        step_timer = 0.0
+        move_step()
 
-def update():
-    # food animation
-    food_entity.rotation_y += time.dt * 2.5
-    food_entity.rotation_x += time.dt * 1.5
-    food_entity.y = 0.5 + math.sin(time.time * 4) * 0.08
 
-    if state['over']:
-        return
-
-    dt = min(time.dt, 0.1)
-    state['timer'] += dt
-    interval = max(MIN_INTERVAL, BASE_INTERVAL - state['score'] * SPEED_STEP)
-    if state['timer'] >= interval:
-        state['timer'] = 0
-        move_snake()
-
-# ---------------- run ----------------
-new_game()
+reset()
 app.run()

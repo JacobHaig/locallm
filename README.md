@@ -128,6 +128,7 @@ Average of the six tasks, reasoning off. "Off the SSD" means the server read not
 | Basalt v0.10.0 · NVFP4 · 256K | 2026-12-22, 5 starts | 573 / 544 | ~21,800 (135K) | no: lookup table | `gmake low-ram-ssd`, `million-ssd` (they run v0.11.0 now, not measured) |
 | Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · 135K | 2026-12-23 | 298 / 256 | 2,127 (107K) | yes | smaller model, leaves 17 GiB of RAM free; tested |
 | Basalt v0.11.0 · Inkling 2 Mini · 256K | 2026-12-23 | 267 / 256 (lowest effort: its reasoning can't be switched off) | 6,568 (106K) | yes | smaller model; tested |
+| llama.cpp b13649 · Inkling 2 Mini UD-IQ4_XS · 64K, **in 8 GiB of the card** | 2026-12-23 | 63 / 60 (lowest effort) | 2,252 (48K) | yes | for a 10 GB card Basalt doesn't run on (RTX 3080); needs 18 GiB of RAM |
 | llama.cpp b13569 · UD-IQ4_XS · 64K, table in RAM | 2026-12-22, 2 starts | 116–118 / 108–111 | 2,228 (33K) | yes, from 21.5 GiB of RAM | the fallback |
 | L0xRE v0.1.8.2 · UD-IQ4_XS · 64K, table in RAM | 2026-12-22 | 103 / 98 | 3,348 (33K) | only from ~24 GiB of RAM | tested |
 | Betelgeuse c4a4d2f · UD-IQ4_XS · 64K, table in RAM | 2026-12-21 | 163 / 155 | 6,112 (61K) | no: Windows paged | tested |

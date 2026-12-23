@@ -65,6 +65,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-23 | Basalt v0.10.0 · the same, alternating, mean of 3 starts; **no SSD reads** | 297 | 630 | 684 | 982 | 647 | 6,123 (33K); 6,671 (135K) | 1.5 GB |
 | 2026-12-23 | Basalt v0.11.0 · Inkling 2 Mini NVFP4-MX8 · 256K, 20.1 GiB free; **no SSD reads** | 192 | 251 | 283 | 310 | 270 | 7,858 (26K); 6,568 (106K) | 1.5 GB |
 | 2026-12-23 | Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · 135,168-token context, 19.8 GiB free; **no SSD reads** | 133 | 251 | 344 | 454 | 310 | 2,604 (26K); 2,127 (107K) | 1.3 GB |
+| 2026-12-23 | llama.cpp b13649 · Inkling 2 Mini UD-IQ4_XS · 64K, **8.0 GiB of the card** (a 10 GB card imitated), 20.5 GiB free; **no SSD reads** | 48 | 56 | 62 | 72 | 67 | 2,390 (26K); 2,252 (48K) | 1.1 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -85,6 +86,41 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-23 (10:25): a model for a 10 GB card without Basalt: Inkling 2 Mini on llama.cpp, 63 write tok/s in 8 GiB of VRAM, nothing off the SSD
+
+**In short.** Basalt needs an RTX 50, so an RTX 3080 10 GB had no setup here that stays off the SSD. Inkling 2 Mini (UD-IQ4_XS) on llama.cpp b13649 does it with 8.0 GiB of
+this card and 15.7 GiB of RAM: **63 write / 60 total tok/s** at its lowest reasoning effort, 60 / 58 at its default. Every game parsed and no answer got stuck. The card is
+imitated on this PC. A real RTX 3080 has a slower bus and usually a slower CPU and RAM, so expect less there (not measured).
+
+**How to read the numbers.** As in the 05:14 section below; higher is better. "Off" is effort 0: this model can't switch reasoning off.
+
+**Inputs.** Queue step `card10` ([queue.py](benchmarks/2026-12-23-basalt-011/queue.py)), 09:42–10:25, PC idle, one start, median of 3 runs a task. llama.cpp b13649 (CUDA 13),
+64K context, its DSpark drafter, `-fitt 7270` (`--fit` leaves that much of the card free), and `serve.py`'s settings for this model: one slot, all experts in pinned RAM, the
+most used ones cached on the card (1.9 GiB), 95% of the misses computed by the CPU (22 threads). 20.5 GiB of RAM available at start, 4.9 after load; 1.1 GB of VRAM held
+by other programs.
+
+**Reading.**
+
+| Prompt | Read | Wait |
+|---:|---:|---:|
+| 25,875 tokens | 2,390 read tok/s | 10.8 s |
+| 48,217 tokens | 2,252 read tok/s | 21.4 s |
+
+**Writing** (write tok/s; prompts of 48 to 1,050 tokens, 30,203 for the agent task in this model's count).
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Reasoning at its lowest | 48 | 56 | 62 | 72 | 67 | 72 | **63 / 60** |
+| Reasoning at its default | 44 | 65 | 60 | 59 | 64 | 67 | 60 / 58 |
+
+A game takes 57 s at the lowest effort and 244 s at the default; the agent task takes 267 s at the default. At the lowest effort all three agent answers were cut off at the test's
+6,144-token limit, still thinking. What limits it is the CPU's share of the experts: the GPU was 37–47% busy.
+
+**Getting stuck** (`loop_check.py`, BIBLE B-388): 0 of 24 long answers with this pack on the whole card, 0 of 24 with Basalt's pack, 3 of 24 with ISTA's smaller IQ3_S. In an
+earlier run at 8 GiB one of two agent answers ran silent to the cap; none of these three did.
+
+Files: [2026-12-23-basalt-011](benchmarks/2026-12-23-basalt-011/) (`matrix.json` `inkling-gguf:64k@b13649-card10`, `card10-probe/`, `loop-check.jsonl`).
 
 ## 2026-12-23 (05:14): Basalt v0.11.0 writes 2% faster than v0.10.0 with the same answers; the default pack's full accuracy; what it needs in memory
 

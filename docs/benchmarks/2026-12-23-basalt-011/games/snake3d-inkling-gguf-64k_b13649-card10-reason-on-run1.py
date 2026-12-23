@@ -1,202 +1,185 @@
-from ursina import Ursina, Entity, Text, camera, color, window, Vec3
+from ursina import *
 import random
 import math
 
-GRID = 20
-OFF = (GRID - 1) / 2
-BASE_INTERVAL = 0.22
-MIN_INTERVAL = 0.06
-SPEED_STEP = 0.01
-
 app = Ursina()
-window.title = '3D Snake'
+
+# ---------------- constants ----------------
+GRID = 20
+HALF = GRID / 2
+START_INTERVAL = 0.22
+MIN_INTERVAL = 0.06
+SPEED_STEP = 0.008
+
+# ---------------- camera ----------------
+camera.position = (0, 20, -13)
+camera.look_at(Vec3(0, 0, 0))
+
+# ---------------- lights ----------------
+DirectionalLight(direction=(1, -1, -0.5), intensity=0.7)
+AmbientLight(color=color.rgba(0.45, 0.45, 0.55, 1))
+
+# ---------------- board ----------------
+Entity(model='plane', scale=(GRID, 1, GRID), color=color.rgb(18, 22, 34))
+
+line_color = color.rgb(38, 46, 66)
+for i in range(1, GRID):
+    z = i - HALF
+    Entity(model='cube', scale=(GRID, 0.02, 0.03), position=(0, 0.005, z), color=line_color)
+    Entity(model='cube', scale=(0.03, 0.02, GRID), position=(z, 0.005, 0), color=line_color)
+
+border_color = color.rgb(0, 210, 190)
+Entity(model='cube', scale=(GRID + 0.6, 0.5, 0.35), position=(0, 0.25, HALF + 0.175), color=border_color)
+Entity(model='cube', scale=(GRID + 0.6, 0.5, 0.35), position=(0, 0.25, -HALF - 0.175), color=border_color)
+Entity(model='cube', scale=(0.35, 0.5, GRID + 0.6), position=(HALF + 0.175, 0.25, 0), color=border_color)
+Entity(model='cube', scale=(0.35, 0.5, GRID + 0.6), position=(-HALF - 0.175, 0.25, 0), color=border_color)
+
+# ---------------- UI ----------------
+score_text = Text(text='Score: 0', position=(-0.45, 0.45), scale=1.8,
+                  color=color.white, origin=(0, 0))
+hint_text = Text(text='Arrow keys / WASD steer   |   R restarts', position=(0, -0.46),
+                 scale=1.1, color=color.rgb(150, 160, 180), origin=(0.5, 0.5))
+game_over_text = Text(text='GAME OVER\nPress R to restart', position=(0, 0.1), scale=2.6,
+                      color=color.rgb(255, 80, 80), origin=(0.5, 0.5),
+                      background=True, background_color=color.rgba(0, 0, 0, 0.55))
+game_over_text.visible = False
+
+# ---------------- state ----------------
+snake = []
+snake_meshes = []
+direction = (1, 0)
+pending_dir = (1, 0)
+food_pos = (0, 0)
+score = 0
+playing = False
+move_interval = START_INTERVAL
+move_timer = 0.0
+
+food_mesh = Entity(model='cube', color=color.rgb(255, 70, 70),
+                   emissive_color=color.rgb(190, 20, 20),
+                   scale=(0.7, 0.7, 0.7))
 
 
-class SnakeGame:
-    def __init__(self):
-        camera.position = (0, 23, -14)
-        camera.fov = 55
-        camera.look_at(Vec3(0, 0, 0))
+def cell_pos(cell):
+    return Vec3(cell[0] - HALF + 0.5, 0, cell[1] - HALF + 0.5)
 
-        self.board = Entity(
-            model='plane',
-            scale=(GRID, 1, GRID),
-            y=-0.15,
-            color=color.gray,
-            collider=None
-        )
 
-        wall_y = 0.6
-        self.wall_n = Entity(model='cube', scale=(GRID + 1, 1.2, 0.5), position=(0, wall_y, OFF + 0.75), color=color.brown)
-        self.wall_s = Entity(model='cube', scale=(GRID + 1, 1.2, 0.5), position=(0, wall_y, -OFF - 0.75), color=color.brown)
-        self.wall_e = Entity(model='cube', scale=(0.5, 1.2, GRID + 1), position=(OFF + 0.75, wall_y, 0), color=color.brown)
-        self.wall_w = Entity(model='cube', scale=(0.5, 1.2, GRID + 1), position=(-OFF - 0.75, wall_y, 0), color=color.brown)
+def update_score():
+    score_text.text = f'Score: {score}'
 
-        self.score_text = Text(
-            text='Score: 0',
-            position=(-0.82, 0.42),
-            scale=3,
-            color=color.white
-        )
-        self.hint_text = Text(
-            text='Arrow keys / WASD to steer   |   R to restart',
-            position=(-0.62, -0.46),
-            scale=1.6,
-            color=color.light_gray
-        )
-        self.over_text = Text(
-            text='',
-            position=(-0.32, 0.02),
-            scale=4,
-            color=color.red
-        )
 
-        self.snake_entities = []
-        self.food_entity = None
-        self.reset()
+def spawn_food():
+    free = [(c, r) for c in range(GRID) for r in range(GRID) if (c, r) not in snake]
+    if not free:
+        return (0, 0)
+    return random.choice(free)
 
-    def reset(self):
-        for e in self.snake_entities:
-            e.destroy()
-        self.snake_entities = []
-        if self.food_entity is not None:
-            self.food_entity.destroy()
-            self.food_entity = None
 
-        self.snake = [(9, 10), (8, 10), (7, 10)]
-        self.direction = (1, 0)
-        self.turn_queue = []
-        self.score = 0
-        self.state = 'playing'
-        self.step_timer = 0
-        self.anim_time = 0
-        self.step_interval = BASE_INTERVAL
-        self.food = None
-
-        self.spawn_food()
-        self.sync_snake_entities()
-        self.update_score_text()
-        self.over_text.text = ''
-
-    def on_input(self, key):
-        k = str(key).lower()
-        if k == 'r':
-            self.reset()
-            return
-
-        new = None
-        if k in ('w', 'up arrow'):
-            new = (0, 1)
-        elif k in ('s', 'down arrow'):
-            new = (0, -1)
-        elif k in ('a', 'left arrow'):
-            new = (-1, 0)
-        elif k in ('d', 'right arrow'):
-            new = (1, 0)
-
-        if new is None or self.state != 'playing':
-            return
-
-        last = self.turn_queue[-1] if self.turn_queue else self.direction
-        if new == last:
-            return
-        if new == (-last[0], -last[1]):
-            return
-        self.turn_queue.append(new)
-
-    def spawn_food(self):
-        occupied = set(self.snake)
-        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in occupied]
-        if not free:
-            self.food = None
-            self.state = 'over'
-            self.over_text.text = 'YOU WIN  -  press R to restart'
-            return
-
-        self.food = random.choice(free)
-        if self.food_entity is not None:
-            self.food_entity.destroy()
-        gx, gy = self.food
-        self.food_entity = Entity(
-            model='cube',
-            scale=0.6,
-            color=color.red,
-            position=(gx - OFF, 0.5, gy - OFF)
-        )
-
-    def update_score_text(self):
-        self.score_text.text = 'Score: {}'.format(self.score)
-
-    def game_over(self):
-        self.state = 'over'
-        self.over_text.text = 'GAME OVER  -  press R to restart'
-
-    def sync_snake_entities(self):
-        while len(self.snake_entities) < len(self.snake):
-            self.snake_entities.append(Entity(model='cube', scale=0.75, color=color.lime))
-        while len(self.snake_entities) > len(self.snake):
-            self.snake_entities.pop().destroy()
-
-        for i, e in enumerate(self.snake_entities):
-            gx, gy = self.snake[i]
-            e.position = (gx - OFF, 0.45, gy - OFF)
-            e.color = color.yellow if i == 0 else color.lime
-            e.scale = 0.85 if i == 0 else 0.75
-
-    def step(self):
-        if self.state != 'playing':
-            return
-        if self.turn_queue:
-            self.direction = self.turn_queue.pop(0)
-
-        hx, hy = self.snake[0]
-        nh = (hx + self.direction[0], hy + self.direction[1])
-        eating = nh == self.food
-
-        body_check = set(self.snake) if eating else set(self.snake[:-1])
-        out = nh[0] < 0 or nh[0] >= GRID or nh[1] < 0 or nh[1] >= GRID
-
-        if out or nh in body_check:
-            self.game_over()
-            return
-
-        self.snake.insert(0, nh)
-
-        if eating:
-            self.score += 1
-            self.step_interval = max(MIN_INTERVAL, BASE_INTERVAL - self.score * SPEED_STEP)
-            self.update_score_text()
-            self.spawn_food()
+def apply_snake_style():
+    for i, m in enumerate(snake_meshes):
+        m.position = cell_pos(snake[i]) + Vec3(0, 0.4, 0)
+        if i == 0:
+            m.color = color.rgb(140, 255, 170)
+            m.scale = (0.92, 0.92, 0.92)
         else:
-            self.snake.pop()
-
-        self.sync_snake_entities()
-
-    def update(self, dt):
-        self.anim_time += dt
-
-        if self.food_entity is not None:
-            self.food_entity.rotation_y += dt * 3
-            self.food_entity.y = 0.5 + math.sin(self.anim_time * 5) * 0.12
-
-        if self.state != 'playing':
-            return
-
-        self.step_timer += dt
-        if self.step_timer >= self.step_interval:
-            self.step_timer -= self.step_interval
-            self.step()
+            m.color = color.rgb(45, 200, 95)
+            m.scale = (0.8, 0.8, 0.8)
 
 
-game = SnakeGame()
+def reset():
+    global snake, direction, pending_dir, score, playing, move_interval, move_timer, food_pos
+    for m in snake_meshes:
+        destroy(m)
+    snake_meshes = []
+    snake = [(8, 9), (7, 9), (6, 9)]
+    direction = (1, 0)
+    pending_dir = (1, 0)
+    score = 0
+    move_interval = START_INTERVAL
+    move_timer = 0.0
+    playing = True
+    update_score()
+    game_over_text.visible = False
+    food_pos = spawn_food()
+    food_mesh.position = cell_pos(food_pos) + Vec3(0, 0.45, 0)
+    for seg in snake:
+        m = Entity(model='cube', scale=(0.8, 0.8, 0.8))
+        snake_meshes.append(m)
+    apply_snake_style()
+
+
+def end_game():
+    global playing
+    playing = False
+    game_over_text.visible = True
+
+
+def step():
+    global direction, snake, score, move_interval, food_pos
+    direction = pending_dir
+    hx, hy = snake[0]
+    new_head = (hx + direction[0], hy + direction[1])
+
+    # wall collision
+    if new_head[0] < 0 or new_head[0] >= GRID or new_head[1] < 0 or new_head[1] >= GRID:
+        end_game()
+        return
+
+    eating = (new_head == food_pos)
+    # tail cell is vacated unless we eat, so it is not a collision
+    body = snake if eating else snake[:-1]
+    if new_head in body:
+        end_game()
+        return
+
+    snake.insert(0, new_head)
+
+    if eating:
+        score += 1
+        move_interval = max(MIN_INTERVAL, START_INTERVAL - score * SPEED_STEP)
+        update_score()
+        food_pos = spawn_food()
+        food_mesh.position = cell_pos(food_pos) + Vec3(0, 0.45, 0)
+        snake_meshes.append(Entity(model='cube', scale=(0.8, 0.8, 0.8)))
+    else:
+        snake.pop()
+        destroy(snake_meshes.pop())
+
+    apply_snake_style()
 
 
 def input(key):
-    game.on_input(key)
+    global pending_dir
+    if key == 'r' or key == 'R':
+        reset()
+        return
+    if not playing:
+        return
+    moves = {
+        'up arrow': (0, 1), 'w': (0, 1), 'W': (0, 1),
+        'down arrow': (0, -1), 's': (0, -1), 'S': (0, -1),
+        'left arrow': (-1, 0), 'a': (-1, 0), 'A': (-1, 0),
+        'right arrow': (1, 0), 'd': (1, 0), 'D': (1, 0),
+    }
+    new_dir = moves.get(key)
+    if new_dir and new_dir != (-pending_dir[0], -pending_dir[1]) \
+              and new_dir != (-direction[0], -direction[1]):
+        pending_dir = new_dir
 
 
-def update(dt):
-    game.update(dt)
+def update():
+    global move_timer
+    if playing:
+        move_timer += time.dt
+        while move_timer >= move_interval:
+            move_timer -= move_interval
+            step()
+            if not playing:
+                move_timer = 0
+                break
+    food_mesh.y = 0.45 + math.sin(time.time() * 4) * 0.12
+    food_mesh.rotation_y += time.dt * 2.5
 
 
+reset()
 app.run()

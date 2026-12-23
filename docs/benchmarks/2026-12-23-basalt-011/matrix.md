@@ -38,10 +38,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:max@v0.11.0-long360-2 | on | 505 | 470 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.11.0-floor-17.7 | off | 679 | 593 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.11.0-floor-17.7 | on | 487 | 447 | 6/6 | yes (0 KiB/token) |
-| inkling-gguf:64k@b13649-card10 | off | 65 | 62 | 6/6 | yes (0 KiB/token) |
-| inkling-gguf:64k@b13649-card10 | on | 361 | 145 | 6/6 | yes (0 KiB/token) |
-| inkling-gguf3:64k@b13649-card10-iq3 | off | 71 | 58 | 6/6 | yes (0 KiB/token) |
-| inkling-gguf3:64k@b13649-card10-iq3 | on | 63 | 61 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf:64k@b13649-card10-effort09 | on | 58 | 51 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf3:64k@b13649-card10-iq3-effort09 | on | 63 | 61 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf:64k@b13649-card10 | off | 63 | 60 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf:64k@b13649-card10 | on | 60 | 58 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -81,10 +81,10 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:max@v0.11.0-long360-2 | on | 297 | 421 | 557 | 806 | 433 | 17768 (15103) | 38s | 3/3 | 96 / 267 |
 | stq25:long@v0.11.0-floor-17.7 | off | 308 | 653 | 702 | 987 | 665 | 2157 (0) | 3s | 3/3 | 92 / 254 |
 | stq25:long@v0.11.0-floor-17.7 | on | 306 | 441 | 541 | 664 | 452 | 13900 (11464) | 31s | 3/3 | 96 / 268 |
-| inkling-gguf:64k@b13649-card10 | off | 49 | 63 | 57 | 75 | 74 | 16384 (-) | 221s | 2/2 | 39 / 120 |
-| inkling-gguf:64k@b13649-card10 | on | 46 | 64 | 59 | 60 | 63 | 10744 (-) | 172s | 2/2 | 40 / 124 |
-| inkling-gguf3:64k@b13649-card10-iq3 | off | 52 | 75 | 64 | 76 | 78 | 16384 (-) | 211s | 2/2 | 36 / 125 |
-| inkling-gguf3:64k@b13649-card10-iq3 | on | 49 | 64 | 61 | 72 | 63 | 11158 (-) | 176s | 1/2 | 38 / 127 |
+| inkling-gguf:64k@b13649-card10-effort09 | on | 46 | 64 | 59 | 60 | 63 | 10744 (-) | 172s | 2/2 | 40 / 124 |
+| inkling-gguf3:64k@b13649-card10-iq3-effort09 | on | 49 | 64 | 61 | 72 | 63 | 11158 (-) | 176s | 1/2 | 38 / 127 |
+| inkling-gguf:64k@b13649-card10 | off | 48 | 56 | 62 | 72 | 67 | 3888 (-) | 57s | 3/3 | 40 / 121 |
+| inkling-gguf:64k@b13649-card10 | on | 44 | 65 | 60 | 59 | 64 | 15567 (-) | 244s | 3/3 | 40 / 125 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -126,10 +126,10 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:max@v0.11.0-long360-2 | on | 23,399 | 5,821 | 515 | 407 | 170 | 4.0s | 25s | 10028 (5851) | 3/3 |
 | stq25:long@v0.11.0-floor-17.7 | off | 23,401 | 3,583 | 762 | 331 | 331 | 6.5s | 12s | 3872 (0) | 3/3 |
 | stq25:long@v0.11.0-floor-17.7 | on | 23,398 | 3,444 | 520 | 370 | 155 | 6.8s | 25s | 9487 (5600) | 3/3 |
-| inkling-gguf:64k@b13649-card10 | off | 30,204 | 2,132 | 70 | 61 | 61 | 14.2s | 101s | 6144 (-) | 0/2 |
-| inkling-gguf:64k@b13649-card10 | on | 30,206 | 2,124 | 1876 | 584 | 584 | 14.2s | 19s | 12101 (-) | 0/2 |
-| inkling-gguf3:64k@b13649-card10-iq3 | off | 30,205 | 2,233 | 81 | 15 | 15 | 13.5s | 16s | 239 (-) | 0/2 |
-| inkling-gguf3:64k@b13649-card10-iq3 | on | 30,208 | 2,234 | 70 | 65 | 65 | 13.5s | 235s | 15488 (-) | 2/2 |
+| inkling-gguf:64k@b13649-card10-effort09 | on | 30,206 | 2,124 | 58 | 23 | 584 | 14.2s | 369s | 12101 (-) | 0/2 |
+| inkling-gguf3:64k@b13649-card10-iq3-effort09 | on | 30,208 | 2,234 | 70 | 65 | 65 | 13.5s | 235s | 15488 (-) | 2/2 |
+| inkling-gguf:64k@b13649-card10 | off | 30,203 | 2,129 | 72 | 61 | 61 | 14.2s | 100s | 6144 (-) | 0/3 |
+| inkling-gguf:64k@b13649-card10 | on | 30,206 | 2,125 | 67 | 63 | 63 | 14.2s | 267s | 16743 (-) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -169,10 +169,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:max@v0.11.0-long360-2 | 345,553 | 6,350 | 6,368 | 54.4s |
 | stq25:long@v0.11.0-floor-17.7 | 32,971 | 4,135 | 4,149 | 8.0s |
 | stq25:long@v0.11.0-floor-17.7 | prefill_128k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
-| inkling-gguf:64k@b13649-card10 | 25,877 | 2,394 | 2,409 | 10.8s |
-| inkling-gguf:64k@b13649-card10 | 48,217 | 2,258 | 2,268 | 21.4s |
-| inkling-gguf3:64k@b13649-card10-iq3 | 25,877 | 2,466 | 2,488 | 10.5s |
-| inkling-gguf3:64k@b13649-card10-iq3 | 48,218 | 2,323 | 2,333 | 20.8s |
+| inkling-gguf:64k@b13649-card10-effort09 | 25,877 | 2,394 | 2,409 | 10.8s |
+| inkling-gguf:64k@b13649-card10-effort09 | 48,217 | 2,258 | 2,268 | 21.4s |
+| inkling-gguf3:64k@b13649-card10-iq3-effort09 | 25,877 | 2,466 | 2,488 | 10.5s |
+| inkling-gguf3:64k@b13649-card10-iq3-effort09 | 48,218 | 2,323 | 2,333 | 20.8s |
+| inkling-gguf:64k@b13649-card10 | 25,875 | 2,390 | 2,410 | 10.8s |
+| inkling-gguf:64k@b13649-card10 | 48,217 | 2,252 | 2,264 | 21.4s |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 
@@ -193,7 +195,7 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | stq25:long@v0.10.0-evals-off | off | math500 | 462/500 | 92.4% | 681 | 441 | 323 (0) | 9 | 0 |
 | stq25:long@v0.10.0-evals-off | off | aime25 | 16/30 | 53.3% | 654 | 562 | 1368 (0) | 1 | 0 |
 | stq25:long@v0.11.0-evals-on | on | humaneval | 160/164 | 97.6% | 777 | 369 | 264 (56) | 0 | 0 |
-| stq25:long@v0.11.0-evals-on | on | math500 | 494/500 | 98.8% | 722 | 491 | 407 (164) | 0 | 0 |
+| stq25:long@v0.11.0-evals-on | on | math500 | 497/500 | 99.4% | 722 | 491 | 407 (164) | 0 | 0 |
 | stq25:long@v0.11.0-evals-on | on | aime25 | 24/30 | 80.0% | 594 | 543 | 3102 (2384) | 0 | 0 |
 | inkling:long@v0.11.0-inkling | off | math500 | 49/50 | 98.0% | 292 | 266 | 470 (388) | 0 | 0 |
 | inkling:long@v0.11.0-inkling | off | humaneval | 47/50 | 94.0% | 319 | 256 | 440 (266) | 1 | 0 |
