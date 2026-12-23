@@ -20,6 +20,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.11.0-tight-4k-r1024 | on | 503 | 453 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.11.0-tight-2k-r1536 | off | 679 | 585 | 6/6 | yes (0 KiB/token) |
 | stq25:long@v0.11.0-tight-2k-r1536 | on | 511 | 432 | 6/6 | yes (0 KiB/token) |
+| inkling:long@v0.11.0-inkling | off | 267 | 256 | 6/6 | yes (0 KiB/token) |
+| inkling:long@v0.11.0-inkling | on | 263 | 257 | 6/6 | yes (0 KiB/token) |
+| muse25:long@v0.11.0-muse25 | off | 298 | 256 | 6/6 | yes (0 KiB/token) |
+| muse25:long@v0.11.0-muse25 | on | 224 | 209 | 6/6 | yes (0 KiB/token) |
+| muse3:long@v0.11.0-muse3 | off | 69 | 66 | 6/6 | yes (0 KiB/token) |
+| muse3:long@v0.11.0-muse3 | on | 70 | 68 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -41,6 +47,12 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@v0.11.0-tight-4k-r1024 | on | 295 | 418 | 566 | 778 | 437 | 13475 (11255) | 31s | 3/3 | 96 / 267 |
 | stq25:long@v0.11.0-tight-2k-r1536 | off | 306 | 647 | 700 | 984 | 666 | 2157 (0) | 3s | 3/3 | 94 / 256 |
 | stq25:long@v0.11.0-tight-2k-r1536 | on | 303 | 434 | 539 | 820 | 465 | 7716 (6109) | 17s | 3/3 | 96 / 267 |
+| inkling:long@v0.11.0-inkling | off | 192 | 251 | 283 | 310 | 270 | 7601 (5913) | 28s | 3/3 | 96 / 233 |
+| inkling:long@v0.11.0-inkling | on | 178 | 224 | 270 | 329 | 271 | 14108 (11878) | 51s | 3/3 | 97 / 236 |
+| muse25:long@v0.11.0-muse25 | off | 133 | 251 | 344 | 454 | 310 | 2121 (205) | 7s | 3/3 | 96 / 329 |
+| muse25:long@v0.11.0-muse25 | on | 136 | 206 | 283 | 318 | 199 | 13611 (11951) | 65s | 3/3 | 98 / 342 |
+| muse3:long@v0.11.0-muse3 | off | 70 | 70 | 70 | 69 | 70 | 1857 (336) | 27s | 3/3 | 99 / 345 |
+| muse3:long@v0.11.0-muse3 | on | 71 | 71 | 71 | 70 | 68 | 9301 (7869) | 137s | 3/3 | 99 / 343 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -64,6 +76,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.11.0-tight-4k-r1024 | on | 23,399 | 5,679 | 525 | 432 | 183 | 4.1s | 22s | 9573 (5410) | 3/3 |
 | stq25:long@v0.11.0-tight-2k-r1536 | off | 23,402 | 3,421 | 771 | 297 | 297 | 6.8s | 11s | 3306 (0) | 3/3 |
 | stq25:long@v0.11.0-tight-2k-r1536 | on | 23,399 | 3,401 | 505 | 372 | 149 | 6.9s | 26s | 9926 (5827) | 3/3 |
+| inkling:long@v0.11.0-inkling | off | 30,204 | 7,923 | 293 | 247 | 62 | 3.8s | 24s | 6144 (4608) | 2/3 |
+| inkling:long@v0.11.0-inkling | on | 30,205 | 7,748 | 309 | 288 | 55 | 3.9s | 53s | 15189 (11856) | 3/3 |
+| muse25:long@v0.11.0-muse25 | off | 22,060 | 2,636 | 295 | 153 | 117 | 8.4s | 17s | 2660 (632) | 3/3 |
+| muse25:long@v0.11.0-muse25 | on | 22,059 | 2,629 | 205 | 180 | 50 | 8.4s | 80s | 14581 (10805) | 3/3 |
+| muse3:long@v0.11.0-muse3 | off | 22,058 | 2,664 | 67 | 53 | 41 | 8.3s | 41s | 2187 (558) | 3/3 |
+| muse3:long@v0.11.0-muse3 | on | 22,058 | 2,647 | 66 | 63 | 15 | 8.3s | 195s | 12304 (9190) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -85,6 +103,12 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.11.0-tight-4k-r1024 | prefill_128k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
 | stq25:long@v0.11.0-tight-2k-r1536 | 32,971 | 3,953 | 3,974 | 8.3s |
 | stq25:long@v0.11.0-tight-2k-r1536 | prefill_128k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
+| inkling:long@v0.11.0-inkling | 25,876 | 7,858 | 8,031 | 3.3s |
+| inkling:long@v0.11.0-inkling | 106,455 | 6,568 | 6,623 | 16.2s |
+| muse25:long@v0.11.0-muse25 | 26,013 | 2,604 | 2,620 | 10.0s |
+| muse25:long@v0.11.0-muse25 | 106,591 | 2,127 | 2,132 | 50.1s |
+| muse3:long@v0.11.0-muse3 | 26,011 | 2,639 | 2,659 | 9.9s |
+| muse3:long@v0.11.0-muse3 | 106,593 | 2,155 | 2,159 | 49.5s |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 
@@ -105,3 +129,15 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | stq25:long@v0.11.0-evals-on | on | humaneval | 160/164 | 97.6% | 777 | 369 | 264 (56) | 0 | 0 |
 | stq25:long@v0.11.0-evals-on | on | math500 | 494/500 | 98.8% | 722 | 491 | 407 (164) | 0 | 0 |
 | stq25:long@v0.11.0-evals-on | on | aime25 | 24/30 | 80.0% | 594 | 543 | 3102 (2384) | 0 | 0 |
+| inkling:long@v0.11.0-inkling | off | math500 | 49/50 | 98.0% | 292 | 266 | 470 (388) | 0 | 0 |
+| inkling:long@v0.11.0-inkling | off | humaneval | 47/50 | 94.0% | 319 | 256 | 440 (266) | 1 | 0 |
+| inkling:long@v0.11.0-inkling | on | math500 | 50/50 | 100.0% | 278 | 264 | 622 (484) | 0 | 0 |
+| inkling:long@v0.11.0-inkling | on | humaneval | 50/50 | 100.0% | 298 | 245 | 625 (419) | 0 | 0 |
+| muse25:long@v0.11.0-muse25 | off | math500 | 48/50 | 96.0% | 407 | 256 | 222 (132) | 0 | 0 |
+| muse25:long@v0.11.0-muse25 | off | humaneval | 49/50 | 98.0% | 411 | 247 | 238 (79) | 0 | 0 |
+| muse25:long@v0.11.0-muse25 | on | math500 | 50/50 | 100.0% | 281 | 233 | 752 (689) | 0 | 0 |
+| muse25:long@v0.11.0-muse25 | on | humaneval | 49/50 | 98.0% | 270 | 202 | 1116 (916) | 0 | 0 |
+| muse3:long@v0.11.0-muse3 | off | math500 | 48/50 | 96.0% | 72 | 66 | 228 (126) | 0 | 0 |
+| muse3:long@v0.11.0-muse3 | off | humaneval | 50/50 | 100.0% | 71 | 65 | 232 (71) | 0 | 0 |
+| muse3:long@v0.11.0-muse3 | on | math500 | 49/50 | 98.0% | 70 | 68 | 802 (736) | 0 | 0 |
+| muse3:long@v0.11.0-muse3 | on | humaneval | 50/50 | 100.0% | 70 | 68 | 878 (721) | 0 | 0 |

@@ -16,8 +16,8 @@ recall   60 records copied back out of ~135K tokens on v0.11.0, 10 runs (v0.10.0
 spec32   v0.11.0's wider verification (`--spec 32`, for repeating text), three starts.
 tight    ~18.2 GiB of RAM available, what the user's apps left on 2026-12-22 21:23, when `daily` didn't start (B-370): v0.11.0 as it is, with a
          1,024 MiB reserve, and with 2K chunks and 1,536 or 1,024 MiB.
-long400  A 400K-token window: v0.10.0 read ~414K tokens in 68 s with nothing off the SSD and was stopped at ~555K (B-368). Six tasks, long reads,
-         recall at ~270K and ~385K tokens.
+long360  A 360K-token window: v0.10.0 read ~414K tokens in 68 s with nothing off the SSD at 21.4 GiB available (B-368). This desktop has ~20 GiB with
+         the user's apps open, so 360K with a 1,024 MiB reserve (the guard's estimate there: ~390K). Six tasks, long reads, recall at ~270K and ~345K.
 small    Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 (f4f4a07's results: B-309).
 llamacpp llama.cpp b13642, table in RAM, prompt cache off, two starts.
 """
@@ -39,7 +39,7 @@ NONE = ["--workloads", "", "--no-prefill"]
 ALL_EVALS = [*NONE, "--evals", "humaneval,math500,aime25"]
 READS = ["--prefill", "32768,131072"]
 SETUP = "--ram-reserve-mib 2048 --vision off --prefill 4096"
-LONG400 = SETUP + " --max-context 409600"
+LONG360 = "--ram-reserve-mib 1024 --vision off --prefill 4096 --max-context 368640"
 MAX_VRAM_USED_MIB, IDLE_MIN = 2000, 5
 
 
@@ -63,8 +63,8 @@ JOBS = [
     *(job("tight", f"{NEW}-tight-{name}", 18.4, "stq25:long", NEW, f"--vision off {flags}", *TASKS, *READS, *hold(18.2))
       for name, flags in (("4k", "--ram-reserve-mib 2048 --prefill 4096"), ("4k-r1024", "--ram-reserve-mib 1024 --prefill 4096"),
                           ("2k-r1536", "--ram-reserve-mib 1536 --prefill 2048"), ("2k-r1024", "--ram-reserve-mib 1024 --prefill 2048"))),
-    *(job("long400", f"{NEW}-long400-{i}", 21, "stq25:max", NEW, LONG400, *TASKS, "--prefill", "131072,370000") for i in (1, 2)),
-    job("long400", f"{NEW}-long400-recall", 21, "stq25:max", NEW, LONG400, *NONE, "--longctx", "262144,370000", "--prefill-runs", "5"),
+    *(job("long360", f"{NEW}-long360-{i}", 19.8, "stq25:max", NEW, LONG360, *TASKS, "--prefill", "131072,330000") for i in (1, 2)),
+    job("long360", f"{NEW}-long360-recall", 19.8, "stq25:max", NEW, LONG360, *NONE, "--longctx", "262144,330000", "--prefill-runs", "5"),
     *(job("small", f"{NEW}-{c}", gib, f"{c}:long", NEW, "", *TASKS, *READS, "--evals", "math500,humaneval", "--eval-limit", "50")
       for c, gib in (("inkling", 17), ("muse25", 12), ("muse3", 12))),  # the Muse packs sit on the card whole
     *(job("llamacpp", f"b13642-{i}", 21.5, "llamacpp:h2h", "b13642", "-fitt 2048", *TASKS, "--prefill", "32768,61000") for i in (1, 2)),

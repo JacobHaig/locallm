@@ -1,0 +1,547 @@
+We need answer only code block. Need craft complete playable 3D Snake in Ursina single file. Need ensure correctness with Ursina API. Let's think carefully.
+
+Ursina engine: pip install ursina. Basics: from ursina import *
+
+App = Ursina()
+window size maybe. Camera.
+
+Game loop via update() and time? Ursina has update() called each frame; can use time.time or invoke. Simpler: use `invoke`? We can track step timer in update.
+
+Need 20x20 grid board, camera looking down at angle. Create ground plane with grid lines maybe using color. Could create board as a Plane with color dark green, and grid lines using thin boxes or lines. Simpler: create plane and draw grid via Line segments. Ursina has `Line` class? Yes ursina has Line? I know ursina has Entity, and there is `Line` maybe in ursina? Actually Ursina has `Line` class? I recall ursina has `Line` (from ursina import Line?) It might. Safer: avoid Line, create grid via many thin boxes (41 lines * 2 = 42 boxes) which is fine. Or just plane with color. Need grid board visible. Could add thin border boxes around perimeter. Use Plane for base and boxes for lines.
+
+Entities:
+- snake parts: list of cubes, position grid coords -> world coords. Grid 20x20. Let cell size = 1. World positions: x = (col - 9.5) * cell? For 20 cells, centers at col-9.5 if cell 1 and origin center. Similarly z. Use y=0.5 for cube height 0.5.
+- food cube.
+- score text: Text(text='Score: 0', position=..., scale=2, origin=(-0.5,0.5)?) In Ursina Text uses position in world or screen? Text default is screen? Actually Ursina Text can be used as HUD: `Text(text='Score: 0', position=(-0.85,0.45), scale=2)` where positions are normalized screen? In Ursina, Text positions are in "screen space" if `is_world=False` default? I think Text is screen space by default with position in normalized coordinates between -1 and 1. Yes.
+
+Camera: position (0, 18, -14?) looking at origin. To look down at angle: camera.position = (0, 22, -16); camera.look_at(0,0,0). In Ursina, camera.look_at? There is `camera.look_at(pos)`? I recall `camera.look_at(entity)` exists? In ursina, `camera.look_at(0,0,0)` maybe works. Alternatively use `camera.rotation_x = 60`? Easier: set camera.position=(0,20,-18); camera.rotation_x = -55? Hmm.
+
+Ursina camera: default is first person-ish; to use top-down angle: `camera.position = (0, 20, -20)` and `camera.rotation_x = -45`? Actually rotation_x negative tilts down? Need not be perfect. Better use `camera.look_at`? I know Ursina has `camera.look_at`? In examples: `camera.position = (0, 10, -10)` maybe and `camera.look_at(0,0,0)` used? I have seen in ursina: `camera.rotation_x = -90` for top-down. Also there is `camera.look_at(0,0,0)`? I think Ursina camera has `look_at` method (inherited from Entity?) Actually Entity has `look_at`. So `camera.look_at(0,0,0)` likely works. Use that once. Also set `window.borderless = False`, `window.title`.
+
+Input: use `input(key)` function: key == 'up' or 'w' etc. Need prevent reversing. Store direction vector and pending direction. On each key press set pending_dir if not opposite of current direction and not same maybe. In step, current = pending if valid.
+
+Timing: use `step_timer += time.dt`; when >= step_time: step(); step_timer=0; step_time decreases gradually with score: base 0.18 maybe, min 0.06, step_time = max(0.06, 0.20 - score*0.005?) Need speed increases gradually. Use speed = 1 + score*0.05? Step time = base / speed. Simpler: `step_delay = max(0.06, 0.22 - eats*0.01)`.
+
+Snake movement: positions list of (col,row) from head to tail. Start at center: [(10,10),(9,10),(8,10)] moving right (1,0). Grow flag: on eat, add new head and don't remove tail (or keep). On normal step, compute new head = head + dir; check wall/self; if eat, grow; else remove tail. Update meshes: create/delete cubes. Simplest: maintain list of cube entities; each step, update positions, and if grew, add new cube at tail end (or head). We can keep `snake_meshes` list aligned to positions. On step:
+- new_head = ...
+- if eat: positions.insert(0,new_head); create new cube entity at new_head; remove food; maybe grow; score++
+- else: positions.insert(0,new_head); positions.pop(); remove tail mesh; update all meshes positions.
+Need update meshes positions each step: for i, mesh in enumerate(meshes): mesh.position = world(positions[i]).
+When grow, add mesh with position new_head and append? Actually mesh list: head mesh index0. After insert head, need mesh for head. Easiest: create cube for new head, insert at beginning, and if not grow, remove tail mesh (pop). If grow, append tail mesh? Let's do:
+new_head...
+positions.insert(0,new_head)
+mesh = Entity(model='cube', color=green, scale=0.9)
+mesh.position = world_pos(new_head)
+snake_meshes.insert(0, mesh)
+if ate: score++, eats++, spawn food, update text; (don't remove tail)
+else: positions.pop(); old = snake_meshes.pop(); old.destroy()
+Then for i in range(len(positions)): snake_meshes[i].position = world_pos(positions[i])? Could be redundant but fine. Actually inserted mesh position already correct, tail popped. But after pop, remaining meshes positions are stale because they shifted: previously mesh index0 was old head, now index1. So must update all meshes. Do loop.
+
+Collision: wall if new_head col<0 etc. self if new_head in positions[1:] (not including current head? Actually new head could equal current tail if not growing? In normal movement, tail moves away, so self collision should check against positions excluding head and tail? Common: if new_head in positions[:-1] or (tail will move, but if ate, tail stays). Need handle: if eat, body length same after eating? Let's reason: before move positions length n. new_head computed. Self collision if new_head in positions (current snake) excluding? The tail cell will be vacated next step if not eating. If new_head equals current tail cell and not eating, that's allowed (snake moving around tail). If eating, tail remains, so new_head cannot equal any current position. Simplify: collision self if new_head in positions[1:] when not eating? But need know if eating before collision. Eating means new_head == food pos. Compute eat = new_head == food_pos. If eat, body stays length n+1, so self collision if new_head in positions (all n positions) (since tail remains). If not eat, tail will vacate, so self collision if new_head in positions[:-1] (excluding tail). That's accurate. Good.
+
+Food spawn: random free cell: all cells not in positions; choose random.
+
+Restart: R key when game_over (or anytime?) reset snake, score, timer. Requirement: R to restart. Implement in input: if key=='r': reset(). Even during play? Fine, maybe only when game over; but R to restart likely after game over. Allow always.
+
+Game over: show overlay text "Game Over - press R". Use a Text entity toggled. Score text update.
+
+Camera: angle down. Could set `camera.position=(0, 18, -16); camera.rotation_x = -50`? Need verify Ursina rotation sign. In Ursina, camera looking at origin: I have seen code: `camera.position = (0, 20, -20)` and then `camera.look_at(0,0,0)` maybe not valid. Let's recall actual ursina: Entity has methods `look_at`? In ursina, there is `Entity.look_at(target)` I believe yes. Examples: `cube.look_at(mouse.world_position)` maybe. So `camera.look_at(0,0,0)` should work. Use it after setup.
+
+Board visuals: Base plane: `Entity(model='plane', scale=(20,20), color=color.dark_green, position=(0,0,0), rotation_x=?)`. In Ursina, plane model is horizontal? `plane` in ursina is a flat plane (like floor) already horizontal? I think in Ursina, `model='plane'` creates a horizontal plane. Yes common examples use `Entity(model='plane', scale=(100,100), color=...)`. Good.
+
+Grid lines: create thin boxes: for i in range(21): line across x? Let board spans from -10 to 10 in x and z (20 cells, cell 1, centers from -9.5 to 9.5). Lines at boundaries from -10 to 10. For each i in 0..20: boundary = i - 10. Add box scale=(0.05, 0.02, 20) at x=boundary,z=0 for vertical grid lines (along z), and scale=(20,0.02,0.05) at z=boundary. That's 42 entities, fine. Slight y=0.01 to avoid z-fight. Color darker.
+
+Border: maybe 4 boxes scale 20x1x0.5 around edges at x=±10.25, z=±10.25. Use red-ish or gray. Nice.
+
+Food: cube scale 0.8, color red/orange, maybe rotating/bobbing in update: food.rotation_y += time.dt*3; food.y = 0.5 + sin(t)*0.1.
+
+Snake colors: green head lighter, body darker? Use head color lime, body green. Mesh colors set at creation: head color (0.2,1,0.3), body (0.1,0.8,0.2). When updating meshes, maybe keep color. Could color head each step: snake_meshes[0].color = lime. Simpler: set colors each step: head lighter, rest body.
+
+Text: score text and game over text. Use `Text(text=f'Score: {score}', position=(-0.85,0.4), scale=2, color=color.white, origin=(-0.5,0.5))`? In Ursina, Text has `origin`? Default origin maybe (0,0). Examples: `Text(text='...', position=(-0.45,0.45), scale=2)`? I've seen `position=(-0.8, 0.4), scale=2`. Use origin default. Game over text centered position=(0,0), scale=5, origin=(0,0). Text default origin is (0,0)? Fine.
+
+Need text update function.
+
+Input function:
+def input(key):
+    if key in ('up','w'): set_dir(0,-1?) Need coordinate mapping: col x increases to right, row z? We use row as z index; screen up means z decreases? Camera looking from negative z toward origin (camera at (0,18,-16) looking at origin). Screen up corresponds world -z? Camera at z=-16 looking toward origin (increasing z direction). Screen up (away from camera) corresponds increasing z? Hmm. Camera looking from front (z negative) toward +z; screen up is world up-ish; board plane horizontal. Screen up direction on board corresponds world +z (away from camera) or -z? Camera at z=-16, looking toward origin and beyond (+z). Things farther away (larger z) appear higher on screen. So pressing up should move snake away from camera, i.e. row increases (z increases). So up/w -> dir (0,+1) in (col,row) if row corresponds z. down/s -> (0,-1). left/a -> (-1,0). right/d -> (+1,0). Good. World position: x = col - 9.5, z = row - 9.5. Camera at (0,18,-17), look at origin.
+
+Alternatively camera at (0,20,-14). Rotation angle ~55 degrees. Good.
+
+pending direction: on key, map to vector; if vector not opposite to current_dir (i.e., not -current), set pending_dir. Do not allow same? fine. Actually pressing same direction no-op. In step: if pending_dir is not opposite of current_dir: current_dir = pending_dir; pending_dir = current_dir? Simpler: pending_dir variable; in step: new_dir = pending_dir; if new_dir != (-current_dir[0], -current_dir[1]): current_dir = new_dir. That prevents reverse at step time. Also ignore immediate reversal at press time? Doing at step time is enough, but if user presses up then down quickly, pending could be down opposite current, then at step we ignore it (keep current). But pending remains down; after step current still old dir; next press? Could get stuck if pending stays down opposite old? Example current=(1,0) right; press up (pending=(0,1)), press down (pending=(0,-1)). At step, pending down not opposite current right, so current becomes down. Good. Example current right; press left quickly (pending=(-1,0)) opposite current; step ignores; current stays right; pending remains (-1,0). Next step, pending still left opposite right, ignored. Then snake continues right; pending left remains, but when user presses up later, pending overwritten. Acceptable. Better clear pending after each step: current_dir = pending if valid; pending_dir = current_dir. Implement: in step, if pending_dir != (-current_dir[0], -current_dir[1]): current_dir = pending_dir; pending_dir = current_dir.
+
+Initial pending = current = (1,0).
+
+Update loop:
+def update():
+    global step_timer, ...
+    if not game_over:
+        step_timer += time.dt
+        if step_timer >= step_delay:
+            step_timer = 0
+            step()
+    # animate food
+    if food: rotate
+    # maybe pulse snake? no
+
+Need import time: from ursina import * includes time? Ursina exports time? I think `time` module is available as `time` in ursina? Examples use `from ursina import *` and `time.dt`. Yes ursina imports time? It has `time.dt`. Actually in ursina examples: `def update(): if held_keys['w']: ...` and `time.dt`. They use `time` after `from ursina import *`. Yes.
+
+Reset function:
+- destroy snake meshes, food, text? Keep text entities, set text.
+- positions = [(10,10),(9,10),(8,10)] (head first). current_dir=(1,0); pending_dir=(1,0)
+- score=0; eats=0; step_delay=0.22; step_timer=0; game_over=False
+- create meshes
+- spawn food
+- update score text; hide game over text.
+
+Destroying entities: `mesh.destroy()`.
+
+Game over: set game_over=True; show game_over_text; maybe change food? no.
+
+Score text update function.
+
+Food spawn: `cells = [(c,r) for c in range(20) for r in range(20) if (c,r) not in positions]`; food_pos = random.choice(cells); create food entity or move existing. Keep food entity persistent; set position; maybe set food.visible True.
+
+World pos function: `return (col - 9.5, 0.45, row - 9.5)`.
+
+Snake mesh: `Entity(model='cube', color=..., scale=0.86, position=world)`.
+
+Game over overlay: Text entity created once, visible=False. When game over, visible True and text = f'Game Over\nScore: {score}\nPress R'. Use scale 3. Position (0,0). Ursina Text multi-line? Text supports newline? It should render with newline? Maybe yes. Safer single line: f'Game Over - Score: {score} - press R'. Use position (0,0), origin=(0,0), scale=2. Might overlap board but fine. Add backdrop? Could add semi-transparent? Skip.
+
+Text HUD: score at top-left position (-0.8, 0.42) maybe origin default top-left? Default Text origin is (0,0)? Positions: Ursina Text default `origin=(0,0)` meaning position is at center? Hmm. Examples: `Text(text='...', position=(0, 0.45), scale=3, origin=(0,0))`? I've seen `origin=(-0.5,0.5)` used. Use origin=(-0.5,0.5) for left-top? Actually origin semantics: (-0.5,0.5) means position at bottom-left? Let's not overthink. Use position=(-0.9,0.4), scale=2, origin=(-0.5,0.5) — likely shows at upper left. Even if centered weird, acceptable.
+
+Better: use `Text(text=..., position=(-0.85, 0.42), scale=2, origin=(-0.5, 0.5), color=color.white)`.
+
+Font: default.
+
+Camera setup after window created. Also `window.title = 'Snake'`. Maybe `window.color = color.dark_gray`.
+
+Edge case: game over when snake eats last cell — board full. If no free cells, spawn food fails. Handle: if no cells, game_over? Could set game_over=True with text 'You win'. Nice.
+
+Also need to ensure `step()` uses world positions and collision. Let's write code.
+
+Potential Ursina API specifics:
+- `Entity(model='cube', ...)` works.
+- `Entity(model='plane', ...)` works.
+- `Text` from ursina.
+- `color` from ursina: `color.dark_green`, etc.
+- `window` object.
+- `time.dt` in update.
+- `input(key)` receives key string like 'up', 'w', 'r'. Yes.
+
+Text `visible` attribute? Entities have `.visible`. Yes.
+
+destroy() exists.
+
+One concern: Ursina's `input` function name shadows built-in? Fine.
+
+Also `held_keys` not needed.
+
+Let's draft:
+
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1
+BASE_DELAY = 0.20
+MIN_DELAY = 0.06
+
+app = Ursina()
+window.title = 'Snake'
+window.color = color.rgb(20, 26, 22)? color.rgb maybe; use color.dark_gray.
+
+camera.position = (0, 19, -17)
+camera.look_at(0,0,0)
+
+Board creation...
+
+snake_meshes = []
+food_pos = None
+food = None
+score = 0
+eats = 0
+step_delay = BASE_DELAY
+step_timer = 0.0
+current_dir = (1,0)
+pending_dir = (1,0)
+game_over = False
+positions = []
+
+world_pos...
+
+def spawn_food():
+    global food_pos, food
+    free = [...]
+    if not free: game_over=True? Need handle; if no free cells set game_over True and text 'Board full! You win!'
+    food_pos = random.choice(free)
+    if food is None:
+        food = Entity(model='cube', color=color.orange, scale=0.8, position=world_pos(food_pos))
+    else:
+        food.position = world_pos(food_pos)
+
+Wait world_pos returns tuple (x,y,z). food.position assignment with tuple fine.
+
+def create_snake_mesh(color_):
+    return Entity(model='cube', color=color_, scale=0.86)
+
+def update_meshes():
+    for i, mesh in enumerate(snake_meshes):
+        mesh.position = world_pos(positions[i])
+        mesh.color = color.lime if i == 0 else color.green? color.lime exists? ursina color has `lime`? I think `color.lime` exists (basic colors). Use `color.green` for head and `color.dark_green`? dark_green for body. Use `color.lime` maybe exists; safe: head `color.yellow`? Use `color.green` and body `color.dark_green`. Fine.
+
+def set_text...
+def reset():
+    global ...
+    for mesh in snake_meshes: mesh.destroy()
+    snake_meshes = []
+    positions = [(10,10),(9,10),(8,10)]
+    current_dir = (1,0); pending_dir = (1,0)
+    score = 0; eats = 0; step_delay = BASE_DELAY; step_timer = 0.0; game_over = False
+    for p in positions:
+        snake_meshes.append(Entity(model='cube', color=color.dark_green, scale=0.86, position=world_pos(p)))
+    update meshes colors
+    spawn_food()
+    score_text.text = f'Score: 0'
+    over_text.visible = False
+
+spawn_food sets food position; but food entity might exist from previous game; fine. If game over overlay text visible, hide.
+
+def step():
+    global positions, current_dir, pending_dir, score, eats, step_delay, game_over
+    if pending_dir != (-current_dir[0], -current_dir[1]):
+        current_dir = pending_dir
+    pending_dir = current_dir
+    head = positions[0]
+    new_head = (head[0] + current_dir[0], head[1] + current_dir[1])
+    # wall
+    if new_head[0] < 0 or new_head[0] >= GRID or new_head[1] < 0 or new_head[1] >= GRID:
+        game_over = True
+        over_text.text = f'Game Over - Score: {score} - press R'
+        over_text.visible = True
+        return
+    eating = (new_head == food_pos)
+    if eating:
+        if new_head in positions:
+            game_over... (full board maybe; self)
+            return
+        positions.insert(0, new_head)
+        snake_meshes.insert(0, Entity(model='cube', color=color.green, scale=0.86, position=world_pos(new_head)))
+        score += 1; eats += 1
+        step_delay = max(MIN_DELAY, BASE_DELAY - eats * 0.008)
+        score_text.text = f'Score: {score}'
+        spawn_food()  # may set game_over if board full
+        # if board full spawn_food handles game_over
+        update_meshes_colors_and_positions
+    else:
+        # self collision excluding tail
+        if new_head in positions[:-1]:
+            game_over... return
+        positions.insert(0, new_head)
+        positions.pop()
+        tail_mesh = snake_meshes.pop()
+        tail_mesh.destroy()
+        # insert head mesh
+        snake_meshes.insert(0, Entity(model='cube', color=color.green, scale=0.86, position=world_pos(new_head)))
+        update_meshes()
+    # colors
+    for i, mesh in enumerate(snake_meshes): mesh.color = color.lime if i==0 else color.dark_green? careful lime exists; use color.green head, color.dark_green body.
+
+Wait order: I inserted positions then meshes; update positions each step: for i, mesh in enumerate(snake_meshes): mesh.position = world_pos(positions[i]). Colors set in same loop.
+
+But in eating branch, spawn_food may set game_over if no free cells; we still update meshes; fine. In spawn_food when no free cells: game_over=True; over_text visible with 'Board complete!'. Return. Need not crash.
+
+Actually if board full after eating, free cells none; set game_over. over_text text 'You win! Press R'. Good.
+
+In eat branch self-collision check `if new_head in positions` — positions is before insert; correct (tail remains).
+
+Note: when eating, we do not pop tail; new mesh inserted at front, list length grows by 1. Good.
+
+When not eating: positions.insert(0,new_head); positions.pop() -> length same; meshes: insert front and pop tail -> length same. Good.
+
+Update meshes loop sets positions for all.
+
+input handler:
+def input(key):
+    if key == 'r':
+        reset()
+        return
+    dir_map = {'up':(0,1),'w':(0,1),'down':(0,-1),'s':(0,-1),'left':(-1,0),'a':(-1,0),'right':(1,0),'d':(1,0)}
+    d = dir_map.get(key)
+    if d and not game_over:
+        if d != (-current_dir[0], -current_dir[1]):
+            pending_dir = d
+
+Allowing same direction press sets pending same; fine. Blocking opposite at press-time means a quick 180 within one tick won't be registered; that's desired. But then pending stays old; okay. Actually if user presses up then right quickly, pending right (valid vs current), good. If presses left quickly (opposite), pending stays old (still right) — press ignored, fine.
+
+update:
+def update():
+    if not game_over:
+        step_timer += time.dt
+        if step_timer >= step_delay:
+            step_timer = 0
+            step()
+    if food and food.visible:
+        food.rotation_y += time.dt * 2.5
+        food.y = 0.45 + math.sin(time.time * 4) * 0.12? Need math import. Use `from ursina import *` and `import math`. time.time exists? Ursina time has `.time`? There's `time.time`? In Ursina, `time` module is ursina's own with dt, time? Examples use `time.time` maybe. Use `time.time` — I think ursina's time module has `time.time` property? Safer: use `time.time` — hmm. Ursina `time` is actually Python's time module imported? Examples: `from ursina import *` gives `time` which is ursina's `Time`? I recall `time.dt` and `time.time`. Yes, ursina.time has `.dt` and `.time`. Use `time.time`. Or track own anim timer. Use own `anim_t += time.dt` to avoid uncertainty. Simpler: food.rotation_y += time.dt*3; food.y = 0.45 + sin(anim_t)*0.12 with anim_t global. Fine.
+
+Text entities created before reset:
+score_text = Text(text='Score: 0', position=(-0.85, 0.42), scale=2, origin=(-0.5, 0.5), color=color.white)
+over_text = Text(text='', position=(0, 0), scale=3, origin=(0,0), color=color.red, visible=False)
+
+Hmm over_text position (0,0) center screen. origin (0,0). Good.
+
+Board lines creation function. Use loop and Entity; keep references? no need.
+
+Also maybe add faint cell coloring? skip.
+
+Camera: `camera.look_at(0, 0, 0)`. Need camera variable from ursina; `camera` exists after App. Yes.
+
+Also maybe `camera.fov = 60`? optional.
+
+Let's consider Text color: color.red exists.
+
+Check `color.dark_green` exists — yes.
+
+One more: reset() called at start before update; over_text defined. Order: define app, camera, board, texts, reset(), app.run().
+
+Game over overlay: when game_over, maybe stop food rotation? fine.
+
+Restart with R during game over works. Also R during play resets — acceptable.
+
+Potential bug: in step, when game over triggered by wall/self, we return without updating meshes — fine.
+
+When game over via wall, food stays. Fine.
+
+Spawn food free cell check: `free = [(c, r) for c in range(GRID) for r in range(GRID) if (c, r) not in positions]`. positions is list of tuples; `in` works.
+
+Food y baseline 0.45.
+
+Grid board size: plane scale=(20,20) at y=0. Grid lines y=0.02.
+
+Border boxes: at x = ±10.25 scale=(0.5, 0.6, 20.5)? Let's create 4 boxes:
+left/right: position=(±10.25, 0.3, 0), scale=(0.5,0.6,20.5)
+front/back: position=(0,0.3,±10.25), scale=(20.5,0.6,0.5)
+color color.gray? Use color.light_gray? Use color.gray.
+
+Grid lines: for i in range(21): b = i - 10; add Entity(model='cube', scale=(0.04, 0.04, 20), position=(b, 0.02, 0), color=color.dark_green?) Hmm grid lines color slightly lighter than plane: use color.green with low? Maybe `color.rgb(40,60,40)`? `color.rgb` exists? Safer use `color.dark_gray`? Plane dark green, grid lines lighter green: color.lime too bright. Use `color.green`? Might be okay. Let's use `color.rgb(35, 60, 35)`? Does `color.rgb` exist in ursina? I believe `color.rgb(r,g,b)` exists? Not sure. Avoid. Use `color.dark_green` plane (0.1,0.35,0.1) and lines `color.green`? Too bright. Use `color.black` lines on dark green plane: subtle. Or plane color dark_gray (0.12,0.12,0.12) and grid lines color.dark_green. Let's choose: plane color = color.rgb? no.
+
+Simplest: plane color = color.dark_gray; grid lines = color.gray with scale 0.03 thin; border = color.light_gray. Nice modern look.
+
+Use `color.dark_gray`, `color.gray`, `color.light_gray` — all exist in ursina? I believe color has dark_gray, gray, light_gray. Yes.
+
+Border boxes color color.yellow? Use color.light_gray.
+
+Also maybe checkerboard effect? skip.
+
+Write final code carefully.
+
+Also `step_delay` variable name vs global; use global inside step. Use `global step_delay` when modifying. score, eats, game_over, positions, snake_meshes, food_pos, food, pending_dir, current_dir.
+
+In reset, need global too? It's at module level function; assigning module globals requires global declaration inside function. Use `global` for all mutated.
+
+Simplify: make reset use module-level variables with `global`.
+
+Let's write final code:
+
+```python
+from ursina import *
+import random
+import math
+
+GRID_SIZE = 20
+BASE_DELAY = 0.20
+MIN_DELAY = 0.06
+BOARD_HALF = GRID_SIZE / 2.0
+
+app = Ursina()
+window.title = 'Snake'
+window.color = color.dark_gray
+
+camera.position = (0, 20, -17)
+camera.look_at(0, 0, 0)
+
+# board
+board = Entity(model='plane', scale=(GRID_SIZE, GRID_SIZE), color=color.dark_gray, position=(0, 0, 0))
+
+for i in range(GRID_SIZE + 1):
+    b = i - BOARD_HALF
+    Entity(model='cube', scale=(0.035, 0.02, GRID_SIZE), position=(b, 0.01, 0), color=color.gray)
+    Entity(model='cube', scale=(GRID_SIZE, 0.02, 0.035), position=(0, 0.01, b), color=color.gray)
+
+for sx in (-1, 1):
+    Entity(model='cube', scale=(0.5, 0.6, GRID_SIZE + 0.5), position=(sx * (BOARD_HALF + 0.25), 0.3, 0), color=color.light_gray)
+    Entity(model='cube', scale=(GRID_SIZE + 0.5, 0.6, 0.5), position=(0, 0.3, sx * (BOARD_HALF + 0.25)), color=color.light_gray)
+
+score_text = Text(text='Score: 0', position=(-0.82, 0.40), scale=2, origin=(-0.5, 0.5), color=color.white)
+over_text = Text(text='', position=(0, 0.05), scale=3, origin=(0, 0), color=color.red, visible=False)
+```
+
+Hmm score_text position with origin=(-0.5,0.5): origin (-0.5, 0.5) means the text's left edge at position? In ursina, origin is the point used as anchor: (0,0) center? Actually default Text origin might be (0,0) = bottom-left? Unsure. It will render somewhere; fine.
+
+World pos:
+def world_pos(cell):
+    return (cell[0] - BOARD_HALF + 0.5, 0.45, cell[1] - BOARD_HALF + 0.5)
+
+Globals...
+
+def spawn_food():
+    global food_pos, food, game_over
+    free = [(c, r) for c in range(GRID_SIZE) for r in range(GRID_SIZE) if (c, r) not in positions]
+    if not free:
+        game_over = True
+        over_text.text = 'You win! Press R to restart'
+        over_text.visible = True
+        food_pos = None
+        if food: food.visible = False
+        return
+    food_pos = random.choice(free)
+    if food is None:
+        food = Entity(model='cube', color=color.orange, scale=0.8, position=world_pos(food_pos))
+    else:
+        food.visible = True
+        food.position = world_pos(food_pos)
+
+Need `positions` accessible — global defined before spawn_food called (reset called after definitions). OK.
+
+def reset():
+    global positions, snake_meshes, current_dir, pending_dir, score, eats, step_delay, step_timer, game_over, food_pos
+    for mesh in snake_meshes: mesh.destroy()
+    snake_meshes = []
+    positions = [(10, 10), (9, 10), (8, 10)]
+    current_dir = (1, 0); pending_dir = (1, 0)
+    score = 0; eats = 0; step_delay = BASE_DELAY; step_timer = 0.0; game_over = False
+    for cell in positions:
+        snake_meshes.append(Entity(model='cube', color=color.dark_green, scale=0.86, position=world_pos(cell)))
+    if food is None: pass? spawn_food handles creation; but old food may be hidden; spawn_food sets visible True and position.
+    spawn_food()
+    update_score_text()
+    over_text.visible = False
+
+def update_score_text(): score_text.text = f'Score: {score}'
+
+def refresh_snake():
+    for i, mesh in enumerate(snake_meshes):
+        mesh.position = world_pos(positions[i])
+        mesh.color = color.lime if i == 0 else color.dark_green
+
+color.lime exists? I think ursina color has lime. Hmm. To be safe, use color.green for head. Body color.dark_green. Head lighter/yellow? Use color.yellow for head? Snake head greenish. Use head color.lime — I'm fairly confident ursina has lime (it has basic color names: red, green, blue, yellow, orange, purple, brown, black, white, gray, light_gray, dark_gray, pink, cyan, magenta, lime? maybe). To be safe use `color.green` head and `color.dark_green` body.
+
+def step():
+    global positions, snake_meshes, current_dir, pending_dir, score, eats, step_delay, game_over
+
+    if pending_dir != (-current_dir[0], -current_dir[1]):
+        current_dir = pending_dir
+    pending_dir = current_dir
+
+    head = positions[0]
+    new_head = (head[0] + current_dir[0], head[1] + current_dir[1])
+
+    if new_head[0] < 0 or new_head[0] >= GRID_SIZE or new_head[1] < 0 or new_head[1] >= GRID_SIZE:
+        game_over = True
+        over_text.text = f'Game Over - Score: {score} - press R'
+        over_text.visible = True
+        return
+
+    eating = (new_head == food_pos)
+    if eating:
+        if new_head in positions:
+            game_over = True
+            over_text.text = f'Game Over - Score: {score} - press R'
+            over_text.visible = True
+            return
+        positions.insert(0, new_head)
+        snake_meshes.insert(0, Entity(model='cube', color=color.green, scale=0.86, position=world_pos(new_head)))
+        score += 1
+        eats += 1
+        step_delay = max(MIN_DELAY, BASE_DELAY - eats * 0.008)
+        update_score_text()
+        spawn_food()
+        refresh_snake()
+    else:
+        if new_head in positions[:-1]:
+            game_over = True
+            over_text.text = f'Game Over - Score: {score} - press R'
+            over_text.visible = True
+            return
+        positions.insert(0, new_head)
+        positions.pop()
+        snake_meshes.pop().destroy()
+        snake_meshes.insert(0, Entity(model='cube', color=color.green, scale=0.86, position=world_pos(new_head)))
+        refresh_snake()
+
+Wait in eating branch, if spawn_food sets game_over (board full), refresh_snake still runs — fine. But over_text set by spawn_food after we maybe? We set nothing. Good. But note: in eating branch we insert new mesh then spawn_food may set food hidden; snake remains visible. Good.
+
+Also if game_over triggered by wall before any movement, meshes unchanged.
+
+One subtlety: In eat branch, self collision check `new_head in positions` — positions includes head (old head) which moves to... new_head != old head (dir nonzero). Tail remains since eating. Correct.
+
+Self-collision in non-eat: check against positions[:-1] excludes tail (will move). Correct.
+
+input:
+
+def input(key):
+    global pending_dir
+    if key == 'r':
+        reset()
+        return
+    mapping = {...}
+    d = mapping.get(key)
+    if d is not None and not game_over:
+        if d != (-current_dir[0], -current_dir[1]):
+            pending_dir = d
+
+Note current_dir global read fine.
+
+def update():
+    global step_timer, anim_t
+    if not game_over:
+        step_timer += time.dt
+        if step_timer >= step_delay:
+            step_timer = 0.0
+            step()
+    anim_t += time.dt
+    if food and food.visible:
+        food.rotation_y += time.dt * 2.5
+        food.y = 0.45 + math.sin(anim_t * 4.0) * 0.12
+
+Need anim_t global.
+
+reset() call after definitions, before app.run().
+
+Check `over_text.visible = False` in reset — over_text defined.
+
+Text default visible true.
+
+Camera: `camera.look_at(0,0,0)` — after positioning. Fine.
+
+One concern: `Ursina()` must be created before using `camera`. Yes.
+
+`window.color` maybe expects color object; color.dark_gray ok.
+
+Text `origin` param exists in ursina Text? I believe yes (`origin=(0,0)`). If not, error. Hmm. Ursina Text signature: Text(text='', position=(0,0), scale=1, color=color.white, origin=(0,0), parent=None, alpha=None, shader=None, text_align='center', ...). I recall `origin` indeed. Also `text_align`. Keep origin; if wrong, app crashes. I'm fairly confident origin exists.
+
+Also `time.dt` in update: yes.
+
+`math` import used.
+
+Potential: `Entity(model='cube', ...)` with `color=color.gray` for grid lines — fine.
+
+Let's also set `camera.rotation`? look_at handles.
+
+Food spawn at reset: positions defined before. Good.
+
+Now the requirement "camera looking down at an angle" — satisfied.
+
+Write final answer with only code block.
+
+Double-check reset destroys old meshes but not food (reused) — good. Over_text visible False. Score text updated. Also if reset during game over, hide overlay. Good.
+
+One more: in `step`, when pending_dir == current opposite at step time, we keep current_dir. But we also set pending_dir = current_dir, clearing. Good.
+
+In `input`, ignoring opposite direction means the "pending" could remain an older valid direction while a newer invalid was pressed; e.g., current right, press up (pending up), press left (opposite right → ignored), pending remains up — fine.
+
+Alright. Also maybe prevent scrolling on arrows? Ursina handles? Could set `window.borderless`? Not needed.
+
+Also add `window.fps_counter.enabled`? skip.
+
+Final code. Ensure no explanation outside block.

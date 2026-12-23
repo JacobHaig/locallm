@@ -109,7 +109,7 @@ def main():
     p.add_argument("--listen", default="127.0.0.1")
     p.add_argument("--engine-args", default="")
     p.add_argument("--version", default="", help="another installed Basalt for this preset: latest (the newest pinned), or a "
-                                                 "build's commit (807657b)")
+                                                 "build's short commit")
     a = p.parse_args()
     if a.list:
         for name, (what, _, _) in PRESETS.items():

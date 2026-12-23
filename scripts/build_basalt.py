@@ -11,7 +11,7 @@ not needed to use Basalt: the releases are what `make daily` runs.
 
   python scripts/build_basalt.py                                   # main at the pinned commit
   python scripts/build_basalt.py --revert 945cafc --suffix no945   # the same with one commit reverted
-  python scripts/build_basalt.py --commit f4f4a07 --models "qwen4exp;inkling2;museglimmer"   # main, three model families
+  python scripts/build_basalt.py --commit <sha> --models "qwen4exp;inkling2;museglimmer"   # main, three model families
   python scripts/serve.py --runtime basalt-<short sha>             # serve it
 """
 

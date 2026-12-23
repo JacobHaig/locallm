@@ -60,6 +60,10 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-22 | Basalt main 807657b · the same setup, mean of 3 starts; **no SSD reads** | 293 | 623 | 655 | 953 | 644 | 5,705 (23K); 6,065 (33K); 6,513 (135K) | 0.8 GB |
 | 2026-12-22 | Basalt v0.10.0 · STQ 2.5 v3 · the same setup with a **1M window**, 21.4 GiB free, one start per chunk size; **no SSD reads** up to ~414K tokens | – | 594 | – | – | – | 6,530 (135K); 6,303 (272K); 6,062 (414K) | 0.8 GB |
 | 2026-12-22 | RustingStrata v1.8.5 · UD-IQ4_XS · 64K, 24.3 GiB free; page file unchanged, but drive C: read 521 KiB per generated token (mapped GGUF re-read, B-325) | 126 | 144 | 166 | 174 | 145 | 3,001 (23K); 2,937 (33K); 3,021 (61K) | 0.7 GB |
+| 2026-12-23 | **Basalt v0.11.0 · STQ 2.5 v3 · `daily`'s setup** · 256K, 20.2 GiB free, mean of 3 starts; **no SSD reads** | **307** | **650** | **701** | **988** | **666** | 6,148 (33K); 6,618 (135K) | 1.5 GB |
+| 2026-12-23 | Basalt v0.10.0 · the same, alternating, mean of 3 starts; **no SSD reads** | 297 | 630 | 684 | 982 | 647 | 6,123 (33K); 6,671 (135K) | 1.5 GB |
+| 2026-12-23 | Basalt v0.11.0 · Inkling 2 Mini NVFP4-MX8 · 256K, 20.1 GiB free; **no SSD reads** | 192 | 251 | 283 | 310 | 270 | 7,858 (26K); 6,568 (106K) | 1.5 GB |
+| 2026-12-23 | Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · 135,168-token context, 19.8 GiB free; **no SSD reads** | 133 | 251 | 344 | 454 | 310 | 2,604 (26K); 2,127 (107K) | 1.3 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -80,6 +84,70 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-23 (05:14): Basalt v0.11.0 writes 2% faster than v0.10.0 with the same answers; the default pack's full accuracy; what it needs in memory
+
+**In short.** On `daily`'s setup v0.11.0 averages **679 write / 601 total tok/s** with reasoning off against 664 / 591 for v0.10.0, and is level with it with reasoning
+on, in reading and in recall. All 694 reasoning-off answers are the same text. The default pack gets 92.4% of MATH-500 without reasoning and 99.4% with it. v0.11.0 needs
+~0.4 GiB more RAM at start; a 1,024 MiB reserve lowers the need by ~1 GiB, for prompts under ~95K tokens.
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last output token. Total tok/s = output tokens ÷ the whole request. Read
+tok/s = prompt tokens ÷ seconds to the first output token. Higher is better for all three; averages are over the six tasks. Accuracy is right answers.
+
+**Inputs.** [queue.py](benchmarks/2026-12-23-basalt-011/queue.py), 01:09–05:11, PC idle, 19.7–20.3 GiB of RAM available, 1.3–1.5 GB of VRAM held by other programs. Qwen4 STQ
+2.5 v3, 262,144-token context, NVFP4 KV, n-gram table in RAM, vision off, 4K chunks, `--ram-reserve-mib 2048`. v0.11.0 and v0.10.0 alternate, three starts each, median
+of 3 runs per task. Prompts and outputs as in [README](../README.md#inputs-the-setup-and-the-tests). Nothing was read from the SSD unless said.
+
+**Reading** (mean of 3 starts, 2 reads each).
+
+| Prompt | v0.11.0 | v0.10.0 |
+|---:|---:|---:|
+| 32,971 tokens | 6,148 read tok/s (5.4 s) | 6,123 read tok/s (5.4 s) |
+| 135,185 tokens | 6,618 read tok/s (20.4 s) | 6,671 read tok/s (20.3 s) |
+| 135,270 tokens, 60 records copied back, 10 runs | recall 96.8%, 7 exact, 1 lost the middle block | 96.7%, 9 exact, 1 lost it (2026-12-22) |
+
+**Writing** (write tok/s, mean of 3 starts).
+
+| | Prose | Code | JSON | Edit | 3D game | Agent | Average write / total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v0.11.0, reasoning off | 307 | 650 | 701 | 988 | 666 | 760 | **679 / 601** |
+| v0.10.0, reasoning off | 297 | 630 | 684 | 982 | 647 | 744 | 664 / 591 |
+| v0.11.0, reasoning on | 301 | 416 | 579 | 729 | 456 | 512 | 499 / 463 |
+| v0.10.0, reasoning on | 298 | 403 | 577 | 779 | 454 | 513 | 504 / 462 |
+| v0.11.0 `--spec 32`, off, one start | 306 | 646 | 698 | **1,228** | 659 | 721 | 710 / 627 |
+
+Every start of v0.11.0 averaged above every start of v0.10.0 with reasoning off (676–681 against 663–665).
+
+**Accuracy** (full sets; the NVFP4 pack is v0.10.0, earlier runs, and reads the SSD).
+
+| | STQ 2.5 v3, off | on (v0.11.0) | NVFP4, off | on |
+|---|---:|---:|---:|---:|
+| MATH-500 | 462 (92.4%) | 497 (99.4%) | 472 | 498 |
+| HumanEval, 164 | 148 (90.2%) | 160 (97.6%) | 152 | 153 and 158 |
+| AIME 2025, 30 | 16 | 24 | 12 | 29 |
+
+With reasoning on, thinking reached the test's limit in 6 of 694 problems; 5 of those 6 answers were wrong. No answer thought past 24,576 tokens and was right.
+
+**Memory: 18.2 GiB of RAM available** (v0.11.0, one start each, RAM held by `ballast.py`).
+
+| Setup | Starts | Write / total tok/s, off | ~33K tokens | ~135K tokens | RAM left after load |
+|---|---|---:|---:|---|---:|
+| `daily` as it is: 4K chunks, 2,048 MiB reserve | no: 413 RAM copies for 1,352 slots (v0.10.0: 818) | – | – | – | – |
+| 4K chunks, 1,024 MiB | yes | 677 / 598 | 5.3 s | stopped, 534 MiB read | 2.4 GiB |
+| 2K chunks, 1,536 MiB | yes | 679 / 585 | 8.3 s | stopped, 1,521 MiB read | 2.7 GiB |
+
+How long a conversation can get depends on both kinds of memory: it takes the video memory left after loading (7 KiB a token), then expert slots, and each slot needs a copy
+in RAM. The guard now prints that length at start; its estimate fits seven starts (`python scripts/ssd_guard.py --selftest`).
+
+**Other models on v0.11.0** (one start each).
+
+| | Write / total tok/s, off | on | Long prompt | RAM left after load |
+|---|---:|---:|---:|---:|
+| Inkling 2 Mini, 256K | 267 / 256 | 263 / 257 | 106,455 tokens, 6,568 read tok/s (16.2 s) | 6.4 GiB |
+| Muse Glimmer 1.5 STQ 2.5, 135K | 298 / 256 | 224 / 209 | 106,591 tokens, 2,127 read tok/s (50.1 s) | 17.2 GiB |
+| Muse Glimmer 1.5 STQ 3.0, 160K | 69 / 66 | 70 / 68 | 106,593 tokens, 2,155 read tok/s (49.5 s) | 17.3 GiB |
+
+Files: [2026-12-23-basalt-011](benchmarks/2026-12-23-basalt-011/) (`matrix.json`, `evals/`, `longctx/`, engine and server logs).
 
 ## 2026-12-22 (20:35): with a 1M window the default pack reads prompts of ~414K tokens without the SSD; ~555K tokens needs it
 

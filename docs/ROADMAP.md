@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-23 00:42** (Eastern).
+plans change. Last updated: **2026-12-23 05:14** (Eastern).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.10.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
@@ -92,13 +92,13 @@ A file named `HOLD` in the queue's folder pauses it after the run in progress.
 
 | Step | Why | RAM it needs available | State |
 |---|---|---:|---|
-| `daily`: v0.11.0 against v0.10.0, three alternating starts each | is the new release faster on this setup? It becomes the default if it is, and answers as well | 19.5 GiB | queued |
-| `evals`: all of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 off | what STQ 2.5's compression costs in right answers; a loop test with 694 texts | 19.5 GiB | queued |
-| `recall`: 60 records from ~135K tokens, 10 runs, v0.11.0 | v0.10.0: 97% (B-365) | 19.5 GiB | queued |
-| `spec32`: v0.11.0 with `--spec 32` | its notes: 1,456 → 2,336 tok/s on repeating JSON on an RTX 5090 | 19.5 GiB | queued |
-| `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | queued |
-| `long400`: a 400K window, six tasks, recall at ~270K and ~385K tokens | a preset for prompts past 256K that keeps the rule (B-368) | 21 GiB | queued |
-| `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | queued |
+| `daily`: v0.11.0 against v0.10.0, three alternating starts each | is the new release faster on this setup? It becomes the default if it is, and answers as well | 19.5 GiB | **done**: 679 / 601 against 664 / 591 off, level on and reading (B-372) |
+| `evals`: all of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 off | what STQ 2.5's compression costs in right answers; a loop test with 694 texts | 19.5 GiB | **done**: the same answers on both versions off; on MATH-500 99.4%, HumanEval 97.6%, AIME 24 of 30 (B-373, B-374). Two more AIME runs queued |
+| `recall`: 60 records from ~135K tokens, 10 runs, v0.11.0 | v0.10.0: 97% (B-365) | 19.5 GiB | **done**: 96.8% (B-376) |
+| `spec32`: v0.11.0 with `--spec 32` | its notes: 1,456 → 2,336 tok/s on repeating JSON on an RTX 5090 | 19.5 GiB | first start: edits +24%, the rest level (B-379); two more queued |
+| `tight`: ~18.2 GiB of RAM available, three setups | `daily` didn't start there (B-370, B-371) | 18.4 GiB | a 1,024 MiB reserve starts at full speed, up to ~95K tokens (B-377); 2K chunks with it queued |
+| `long360`: a 360K window with a 1,024 MiB reserve, six tasks, recall at ~270K and ~345K tokens | a preset for prompts past 256K that keeps the rule (B-368), on the ~20 GiB this desktop has | 19.8 GiB | queued |
+| `small`: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 on v0.11.0 | newest engine for the smaller models | 12–17 GiB | **done**: Inkling 267, Muse STQ 2.5 298, STQ 3.0 69 write tok/s (B-380) |
 | `llamacpp`: b13642, table in RAM, two starts | b13633 made Windows page while the PC was in use (B-356) | 21.5 GiB | queued |
 
 **The 2026-12-22 evening queue** (`docs/benchmarks/2026-12-22-no-ssd/queue.py`), closed:

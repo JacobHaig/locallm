@@ -147,7 +147,7 @@ python scripts/serve.py --runtime basalt-v0.10.0 --model <name in config/pins.js
 A pack has to be added to `config/pins.json` first: `make pin-model ARGS="--hf REPO --files FILE --name NAME"` takes the
 address, revision and SHA-256 from Hugging Face, and `make install-basalt MODEL=NAME` downloads it. Pinned beside
 Qwen4 on 2026-12-21: Inkling 2 Mini (`inkling2-mini-nvfp4`) and Muse Glimmer 1.5 30B (`muse15-stq-3.0`, `-2.5`; these
-need Basalt main built with that family: `python scripts/build_basalt.py --models "qwen4exp;inkling2;museglimmer"`).
+need Basalt v0.11.0: `make install-basalt VERSION=v0.11.0 MODEL=muse15-stq-2.5`, then `--runtime basalt-v0.11.0`).
 Anything that exists only as a GGUF file needs llama.cpp (`--stack llamacpp`), and tuned settings of its own.
 
 ## Measure it
@@ -196,7 +196,7 @@ On 2026-12-21 the strict table ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1604-other
 had L0xRE (Qwen4, 92 write tok/s) and Muse Glimmer STQ 3.0 (69) for this PC, only Muse for a 5080 with 16 GB of RAM, and
 nothing yet for a 3080 10 GB or a busy desktop. By 19:45 the smaller models had joined it: for this PC Muse Glimmer STQ 2.5
 (297) and Inkling 2 Mini (236), for a 5080 with 16 GB of RAM Muse STQ 2.5 and 3.0, and for a 12 GB RTX 5070 Inkling at 64K
-(122) ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1945-on-a-10-gb-class-card-only-inkling-2-mini-loads-122-write-toks-at-64k-no-ssd-muse-needs-more-vram)).
+(122); v0.11.0 on 2026-12-23 wrote 298 and 267 on this PC ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1945-on-a-10-gb-class-card-only-inkling-2-mini-loads-122-write-toks-at-64k-no-ssd-muse-needs-more-vram)).
 On 2026-12-22 00:54 a 3080 10 GB with 32 GB of RAM got a row: L0xRE with `--n-cpu-moe 32` (the experts of 32 layers
 in RAM, sized from the GGUF's layer table) at 70 write tok/s; llama.cpp set up the same way made Windows page
 ([BENCHMARKS](BENCHMARKS.md#2026-12-22-0054-qwen4-on-a-10-gb-card-memory-held-l0xre-keeps-the-ssd-out-at-70-write-toks-with---n-cpu-moe-32-llamacpp-pages)).
