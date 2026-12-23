@@ -210,11 +210,17 @@ def qwen4fast(a, model):
 def llamacpp(a, model):
     # --fit (default on) sizes GPU layers / CPU experts to free VRAM. Don't add -ot: any tensor override makes --fit abort,
     # and on Windows the weights then overflow into shared memory (measured: 7 tok/s instead of 50-110). MTP is grafted into
-    # every Unsloth quant of Qwen4; draft-mtp uses it. Inkling 2 Mini's drafter is a file of its own (dspark-*.gguf in the pin).
-    # Sampling = Qwen's thinking-mode defaults.
+    # every Unsloth quant of Qwen4; draft-mtp uses it. Sampling = Qwen's thinking-mode defaults.
+    # Inkling 2 Mini's drafter is a file of its own (dspark-*.gguf in the pin). Its experts all stay in pinned RAM (13.4 GiB of UD-IQ4_XS)
+    # with the most used ones cached on the card, and the CPU computes 95% of the misses: with 8 GiB of the card 49 / 68 / 70 write
+    # tok/s on prose / code / edits against 27 / 39 / 36 with --fit alone, and a 26K prompt read twice as fast (2026-12-23,
+    # card10-probe). One slot: four take 1.9 GiB of the card. A PC short of RAM passes --moe-cache-mib 0 for --fit alone.
     d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("llamacpp"))
     dspark = [f for f in c.PINS["models"][a.model]["files"] if f.startswith("dspark-")]
-    draft = ["--spec-type", "draft-dspark", "-md", os.path.join(os.path.dirname(model), dspark[0])] if dspark else ["--spec-type", "draft-mtp"]
+    draft = ["--spec-type", "draft-dspark", "-md", os.path.join(os.path.dirname(model), dspark[0]), "-np", "1"] if dspark else \
+        ["--spec-type", "draft-mtp"]
+    if dspark and "--moe-cache" not in a.engine_args:
+        draft += ["--moe-cache-fit", "--moe-cache-cpu-share", "0.95"]
     return d, [os.path.join(d, c.exe("llama-server")), "-m", model, "--host", a.listen, "--port", str(a.port),
                "-c", "131072" if a.mode == "long" else "32768", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
                *draft, "--spec-draft-n-max", "3",

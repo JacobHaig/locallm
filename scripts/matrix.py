@@ -66,6 +66,7 @@ CONFIGS = {
     "llamacpp:h2h": {"stack": "llamacpp", "model": "gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536 --load-mode none", "prefill": [4096, 32768, 60000]},
     # Inkling 2 Mini for cards Basalt doesn't run on (RTX 20-40): 3.4B active, no n-gram table, experts split over card and RAM
     "inkling-gguf:64k": {"stack": "llamacpp", "model": "inkling2-mini-gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536", "prefill": [4096, 32768, 60000]},
+    "inkling-gguf3:64k": {"stack": "llamacpp", "model": "inkling2-mini-gguf-iq3s", "mode": "fast", "engine_args": "-c 65536", "prefill": [4096, 32768, 60000]},
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "flyx:h2h": {"stack": "flyx", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},

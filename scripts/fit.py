@@ -16,13 +16,15 @@ RAM_GUARD_MIB, since it takes the same on any machine.
 
 A pass has to hold: a setup does not fit when another start of it failed the check with at least as much free VRAM and
 available RAM. Imitated machines (memory held by matrix.py --hold-*) keep this PC's RTX 5080 chip: their speeds are this
-chip's, and a bigger card (a 5090) can only be credited with what was measured here.
+chip's, and a bigger card (a 5090) can only be credited with what was measured here. So are llama.cpp runs told to use only
+part of this card (`-fitt` of SMALL_CARD_FITT_MIB or more).
 """
 
 import argparse
 import glob
 import json
 import os
+import re
 import statistics
 import sys
 
@@ -41,6 +43,9 @@ RAM_GUARD_MIB = 2048
 # Basalt's dense packs refuse to load rather than spill, and its MoE packs keep every expert in RAM with VRAM as a cache,
 # so this moves speed a little, not the SSD verdict.
 VRAM_SLACK_GIB = 0.25
+# llama.cpp told to leave more of this card than any desktop needs stands for a smaller card: it needed what it took plus
+# this margin, and there it runs with this margin.
+SMALL_CARD_FITT_MIB, FITT_MIB = 4096, 512
 MACHINES = [  # name, free VRAM GiB (the card less ~1.5 GiB for a desktop), available RAM GiB, GPU generation
     ("RTX 5090 32 GB, 64 GB RAM", 30.0, 52.0, 120),
     ("RTX 5080 16 GB, 32 GB RAM, light desktop (this PC)", 14.8, 21.6, 120),
@@ -70,6 +75,10 @@ def points():
             sized = cfg.get("stack", "basalt") in matrix.SIZES_ITSELF and bool(placed.get("ram_gib") or placed.get("ssd_gib"))
             ram_need = s["ram_free_mib"] if sized or not lows else \
                 min(s["ram_free_mib"], s["ram_free_mib"] - min(lows) + RAM_GUARD_MIB)
+            fitt = re.search(r"-fitt (\d+)", s.get("engine_args", ""))
+            small = bool(fitt) and int(fitt[1]) >= SMALL_CARD_FITT_MIB and "vram_used_after_load_mib" in s
+            if small:
+                vram = s["vram_used_after_load_mib"] - s["vram_used_before_mib"] + FITT_MIB
             stack = cfg.get("stack", "basalt")
             runtime = s.get("runtime") or c.PINS["engines"][stack]["base"]
             for rmode in ("off", "on"):
@@ -79,11 +88,11 @@ def points():
                 reads = {w: (r.get("median") or {}).get("prefill_tps") for w, r in (e.get("prefill") or {}).items()}
                 yield {"key": key, "bench": os.path.basename(os.path.dirname(path)), "stack": stack, "runtime": runtime,
                        "model": cfg.get("model"), "mode": cfg.get("mode", "fast"), "reasoning": rmode,
-                       "args": s.get("engine_args", "").replace(
+                       "args": re.sub(r"-fitt \d+", f"-fitt {FITT_MIB}", s["engine_args"]) if small else s.get("engine_args", "").replace(
                            matrix.CONFIGS.get(key.split("@")[0], {}).get("engine_args", ""), "").strip(),
                        "vram_gib": round(vram / 1024, 1), "ram_gib": round(s["ram_free_mib"] / 1024, 1),
                        "ram_need_gib": round(ram_need / 1024, 1),
-                       "imitated": bool(held), "ssd": matrix.session_ssd(s, cfg)["ssd"],
+                       "imitated": bool(held) or small, "ssd": matrix.session_ssd(s, cfg)["ssd"],
                        "kib": s["disk_in_tests"]["read_kib_per_token"] + (s["disk_in_tests"].get("fault_kib_per_token") or 0),
                        "write": av["write"], "total": av["total"],
                        "read_32k": reads.get("prefill_32k"), "read_128k": reads.get("prefill_128k"),

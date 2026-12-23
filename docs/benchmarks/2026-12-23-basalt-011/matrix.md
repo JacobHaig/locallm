@@ -36,6 +36,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:max@v0.11.0-long360-1 | on | 500 | 464 | 6/6 | yes (0 KiB/token) |
 | stq25:max@v0.11.0-long360-2 | off | 677 | 600 | 6/6 | yes (0 KiB/token) |
 | stq25:max@v0.11.0-long360-2 | on | 505 | 470 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-floor-17.7 | off | 679 | 593 | 6/6 | yes (0 KiB/token) |
+| stq25:long@v0.11.0-floor-17.7 | on | 487 | 447 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -73,6 +75,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:max@v0.11.0-long360-1 | on | 289 | 400 | 562 | 741 | 482 | 4015 (2694) | 8s | 3/3 | 94 / 261 |
 | stq25:max@v0.11.0-long360-2 | off | 308 | 652 | 702 | 989 | 666 | 2157 (0) | 3s | 3/3 | 92 / 258 |
 | stq25:max@v0.11.0-long360-2 | on | 297 | 421 | 557 | 806 | 433 | 17768 (15103) | 38s | 3/3 | 96 / 267 |
+| stq25:long@v0.11.0-floor-17.7 | off | 308 | 653 | 702 | 987 | 665 | 2157 (0) | 3s | 3/3 | 92 / 254 |
+| stq25:long@v0.11.0-floor-17.7 | on | 306 | 441 | 541 | 664 | 452 | 13900 (11464) | 31s | 3/3 | 96 / 268 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -112,6 +116,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:max@v0.11.0-long360-1 | on | 23,400 | 5,764 | 523 | 400 | 203 | 4.1s | 17s | 6740 (3102) | 3/3 |
 | stq25:max@v0.11.0-long360-2 | off | 23,398 | 5,820 | 746 | 383 | 383 | 4.0s | 8s | 3056 (0) | 3/3 |
 | stq25:max@v0.11.0-long360-2 | on | 23,399 | 5,821 | 515 | 407 | 170 | 4.0s | 25s | 10028 (5851) | 3/3 |
+| stq25:long@v0.11.0-floor-17.7 | off | 23,401 | 3,583 | 762 | 331 | 331 | 6.5s | 12s | 3872 (0) | 3/3 |
+| stq25:long@v0.11.0-floor-17.7 | on | 23,398 | 3,444 | 520 | 370 | 155 | 6.8s | 25s | 9487 (5600) | 3/3 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -149,6 +155,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:max@v0.11.0-long360-1 | 345,551 | 6,345 | 6,364 | 54.5s |
 | stq25:max@v0.11.0-long360-2 | 135,184 | 6,744 | 6,761 | 20.0s |
 | stq25:max@v0.11.0-long360-2 | 345,553 | 6,350 | 6,368 | 54.4s |
+| stq25:long@v0.11.0-floor-17.7 | 32,971 | 4,135 | 4,149 | 8.0s |
+| stq25:long@v0.11.0-floor-17.7 | prefill_128k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 
