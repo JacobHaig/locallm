@@ -3,11 +3,11 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-23 10:40** (Eastern).
+plans change. Last updated: **2026-12-23 10:28** (Eastern).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
-2026-12-23 queue measures them (Phase 2). [Report 15](reports/15-2026-12-23-1030.md) is the last report.
+2026-12-23 queue measures them (Phase 2). [Report 15](reports/15-2026-12-23-1028.md) is the last report.
 
 **The user's rule (2026-12-22): "I never want it" — nothing reads the model from the SSD while it runs.** Loading it once is fine. Exceptions
 carry `-ssd` in their name (`low-ram-ssd`, `million-ssd`) and are never benchmarked. The scripts enforce it: `serve.py` refuses, `ssd_guard.py`
