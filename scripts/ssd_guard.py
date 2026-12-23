@@ -35,7 +35,7 @@ ARM_AFTER_S = 120  # or this long after the API first answers, whatever it reads
 BASALT_ARM_AFTER_S = 600
 URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
-COVER = re.compile(r"(\d+) of the prompt path's \d+ lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
+COVER = re.compile(r"(\d+) of the prompt path's (\d+) lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
 ON_SSD = re.compile(r"RAM floor .*? ([\d.]+) GiB experts on SSD")
 
 
@@ -67,11 +67,15 @@ def load_verdict(text):
     if not borrow:
         return None
     cover = COVER.search(text)
-    copies, need = (int(cover[1] or cover[2]) if cover else 0), int(borrow[1])
+    copies, need = (int(cover[1] or cover[3]) if cover else 0), int(borrow[1])
     if copies < need:
         return ("chunk" if copies else "load"), (f"only {copies} of the {need} expert slots a prompt chunk borrows have a copy in RAM; "
                        "every prompt would re-read the rest from the SSD")
-    return "ok", f"{copies} copies in RAM cover the {need} expert slots a prompt chunk borrows"
+    # A conversation past ~135K tokens takes expert slots for its KV as well, up to the engine's whole lendable count (BIBLE B-366).
+    lendable = int(cover[2] or 0) if cover else 0
+    return "ok", (f"{copies} copies in RAM cover the {need} expert slots a prompt chunk borrows"
+                  + (f", but not all {lendable} that a conversation near the full context window can take: past ~135K tokens this "
+                     "server may have to stop" if copies < 0.95 * lendable else ""))
 
 
 def answers():

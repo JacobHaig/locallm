@@ -19,8 +19,12 @@ recall   60 records copied back out of a ~135K-token prompt, 10 runs, both versi
          user's prompt size (BIBLE B-355).
 fulllen  Prompts of ~135K and ~245K tokens, close to the 256K window, with `margin`'s smaller RAM copies: a long conversation takes expert
          slots too, and past the copy those experts would come off the SSD.
-loops    The 3D game 40 times, reasoning off, both versions: v0.10.0 did 40 without a loop on the NVFP4 pack only.
-million  The same pack at 1M context: does it fit without the SSD, and how far do prompts go? ~135K, ~556K and 1M tokens.
+loops    The 3D game 40 times, reasoning off, both versions: v0.10.0 did 40 without a loop on the NVFP4 pack only. On this pack all 40 are the
+         same game, byte for byte (every expert is on the card, so temperature 0 repeats exactly): it tests one answer. The loop test
+         that counts here is `evals`: 694 different answers at temperature 0, on both versions.
+million  The same pack at 1M context: how long can a prompt get before its memory takes expert slots that have no copy in RAM (the guard
+         stops it there)? ~135K, ~270K, ~410K and ~550K tokens. `fulllen` showed the mechanism: past ~135K tokens every further ~150
+         tokens take a slot.
 small    The smaller models on main 807657b: Inkling 2 Mini, Muse Glimmer 1.5 STQ 2.5 and 3.0 (f4f4a07's results, BIBLE B-309).
 llamacpp llama.cpp b13638, the newest, n-gram table in RAM and prompt cache off: two starts from 21.5 GiB available. b13633 made
          Windows page on 2026-12-22 16:38 while the user worked on the PC.
@@ -137,10 +141,6 @@ def versions():
 
 
 def daily():
-    if not DRY:
-        held()
-        vram_free()
-    pick_chunk()
     for i in (2, 3, 4):  # 1 ran beside another benchmark session that took 2 GB of RAM: requests refused, reads missing
         for v in ("v0.10.0", MAIN):
             qwen(f"daily-{i}", v, *TASKS, "--prefill", "32768,131072")
@@ -174,8 +174,7 @@ def loops():
 
 
 def million():
-    for v in ("v0.10.0", MAIN):
-        qwen("million", v, "--workloads", "code", "--prefill", "131072,524288,950000", config="stq25:max")
+    qwen("million", "v0.10.0", "--workloads", "code", "--prefill", "131072,262144,393216,524288", config="stq25:max")
 
 
 def small():
@@ -192,12 +191,17 @@ def llamacpp():
 
 def evals():
     qwen("evals", "v0.10.0", *NONE, "--evals", "humaneval,math500,aime25")
+    qwen("evals-off", MAIN, *NONE, "--evals", "humaneval,math500,aime25", "--reasoning", "off")
 
 
 STEPS = {f.__name__: f for f in (versions, daily, margin, think, recall, fulllen, loops, million, small, llamacpp, evals)}
 
 if __name__ == "__main__":
     DRY = "--dry-run" in sys.argv
+    if not DRY:
+        held()
+        vram_free()
+    pick_chunk()
     for n in [a for a in sys.argv[1:] if a != "--dry-run"] or list(STEPS):
         say(f"== {n}")
         STEPS[n]()

@@ -117,6 +117,10 @@ print(reply.choices[0].message.content)
 - **Keep the conversation going instead of starting over.** The server remembers what it has read: a second question
   about the same 121,500 tokens started answering after 0.14 s. That works as long as the beginning stays the same, so put the
   long document first and your question last.
+- **Check details that matter.** Asked for 60 records out of ~135K tokens, the model got 97% right on average, but in 1 run of 10 it wrote invented numbers
+  for a block of 20 records from the middle, with no sign that it had (measured 2026-12-22).
+- Past ~135K tokens a conversation needs more RAM. With ~19 GiB available at start the server says so, and stops rather than read from the SSD; from ~21 GiB
+  the whole window works (~243K tokens measured).
 - Requests are answered one at a time; a second one waits its turn.
 
 ### From another device

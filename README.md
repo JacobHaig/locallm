@@ -72,8 +72,9 @@ the median taken, then the mean of the three starts ([BENCHMARKS 19:32](docs/BEN
 
 - 16K: one start; 8K: three; 4K: the three starts above; all 2026-12-22 ([01:08](docs/BENCHMARKS.md#2026-12-22-0108-make-strict-with-8k-and-16k-prompt-chunks-at-235-gib-available-a-135k-prompt-read-at-9349-and-11715-toks-writing-661--664-which-chunk-fits-follows-free-ram), [04:30](docs/BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
 - The price of staying off the SSD is here: the NVFP4 pack (`low-ram-ssd`) reads the same prompt in ~6 s with 21 GiB of RAM available.
-- How well this setup finds details in a ~135K-token prompt hasn't been measured yet; the test is in the queue. On the NVFP4 pack with Basalt v0.7.3
-  the model copied back 94% of 60 records on average at ~135K tokens, and lost the middle third in 2 of 11 runs.
+- A ~243K-token prompt, close to the whole window: 6,344 read tok/s, 38.3 s, nothing read from the SSD (4K chunks, 21.4 GiB available).
+- **Details in long prompts:** asked for 60 records out of ~135K tokens, it copied back 97% on average, but in 1 run of 10 the middle 20 came back with
+  invented numbers. Check details that matter ([BENCHMARKS 20:20](docs/BENCHMARKS.md#2026-12-22-2020-at-135k-tokens-the-default-finds-97-of-the-records-and-invents-a-block-in-1-run-of-10-a-smaller-ram-copy-fails-near-the-full-window)).
 
 ### Results: writing (how fast the answer comes out)
 

@@ -97,3 +97,16 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v0.10.0-margin1.9-1 | 135,185 | 6,498 | 6,515 | 20.8s |
 | stq25:long@v0.10.0-margin1.9-2 | 32,970 | 6,013 | 6,056 | 5.5s |
 | stq25:long@v0.10.0-margin1.9-2 | 135,186 | 6,487 | 6,506 | 20.8s |
+| stq25:long@v0.10.0-full-base | 135,185 | 6,469 | 6,482 | 20.9s |
+| stq25:long@v0.10.0-full-base | 243,259 | 6,344 | 6,363 | 38.3s |
+| stq25:long@v0.10.0-full-cap1.9 | 135,185 | 6,510 | 6,524 | 20.8s |
+| stq25:long@v0.10.0-full-cap1.9 | prefill_229k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
+| stq25:long@v0.10.0-full-8k-cap2.9 | 135,185 | 8,949 | 8,970 | 15.1s |
+| stq25:long@v0.10.0-full-8k-cap2.9 | prefill_229k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | |
+
+Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
+
+| Config | Prompt tokens | read tok/s | TTFT | write tok/s (client) | server | drafts accepted | tokens | recall (median) | each run | by place, all runs (10% / 50% / 90%) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| stq25:long@v0.10.0-recall | 135,252 | 6,669 | 20.3s | 793 | 788 | 89% | 1560 | 100% | 100% 100% 100% 100% 100% 100% 100% 100% 67% 100% | 100% / 90% / 100% |
+| stq25:long@807657b-recall | 135,268 | 6,695 | 20.2s | 801 | 796 | 89% | 1561 | 100% | 98% 100% 100% 100% 100% 67% 97% 100% 100% 100% | 100% / 88% / 100% |

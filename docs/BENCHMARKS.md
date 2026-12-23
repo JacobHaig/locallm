@@ -80,6 +80,46 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-22 (20:20): at ~135K tokens the default finds 97% of the records and invents a block in 1 run of 10; a smaller RAM copy fails near the full window
+
+**In short.** Asked to copy 60 records out of a ~135K-token document, `daily`'s setup returns 97% of them (10 runs, v0.10.0); main 807657b 96%. In 1 run of
+10 on each, the 20 records from the middle came back with **invented numbers** in the right format. A smaller RAM copy of the experts would leave
+1.6 GiB more RAM for other programs at the same speed, but reads the SSD at ~243K tokens, so `daily` keeps the full copy.
+
+**How to read the numbers.** Recall = records copied back exactly ÷ 60 asked for (20 each from 10%, 50% and 90% of the document); higher is better. Read
+tok/s = prompt tokens ÷ seconds to the first output token. Write tok/s = (output tokens − 1) ÷ seconds from the first to the last.
+
+**Inputs.** Queue steps `recall`, `fulllen`, `margin`, `loops` ([queue.py](benchmarks/2026-12-22-no-ssd/queue.py)), 19:32–20:20, PC idle, 21.3–21.5 GiB
+available, 0.8 GB of VRAM held by other programs. Qwen4 STQ 2.5 v3, 262,144-token context, reasoning off, table in RAM, 4K chunks unless said. Every run
+has a new document.
+
+**Recall at ~135,250 tokens** (~1,560 tokens written).
+
+| | Exact | Middle block lost | One or two records wrong | Mean recall | Wait | Write tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| v0.10.0 | 9 of 10 | 1 | 0 | 96.7% | 20.3 s | 793 |
+| main 807657b | 7 of 10 | 1 | 2 | 96.2% | 20.2 s | 801 |
+| *NVFP4 on v0.7.3 (2026-12-14, 11 runs)* | – | 2 of 11 | – | 94% | – | – |
+
+**Prompts near the full window** (v0.10.0).
+
+| RAM copy, chunk | RAM available after load | ~135K tokens | ~243K tokens |
+|---|---:|---:|---|
+| 3.4 GiB (its own choice), 4K | 3.8–3.9 GiB | 6,469 read tok/s (20.9 s) | **6,344 read tok/s (38.3 s)**, nothing off the SSD |
+| capped at 1.9 GiB, 4K | 5.5 GiB | 6,510 (20.8 s) | stopped by the guard: 412 MiB read from the SSD |
+| capped at 2.9 GiB, 8K | 4.3 GiB | 8,949 (15.1 s) | stopped by the guard: 509 MiB |
+
+The engine log says why. Up to ~135K tokens the conversation's KV fits in free VRAM; past that it takes expert slots (10,240 → 9,531 at 247K cells), about
+one per 150 tokens. A prompt then needs a RAM copy for the chunk's slots (1,352 at 4K, 2,257 at 8K) plus those. Basalt sizes the copy for the whole window by
+itself when RAM allows: 3,269 of 3,269 at 4K from ~21 GiB available, but 1,897 at 18.7. The guard now says at start when it doesn't cover the whole window.
+
+**The 40-game test** (reasoning off): 40 of 40 without a loop on both versions, but all 80 are one game, byte for byte. With every expert on the card, temperature 0
+repeats exactly; on NVFP4, which computes some experts on the CPU, 40 runs gave 40 games. So this test says nothing about loops here; the accuracy sets
+(694 different answers) will.
+
+Files: `longctx/`, `console-recall-*.log`, `console-full-*.log`, `console-margin*.log`, `console-loops-*.log`, `matrix.json` in
+[2026-12-22-no-ssd](benchmarks/2026-12-22-no-ssd/).
+
 ## 2026-12-22 (19:32): on the no-SSD default, Basalt main 807657b writes 2% faster than v0.10.0 and reads the same; with reasoning on, this pack thinks to the limit in a quarter of the games
 
 **In short.** `make daily`'s new setup averages **638 write / 565 total tok/s** with reasoning off and **466 / 439** with it on (v0.10.0, three starts).
