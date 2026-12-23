@@ -136,13 +136,14 @@ def math_norm(s):
     s = s.replace("\\dfrac", "\\frac").replace("\\tfrac", "\\frac")
     s = re.sub(r"\^\s*\{?\\circ\}?|°", "", s)
     s = s.replace("\\%", "").replace("%", "").replace("\\$", "").replace("$", "")
+    s = re.sub(r"(?<=[\w}])\s*\(\s*=[^()]*\)$", "", s)  # "\frac{639}{40}\text{ inches } (=15\frac{39}{40})": the restatement
     # a trailing unit or remark: "5 \text{ cm}", "864 \mbox{ inches}^2", "12\pi \text{ inches per second}",
     # "... + 1 \text{(remainder ...)}"
     s = re.sub(r"(?<=[\w}])\s*\\(?:text|mbox|mathrm)\{\s*(?:[a-zA-Z ]+|\([^{}]*\))\s*\}(?:\^\{?\d\}?)?$", "", s)
     s = re.sub(r"\^\{?\\text\{(?:st|nd|rd|th)\}\}?$|\^\{(?:st|nd|rd|th)\}$", "", s)  # 12^{\text{th}}
     s = re.sub(r"(?<=\S)\s*\\text\{\s*i\.\s*e\.?,?\s*\}.*$", "", s)  # "(-\infty,0] \text{i.e. } y \le 0": the restatement
     s = re.sub(r"\\(?:text|textbf|textrm|mathrm|mathbf|mbox|operatorname)\{([^{}]*)\}", r"\1", s)
-    s = re.sub(r"(?<=[\w}])\s*\((?:remainder|where|for|with|when|or|and|i\.e|units?)\b[^()]*\)$", "", s)  # "+1 (remainder 2)"
+    s = re.sub(r"(?<=[\w}])\s*\((?:remainder|where|for|with|when|or|and|about|i\.e|units?)\b[^()]*\)$", "", s)  # "+1 (remainder 2)"
     s = re.sub(r"(?<=[\w}])\s*(?:\(\s*\\approx[^()]*\)|\\approx\s*-?[\d.,]+)$", "", s)  # "Navin (\approx 39.57)"
     s = s.replace(" ", "").rstrip(".")
     if s.count("=") == 1 and re.fullmatch(r"[a-zA-Z]{1,2}|[a-zA-Z]\([a-z]\)|\\?vec\{?\w\}?|v", s.split("=")[0]):
@@ -318,11 +319,11 @@ def math_equal(got, gold):
     parts = [re.fullmatch(r"([a-zA-Z])=([^=]+)", x) for x in a.split(",")]
     if len(parts) > 1 and all(parts) and len({m[1] for m in parts}) == 1 and "=" not in b:
         a = ",".join(m[2] for m in parts)  # x=3,x=5,x=7: the list 3,5,7
-    if "=" in a and "=" not in b:
-        a = a.rsplit("=", 1)[1]
     m = re.match(r"\(?([A-E])\)", a)
     if re.fullmatch(r"[A-E]", b) and m and (len(a) == 1 or a[0] == "("):
         a = m[1]
+    if "=" in a and "=" not in b:
+        a = a.rsplit("=", 1)[1]
     if a.isalpha() and b.isalpha():
         a, b = a.lower(), b.lower()
     if _equal1(a, b):
@@ -470,6 +471,10 @@ def run_eval(name, url, model, thinking, limit=0, timeout=1800, save_dir=None, t
 
 # (reply's answer, dataset's answer, same?) for math_equal: every case here came up in a real run or guards against one.
 MATH_CASES = [
+    (r"\textbf{(B)}\ 3\left(1 + \tfrac{r}{10}\right)^x = 7", r"\text{(B)}", 1), (r"\text{(C)}\ x = 7", r"\text{(B)}", 0),
+    (r"\text{Navin (about \$39.57 per day)}", r"\text{Navin}", 1), (r"\text{Evelyn (about \$39.57 per day)}", r"\text{Navin}", 0),
+    (r"\dfrac{639}{40}\text{ inches } \left(=15\tfrac{39}{40}\right)", r"\frac{639}{40}", 1),
+    (r"\dfrac{629}{40}\text{ inches } \left(=15\tfrac{39}{40}\right)", r"\frac{639}{40}", 0),
     (r"\dfrac{\pi}{2}", r"\frac{\pi}{2}", 1), (r"\left( 3, \frac{\pi}{2} \right)", r"(3,\frac{\pi}{2})", 1), ("0.5", r"\frac12", 1),
     (r"\frac{\sqrt3}{2}", r"\frac{\sqrt{3}}{2}", 1), (r"\frac{1}{2}\sqrt{3}", r"\frac{\sqrt{3}}{2}", 1), (r"90^\circ", "90", 1),
     ("x = 5", "5", 1), ("1{,}000", "1000", 1), (r"\text{(C)}", r"\text{(C)}", 1), ("(C)", "C", 1), (r"5 \text{ cm}", "5", 1),

@@ -11,6 +11,7 @@ again, it goes on where it was.
 
 daily    v0.11.0 against v0.10.0, three alternating starts each: six tasks, reasoning off and on, ~32K and ~135K-token reads, 4K chunks.
 evals    All of HumanEval, MATH-500 and AIME 2025: v0.11.0 off and on, v0.10.0 off. Right answers, and 694 different texts as a loop test.
+         AIME with reasoning on twice more: the first run got 24 of 30 against 27-29 on NVFP4.
 recall   60 records copied back out of ~135K tokens on v0.11.0, 10 runs (v0.10.0: 96.7%, BIBLE B-365).
 spec32   v0.11.0's wider verification (`--spec 32`, for repeating text), one start.
 tight    ~18.2 GiB of RAM available, what the user's apps left on 2026-12-22 21:23, when `daily` didn't start (B-370): v0.11.0 as it is, with a
@@ -56,6 +57,7 @@ JOBS = [
     job("evals", f"{NEW}-evals-off", 19.5, "stq25:long", NEW, SETUP, *ALL_EVALS, "--reasoning", "off"),
     job("evals", f"{OLD}-evals-off", 19.5, "stq25:long", OLD, SETUP, *ALL_EVALS, "--reasoning", "off"),
     job("evals", f"{NEW}-evals-on", 19.5, "stq25:long", NEW, SETUP, *ALL_EVALS, "--reasoning", "on"),
+    *(job("evals", f"{NEW}-aime-on-{i}", 19.5, "stq25:long", NEW, SETUP, *NONE, "--evals", "aime25", "--reasoning", "on") for i in (2, 3)),
     job("recall", f"{NEW}-recall", 19.5, "stq25:long", NEW, SETUP, *NONE, "--longctx", "131072", "--prefill-runs", "10"),
     job("spec32", f"{NEW}-spec32", 19.5, "stq25:long", NEW, SETUP + " --spec 32", *TASKS, *READS),
     *(job("tight", f"{NEW}-tight-{name}", 18.4, "stq25:long", NEW, f"--vision off {flags}", *TASKS, *READS, *hold(18.2))

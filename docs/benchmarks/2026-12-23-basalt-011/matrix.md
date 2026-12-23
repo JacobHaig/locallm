@@ -72,3 +72,6 @@ Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by runn
 | stq25:long@v0.10.0-evals-off | off | humaneval | 148/164 | 90.2% | 963 | 264 | 174 (0) | 0 | 0 |
 | stq25:long@v0.10.0-evals-off | off | math500 | 462/500 | 92.4% | 681 | 441 | 323 (0) | 9 | 0 |
 | stq25:long@v0.10.0-evals-off | off | aime25 | 16/30 | 53.3% | 654 | 562 | 1368 (0) | 1 | 0 |
+| stq25:long@v0.11.0-evals-on | on | humaneval | 160/164 | 97.6% | 777 | 369 | 264 (56) | 0 | 0 |
+| stq25:long@v0.11.0-evals-on | on | math500 | 494/500 | 98.8% | 722 | 491 | 407 (164) | 0 | 0 |
+| stq25:long@v0.11.0-evals-on | on | aime25 | 24/30 | 80.0% | 594 | 543 | 3102 (2384) | 0 | 0 |
