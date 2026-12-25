@@ -1,9 +1,10 @@
 """Runs a list of benchmark jobs one after another on a PC that is also in daily use. A run's own queue.py names the jobs and calls main().
 
 A job starts only when no server of this repo runs, nobody has touched the keyboard or mouse for IDLE_MIN minutes, no file named HOLD lies in the
-run's folder, and its RAM and video memory are free; matrix.py and loopcheck.py then run `make check` for the same figures themselves and don't
+run's folder, its RAM and video memory are free, and other programs leave the CPU and the GPU alone (MAX_CPU_PCT, MAX_GPU_PCT); matrix.py and loopcheck.py then run `make check` for the same figures themselves and don't
 start without them (the user, 2026-12-23). The first unfinished job that fits runs next, so a small model can go ahead of one that waits for memory.
-Started again, it goes on where it was: a job that exited 0 is done, and so is one a guard stopped (3: that is its result).
+A job that didn't finish, or was stopped by a guard, is made again
+after the others, TRIES times in all. Started again, the queue goes on where it was.
 """
 
 import json
@@ -15,7 +16,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
-IDLE_MIN, TRIES = 5, 3
+IDLE_MIN, ROOM_IDLE_MIN, TRIES = 5, 15, 3
+MAX_CPU_PCT, MAX_GPU_PCT = 60, 25
 EXIT = {3: "stopped by a guard, no result", 4: "incomplete", 5: "not enough memory, not started"}
 
 
@@ -24,7 +26,8 @@ def job(group, name, ram_gib, vram_gib, script, *args, env=None):
     return {"group": group, "name": name, "ram_gib": ram_gib, "vram_gib": vram_gib, "script": script, "args": [str(x) for x in args], "env": env or {}}
 
 
-def main(here, jobs, argv):
+def main(here, jobs, argv, make_room=None):
+    """make_room(): called once, when a job lacks memory and nobody has used the PC for ROOM_IDLE_MIN; closes what the user allowed and returns a line for the log."""
     dry, groups = "--dry-run" in argv, [x for x in argv if x != "--dry-run"]
     state = os.path.join(here, "queue-state.json")
 
@@ -44,17 +47,25 @@ def main(here, jobs, argv):
     def free():
         return common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1)
 
-    todo = [j for j in jobs if (not groups or j["group"] in groups) and done().get(j["name"]) not in (0, 3)]
+    todo = [j for j in jobs if (not groups or j["group"] in groups) and done().get(j["name"]) != 0]
     if dry:
         for j in todo:
             print(f"{j['name']:<26} from {j['ram_gib']} GiB of RAM, {j['vram_gib']} of video memory  {j['script']} {' '.join(j['args'])} {j['env'] or ''}")
         return
-    tries, said = {}, None
+    tries, said, room = {}, None, make_room is None
     while todo:
         ram, vram = free()
         j = next((j for j in todo if j["ram_gib"] <= ram and j["vram_gib"] <= vram), None)
         why = ("HOLD: the PC is lent out" if os.path.exists(os.path.join(here, "HOLD")) else "a server of this repo is running" if common.server_pids()
                else "the PC is in use" if common.WIN and common.input_idle_s() < IDLE_MIN * 60 else "" if j else "not enough memory for any job left")
+        if not why.startswith(("HOLD", "a server", "the PC")) and not room and (common.input_idle_s() or 0) >= ROOM_IDLE_MIN * 60 and any(x["ram_gib"] > ram or x["vram_gib"] > vram for x in todo):
+            room = True
+            say(make_room())
+            continue
+        if not why:
+            cpu, gpu = common.load_now()
+            if cpu > MAX_CPU_PCT or gpu > MAX_GPU_PCT:
+                why = "other programs keep the CPU or the GPU busy"
         if why:
             if why != said:
                 say(f"waiting: {why}; {ram} GiB of RAM and {vram} GiB of video memory free, {len(todo)} jobs left")
@@ -74,7 +85,7 @@ def main(here, jobs, argv):
         with open(state, "w", encoding="utf-8") as f:
             json.dump(now, f, indent=1)
         tries[j["name"]] = tries.get(j["name"], 0) + 1
-        if code in (0, 3) or tries[j["name"]] == TRIES:
+        if code == 0 or tries[j["name"]] == TRIES:
             todo.remove(j)
         elif len(todo) > 1:
             todo.append(todo.pop(todo.index(j)))  # after the others

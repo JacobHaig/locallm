@@ -420,7 +420,9 @@ def main():
                 except subprocess.TimeoutExpired:
                     pass
             if watch:
-                session["lowest"] = watch.end()
+                session["lowest"], session["peak"] = watch.end(), watch.peak
+                log(f"  the server at its fullest: {watch.peak['ram_mib'] / 1024:.1f} GiB of RAM, {watch.peak['vram_mib'] / 1024:.1f} GiB of video memory; "
+                    f"other programs used {watch.peak['others_cpu_pct']}% of the CPU")
                 log(f"  least memory free during the run: {session['lowest']['ram_gib']} GiB of RAM, {session['lowest']['vram_mib']} MiB of video memory")
             if watch and watch.why:
                 session["memory_guard"] = entry["error"] = f"stopped by the memory guard: {watch.why}"

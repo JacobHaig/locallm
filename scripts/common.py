@@ -527,6 +527,64 @@ def kill_tree(pid):
             pass
 
 
+class _MemoryCounters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS_EX
+    _fields_ = [("cb", ctypes.c_ulong), ("faults", ctypes.c_ulong)] + [(n, ctypes.c_size_t) for n in (
+        "peak_working_set", "working_set", "_a", "_b", "_c", "_d", "pagefile", "peak_pagefile", "private")]
+
+
+def process_use(pids):
+    """(MiB of RAM in use, seconds of CPU time so far) of these processes, summed."""
+    ram, cpu = 0, 0.0
+    if WIN:
+        k = ctypes.WinDLL("kernel32")
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+        k.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4
+    for pid in pids:
+        if not WIN:
+            try:
+                with open(f"/proc/{pid}/statm") as f, open(f"/proc/{pid}/stat") as g:
+                    ram += int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+                    cpu += sum(map(int, g.read().rsplit(")", 1)[1].split()[11:13])) / os.sysconf("SC_CLK_TCK")
+            except OSError:  # it ended
+                pass
+            continue
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if h:
+            m, t = _MemoryCounters(), [ctypes.c_ulonglong() for _ in range(4)]
+            if k.K32GetProcessMemoryInfo(h, ctypes.byref(m), ctypes.sizeof(m)):
+                ram += m.working_set
+            if k.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):
+                cpu += (t[2].value + t[3].value) / 1e7
+            k.CloseHandle(h)
+    return round(ram / 2**20), cpu
+
+
+def cpu_busy_s():
+    """(seconds the CPU's cores have been busy, seconds they have had) since boot, summed over the cores."""
+    if WIN:
+        idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
+        ctypes.WinDLL("kernel32").GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
+        total = kernel.value + user.value  # kernel time includes idle time
+        return (total - idle.value) / 1e7, total / 1e7
+    with open("/proc/stat") as f:
+        v = [int(x) / os.sysconf("SC_CLK_TCK") for x in f.readline().split()[1:9]]
+    return sum(v) - v[3] - v[4], sum(v)
+
+
+def load_now(seconds=5):
+    """(CPU %, GPU %) in use by everything on this PC over the next `seconds`."""
+    b0, t0 = cpu_busy_s()
+    gpu = []
+    for _ in range(seconds):
+        time.sleep(1)
+        r = nvidia_smi("utilization.gpu")
+        gpu += [int(r[0])] if r and r[0].isdigit() else []
+    b1, t1 = cpu_busy_s()
+    return round(100 * (b1 - b0) / (t1 - t0)), round(sum(gpu) / len(gpu)) if gpu else 0
+
+
 def input_idle_s():
     """Seconds since the last key press or mouse movement on this PC (Windows); None elsewhere."""
     if not WIN:

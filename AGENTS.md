@@ -69,6 +69,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   would, `ssd_guard.py` stops a server that does, and **every benchmark runs under both** (`matrix.py` has no switch for it; a stopped start
   has no result). The only exception is a preset whose name ends in **`-ssd`** (`low-ram-ssd`, `million-ssd`): a new one that needs the SSD gets
   that ending and says so in its description. Never make one the default, and don't benchmark them.
+- For the night of 2026-12-25 only, the user allowed closing T3 Code, Steam, Brave and Discord to make room for tests (00:20; `queue.py` make_room(), until 12:00). Orca and the
+  rest stay, and the rule above holds again after it.
 - **`make check` before every test** (the user, 2026-12-23, after the blue screen: "Every time you do these tests, make sure there's always enough memory by using the
   make check command"). `scripts/memcheck.py` does it: `matrix.py` and `loopcheck.py` run `make check` for the RAM and video memory the test needs and don't start
   without them (exit 5), then stop the server when free RAM stays under 1.5 GiB or free video memory under 300 MiB (exit 3). Queues name both figures per job

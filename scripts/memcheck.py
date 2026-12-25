@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
 RAM_FLOOR_GIB, VRAM_FLOOR_MIB = 1.5, 300
+GPU_EVERY = 10  # polls between readings of the server's own video memory (Windows' counters take over a second)
 POLL_S, LOW_POLLS = 2, 3  # under a floor for this many polls in a row: a short dip doesn't count
 OTHERS_VRAM_MIB = 2000  # what other programs may hold when a test starts
 
@@ -54,19 +55,34 @@ def readings():
 
 
 class Watch:
-    """Follow memory from now until end(). `lowest` is what the test left at its fullest; `why` says why it was stopped, or is None."""
+    """Follow memory from now until end(). `lowest` is what the test left at its fullest; `peak` the most this repo's server itself held, with the
+    CPU use of every other program meanwhile (% of all cores); `why` says why the server was stopped, or is None."""
 
-    def __init__(self, log=print, read=readings, stop=common.stop_servers, poll_s=POLL_S):
+    def __init__(self, log=print, read=readings, stop=common.stop_servers, poll_s=POLL_S, server=True):
         self.lowest, self.why = {"ram_gib": None, "vram_mib": None}, None
+        self.peak, self._server = {"ram_mib": 0, "vram_mib": 0, "shared_vram_mib": 0, "others_cpu_pct": None}, server
         self._log, self._read, self._stop, self._poll = log, read, stop, poll_s
         self._done = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
     def _run(self):
-        low = 0
+        low, polls = 0, 0
+        pids = common.server_pids() if self._server else []
+        (busy0, all0), cpu0, cpu = common.cpu_busy_s(), common.process_use(pids)[1], 0.0
         while not self._done.wait(self._poll):
             ram, vram = self._read()
+            if pids:
+                used, cpu = common.process_use(pids)
+                self.peak["ram_mib"] = max(self.peak["ram_mib"], used)
+                if cpu >= cpu0:  # 0 once the server has ended
+                    busy, every = common.cpu_busy_s()
+                    self.peak["others_cpu_pct"] = round(100 * max(0, busy - busy0 - (cpu - cpu0)) / max(1, every - all0))
+                if polls % GPU_EVERY == 0:
+                    gpu = common.gpu_mib(pids) or {}
+                    self.peak["vram_mib"] = max(self.peak["vram_mib"], gpu.get("dedicated", 0))
+                    self.peak["shared_vram_mib"] = max(self.peak["shared_vram_mib"], gpu.get("shared", 0))
+            polls += 1
             for key, now in (("ram_gib", round(ram, 2)), ("vram_mib", vram)):
                 if now is not None and (self.lowest[key] is None or now < self.lowest[key]):
                     self.lowest[key] = now
@@ -100,7 +116,7 @@ def selftest():
                 over.set()
             return left.pop(0) if len(left) > 1 else left[0]
 
-        w = Watch(log=lambda s: None, read=read, stop=lambda: stops.append(1), poll_s=0.01)
+        w = Watch(log=lambda s: None, read=read, stop=lambda: stops.append(1), poll_s=0.01, server=False)
         over.wait(5)
         w.end()
         ok = bool(stops) == bool(w.why) == want

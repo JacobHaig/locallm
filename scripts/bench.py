@@ -55,6 +55,67 @@ WORKLOADS = {
     "game": GAME,
     "agent": None,  # built per run by agent_prompt(): a ~24K-token codebase, then a feature to write
 }
+# Whole programs to write, the same prompt for every model (the user, 2026-12-25). "bugfix" gives a file with faults to repair.
+SHOP = '''import json
+
+
+class Cart:
+    def __init__(self, items=[]):
+        self.items = items
+
+    def add(self, sku, price, qty=1):
+        for item in self.items:
+            if item["sku"] == sku:
+                item["qty"] = qty
+                return
+        self.items.append({"sku": sku, "price": price, "qty": qty})
+
+    def remove(self, sku):
+        for item in self.items:
+            if item["sku"] == sku:
+                self.items.remove(item)
+
+    def total(self, discount_percent=0, tax_rate=0.2):
+        subtotal = sum(i["price"] for i in self.items)
+        discounted = subtotal - discount_percent / 100
+        return round(discounted * tax_rate, 2)
+
+    def cheapest(self, n):
+        return sorted(self.items, key=lambda i: i["price"], reverse=True)[:n - 1]
+
+    def save(self, path):
+        f = open(path, "w")
+        f.write(json.dumps(self.items))
+
+    @classmethod
+    def load(cls, path):
+        try:
+            return cls(json.load(open(path)))
+        except:
+            return cls()
+
+
+def merge(a, b):
+    merged = a
+    for item in b.items:
+        merged.add(item["sku"], item["price"], item["qty"])
+    return merged
+'''
+BUILDS = {  # name: (file type of the answer, prompt)
+    "tetris": ("html", "Write a complete, playable Tetris game as a single HTML file with inline CSS and JavaScript and no libraries. Requirements: a 10x20 board on a "
+               "canvas; all seven pieces from a shuffled bag; left, right, soft drop, hard drop and rotation both ways with wall kicks; a ghost piece; hold; a preview of "
+               "the next three pieces; line clears, levels that speed up, and a score; pause with P and restart with R. Output only the file in one ```html block, no explanation."),
+    "kanban": ("html", "Write a complete kanban board as a single HTML file with inline CSS and JavaScript and no libraries. Requirements: columns To do, Doing and Done; add, edit "
+               "and delete cards with a title, a description, a priority and a due date; drag and drop between columns and within one; a text filter and a priority filter; a card "
+               "count per column; overdue cards marked; everything kept in localStorage; usable with the keyboard. Output only the file in one ```html block, no explanation."),
+    "api": ("py", "Write a complete REST API for a library in Python as a single file, using only the standard library (http.server and sqlite3). Requirements: books, members and loans; "
+            "create, read, update, delete and list with paging and a search on title and author; borrow and return with a limit of three open loans a member and a due date; input checks "
+            "with JSON error answers and correct status codes; type hints; and unittest tests in the same file that start the server on a free port and cover every endpoint. Output only the "
+            "Python code in one ```python block, no explanation."),
+    "bugfix": ("py", "This Python module has several bugs. Find and fix all of them without changing its public interface, then add unittest tests that would have caught each one. List the bugs in one "
+               "line each, then output the full corrected module with the tests in one ```python block.\n\n" + SHOP),
+}
+WORKLOADS.update({name: prompt for name, (_, prompt) in BUILDS.items()})
 SHORT = ["prose", "code", "struct", "edit"]
 ALL = SHORT + ["game", "agent"]
 
@@ -62,7 +123,7 @@ ALL = SHORT + ["game", "agent"]
 THINK_SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20}
 TOKENS_PER_RECORD = 24.4  # measured on Qwen4's tokenizer for the prefill record line below
 TOKENS_PER_MODULE = 668  # measured on Qwen4's tokenizer: 46 modules + task = 30,904 tokens
-MAX_TOKENS = {"game": (16384, 28000), "agent": (6144, 24000)}  # (reasoning off, on); other workloads use --max-tokens
+MAX_TOKENS = {"game": (16384, 28000), "agent": (6144, 24000), **dict.fromkeys(BUILDS, (16384, 28000))}  # (reasoning off, on); other workloads use --max-tokens
 LONGCTX_PICKS = (0.1, 0.5, 0.9)  # where in the document the records to copy out start
 LONGCTX_RUN = 20  # records copied from each place: 60 lines, ~1,500 tokens
 LONGCTX_MAX_TOKENS = 3072
@@ -273,6 +334,15 @@ def check_game(text):
     return code, {"code_lines": code.count("\n") + 1, "parses": ok, "uses_ursina": "ursina" in code}
 
 
+def check_build(name, text):
+    """The file a BUILDS answer holds and whether it is whole: Python that parses, or HTML with a script that reaches </html>. Runs nothing."""
+    kind = BUILDS[name][0]
+    blocks = re.findall(r"```(?:html|python|py)?\s*\n(.*?)```", text, re.S)
+    code = max(blocks, key=len) if blocks else text
+    whole = _parses(code) if kind == "py" else "<script" in code and "</html>" in code.lower()
+    return code, {"code_lines": code.count("\n") + 1, "parses": whole}
+
+
 def prefill_prompt(target_tokens):
     # A random tag first, so no run can reuse another run's prompt cache.
     n = max(1, int(target_tokens / TOKENS_PER_RECORD))
@@ -468,6 +538,13 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
                         if thoughts:  # to read why some games think up to the limit (BIBLE B-362)
                             with open(path[:-3] + "-thinking.txt", "w", encoding="utf-8") as f:
                                 f.write("".join(thoughts))
+                if name in BUILDS:
+                    code, info = check_build(name, text)
+                    r.update(info)
+                    if save_dir:
+                        os.makedirs(save_dir, exist_ok=True)
+                        with open(os.path.join(save_dir, f"{name}{tag}-run{i + 1}.{BUILDS[name][0]}"), "w", encoding="utf-8") as f:
+                            f.write(code)
                 rs.append(r)
         if not rs:
             log(f"{name:<10} no run finished: left out")
@@ -477,7 +554,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
         m["gpu"] = g = gpu.summary() or {}
         m["ram_free_mib"] = [ram0, ram_free_mib()["ram_free_mib"]]  # at start and end: other programs move it
         note = ""
-        if name == "game":
+        if name == "game" or name in BUILDS:
             m["parses"] = sum(r["parses"] for r in rs)
             m["code_lines"] = med(rs, "code_lines")
             note = f"{m['parses']}/{len(rs)} parse, ~{int(m['code_lines'])} lines, {m['total_s']:.0f}s total"
