@@ -8,11 +8,16 @@ them past LIMIT_MIB. serve.py runs it beside every server unless --allow-ssd (th
 get the read watch only. That misses a mapped GGUF (llama.cpp read its n-gram table with none of the reads in its counters, BIBLE
 B-341), so serve.py also refuses the flags that leave the table on the SSD (common.table_on_ssd).
 
+An engine that unloads its model when idle (start.py --idle) reads the file again for the next request. That is a load, not a
+running model that reads (the user, 2026-12-25: "we can unload it if that is an option"): the guard sees the unload (asleep()), waits, and
+checks the new load like the first one.
+
   python scripts/ssd_guard.py                # watch a server that is already running, until it stops
   python scripts/ssd_guard.py --selftest     # the load check against committed engine logs
-  python scripts/ssd_guard.py --simulate     # the read watch against fake servers on port 8099 (~3 min)
+  python scripts/ssd_guard.py --simulate     # the read watch against fake servers on ports 8099 and up (~1.5 min)
 """
 import glob
+import json
 import os
 import re
 import sys
@@ -99,6 +104,24 @@ def answers():
         return False
 
 
+def asleep():
+    """Whether the server is up with its model unloaded (idle). Basalt ends its engine process and keeps its web server; llama.cpp says
+    so in /props, which neither wakes it nor counts as use."""
+    running = common.processes()
+    mine = [running.get(pid, "").lower() for pid in common.server_pids()]
+    if any("basalt" in p for p in mine):
+        return not any(os.path.basename(p) == common.exe("basalt") for p in mine)
+    request = urllib.request.Request(URL.replace("/v1/models", "/props"))
+    if os.path.exists(common.API_KEY):
+        with open(common.API_KEY, encoding="ascii") as f:
+            request.add_header("Authorization", "Bearer " + f.read().strip())
+    try:
+        with urllib.request.urlopen(request, timeout=2) as r:
+            return json.load(r).get("is_sleeping") is True
+    except (urllib.error.URLError, OSError, ValueError, AttributeError):
+        return False
+
+
 def stop(kind, why):
     """Stop the server; returns `kind`, why it was stopped."""
     then = ("A smaller prompt chunk (--prefill) borrows fewer slots: `make daily` starts again with one." if kind == "chunk"
@@ -110,10 +133,20 @@ def stop(kind, why):
 
 
 def watch(logs_before, limit_mib=LIMIT_MIB, done=None, page_limit_mib=0):
-    """Wait for the server to load, check it, then stop it past `limit_mib` read (files and faults). Returns when the server ends:
-    None, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the limit; "paging": the page file
-    grew past `page_limit_mib`, when one is given)."""
+    """Watch the server until it ends, through every unload and load. Returns None, or why the guard stopped it (watch_load)."""
     done = done or threading.Event()
+    while (end := watch_load(logs_before, limit_mib, done, page_limit_mib)) == "asleep":
+        logs_before = engine_logs()
+        print("\nSSD guard: the model is unloaded (idle), its memory is free. The next request loads it again.", flush=True)
+        while not done.is_set() and common.server_pids() and asleep():
+            time.sleep(POLL_S)
+    return end
+
+
+def watch_load(logs_before, limit_mib, done, page_limit_mib):
+    """Wait for the server to load, check it, then stop it past `limit_mib` read (files and faults). Returns "asleep" once it has unloaded
+    its model, None when the server ends, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the
+    limit; "paging": the page file grew past `page_limit_mib`, when one is given)."""
     seen, first_up, verdict, basalt = [], None, None, False
     while not done.is_set():  # loading: the read counter climbs at GB/s; the API can answer before it ends (Basalt)
         now, io = time.time(), common.server_io()["read_bytes"]
@@ -138,10 +171,10 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None, page_limit_mib=0):
           "from files or through page faults.", flush=True)
     while not done.is_set():
         time.sleep(POLL_S)
-        names = [p for p in common.processes().values()
-                 if os.path.normcase(p).startswith(os.path.normcase(os.path.abspath(common.RUNTIME)) + os.sep)]
-        if not names:
+        if not common.server_pids():
             return None
+        if asleep():
+            return "asleep"
         io = common.server_io()
         read_mib = (io["read_bytes"] - io0["read_bytes"]) / 2**20
         fault_mib = (io["hard_faults"] - io0["hard_faults"]) * 4 / 1024  # pages of a mapped file or the page file read in
@@ -200,8 +233,9 @@ def selftest():
     return 1 if bad else 0
 
 
-FAKE = """import http.server, os, sys, tempfile, threading, time
-load_mib, pause_s, rate_mib, step_s, port = map(float, sys.argv[1:6])
+FAKE = """import http.server, json, os, sys, tempfile, threading, time
+load_mib, pause_s, rate_mib, step_s, sleep_s, port = map(float, sys.argv[1:7])
+sleeping = False
 path = os.path.join(tempfile.mkdtemp(), "weights")
 with open(path, "wb") as f:
     f.write(os.urandom(2**20) * 16)
@@ -212,53 +246,59 @@ def read(mib):
                 f.seek(0)
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({"is_sleeping": sleeping}).encode())
     def log_message(self, *a): pass
 threading.Thread(target=http.server.HTTPServer(("127.0.0.1", int(port)), H).serve_forever, daemon=True).start()
 read(load_mib); time.sleep(pause_s)
+if sleep_s:
+    sleeping = True; time.sleep(sleep_s); sleeping = False
+    read(load_mib); time.sleep(pause_s)
 while True:
     read(rate_mib * step_s); time.sleep(step_s)
 """
 
 
-def simulate():
-    """The guard against fake servers on port 8099 (another port: a real server may hold 8090). Each fake answers HTTP
-    and reads its own file: a load, a pause, then a steady read rate. The guard must stop the ones that keep reading
-    and leave the one that reads ~100 KB now and then (Basalt at rest). Takes ~3 minutes."""
+CASES = [  # (what the fake does, its arguments, whether the guard must stop it)
+    ("loads, rests, then reads 40 MiB/s", "1024 15 40 0.5 0", True),
+    ("reads 30 MiB/s from the start (never rests)", "0 0 30 0.5 0", True),
+    ("loads, then 100 KB every 3 s (Basalt at rest)", "1024 0 0.033 3 0", False),
+    ("loads, unloads when idle, loads again, rests", "1024 20 0.033 3 10", False),
+    ("loads, unloads, loads again, then reads 40 MiB/s", "1024 20 40 0.5 10", True)]
+
+
+def simulate(case):
+    """The guard against one fake server (another port: a real server may hold 8090). It answers HTTP and reads its own file: a load, a
+    pause, for some an idle unload and a second load, then a steady read rate. Returns whether the guard did the right thing."""
     import subprocess
     global URL, ARM_AFTER_S
-    URL, ARM_AFTER_S = "http://127.0.0.1:8099/v1/models", 30
-    cases = [("loads, rests, then reads 40 MiB/s", "1024 15 40 0.5", True),
-             ("reads 30 MiB/s from the start (never rests)", "0 0 30 0.5", True),
-             ("loads, then 100 KB every 3 s (Basalt at rest)", "1024 0 0.033 3", False)]
-    real = common.server_pids, common.stop_servers
-    bad = 0
-    try:
-        for name, args, want in cases:
-            proc = subprocess.Popen([sys.executable, "-I", "-c", FAKE, *args.split(), "8099"])
-            stopped = []
-            common.server_pids = lambda: [proc.pid] if proc.poll() is None else []
-            common.stop_servers = lambda: (stopped.append(time.time()), proc.kill())
-            t, done = time.time(), threading.Event()
-            th = threading.Thread(target=watch, args=(engine_logs(), LIMIT_MIB, done), daemon=True)
-            th.start()
-            th.join(ARM_AFTER_S + 60)
-            done.set()
-            proc.kill()
-            ok = bool(stopped) == want
-            bad += not ok
-            print(f"{'ok  ' if ok else 'FAIL'} {name}: {'stopped after %.0f s' % (stopped[0] - t) if stopped else 'not stopped'}")
-    finally:
-        common.server_pids, common.stop_servers = real
-    print("simulation passed" if not bad else f"simulation: {bad} failed")
-    return bad
+    port, (name, args, want) = str(8099 + case), CASES[case]
+    URL, ARM_AFTER_S = f"http://127.0.0.1:{port}/v1/models", 30
+    proc = subprocess.Popen([sys.executable, "-I", "-c", FAKE, *args.split(), port])
+    stopped, t = [], time.time()
+    common.server_pids = lambda: [proc.pid] if proc.poll() is None else []
+    common.stop_servers = lambda: (stopped.append(time.time() - t), proc.kill())
+    done = threading.Event()
+    guard = threading.Thread(target=watch, args=(engine_logs(), LIMIT_MIB, done), daemon=True)
+    guard.start()
+    guard.join(ARM_AFTER_S + 60)
+    done.set()
+    proc.kill()
+    ok = bool(stopped) == want
+    print(f"{'ok  ' if ok else 'FAIL'} {name}: {'stopped after %.0f s' % stopped[0] if stopped else 'not stopped'}")
+    return ok
 
 
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
         sys.exit(selftest())
-    if "--simulate" in sys.argv:
-        sys.exit(simulate())
+    if sys.argv[1:2] == ["--simulate"] and sys.argv[2:]:
+        sys.exit(0 if simulate(int(sys.argv[2])) else 1)
+    if "--simulate" in sys.argv:  # every case at once, each in a process of its own
+        import subprocess
+        runs = [subprocess.Popen([sys.executable, os.path.abspath(__file__), "--simulate", str(i)], stdout=subprocess.PIPE, text=True)
+                for i in range(len(CASES))]
+        print("".join(r.communicate()[0].strip().splitlines()[-1] + "\n" for r in runs), end="")
+        sys.exit(max(r.returncode for r in runs))
     if not common.server_io()["read_bytes"]:
         common.die("no server of this repo is running")
     logs = engine_logs()

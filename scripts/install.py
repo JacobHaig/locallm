@@ -126,14 +126,14 @@ def strata(name):
 
 def preset_target(name):
     """(engine, pin) a start.py preset runs."""
-    opts = start.PRESETS[name][1]
+    opts = start.PRESETS[name].options
     stack = opts[opts.index("--stack") + 1] if "--stack" in opts else "basalt"
     return stack, opts[opts.index("--runtime") + 1] if "--runtime" in opts else c.default_pin(stack)
 
 
 def preset_model(name):
     """The model a start.py preset names (`low-ram-ssd`: the NVFP4 pack), or None for the engine's own."""
-    opts = start.PRESETS[name][1]
+    opts = start.PRESETS[name].options
     return opts[opts.index("--model") + 1] if "--model" in opts else None
 
 

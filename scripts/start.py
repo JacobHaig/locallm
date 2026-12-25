@@ -1,21 +1,26 @@
 """Start a ready-made server by name. No name = daily. Guide: docs/GUIDE.md. The Makefile wraps this (`make daily`).
 
   python scripts/start.py                                  # daily: Basalt, 256K context, opens its web page
-  python scripts/start.py --list                           # every preset and what it is for
+  python scripts/start.py muse                             # another model; it takes the place of the one that is running
+  python scripts/start.py --list                           # every preset, the memory it needs, and whether it fits now
   python scripts/start.py --stop                           # stop a server this repo started
   python scripts/start.py low-ram-ssd                      # the only kind that may read the model from the SSD: *-ssd
   python scripts/start.py daily --dry-run                  # print the command only
   python scripts/start.py daily --listen 0.0.0.0           # other devices may connect, with the key it prints
   python scripts/start.py daily --engine-args="--spec 4"   # extra engine flags, after the preset's own
   python scripts/start.py daily --version latest           # another installed Basalt
+  python scripts/start.py daily --idle 60                  # unload the model after an hour without a request (default 15 minutes; 0: never)
 """
 
 import argparse
+import json
 import os
 import re
 import secrets
 import socket
 import sys
+import time
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
@@ -34,16 +39,35 @@ SAFE = "--ram-reserve-mib 2048"
 #     borrows up to 3.53 GiB of slots, more than that copy.
 #   *-ssd: the NVFP4 pack, whose n-gram table (10.7 GiB) fits no 32 GB PC beside its experts: ~30 KiB read per generated token.
 NVFP4 = ["--model", "basalt-nvfp4"]
-PRESETS = {  # name: (what it is for, serve.py options, engine flags)
-    "daily": ("Qwen4 on Basalt, 256K context, text only: the one to use. Never reads the SSD (~18.2 GiB of RAM available to start)",
-              ["--mode", "long"], SAFE + " --vision off --open"),
-    "long": ("360K context, for prompts of 256K to 350K tokens, text only. Never reads the SSD (~20 GiB of RAM available to start)",
-             ["--mode", "max"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open"),
-    "low-ram-ssd": ("for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
-                    SAFE + " --vision off --open"),
-    "million-ssd": ("1M context, for prompts past 350K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
-                    SAFE + " --resident-budget-gib 10 --conversation-cache-min-free-mib 8192 --open"),
+
+
+class Preset(NamedTuple):
+    what: str
+    options: list  # serve.py's
+    flags: str  # the engine's
+    ram_gib: float = 0  # that must be free to start: RAM and video memory
+    vram_gib: float = 0
+
+
+# Memory needs. daily had 602 RAM copies to spare at 18.2 GiB of RAM available on 2026-12-23, ~0.6 GiB, with every expert on the card;
+# long had enough for its whole window at 19.9 (1,923 to 2,088 to spare). For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts
+# over the same day). muse holds 12.0 GiB of the card and 4.8 of RAM (2026-12-23).
+PRESETS = {
+    "daily": Preset("Qwen4 on Basalt, 256K context, text only: the fastest, and it takes most of the PC's memory",
+                    ["--mode", "long"], SAFE + " --vision off --open", 18.0, 13.7),
+    "long": Preset("Qwen4 with 360K context, for prompts of 256K to 350K tokens, text only",
+                   ["--mode", "max"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open", 19.5, 13.7),
+    "muse": Preset("Muse Glimmer 1.5 on Basalt, 132K context: higher than Qwen4 on the leaderboards, slower, little RAM",
+                   ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --max-context 135168 --vram-reserve-mib 700 --open", 7.5, 14.0),
+    "low-ram-ssd": Preset("Qwen4 for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
+                          SAFE + " --vision off --open"),
+    "million-ssd": Preset("Qwen4 with 1M context, for prompts past 350K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
+                          SAFE + " --resident-budget-gib 10 --conversation-cache-min-free-mib 8192 --open"),
 }
+# The engines' own idle unload, in seconds. It frees the card and the RAM; the next request loads the model again, which reads its file once
+# (the user, 2026-12-25: "we can unload it if that is an option"). scripts/ssd_guard.py tells that load from a running model that reads.
+IDLE_FLAG = {"basalt": "--idle-unload", "llamacpp": "--sleep-idle-seconds", "prism": "--sleep-idle-seconds"}
+RUNNING = os.path.join(common.HOME, "running.json")  # the preset that runs now, and this script's process id
 
 # daily's prompt chunk and RAM reserve by RAM available at start, largest first: (GiB, --prefill, --ram-reserve-mib). Larger
 # chunks read long prompts faster (a 135K prompt: 32.4 s at 2K, 20.4 s at 4K, 14.5 s at 8K, 11.5 s at 16K) but borrow more expert
@@ -54,31 +78,70 @@ PRESETS = {  # name: (what it is for, serve.py options, engine flags)
 CHUNKS = [(23.0, 16384, 2048), (21.5, 8192, 2048), (19.5, 4096, 2048), (0.0, 2048, 1024)]
 
 
-# Below this a preset isn't worth loading: `daily` had 602 RAM copies to spare at 18.2 GiB of RAM available on 2026-12-23, ~0.6 GiB,
-# with every expert on the card; `long` had enough for its whole window at 19.9 (1,923 to 2,088 to spare). For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts over the same day); less must be made up
-# in RAM.
-MIN_RAM_GIB, MIN_VRAM_GIB = {"daily": 18.0, "long": 19.5}, 13.7
+def too_little_memory(name, ram_gib, vram_gib):
+    """How many GiB a preset lacks before it is worth loading (0 if it may start). Qwen4's experts can sit in RAM where the card has no
+    room for them; the other models sit on the card."""
+    p = PRESETS[name]
+    ram, vram = p.ram_gib - ram_gib, max(0, p.vram_gib - vram_gib)
+    return round(max(0, ram + vram) if name in ("daily", "long") else max(0, ram) + vram, 1)
 
 
-def too_little_memory(preset, ram_gib, vram_gib):
-    """How many GiB `daily` or `long` lacks before it is worth loading (0 if it may start)."""
-    return round(max(0, MIN_RAM_GIB[preset] - ram_gib + max(0, MIN_VRAM_GIB - vram_gib)), 1)
-
-
-def explain(preset, short, ram_gib, vram_gib):
-    print(f"\nNot started: about {short} GiB of memory is missing, and the model would be read from the SSD instead.\n"
-          f"  RAM available        {ram_gib:5.1f} GiB, needs ~{MIN_RAM_GIB[preset]}\n"
-          f"  video memory free    {vram_gib:5.1f} GiB, needs ~{MIN_VRAM_GIB}")
+def explain(name, short, ram_gib, vram_gib):
+    print(f"\nNot started: about {short} GiB of memory is missing, and nothing here makes up for it by reading the SSD.\n"
+          f"  RAM available        {ram_gib:5.1f} GiB, needs ~{PRESETS[name].ram_gib}\n"
+          f"  video memory free    {vram_gib:5.1f} GiB, needs ~{PRESETS[name].vram_gib}")
     for what, apps in (("RAM", doctor.ram_by_app()), ("video memory", doctor.vram_by_app())):
         top = [(n, m) for n, m in apps.most_common(8) if n.lower() not in ("dwm.exe", "memory compression", "svchost.exe")][:5]
         print(f"  most {what + ':':<14}" + ", ".join(f"{n.removesuffix('.exe')} {m / 1024:.1f} GiB" for n, m in top))
-    print("Close some of these and run it again; `make check` shows the whole list.")
+    fits = [n for n, p in PRESETS.items() if p.vram_gib and not too_little_memory(n, ram_gib, vram_gib)]
+    print("Close some of these and run it again (`make check` shows the whole list)"
+          + (f", or start one that fits now: {', '.join('make ' + n for n in fits)}." if fits else "."))
 
 
 def chunks_for(avail):
     """The engine flags to try at `avail` GiB of RAM available: the largest chunk whose line it reaches, then every smaller one."""
     first = next(i for i, (gib, _, _) in enumerate(CHUNKS) if avail >= gib)
     return [f" --prefill {chunk} --ram-reserve-mib {reserve}" for _, chunk, reserve in CHUNKS[first:]]
+
+
+def running():
+    """The preset that runs now, or None."""
+    try:
+        with open(RUNNING, encoding="utf-8") as f:
+            r = json.load(f)
+        alive = "python" in os.path.basename(common.processes().get(r["pid"], "")).lower()
+        return r["preset"] if alive and common.server_pids() else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def list_presets():
+    ram, vram, now = common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1), running()
+    print(f"Free now: {ram} GiB of RAM, {vram} GiB of video memory" + (f", with {now} running" if now else "") + "\n")
+    print(f"{'preset':<13}{'RAM':>6}{'video':>7}  {'fits now':<16}what it is")
+    for name, p in PRESETS.items():
+        short = too_little_memory(name, ram, vram) if p.vram_gib else None
+        fits = "running" if name == now else "-" if short is None else f"{short} GiB short" if short else "yes"
+        print(f"{name:<13}{p.ram_gib or '-':>6}{p.vram_gib or '-':>7}  {fits:<16}{p.what}")
+    print("\nRAM and video: GiB that must be free to start. Start one with `make <preset>`: it takes the place of the one that is running.")
+
+
+def make_way(name):
+    """Free port 8090: stop the preset that holds it. A server something else started (a benchmark) stays."""
+    def taken():
+        with socket.socket() as s:
+            return s.connect_ex(("127.0.0.1", 8090)) == 0
+
+    if not taken():
+        return
+    if not (old := running()):
+        common.die("port 8090 is in use by a server that no preset started (a benchmark?). Stop it first: Ctrl+C in its window, or make stop")
+    print(f"Stopping {old}; {name} takes its place.")
+    common.stop_servers()
+    end = time.time() + 30
+    while (taken() or common.server_pids()) and time.time() < end:
+        time.sleep(1)
+    time.sleep(3)  # Windows hands the video memory back a moment later
 
 
 def with_version(preset, options, version):
@@ -113,28 +176,30 @@ def main():
     p.add_argument("--engine-args", default="")
     p.add_argument("--version", default="", help="another installed Basalt for this preset: latest (the newest pinned), or a "
                                                  "build's short commit")
+    p.add_argument("--idle", type=float, default=15, help="minutes without a request before the model leaves memory (0: never)")
     a = p.parse_args()
     if a.list:
-        for name, (what, _, _) in PRESETS.items():
-            print(f"{name:<16} {what}")
+        list_presets()
         return 0
     if a.stop:
         stopped = common.stop_servers()
         print("stopped " + ", ".join(stopped) if stopped else "No server of this repo is running.")
         return 0
     if not a.dry_run:
-        with socket.socket() as s:
-            if s.connect_ex(("127.0.0.1", 8090)) == 0:
-                common.die("port 8090 is in use: a server is already running. Stop it first: Ctrl+C in its window, or make stop")
-    what, options, flags = PRESETS[a.preset]
+        make_way(a.preset)
+    what, options, flags, needs_ram, _ = PRESETS[a.preset]
     print(f"Preset {a.preset}: {what}")
+    engine = options[options.index("--stack") + 1] if "--stack" in options else "basalt"
+    if a.idle:
+        flags += f" {IDLE_FLAG[engine]} {round(a.idle * 60)}"
+        print(f"  unloads after {a.idle:g} minutes without a request; the next one loads it again (IDLE=0 keeps it loaded)")
     if a.version:
         options = with_version(a.preset, options, a.version)
         print(f"  on {options[options.index('--runtime') + 1]} (the preset's own: {common.default_pin('basalt')})")
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
     chunks = [""]
-    if a.preset in MIN_RAM_GIB:
+    if needs_ram:
         avail, vram = common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1)
         if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
             chunks = chunks_for(avail)
@@ -145,12 +210,15 @@ def main():
                 return 1
     if a.preset.endswith("-ssd"):
         options = [*options, "--allow-ssd"]
+    if not a.dry_run:
+        with open(RUNNING, "w", encoding="utf-8") as f:
+            json.dump({"preset": a.preset, "pid": os.getpid()}, f)
     for i, chunk in enumerate(chunks):
         once = flags if i == 0 else flags.replace(" --open", "")  # the web page is open from the first start
         rc = serve.main([*options, "--listen", a.listen, f"--engine-args={once}{chunk} {a.engine_args}".strip(),
                          *(["--dry-run"] if a.dry_run else [])])
         if rc != serve.GUARD_RC["chunk"] or i + 1 == len(chunks):
-            return rc
+            return 0 if rc and running() not in (None, a.preset) else rc  # another preset took its place
         print(f"SSD guard: starting again with{chunks[i + 1]}.", flush=True)
 
 

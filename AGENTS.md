@@ -210,7 +210,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 ## Commands
 
 ```
-gmake | gmake daily [DRY=1] | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
+gmake | gmake models | gmake daily|muse [DRY=1] [IDLE=15] | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
 gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=docs/benchmarks/<run>   # ARGS="..." adds the script's flags
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
 python scripts/start.py long            # 360K window, off the SSD, ~20 GiB of RAM available

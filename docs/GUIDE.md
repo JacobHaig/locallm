@@ -1,7 +1,7 @@
 # Guide: using a local model on this PC
 
 How to start Qwen4-35B-A3B on this machine, connect things to it, and stop it. Everything below is already installed
-here. Last checked: 2026-12-22.
+here. Last checked: 2026-12-25.
 
 **The short version.** Open a terminal in this repo's folder and type:
 
@@ -27,13 +27,19 @@ RAM available, at about a fifth of Basalt's writing speed.
 |---|---|
 | `gmake` | lists every command by category: servers, everyday, measure, install and build, upkeep |
 | `gmake check` | free RAM and video memory, and which programs hold them |
+| `gmake models` | every model you can start, the memory each needs, and which fit now |
 | `gmake daily` | starts the server and opens the chat page |
+| `gmake muse` (any preset) while another runs | stops that one and starts this one |
 | Ctrl+C in that window, or `gmake stop` in another | stops it and gives the memory back |
 
 **Before starting, have about 18.2 GiB of RAM available and most of the video memory free** (`gmake check` shows both). Basalt decides once,
 at start, where every part of the model goes. When it doesn't fit in RAM and video memory, `daily` stops and says so; it
 never falls back to the SSD. Voice dictation in Orca keeps 4.6 GB of video memory after you use it (seen 2026-12-22), which is
 enough to stop `daily` from starting.
+
+**When you don't use it, the model leaves memory.** After 15 minutes without a request the engine gives its RAM and video memory back. The
+next request loads the model again, so the first answer waits for that, and the model file is read once more. `gmake daily IDLE=60` waits
+an hour; `IDLE=0` keeps the model loaded.
 
 ## Presets
 
@@ -43,6 +49,7 @@ Only one server runs at a time, always at port 8090.
 |---|---|---|---:|---:|
 | **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~18.2 GiB; 19.5, 21.5 or 23 for faster long prompts |
 | `long` | the same with a 360K window, for prompts of 256K to 350K tokens; it misses more details the longer they are | **never** | 368,640 | ~20 GiB |
+| `muse` | Basalt on Muse Glimmer 1.5 STQ 2.5: half of `daily`'s memory in all, but 14 GiB of it must be free on the card; under half its writing speed; ahead of Qwen4 on the public leaderboards | **never** | 135,168 | ~7.5 GiB |
 | `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
 | `million-ssd` | the same pack with image input, for prompts past 350K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
 

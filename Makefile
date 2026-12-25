@@ -25,32 +25,37 @@ ONLY ?=
 DRY ?=
 ## an engine version for install-<engine> / pin-<engine>, or for a preset (make daily VERSION=latest): v0.10.0, or latest
 VERSION ?= latest
+## minutes without a request before a preset's model leaves memory; the next request loads it again (0: never)
+IDLE ?= 15
 ## the preset `make install` installs for: daily (long runs the same), or low-ram-ssd / million-ssd (another model, 34.4 GB)
 PRESET ?= daily
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
 MODEL ?=
 # only a preset named *-ssd may read the model from the SSD while it runs (scripts/start.py)
-PRESETS := daily long low-ram-ssd million-ssd
+PRESETS := daily long muse low-ram-ssd million-ssd
 DRYRUN = $(if $(DRY),--dry-run)
 # only a VERSION given to make itself: the default above is for the install targets, and a preset has its own version
 PRESETVERSION = $(if $(filter command,$(origin VERSION)),--version '$(VERSION)')
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
-.PHONY: help $(PRESETS) strict stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
+.PHONY: help $(PRESETS) strict models stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
 	selftest scrub
 
 help:
 	@$(PY) scripts/make_help.py '$(MAKE)'
 
-##@ Servers -- one at a time, at http://127.0.0.1:8090; Ctrl+C in its window or `make stop` ends it
+##@ Servers -- one model at a time, at http://127.0.0.1:8090; starting another takes its place; Ctrl+C or `make stop` ends it
 
 $(PRESETS): ##
-	@$(PY) scripts/start.py $@ --listen $(LISTEN) --engine-args='$(ARGS)' $(PRESETVERSION) $(DRYRUN)
+	@$(PY) scripts/start.py $@ --listen $(LISTEN) --idle $(IDLE) --engine-args='$(ARGS)' $(PRESETVERSION) $(DRYRUN)
 
 strict: daily ## the old name of daily
 
 ##@ Everyday
+
+models: ## every model you can start, the memory each needs, and which fit now
+	@$(PY) scripts/start.py --list
 
 stop: ## stop a server this repo started (nothing else)
 	@$(PY) scripts/start.py --stop

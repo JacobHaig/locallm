@@ -90,14 +90,14 @@ gmake queue                  # all of it; gmake queue ONLY=speed runs one part (
 | Step | Why | Free memory it needs (card / RAM) | State |
 |---|---|---|---|
 | `graphs`: `GGML_CUDA_DISABLE_GRAPHS=1` against without | a workaround for hangs on RTX 50 cards (llama.cpp #27330); kept for every run if it costs little | 9.0 to 11.6 / 5 GiB | queued |
-| `speed`: Nanbeige4.3-3B, Ornith 1.5 9B, Ternary Bonsai 2.5 27B (two files), MiniCPM5-15B, Inkling 2 Mini UD-IQ3_XXS | six tasks, reads to ~120K tokens, HumanEval and MATH-500, what each one takes | 9.0 to 13.5 / 5 to 10 GiB | queued |
+| `coding`: Muse Glimmer 1.5, Inkling 2 Mini (three files), Ternary Bonsai 2.5 27B (two files), Ornith 1.5 9B, MiniCPM5-15B, Nanbeige4.3-3B, and `daily` to compare | the same ten prompts for every model (four of them whole programs), reasoning off and on, reads to ~120K tokens, peak RAM and video memory (the user, 00:20) | 9.0 to 14.0 / 5 to 18.2 GiB | queued |
 | `loops`: 24 long answers each | a small pack can score well and still get stuck (B-388) | the same | queued |
-| `aime`: AIME 2025 with reasoning on | tells the models apart where the other sets don't | the same | queued |
-| then: a preset per model that passes, and a list of what each one takes | the choice the user asked for | – | next |
+| ~~Accuracy sets~~ | the user takes quality from the public leaderboards, not from tests here: [read 2026-12-25](benchmarks/2026-12-25-small-models/leaderboards.md) (B-394) | – | dropped |
+| A preset per model that passes | the choice the user asked for. `gmake models`, `gmake muse`, swapping and idle unload are in (B-395); a real unload and wake is still to test | – | next |
 | Qwen4 on llama.cpp's newest build, `card10-ram` | left over from 2026-12-23 | 21.5 and 15 GiB of RAM | after the above |
 
 Every step runs under the no-SSD rule, on the newest versions. Each run waits by itself until the PC has had no keyboard or mouse input for 5 minutes and other
-programs hold no more than 2,000 MiB of VRAM, and no server of this repo is running. The first unfinished job that fits the RAM available runs next.
+programs keep the CPU under 60% and the GPU under 25%, and no server of this repo is running. The first unfinished job that fits the RAM available runs next.
 A file named `HOLD` in the queue's folder pauses it after the run in progress.
 
 **The 2026-12-23 queue** (finished but for its llama.cpp jobs): Basalt v0.11.0 (released 2026-12-22 22:42 local) replaced main 807657b; llama.cpp b13649 replaces b13638 once it has run Qwen4.

@@ -36,7 +36,7 @@ def parse(path):
                     sections.append(("Targets", "", []))
                 names, text = m[1].strip(), m[2].strip()
                 if names == "$(PRESETS)":
-                    sections[-1][2].extend((n, what) for n, (what, _, _) in start.PRESETS.items())
+                    sections[-1][2].extend((n, p.what) for n, p in start.PRESETS.items())
                 else:  # a pattern rule (install-%) is listed by what its % stands for
                     sections[-1][2].append((names.replace("%", "<engine>"), text))
             elif doc and (m := SETTING.match(line)):
