@@ -18,6 +18,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nanbeige:long@nanbeige | on | 105 | 104 | 6/6 | yes (0 KiB/token) |
 | stq25:long@daily | off | 664 | 537 | 6/6 | yes (0 KiB/token) |
 | stq25:long@daily | on | 508 | 443 | 6/6 | yes (0 KiB/token) |
+| inkling:long@inkling-basalt | off | 264 | 238 | 6/6 | yes (0 KiB/token) |
+| inkling:long@inkling-basalt | on | 247 | 224 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -37,6 +39,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | nanbeige:long@nanbeige | on | 123 | 123 | 122 | 117 | 93 | 18379 (-) | 198s | 2/2 | 96 / 309 |
 | stq25:long@daily | off | 300 | 629 | 675 | 960 | 680 | 2157 (0) | 3s | 2/2 | 88 / 233 |
 | stq25:long@daily | on | 309 | 429 | 564 | 748 | 481 | 5423 (3804) | 12s | 2/2 | 95 / 256 |
+| inkling:long@inkling-basalt | off | 186 | 241 | 267 | 300 | 330 | 9825 (8236) | 29s | 2/2 | 97 / 236 |
+| inkling:long@inkling-basalt | on | 164 | 234 | 264 | 297 | 279 | 15805 (13646) | 57s | 2/2 | 97 / 241 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -58,6 +62,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nanbeige:long@nanbeige | on | 27,751 | 3,351 | 54 | 53 | 53 | 8.3s | 328s | 17276 (-) | 2/2 |
 | stq25:long@daily | off | 23,399 | 3,631 | 742 | 332 | 332 | 6.4s | 12s | 3875 (0) | 2/2 |
 | stq25:long@daily | on | 23,398 | 3,559 | 516 | 367 | 156 | 6.6s | 25s | 9165 (5455) | 2/2 |
+| inkling:long@inkling-basalt | off | 30,203 | 8,117 | 259 | 154 | 46 | 3.7s | 14s | 3153 (2232) | 1/2 |
+| inkling:long@inkling-basalt | on | 30,206 | 8,051 | 245 | 149 | 31 | 3.8s | 26s | 6771 (5466) | 1/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -77,3 +83,5 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | nanbeige:long@nanbeige | 61,311 | 2,037 | 2,039 | 30.1s |
 | stq25:long@daily | 32,971 | 4,287 | 4,308 | 7.7s |
 | stq25:long@daily | 123,697 | 4,327 | 4,340 | 28.6s |
+| inkling:long@inkling-basalt | 25,875 | 7,959 | 8,142 | 3.3s |
+| inkling:long@inkling-basalt | 97,397 | 6,698 | 6,763 | 14.5s |

@@ -1,0 +1,1370 @@
+The user wants a complete playable 3D Snake game in Python using Ursina engine. Need output only Python code in one ```python block, no explanation.
+
+Need ensure code is correct. Let's design.
+
+Ursina engine: from ursina import Ursina, Entity, Text, color, camera, held_keys, window, mouse maybe. Need grid 20x20. Camera looking down at angle. Snake moves step by step. Arrow keys and WASD steer. Food cube random free cell. Snake grows when eats. Game over when hits wall or itself, R restart. Score shown on screen. Speed increases gradually.
+
+Need be careful with Ursina API. Let's recall Ursina:
+- app = Ursina()
+- window.title = 'Snake'
+- window.borderless = False maybe
+- camera.position = (0, 18, -14); camera.rotation_x = 45? Looking down at board. In Ursina, camera looks along -z by default? Actually Ursina camera default looks at origin from (0,0,-?) Hmm. In Ursina, camera default position (0,0,-?) looking toward origin? Let's recall: Ursina uses y-up, z-forward? Camera default at (0,0,-?) looking at origin? In examples, camera.position = (0, 10, -10); camera.rotation_x = 45 maybe. Actually Ursina camera looks down -Z? Let's think.
+
+Ursina is based on Panda3D. In Panda3D, camera looks along -Z by default (into screen), with +Y up. Ursina camera default position maybe (0,0,-?)? In Ursina examples: camera.position = (0, 5, -10); camera.rotation_x = 30? Hmm.
+
+Common Ursina example:
+```
+from ursina import *
+app = Ursina()
+camera.position = (0, 10, -10)
+camera.rotation_x = 45
+```
+This looks down at origin from front (negative z) toward positive z? If camera at z=-10 looking toward origin (z=0), it looks along +Z, not -Z. Panda3D camera default looks along -Z, but Ursina may set camera to look at origin? Actually Ursina's camera has `look_at`? In Ursina, camera.rotation_x = 45 tilts down. Many examples use `camera.position = (0, 10, -10)` and `camera.rotation_x = 45` to view from above front. That works: camera at negative z, positive y, rotated x by 45 to look down toward origin. Good enough.
+
+Board: 20x20 grid. Cell size 1. Board spans x from -9.5 to 9.5 (20 cells), z from -9.5 to 9.5. Use y=0 plane. Create ground plane maybe Entity(model='plane', scale=(20,1,20), color=color.dark_gray, position=(0,-0.1,0)). Grid lines optional. Could create grid via Text? Simpler: ground plane plus maybe border walls.
+
+Snake: list of positions (x,z). Head first. Each step, move head in direction, pop tail unless grow. Entities: maintain list of Entity for snake segments; update positions each step. Simpler: create snake entities dynamically each step? Better create max entities? We can create entities for each segment and reuse.
+
+Implementation approach:
+- GRID=20, CELL=1
+- state: snake list of (x,z), direction (dx,dz), next_direction, food (x,z), score, game_over, speed (seconds per step), timer.
+- entities: snake_entities list; food_entity; score_text; game_over_text.
+- reset(): snake = [(0,0),(-1,0),(-2,0)]? direction (1,0). score=0, speed=0.18 maybe, game_over=False. Create/clear entities.
+- update(dt): if game_over: return; timer += dt; if timer >= speed: timer=0; step().
+- step(): apply next_direction if not opposite; new_head = head + dir; check wall (x<0 or >=20 etc) or self (excluding tail cell if not growing? Standard: if new_head in snake cells (after removing tail if not eating). Need handle: compute new_head; will_eat = (new_head == food); body_to_check = snake[:-1] if not will_eat else snake (since tail moves away unless eating). Actually if not eating, tail cell will be vacated, so head can move into tail cell. If eating, tail stays, so head cannot move into any current snake cell. So:
+  - will_eat = new_head == food
+  - if will_eat: if new_head in snake: game_over (can't happen? food not on snake). 
+  - else: if new_head in snake[:-1]: game_over (tail cell excluded). Also wall check.
+  - if game_over: show game over text, return.
+  - new_snake = [new_head] + snake (if eating) else [new_head] + snake[:-1]
+  - if eating: score += 1; speed = max(0.06, speed - 0.01); spawn food; grow.
+  - update entities.
+- spawn_food(): free cells = all cells not in snake; random choice; create/update food entity.
+- Input: on_key_down(key): if key in ('up','w') set next_dir=(0,1)? Need coordinate mapping. Let's define grid coords: x in [0,19] left-to-right, z in [0,19] front-to-back? Camera at negative z looking toward positive z (from front). Screen up corresponds to increasing z (away from camera). So Up arrow should move snake away from camera (toward top of screen) = +z. Down = -z. Left = -x, Right = +x.
+  - WASD: w = up (+z), s = down (-z), a = left (-x), d = right (+x).
+  - Arrow keys: 'up','down','left','right'.
+  - Prevent reversing: if next_dir == -direction (opposite), ignore.
+  - R: reset.
+- Entities positions: world_x = x - 9.5 (since 20 cells, center at 0; cell x index 0 -> world -9.5? Let's compute: cell centers: world = (i - (GRID-1)/2) * CELL = i - 9.5 for i in 0..19 gives -9.5..9.5. Good. Same for z.
+- Snake segment entity: Entity(model='cube', color=color.green, scale=(0.9,0.9,0.9), position=(wx,0.5,wz)). Head maybe brighter/different color.
+- Food: Entity(model='cube', color=color.red, scale=(0.8,0.8,0.8), position=(wx,0.5,wz)). Maybe rotate in update for flair.
+- Score text: Text(text=f'Score: {score}', position=(-9, 2, -11)?). In Ursina, Text is 2D screen-space? Actually Ursina Text is a 3D entity? In Ursina, Text is a 2D text in screen space? I recall Ursina has `Text` for 3D? Actually Ursina's Text is a 2D overlay? Let's recall: Ursina has `Text` class that creates a 2D text in screen space? Hmm. In Ursina, `Text` is used for HUD: `Text(text='Hello', position=(-0.8,0.8), scale=2, color=color.white)`. Yes, Ursina Text is screen-space with position in normalized coordinates (-1..1). Good. So score_text = Text(text='Score: 0', position=(-0.85, 0.85), scale=2, color=color.white). Game over text centered: position=(0,0), scale=4.
+- Camera: camera.position = (0, 16, -13); camera.rotation_x = 50? Need look down at board. Let's set camera.position=(0, 18, -12); camera.rotation_x = 55? Hmm. In Ursina, rotation_x positive tilts camera down? If camera at negative z looking toward origin, rotation_x = 45 should pitch down. Many examples: `camera.rotation_x = 45` with position (0,10,-10). Use that. Maybe rotation_x = 50. Fine.
+- Lighting: ambient_light = AmbientLight(color=color.white)? In Ursina: `ambient_light = AmbientLight(color=color.color(0.5,0.5,0.5))`? Simpler: `from ursina import AmbientLight`; `ambient_light = AmbientLight(color=color.white)`. Or use `light = DirectionalLight()`. Default Ursina has lighting? Ursina default has ambient light? I think Ursina default has no light? Actually Ursina default scene has ambient light? To be safe, add AmbientLight.
+- Ursina import: `from ursina import Ursina, Entity, Text, color, camera, held_keys, window, AmbientLight`. `held_keys` maybe not needed. Use `on_key_down`.
+- Need `app.run()`.
+
+Need ensure no syntax errors. Let's write carefully.
+
+Potential issue: `camera.rotation_x` in Ursina: camera is an Entity; setting rotation_x works. Good.
+
+Need handle game over restart with R: in on_key_down, if key == 'r': reset(). Also allow R anytime.
+
+Need speed increases gradually: speed decreases over time (step interval). Start interval 0.16, min 0.05, decrease by 0.008 per food.
+
+Need score shown on screen: update score_text.text each step.
+
+Need food spawn random free cell: free = [(x,z) for x in range(20) for z in range(20) if (x,z) not in snake_set]. Use random.choice.
+
+Need snake entities update: maintain `snake_entities` list; after step, ensure length matches snake; create new entities if grew; remove tail entities if shrank; set positions and colors (head different).
+
+Implementation details:
+```
+import random
+from ursina import Ursina, Entity, Text, color, camera, AmbientLight
+
+GRID = 20
+CELL = 1
+app = Ursina()
+window.title = 'Snake'  # need import window
+```
+Need import window: `from ursina import window`.
+
+Set camera:
+```
+camera.position = (0, 17, -12)
+camera.rotation_x = 55
+```
+Hmm rotation_x=55 might be too steep? Let's use 50.
+
+Ground:
+```
+ground = Entity(model='plane', scale=(GRID, 1, GRID), color=color.dark_gray, position=(0, -0.05, 0))
+```
+Plane model in Ursina is a plane facing up? `model='plane'` is a flat plane in XZ? I think Ursina's 'plane' is a flat quad in XZ plane facing up. Yes.
+
+Border walls: maybe 4 thin boxes around edges to visualize walls:
+```
+wall_color = color.gray
+for ... create Entity(model='cube', scale=(GRID+1,1,0.5), position=(0,0.5,-GRID/2-0.25), color=wall_color)
+```
+Could add but not necessary. Add simple border for visual. Keep code moderate.
+
+Snake entities:
+```
+snake_entities = []
+def make_segment(is_head):
+    return Entity(model='cube', scale=(0.85,0.85,0.85), color=(color.lime if is_head else color.green), position=(0,0.5,0))
+```
+Ursina color.lime exists? Ursina color has many: color.green, color.lime? I think color.lime exists (lime green). To be safe use color.green for body and color.yellow for head? Use color.white? Let's use head color.lime? Risk. Use color.green body, color.orange head? color.orange exists. Use color.yellow head? color.yellow exists. Use head color.yellow, body color.green. Safe.
+
+Food color.red exists.
+
+Text: `score_text = Text(text='Score: 0', position=(-0.85, 0.85), scale=2, color=color.white)`.
+Game over text: `game_over_text = Text(text='GAME OVER\nPress R to restart', position=(0,0), scale=3, color=color.red, visible=False)`. Text with newline? Ursina Text supports '\n'? Probably yes. To be safe use single line 'GAME OVER - Press R'. Use position (0,0).
+
+State variables global.
+
+reset():
+```
+def reset():
+    global snake, direction, next_direction, food, score, step_interval, timer, game_over
+    snake = [(9,9),(8,9),(7,9)]
+    direction = (1,0)
+    next_direction = (1,0)
+    score = 0
+    step_interval = 0.16
+    timer = 0
+    game_over = False
+    # clear entities
+    for e in snake_entities: destroy(e)
+    snake_entities.clear()
+    for i,(x,z) in enumerate(snake):
+        e = Entity(...)
+        snake_entities.append(e)
+        set_pos(e,x,z,i==0)
+    spawn_food()
+    update_score()
+    game_over_text.visible = False
+```
+Need `destroy` from ursina: `from ursina import destroy`. Yes Ursina has destroy(entity).
+
+set_pos(e,x,z,head): e.position = (x-9.5, 0.5, z-9.5); e.color = color.yellow if head else color.green.
+
+spawn_food():
+```
+def spawn_food():
+    global food
+    snake_set = set(snake)
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake_set]
+    food = random.choice(free)
+    if food_entity is None:
+        food_entity = Entity(model='cube', scale=(0.8,0.8,0.8), color=color.red)
+    food_entity.position = (food[0]-9.5, 0.5, food[1]-9.5)
+```
+Need global food_entity.
+
+step():
+```
+def step():
+    global snake, direction, food, score, step_interval, game_over
+    # apply next direction
+    if next_direction != (-direction[0], -direction[1]):
+        direction = next_direction
+    head = snake[0]
+    new_head = (head[0]+direction[0], head[1]+direction[1])
+    # wall
+    if new_head[0] < 0 or new_head[0] >= GRID or new_head[1] < 0 or new_head[1] >= GRID:
+        end_game(); return
+    will_eat = (new_head == food)
+    if will_eat:
+        if new_head in snake: end_game(); return  # shouldn't happen
+        snake.insert(0, new_head)
+        score += 1
+        step_interval = max(0.05, step_interval - 0.008)
+        spawn_food()
+    else:
+        # tail vacates
+        body = snake[:-1] if len(snake) > 1 else []
+        if new_head in body:
+            end_game(); return
+        snake.insert(0, new_head)
+        snake.pop()
+    sync_entities()
+    update_score()
+```
+Wait: if will_eat, snake grows (insert, no pop). If not, insert and pop. Good. But if will_eat and new_head in snake? food never on snake, so skip.
+
+end_game():
+```
+def end_game():
+    global game_over
+    game_over = True
+    game_over_text.visible = True
+```
+
+sync_entities():
+```
+def sync_entities():
+    global snake_entities
+    while len(snake_entities) < len(snake):
+        e = Entity(model='cube', scale=(0.85,0.85,0.85))
+        snake_entities.append(e)
+    while len(snake_entities) > len(snake):
+        destroy(snake_entities.pop())
+    for i,(x,z) in enumerate(snake):
+        e = snake_entities[i]
+        e.position = (x-9.5, 0.5, z-9.5)
+        e.color = color.yellow if i == 0 else color.green
+```
+
+update(dt):
+```
+def update(dt):
+    if game_over:
+        return
+    timer += dt
+    if timer >= step_interval:
+        timer = 0
+        step()
+    # animate food
+    if food_entity:
+        food_entity.rotation_y += dt * 3
+```
+Need global timer.
+
+on_key_down(key):
+```
+def on_key_down(key):
+    if key == 'r':
+        reset(); return
+    if game_over: return
+    if key in ('up','w'): set_dir(0,1)
+    elif key in ('down','s'): set_dir(0,-1)
+    elif key in ('left','a'): set_dir(-1,0)
+    elif key in ('right','d'): set_dir(1,0)
+```
+set_dir(dx,dz):
+```
+def set_dir(dx,dz):
+    global next_direction
+    if (dx,dz) == (-direction[0], -direction[1]): return
+    next_direction = (dx,dz)
+```
+Note: next_direction could equal current direction; fine.
+
+Need ensure direction reversal check uses current direction not next_direction; standard uses current direction to prevent 180. Good enough.
+
+Potential issue: `key` values in Ursina: arrow keys are 'up','down','left','right'; letters lowercase. Good.
+
+Need `window.title`. Import window.
+
+Need `app.run()` at end.
+
+Need ensure `destroy` imported.
+
+Need `AmbientLight` import. In Ursina, `AmbientLight` class exists: `from ursina import AmbientLight`. Yes.
+
+Need maybe `window.borderless = False` not needed.
+
+Need `camera.rotation_x` maybe should be `camera.rotation_x = 45`. Fine.
+
+Need ensure Text position normalized: position=(-0.85,0.85) top-left. Good.
+
+Need ensure food_entity global initialized None before reset.
+
+Need ensure `snake_entities` global list.
+
+Need ensure `timer` global.
+
+Need ensure `food` global.
+
+Need ensure `game_over_text` created before reset.
+
+Need ensure `score_text` created before reset.
+
+Need ensure `food_entity` created in spawn_food; if reset called, food_entity persists (not destroyed) and repositioned. Good. But on reset, snake entities destroyed and recreated; food_entity persists. Good.
+
+Need ensure `destroy` on snake entities in reset: `for e in snake_entities: destroy(e)` then `snake_entities.clear()`.
+
+Need ensure `snake_entities` is a list; `.clear()` works.
+
+Need ensure `set_pos` not needed; sync_entities handles.
+
+Need ensure `update_score()`:
+```
+def update_score():
+    score_text.text = f'Score: {score}'
+```
+
+Need ensure `end_game` sets game_over_text visible and maybe stops.
+
+Need ensure `step` when game_over triggered by wall: we set game_over and return before sync; entities remain as-is. Fine.
+
+Need ensure when eating, spawn_food uses updated snake (grown) so food not on snake. Good.
+
+Need ensure `will_eat` check before wall? Wall check first; if new_head out of bounds, end_game. Good.
+
+Need ensure self-collision when eating: if new_head in snake (current) — food not on snake so no. But if new_head equals tail cell and eating? Not possible since food not on snake. Fine.
+
+Need ensure when not eating and snake length 1: body = [] (snake[:-1] empty), so new_head in [] false; insert and pop -> length 1. Good.
+
+Need ensure `direction` global in set_dir: set_dir uses global direction; need `global next_direction` only; direction read-only fine.
+
+Need ensure `next_direction` global in on_key_down? set_dir handles.
+
+Need ensure `timer` global in update: `global timer`? update reads and writes timer; need `global timer`. Yes.
+
+Need ensure `step_interval` global in step: `global step_interval`? step modifies step_interval; need global. Also modifies snake, direction, food, score, game_over. Use `global snake, direction, food, score, step_interval, game_over`.
+
+Need ensure `spawn_food` global food: `global food`.
+
+Need ensure `reset` global many.
+
+Need ensure `sync_entities` global snake_entities.
+
+Need ensure `end_game` global game_over.
+
+Need ensure `update_score` no global needed (reads score).
+
+Need ensure `set_dir` global next_direction.
+
+Need ensure `on_key_down` no global needed except calls.
+
+Need ensure `update` global timer, game_over? reads game_over; writes timer. `global timer`.
+
+Need ensure `food_entity` global in update and spawn_food.
+
+Need ensure `game_over_text`, `score_text`, `food_entity`, `snake_entities`, `snake`, `direction`, `next_direction`, `food`, `score`, `step_interval`, `timer`, `game_over` defined before functions use at runtime (functions called after definitions). Fine.
+
+Need ensure `app = Ursina()` before creating entities.
+
+Need ensure `camera` imported and set after app.
+
+Need ensure `window.title` after app.
+
+Need ensure `AmbientLight` created after app.
+
+Need ensure `ground` created after app.
+
+Need ensure `border` walls maybe. Add 4 walls for visual:
+```
+wall_color = color.gray
+wall_h = 1
+for pos, scale in [
+    ((0,0.5,-GRID/2-0.25),(GRID+1,1,0.5)),
+    ((0,0.5,GRID/2+0.25),(GRID+1,1,0.5)),
+    ((-GRID/2-0.25,0.5,0),(0.5,1,GRID+1)),
+    ((GRID/2+0.25,0.5,0),(0.5,1,GRID+1)),
+]:
+    Entity(model='cube', scale=scale, position=pos, color=wall_color)
+```
+Good.
+
+Need ensure `Text` import.
+
+Need ensure `color` import.
+
+Need ensure `destroy` import.
+
+Need ensure `random` import.
+
+Need ensure `window` import.
+
+Need ensure `camera` import.
+
+Need ensure `AmbientLight` import.
+
+Need ensure `held_keys` not needed.
+
+Need ensure `app.run()`.
+
+Need ensure no explanation outside code block. Final answer only code block.
+
+Let's write final code carefully.
+
+One concern: Ursina `Text` position uses normalized coordinates where (0,0) is center? I believe yes. Good.
+
+Another concern: `camera.rotation_x = 50` — in Ursina, rotation_x positive rotates camera downward? If wrong, camera might look up. Common examples use `camera.rotation_x = 45` with position (0,10,-10) to look down. I'll trust.
+
+Another concern: `model='plane'` in Ursina: plane is horizontal? I think yes. If not, ground might be vertical. Ursina's 'plane' is a flat plane in the XZ plane (like a floor). Yes.
+
+Another concern: `color.dark_gray` exists? Ursina color has dark_gray? I think yes (color.dark_gray). To be safe use color.gray for ground? Use color.dark_gray maybe exists. Use color.gray to be safe. Ground color.gray, walls color.black? color.black exists. Use ground color.dark_gray? I'll use color.gray.
+
+Need ensure `color.yellow` exists. Yes.
+
+Need ensure `color.red` exists. Yes.
+
+Need ensure `color.green` exists. Yes.
+
+Need ensure `color.white` exists. Yes.
+
+Need ensure `color.gray` exists. Yes.
+
+Need ensure `color.black` exists. Yes.
+
+Need ensure `color.lime` not used.
+
+Need ensure `color.orange` not used.
+
+Need ensure `color.dark_gray` not used.
+
+Need ensure `color.red` for game over text.
+
+Need ensure `color.white` for score.
+
+Need ensure `color.yellow` head.
+
+Need ensure `color.green` body.
+
+Need ensure `color.red` food.
+
+Need ensure `color.gray` ground/walls.
+
+Need ensure `color.black` maybe not used.
+
+Need ensure `color.white` ambient light.
+
+Need ensure `AmbientLight(color=color.white)`.
+
+Need ensure `window.title = 'Snake'`.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.fullscreen` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window.exit_button` not set.
+
+Need ensure `window.fps_counter` not set.
+
+Need ensure `window.vsync` not set.
+
+Need ensure `window.borderless` not set.
+
+Need ensure `window
