@@ -62,8 +62,8 @@ PRESETS = {
                     ["--mode", "long"], SAFE + " --vision off --open", 18.0, 13.7),
     "long": Preset("Qwen4 with 360K context, for prompts of 256K to 350K tokens, text only",
                    ["--mode", "max"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open", 19.5, 13.7),
-    "muse": Preset("Muse Glimmer 1.5, 132K context: first of these on the leaderboards; 310 write tok/s, 215 with reasoning",
-                   ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --max-context 135168 --vram-reserve-mib 700 --open", 7.5, 14.0),
+    "muse": Preset("Muse Glimmer 1.5, up to 132K context: first of these on the leaderboards; 310 write tok/s, 215 with reasoning",
+                   ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --vram-reserve-mib 700 --open", 7.5, 13.9),
     "minicpm": Preset("MiniCPM5 15B, 128K context: the fastest small one (420 write tok/s, 294 with reasoning), low on the leaderboards",
                       gguf("minicpm5-15b-q4km"), "", 5, 13.2),
     "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s; best with reasoning off, it thinks for very long",
@@ -89,6 +89,19 @@ RUNNING = os.path.join(common.HOME, "running.json")  # the preset that runs now,
 # where 2K with a 1,024 MiB reserve is, to ~190K tokens, at the same writing speed. 8K and 16K: v0.10.0, at 23.5 and 23.4 GiB, not
 # at 20.9. Starts differ by ~1 GiB, so the guard checks each one, and a start it stops for its chunk is made again with the next.
 CHUNKS = [(23.0, 16384, 2048), (21.5, 8192, 2048), (19.5, 4096, 2048), (0.0, 2048, 1024)]
+
+
+# muse's context window follows the video memory free at start. Basalt refuses a window that doesn't fit and says what it needs: 1,861 MiB and
+# 6.87 KiB a token (2,136 MiB for 40,960 tokens, 2,299 for 65,536, 2,768 for 135,168), beside 11,842 to 11,981 MiB for the model and its
+# reserve. 100 MiB are left over. Tested at 14.5, 14.2 and 13.9 GiB free on 2026-12-25 (docs/benchmarks/2026-12-25-small-models/window_test.py).
+FULL_WINDOW = {"muse": 135168}
+BESIDE_WINDOW_MIB, WINDOW_KIB_PER_TOKEN = 11981 + 1861 + 100, 6.87
+
+
+def window_for(name, vram_mib):
+    """The largest context window, in steps of 8,192 tokens, that fits `vram_mib` of free video memory; at least 32,768."""
+    tokens = (vram_mib - BESIDE_WINDOW_MIB) * 1024 / WINDOW_KIB_PER_TOKEN
+    return FULL_WINDOW[name] if tokens >= FULL_WINDOW[name] else max(32768, int(tokens // 8192) * 8192)
 
 
 def too_little_memory(name, ram_gib, vram_gib):
@@ -232,6 +245,11 @@ def main():
         if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
             chunks = chunks_for(avail)
             print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk and RAM reserve; smaller ones if Basalt's RAM copy can't cover it)")
+        if a.preset in FULL_WINDOW and "--max-context" not in a.engine_args:
+            window, full = window_for(a.preset, common.gpu_free_mib()), FULL_WINDOW[a.preset]
+            chunks = [f" --max-context {window}"]
+            more = f"; close programs that use the card for up to {full:,}" if window < full else ""
+            print(f"  {vram} GiB of video memory free: a context window of {window:,} tokens{more}")
         if short := too_little_memory(a.preset, avail, vram):
             explain(a.preset, short, avail, vram)
             if not a.dry_run:

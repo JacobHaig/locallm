@@ -40,7 +40,7 @@ enough to stop `daily` from starting.
 **When you don't use it, the model leaves memory.** After 15 minutes without a request the engine gives its RAM and video memory back. The
 next request loads the model again: 2 to 5 seconds more for the first answer of the small models (measured 2026-12-25), and the model file is
 read once more, 6 to 12.5 GB. The model also has to read a long conversation again. `gmake daily IDLE=60` waits an hour; `IDLE=0` keeps the
-model loaded.
+model loaded. If another program has taken the card's memory meanwhile, the model can't come back until you close it.
 
 ## Presets
 
@@ -50,7 +50,7 @@ Only one server runs at a time, always at port 8090.
 |---|---|---|---:|---:|
 | **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~18.2 GiB; 19.5, 21.5 or 23 for faster long prompts |
 | `long` | the same with a 360K window, for prompts of 256K to 350K tokens; it misses more details the longer they are | **never** | 368,640 | ~20 GiB |
-| **`muse`** | Muse Glimmer 1.5: the one to try when the PC has other work. 14.0 GiB of the card must be free; about half of `daily`'s writing speed; ahead of Qwen4 on the public leaderboards | **never** | 135,168 | ~7.5 GiB |
+| **`muse`** | Muse Glimmer 1.5: the one to try when the PC has other work. 13.9 GiB of the card must be free, 14.5 for the whole window; about half of `daily`'s writing speed; ahead of Qwen4 on the public leaderboards | **never** | up to 135,168: 81,920 with 14.2 GiB of the card free, 40,960 with 13.9 (it prints which) | ~7.5 GiB |
 | `minicpm` | MiniCPM5 15B: the fastest small one, low on the leaderboards; 13.2 GiB of the card | **never** | 131,072 | ~5 GiB |
 | `bonsai` | Ternary Bonsai 2.5 27B: use it with reasoning off, with it on it thinks past any limit; 14.5 GiB of the card | **never** | 131,072 | ~5 GiB |
 | `inkling` | Inkling 2 Mini: it always thinks a little; 14.5 GiB of the card | **never** | 65,536 | ~5 GiB |
