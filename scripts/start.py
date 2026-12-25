@@ -53,6 +53,11 @@ class Preset(NamedTuple):
 # long had enough for its whole window at 19.9 (1,923 to 2,088 to spare). For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts
 # over the same day). The others sit on the card: their need is the most they took on 2026-12-25 (docs/benchmarks/2026-12-25-small-models/summary.py) and
 # 0.3 to 0.9 GiB to spare. Speeds in the texts are that run's mean write tok/s over the six usual tasks (daily: 2026-12-23).
+# Bonsai and Ornith think for as long as they may: 15 of 24 answers with reasoning on held no code after 24,000 tokens. With this limit all 24 did
+# (2026-12-25, BIBLE B-405).
+THINK = "--reasoning-budget 8192"
+
+
 def gguf(model, stack="llamacpp"):
     return ["--stack", stack, "--model", model, "--mode", "long"]
 
@@ -66,12 +71,12 @@ PRESETS = {
                    ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --vram-reserve-mib 700 --open", 7.5, 13.9),
     "minicpm": Preset("MiniCPM5 15B, 128K context: the fastest small one (420 write tok/s, 294 with reasoning), low on the leaderboards",
                       gguf("minicpm5-15b-q4km"), "", 5, 13.2),
-    "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s; best with reasoning off, it thinks for very long",
-                     gguf("bonsai25-ptq1", "prism"), "", 5, 14.5),
+    "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s, 166 with reasoning, which stops at 8,192 tokens",
+                     gguf("bonsai25-ptq1", "prism"), THINK, 5, 14.5),
     "inkling": Preset("Inkling 2 Mini, 64K context: 166 write tok/s, 162 with reasoning; it can't turn reasoning off completely",
                       gguf("inkling2-mini-gguf-iq3xxs"), "-c 65536 -fitt 1024 --moe-cache-mib 0", 5, 14.5),
-    "ornith": Preset("Ornith 1.5 9B, 128K context: leaves the most video memory free; 113 write tok/s; best with reasoning off",
-                     gguf("ornith15-9b-q6k"), "", 5, 10.0),
+    "ornith": Preset("Ornith 1.5 9B, 128K context: leaves the most video memory free; 113 write tok/s; reasoning stops at 8,192 tokens",
+                     gguf("ornith15-9b-q6k"), THINK, 5, 10.0),
     "low-ram-ssd": Preset("Qwen4 for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
                           SAFE + " --vision off --open"),
     "million-ssd": Preset("Qwen4 with 1M context, for prompts past 350K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],

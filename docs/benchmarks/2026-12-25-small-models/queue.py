@@ -50,8 +50,9 @@ NO_GRAPHS = {"GGML_CUDA_DISABLE_GRAPHS": "1"}
 MAY_CLOSE = ("steam.exe", "Discord.exe", "brave.exe", "T3 Code (Nightly).exe")
 
 
-def matrix(group, name, model, *args, env=None):
-    config, runtime, flags, ram, vram, _ = MODELS[model]
+def matrix(group, name, model, *args, env=None, flags=""):
+    config, runtime, own, ram, vram, _ = MODELS[model]
+    flags = f"{own} {flags}".strip()
     return job(group, name, ram, vram, "matrix.py", "--configs", config, "--runtime", runtime, "--tag", f"@{name}", f"--engine-args={flags}", "--merge", *args, env=env)
 
 
@@ -99,6 +100,8 @@ JOBS = [
     coding("rest", "daily"),
     *(loops(m) for m in ("muse", "minicpm", "inkling-card", "bonsai", "ornith")),
     *(budget(m) for m in ("bonsai", "ornith")),
+    *(matrix("budget", f"{m}-think8k", m, "--workloads", TASKS, "--runs", "2", "--reasoning", "on", "--no-prefill", flags="--reasoning-budget 8192")
+      for m in ("bonsai", "ornith")),  # the presets as they are now: the same ten prompts, reasoning on
     *(coding("rest", m) for m in REST[1:]),
     *(loops(m) for m in ("nanbeige", "inkling-half")),
 ]
