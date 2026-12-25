@@ -8,7 +8,7 @@ numbers into pinned, hash-checked install and serve scripts, plus a benchmark su
 
 **Want to use it? → [docs/GUIDE.md](docs/GUIDE.md)**: `gmake daily`, then chat at <http://127.0.0.1:8090>.
 
-## Speed on this PC (as of 2026-12-23)
+## Speed on this PC (as of 2026-12-25)
 
 **In one line:** `gmake daily` writes at **679 write tok/s / 601 total tok/s** with reasoning off and **499 / 463** with it on (average
 of six tasks), reads a **135,186-token prompt in 11.5 to 32 s** (the more RAM is free, the faster), and **never reads the model from the SSD** while it runs. For scale,
@@ -22,6 +22,23 @@ reads ~30 KiB from the SSD per generated token, and has no room for that table i
 
 Every figure links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); every work item, kept or dropped, is in
 [docs/BIBLE.md](docs/BIBLE.md).
+
+### Smaller models, for a PC you also use
+
+`daily` takes 29.8 GiB of memory (12.8 of the card, 17.0 of RAM). These take 11 to 18, almost all of it on the card. Same ten coding prompts for each, 2026-12-25, two runs a task; averages
+are over the six usual tasks. `gmake models` shows which fit right now, and starting one takes the place of the one that runs
+([BENCHMARKS](docs/BENCHMARKS.md#2026-12-25-0755-six-smaller-models-on-the-same-ten-coding-prompts-muse-writes-310-toks-in-13-gib-of-the-card-minicpm5-420-and-only-two-finish-their-programs-with-reasoning-on)).
+
+| Start it with | Model | Card / RAM it takes | Write / total tok/s, reasoning off | Write / total tok/s, reasoning on | Read tok/s (prompt size) | Programs finished, off / on (of 12) | Leaderboard index (AA) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **`gmake muse`** | Muse Glimmer 1.5 STQ 2.5, 132K context | 13.2 / 4.4 GiB | 310 / 257 | 215 / 199 | 2,161 (98K) | **12 / 10** | **31** |
+| `gmake minicpm` | MiniCPM5 15B Q4_K_M, 128K | 12.7 / 1.3 | **420 / 388** | **294 / 288** | 3,695 (97K) | 9 / 11 | 11 (2 December) |
+| `gmake bonsai` | Ternary Bonsai 2.5 27B, 128K | 14.2 / 2.1 | 229 / 206 | 166 / 160 | 1,604 (124K) | **12** / 3 | – |
+| `gmake inkling` | Inkling 2 Mini UD-IQ3_XXS, 64K | 13.9 / 1.9 | 166 / 155 (lowest effort) | 162 / 155 | 2,778 (48K) | 8 / 6 | 19 |
+| `gmake ornith` | Ornith 1.5 9B Q6_K, 128K | **9.2 / 1.7** | 113 / 109 | 113 / 112 | **4,520** (124K) | **12** / 5 | – |
+| `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K (2026-12-23) | 12.8 / 17.0 | 679 / 601 | 499 / 463 | 4,176–11,715 (135K) | not run yet | 24 |
+
+"Finished" means the code was complete, not that anyone ran it. The index is Artificial Analysis' score for the full-size model at high reasoning effort.
 
 ### How to read these numbers
 

@@ -1,0 +1,831 @@
+We need answer only Python code in one python block, no explanation. Need write complete playable 3D Snake game using Ursina engine. Need ensure all requirements. Need consider implementation correctness. Need output code only. Need craft code single file.
+
+We need decide implementation. Use Ursina engine. Need snake moves step by step on 20x20 grid board, camera angle. Arrow keys and WASD steer. Food cube random free cell. Snake grows when eats. Game over on wall/self, R restart. Score shown on screen. Speed increases gradually.
+
+We need produce robust code. Need perhaps runnable. Let's reason architecture.
+
+Ursina basics:
+from ursina import *
+from math import ...
+app = Ursina()
+
+World/Board: 20x20 grid, maybe create a board platform rectangle. Since 3D, cells as cubes. Snake as list of positions? Requirement step-by-step movement on grid. We need implement snake movement step by step and render. Could maintain grid cells and snake segments as meshes with coordinates. Food cube at random free cell. Need steering keys; update only on tick or on change. Step movement on grid.
+
+Could create snake represented by list of Vec3 positions, each segment maybe cube. Movement one cell per step at fixed interval, with speed increasing. Could update direction on key press, but step movement should be step-by-step and prevent reversing.
+
+Ursina app loop: use time delta. Need speed gradually increase. Could maintain step interval decreasing based on elapsed and score. Simpler: game updates on timer. Each update: determine direction, move snake forward by one cell, maybe grow. But must allow turning while moving? Arrow/WASD steer. We can process key input each frame or use input.key_down. We need prevent accidental turning into self maybe okay.
+
+Potential design:
+- Grid board dimensions N=20. Coordinates x,y in 0..N-1. z maybe board height. Each grid cell perhaps a small cube at z=0.5 or center. Board itself as box with size N*cell, centered.
+
+- Snake: list of positions Vec3 at cell centers. Starting at center? e.g., [(10,10,0), (9,10,0), ...]. Could initialize with body segments. Need snake length grows. For rendering, create mesh for each body segment; use color. Since snake grows, adding mesh. Need manage? Could create each segment as a Mesh with cube geometry. Or create one snake mesh updated? Simpler create meshes for each segment and append on growth; when game over remove? For restart reset list and recreate all. Number segments <=400? Max length if fills grid, but board 400 cells, so up to 400. Fine.
+
+- Food cube spawn at random free cell (not occupied by snake). Place with random. Need ensure random free. Could choose random cell and retry until free. Food position Vec3, maybe color red.
+
+- Movement step:
+  direction Vector maybe Vec3? Use Vec2 (x,y) movement. In Ursina, direction stored as Vec2 perhaps. Snake positions Vec3 with z=0. Board. To render, segment cubes maybe cube size 1.0.
+
+Need handle keys. Input:
+  if Keyboard.press('w') or ArrowUp: direction = up maybe; etc. But if we process continuously, direction updates; movement step one cell based on current direction. If direction changes quickly, okay.
+  Need prevent reversing relative to movement. Use prev_direction or direction validity. If direction changed, check not opposite previous direction. For basic: new direction from key; if not (new opposite current direction), update current_direction = new. If reversing, ignore. Since movement step uses current direction.
+
+Step update logic in app.run loop with timer:
+  game_timer += dt? Ursina dt from app.timer? We can use delta time in seconds. Need speed increases gradually. Use step_delay decreasing with score/time.
+Could do:
+speed = 0.5 initially? Actually "speed increases gradually." Use current_step_time = max(0.2, base_time * (1 - elapsed / max_speed_factor)) etc.
+Better: maintain game_time, step_interval = 0.18 - (score/some)*0.05 or use global elapsed. In update:
+  if game_over restart etc.
+  game_time += dt
+  speed = 0.35 - (game_time / 20) * 0.06 maybe min 0.15
+  if game_time >= step_delay: perform_step(); game_time -= step_delay
+  Or simpler fixed base 0.22 seconds and speed factor = 1 + game_time*0.08, step_delay = 0.25 / speed factor? Need gradual. We can implement score increase and step interval = max(0.12, 0.30 - score*0.015) maybe.
+Need ensure step occurs step by step. If step_delay changes each step? Fine.
+
+Game over conditions:
+- wall collision: if head pos out of [0,19] or maybe if moving into wall. Since we compute new head coordinate first. Check if new head coordinate outside grid. Or if any segment at boundary? Use new head.
+- self collision: new head intersects any snake segment (including body). If new head equals any existing segment, game over. Note if it eats food, snake grows. Sequence matters: when moving, compute new head. Check wall/self. If collision: game_over. Else update snake: remove tail if not growing; if food at new head: score++, grow and food changes. But "snake grows when it eats" means when food at head, don't remove tail, add new head to snake. Need update positions maybe append. If eating, head added; tail remains. If not eating, pop tail. Also food spawns random free cell after eaten. Score shown screen via UI? Ursina has text displays? Need display score on screen. Could create a UI Text or HTMLLabel. In Ursina, from ursina import * and use Text("Score: 0", position=(...)). Or use HTMLLabel? Standard Text works. Need score shown. We'll create Text label showing score. Maybe update score text.
+
+Need "complete, playable ... single file" Output only code block. No explanation. Need ensure no syntax errors. Let's build code carefully.
+
+Consider coordinate mapping and board. Let N=20, CELL=1.0.
+Grid coordinate: x from 0 to N-1, y from 0 to N-1. z=0. Board mesh size maybe N*CELL centered at origin? But board coordinates can be centered. If using x,y in 0..19, board box from -10 to 10 maybe. Simpler: board position x=0, y=-? Let's define board centered around origin: cell coordinates x=i, y=j. Board width = N * CELL. If center origin, board x range from -9.5 to 9.5, y same. But snake positions can be at i - 10? Hmm no matter as long consistent. We can set board center at (0,0,0), width=20*cell. Grid positions x = i*cell maybe with origin board left; then board box from -CELL/2 to N*CELL -? Easier keep coordinates in grid index, cell center at (i, j, 0). Create board box from x=-CELL/2 to N*CELL-CELL/2, etc. Snake starts around center. Or center board by shifting coordinates: board position = (0,0,0), size=(N*CELL, N*CELL, CELL). Cell centers coordinates at (i-CELL/2, j-CELL/2, z). That complicates random free etc but no issue. Let's define:
+GRID_SIZE=20
+CELL_SIZE=1.0
+Z=0.0 maybe board surface. Use cells as cubes at z=0.5? We'll set grid positions = Vec3(i, j, 0). Board at position maybe (-GRID_SIZE/2, -GRID_SIZE/2, 0), size=(GRID_SIZE*CELL_SIZE, ..., CELL_SIZE). Actually if cells at integer coordinates from 0..19 and board from -0.5 to 19.5, board center (9.5,9.5). Could simply place board centered at (9.5,9.5,0). But camera sees. Food/snake positions use integer x/y.
+Maybe use board mesh position=(-GRID_SIZE/2,-GRID_SIZE/2,0), size=(GRID_SIZE*CELL_SIZE,..., CELL_SIZE), but cell positions at integer 0..19 align with left bottom. Fine.
+
+Need create board visual:
+board = Box(pos=(-GRID_SIZE/2 + CELL_SIZE/2? Let's compute). If grid cells at x=i for i=0..19, y=j. Board should cover from x=-0.5 to 19.5 if cell centers at integers and cube size 1. Let board center = ((0+19)/2, same), size=(20,20). Or use Box(size=20*CELL, position=(GRID_SIZE/2 - CELL/2, ...)) = (9.5,9.5). Simpler: board = Box(pos=(GRID_SIZE/2 - CELL_SIZE/2, GRID_SIZE/2 - CELL_SIZE/2, 0), size=GRID_SIZE*CELL_SIZE) = (9.5,9.5). But z. Maybe board top at z=0.5 and cells z=0. Use board with height 1.5.
+But if cells at z=0 with cube size maybe 0.8, board z center 0.7.
+Could create a grid floor as a large plane. Use Box(size=20, position=(9.5,9.5,0), color=color.blue) maybe.
+
+Need maybe add grid lines? Not required. Food cube. Snake segments as cubes. Could use cube geometry. To reduce draw calls maybe okay.
+
+Snake representation:
+snake = [Vec3(10,10,0), Vec3(9,10,0), Vec3(8,10,0), ...]. We need initial length maybe 5. But if rendering all segments as meshes. Each segment mesh with color gradient. When grows, add a new mesh. On game over, we might not need cleanup; but restart should clear. Could define reset_game() that recreates all meshes. Since only one game session and restart. Need manage objects. In Ursina, can remove old objects. We can implement reset to clear scene objects maybe using entities. Need careful. Since code must be runnable, use app.ui update score.
+
+Alternative: Instead of creating snake meshes individually, use one Mesh for snake body? But snake grows and moves, difficult. Individual cubes easier.
+
+Potential issue with removing entities: `scene.remove(obj)` or `obj.gameObject.remove()`. Ursina entities have .remove? We can store list of snake_meshes and board/food and clear on reset. We can use `for mesh in snake_segments: scene.remove(mesh)` maybe works. Need know exact API. In Ursina, scene.remove(entity) exists? In Ursina, objects can be removed via `scene.remove(obj)`. Also `obj.hidden = True`. We can use scene.remove. To be safe, we can keep objects and hide. But restart might accumulate. We can reset by clearing scene? Use `scene.clear()`? Not advisable as app? Could remove all. But we can use `scene.remove(obj)` for stored. For food, board maybe remain. On restart, remove snake meshes and food, recreate.
+
+Let's recall Ursina API specifics:
+- `from ursina import *`
+- Create app.
+- Use `Box`, `Circle`, etc.
+- `entity = Box(pos=..., size=..., color=...)`; objects added to scene automatically.
+- To remove: `scene.remove(entity)`.
+- Text: `Text("...", position=(...), scale=2, max_size=...)`.
+- UI score: `score_label = Text("Score: 0", position=(0, 12, -20))` but camera angle? Use fixed world position maybe. Could use `HTMLText`? Text displays. We can update `score_label.text = f"Score: {score}"`. Or use `Text` with dynamic. Need ensure visible. Maybe create at center above board. Could also use `Ursina.ui` but not necessary. Use Text.
+
+Input:
+Directions mapping:
+```
+keys = {
+ 'up': (0, 1), 'down': (0, -1), 'left': (-1,0), 'right': (1,0)
+}
+```
+But coordinate: x horizontal, y vertical. In 3D with camera looking down, arrow keys: Up/W increases y? Depends screen orientation. Doesn't matter. Use standard. We'll define:
+```
+def get_new_direction():
+  if Keyboard.pressed('w') or Keyboard.pressed('up'): ...
+```
+But using pressed each frame can toggle; better check key presses to set target direction once. Use `if Keyboard.pressed("up") or Keyboard.pressed("w"): direction = direction_up`. However if held continuously, repeatedly sets same direction. Fine. But if two keys pressed? prioritize maybe. To prevent immediate reversal: check new_dir != opposite of current_direction before setting. We can have current_direction Vec2. On each frame, process keys:
+```
+if Keyboard.pressed('w') or Keyboard.pressed('up'):
+    if (current_direction - new).magnitude != current? 
+...
+```
+Need handle direction variables. Use direction = Vec2(0,1) initially, maybe forward up. Movement step in direction.
+
+Movement: `dx,dy = current_direction`; `new_head = snake[0] + direction * CELL_SIZE`? If positions are integer cells, we can use integer coords. Let's use Vec3 coordinates with grid indices. Start at Vec3(10,10,0), movement +y etc.
+
+Step logic:
+```
+def move_snake():
+    global snake, food, score, game_over, game_time, step_timer, current_direction
+    # compute new head
+    new_head = snake[0] + current_direction
+    # collision checks
+    if new_head.x <= -1 or new_head.x >= GRID_SIZE or new_head.y <= -1 or new_head.y >= GRID_SIZE:
+        game_over = True; ...
+        return
+    if new_head in snake: # includes body
+        game_over = True; ...
+        return
+    # update snake
+    snake.pop()  # tail to free
+    snake.insert(0, new_head)
+    # if food == new_head -> eat
+    if food == new_head:
+        score += 1
+        # grow: do not pop? Need order. 
+```
+Careful with pop/insert order and eating. If not eating, remove tail and append head. If eating, we should not remove tail. But if we pop first then insert, length unchanged; if eat, we need length increase: remove tail? Let's do:
+```
+if new_head == food:
+   score += 1
+   # grow: do not remove tail, just append head
+   snake.insert(0,new_head)
+else:
+   snake.pop()
+   snake.insert(0,new_head)
+```
+But note food remains same until next spawn. Need update rendering after. If game not over.
+Then after moving, if eaten, spawn new food at random free cell. Important if spawn immediately; if snake occupies? free cell.
+Could update UI score. Speed increase gradual. Game over show message perhaps. Need game over restart with R. Requirement game over when hits wall/self, R restart. We can display "Game Over" and enable R restart. We can keep game_over flag and process R input.
+
+Need handle movement step timing. Use game_time. Let's design:
+- Initialize step_interval = 0.25 seconds. Speed increases gradually with score maybe:
+```
+speed_factor = 1.0 + (score / max_possible)*0.8
+step_interval = max(0.08, 0.28 / speed_factor)
+```
+But score may increase. Use elapsed `game_elapsed`.
+In update loop:
+```
+def update():
+    global game_over, snake, ...
+    if game_over:
+        # maybe no movement, check R restart
+        if Keyboard.pressed('r'):
+             reset_game()
+        return
+    dt = time.delta_time
+    game_time += dt
+    # speed increases gradually based on score or game_time
+    current_step_time = max(0.08, 0.32 - (score / 100)*0.08) # score-based
+    if game_time >= current_step_time:
+        move_snake()
+        game_time -= current_step_time
+```
+But if score increases gradually, step time decreases. Need ensure not too fast and still playable. Fine.
+Maybe use `speed = 1 + score*0.01`, `interval = max(0.10, 0.25 / speed)`. We can use score.
+Alternatively use `game_time += dt; if game_time > 0.3 - 0.02*score ...`. Let's make simple and reliable:
+Initialize `step_delay = 0.28`
+In update:
+```
+speed_multiplier = 1.0 + min(score, 200) * 0.015
+step_delay = max(0.08, 0.30 / speed_multiplier)
+if game_time >= step_delay:
+    move_snake()
+    game_time -= step_delay
+```
+But if speed multiplier changes each frame, game_time accumulates. That's okay.
+Need maybe use dt to compute speed gradually continuously. Fine.
+
+Need update score label:
+```
+score_display.text = f"Score: {score}"
+```
+Maybe also game over display.
+
+Food random free cell:
+```
+def spawn_food():
+    candidates = [(x,y) for x in range(GRID_SIZE) for y in range(GRID_SIZE) if (x,y) not in snake_positions]
+    if not candidates: # impossible if board not full? Could handle
+        game_over=True
+        return
+    food_pos = Vec3(candidates[random.randrange(len(candidates))], ...)
+```
+Need store food as Vec3 maybe. In move check `if food == new_head`.
+At initialization, snake positions as list of Vec3. `snake_positions = {(p.x, p.y) for p in snake}`. On each move update.
+
+Rendering snake segments:
+Initialize `snake_segments = []` list of meshes. For each segment, create cube size maybe `0.8`, color from yellow to green based on index. Position at segment pos. z? Use z=0. Board top maybe z=0.5? Let's settle coordinates.
+
+Coordinate system:
+- GRID_SIZE=20
+- CELL_SIZE=1.0
+- z coordinate for cells: maybe 0.5. Board: `board = Box(pos=(GRID_SIZE/2 - CELL_SIZE/2, GRID_SIZE/2 - CELL_SIZE/2, 0), size=(GRID_SIZE*CELL_SIZE, GRID_SIZE*CELL_SIZE, CELL_SIZE*2), color=color.azure)` but if cell centers at z=0.5? Let's set z=0 for cells, board top at z=0.6? Need visible. Use board `pos=(GRID_SIZE/2, GRID_SIZE/2, 0)` size=(GRID_SIZE*CELL_SIZE,...) with color. Then cells at z=0.5? Hmm.
+
+We can set `CELL_Z = 0.5`, board at z=0.2 with height 1.0. But not critical. Let's define:
+```
+GRID_SIZE = 20
+CELL = 1.0
+Z = 0.5  # cells sit on board surface
+snake positions Vec3(x, y, Z)
+board = Box(pos=(GRID_SIZE/2, GRID_SIZE/2, 0), size=(GRID_SIZE*CELL, GRID_SIZE*CELL, 1.2), color=color.gray)
+```
+Cell cubes centered at z=Z, size=0.8. Food same.
+
+Board center: If cells at x=0..19 and board center x=9.5, board pos=(9.5,9.5,0). Fine.
+```
+board = Box(pos=(GRID_SIZE/2 - CELL/2, GRID_SIZE/2 - CELL/2, 0), size=(GRID_SIZE*CELL, GRID_SIZE*CELL, CELL*2), color=color.azure)
+```
+Actually center at (9.5,9.5). Fine.
+
+Camera: looking down at angle. Set initial camera maybe `(0, 50, 50)` and pitch/yaw. Need view down angle. In Ursina, default camera (0, 0, 40). Use `camera.position.set(0, 45, 45)` or `camera.rotation = Euler(...)`? Requirement camera looking down at angle. We can set initial camera at (0, 60, 60) with look at board. Ursina default. Add maybe `camera.position = (0, 45, 45); camera.rotation = Euler(0.9, 0, 0)`? Need not exact. Use `camera.position.set(0, 45, 45)` and `camera.rotation = Euler(0.6, 0, 0)`. But if set rotation, initial view. Fine.
+
+Need maybe create grid lines/floor. Could create grid lines using lines? Not required. Could create board.
+
+Potential issue with text labels position relative to world. Score at top center maybe (0, 15, 15)? Board center around (9.5,9.5). Camera looking down. Text might be visible. Better use `Text("Score: 0", position=(0, 25, 20), scale=2, max_size=100)` maybe. But camera view may include. Or use UI with `Ursina.ui`? Text is okay.
+
+Need maybe add instructions for keys? Not required but helpful. Could include a Text "Arrow keys / WASD to move • R to restart". Not required. But "complete playable" maybe okay. We can include. But output only code. Fine.
+
+Let's craft code with functions and globals. Need ensure variable scoping. In Ursina `app.run()` loop calls `update()`. We can define `global` inside functions where needed. Use `snake` list etc.
+
+Let's write code in a single block.
+
+Need consider if `scene.remove` can remove entity. For reset:
+```
+def reset_game():
+    global game_over, snake, snake_segments, food, score, game_time, step_delay, current_direction, snake_positions, food_pos? 
+    # remove existing snake meshes and food
+    for mesh in snake_segments:
+        scene.remove(mesh)
+    score = 0
+    snake = [Vec3(10,10,Z), Vec3(9,10,Z), ...] # length maybe 4
+    snake_segments = []
+    snake_positions = {(p.x,p.y) for p in snake}
+    current_direction = Vec2(0,1) # initial movement upward? 
+    # create snake segments
+    for idx, pos in enumerate(snake):
+        color = color.rgb(1, 0.65 - idx*0.03, 0.3) # adjust? 
+        mesh = Box(pos=pos, size=CELL*0.8, color=color, texture=?) 
+        scene.add(mesh)
+        snake_segments.append(mesh)
+    spawn_food()
+    game_over = False
+    game_time = 0.0
+    score_display.text = f"Score: {score}"
+    # maybe reset R? 
+```
+Need `current_direction` as Vec2. Direction can be `Vec2`. In update, `current_direction` global. For direction input, check keys. Need avoid reversal:
+```
+def update_direction():
+    global current_direction
+    # process pressed keys
+    if Keyboard.pressed('w') or Keyboard.pressed('up'):
+        if current_direction.y <= 0: # if not moving down? Wait directions: up (0,1)
+            current_direction = Vec2(0,1)
+    elif Keyboard.pressed('s') or Keyboard.pressed('down'):
+        if current_direction.y >= 0:
+            current_direction = Vec2(0,-1)
+    elif Keyboard.pressed('a') or Keyboard.pressed('left'):
+        if current_direction.x >= 0:
+            current_direction = Vec2(-1,0)
+    elif Keyboard.pressed('d') or Keyboard.pressed('right'):
+        if current_direction.x <= 0:
+            current_direction = Vec2(1,0)
+```
+This prevents immediate reversal relative to current direction. But note if current direction changes, movement uses new direction each step. Good. But if using `Keyboard.pressed`, it remains true until released; repeated setting okay.
+Could also prioritize opposite keys? Fine.
+
+Movement function:
+```
+def move_snake():
+    global game_over, snake, score, food, snake_positions
+    new_head = snake[0] + current_direction
+    # wall check
+    if new_head.x < 0 or new_head.x >= GRID_SIZE or new_head.y < 0 or new_head.y >= GRID_SIZE:
+        game_over = True
+        show_game_over()
+        return
+    # self collision
+    if any((new_head.x, new_head.y) in snake_positions):
+        game_over = True
+        show_game_over()
+        return
+    # update snake
+    if food == new_head:
+        score += 1
+        snake.insert(0, new_head)
+        # no tail removal
+        snake_positions.add((new_head.x, new_head.y))
+        spawn_food()
+    else:
+        snake.pop()
+        snake_positions.remove((snake[0].x, snake[0].y))? Wait after pop, tail removed. Need update snake_positions.
+        snake.insert(0, new_head)
+        snake_positions.add((new_head.x, new_head.y))
+    # update snake_segments positions
+    for seg, pos in zip(snake_segments, snake):
+         seg.position = pos
+```
+Careful when eating: we inserted new head; snake_positions add. Need not remove old tail because length increased. Good.
+When not eating: pop tail then insert head. Need remove tail from snake_positions before insert? Let's do:
+```
+if food == new_head:
+    score += 1
+    snake.insert(0, new_head)
+    snake_positions.add((new_head.x, new_head.y))
+    spawn_food()
+else:
+    snake.pop()
+    snake_positions.discard((snake[-1].x, snake[-1].y))  # after pop tail no longer in snake; actually before pop tail removed. But after pop, the last element is previous second-to-last. Discard old tail position before pop easier:
+```
+Better compute old_tail before modifying:
+```
+old_tail = snake[-1]
+if food == new_head:
+   ...
+else:
+   snake.pop()  # removes old_tail
+   snake_positions.remove((old_tail.x, old_tail.y))
+   snake.insert(0,new_head)
+   snake_positions.add((new_head.x,new_head.y))
+```
+When eating, snake length grows, no pop. The old tail remains body; okay.
+Need update `snake_segments` list positions. When eating, snake list length increases; snake_segments length should match. But if snake length can grow beyond previous mesh count, we need add new mesh for new head? Actually if we render all snake segments individually, when snake grows, there's a new segment at front (head). Our `snake_segments` is list parallel to snake. When eating, `snake.insert(0,new_head)` adds a new head segment, but we don't add a corresponding mesh. This mismatch. Need handle growth rendering. On eating, append a new mesh at head position, or maintain segments count equal to snake. Alternative: render each snake segment via updating positions for existing; when grow, add new segment mesh. Since snake_segments initially same length as snake. For growth: `snake_segments.append(Box(...))` and add to scene at new head. But order? We need align. Let's manage `snake_segments` list parallel to snake. When inserting head in snake list, also insert a new mesh at index 0? Or easier: maintain `snake_positions` and create mesh for each body each frame? Not good. We can handle growth by adding a new mesh for new head at front. Since list order corresponds to snake from head to tail. On eating, new head is first; append? Wait if snake list head at index 0. `snake.insert(0,new_head)` adds new head at front; old head shifts down. Need corresponding `snake_segments.insert(0, new_segment)`. Or if we instead append head and maintain tail? Let's design simpler: maintain snake list from tail to head? Movement prepend. Better maintain head at index 0. For rendering, create mesh list parallel. On growth, we can add new mesh at index 0. Need know color based on index. We can create a mesh at `new_head`.
+```
+if food == new_head:
+    score += 1
+    snake.insert(0,new_head)
+    snake_segments.insert(0, create_segment_mesh(new_head, 0)) # but color based on length? 
+    snake_positions.add(...)
+    spawn_food()
+```
+But when not growing, snake.pop removes tail; no need remove mesh because we just update positions of all existing. We update all positions at end. When growth, need add new mesh at front. Since `snake_segments` parallel, insert at 0.
+However if we update positions using `for seg, pos in zip(snake_segments, snake)`, after growth list lengths equal. Good.
+Need remove tail mesh when game over? On restart only.
+
+Alternatively avoid per-segment mesh creation by using a single Snake entity with multiple children? But not needed.
+
+Need ensure initial snake segments created in reset. On reset, rebuild all.
+
+`spawn_food()` uses current snake_positions. Need not depend on snake list? Use set. It returns Vec3.
+
+Game over display:
+```
+def show_game_over():
+    game_over = True
+    score_display.text = f"Game Over — Score: {score}"
+    game_over_label = Text("Game Over! Press R to Restart", position=(0, 20, 20), scale=2)
+    scene.add(game_over_label)
+```
+Maybe create once globally. Could simply update score display. For restart R, in update if game_over and Keyboard.pressed('r'): reset_game(). Need display. Could add `game_over_text` Text. But requirement only score shown. We can include. Need not overcomplicate.
+
+Let's structure code:
+
+```
+from ursina import *
+import random, math
+
+# Constants
+GRID_SIZE = 20
+CELL_SIZE = 1.0
+Z = 0.5
+BASE_STEP = 0.30
+max_speed = ...
+
+app = Ursina()
+
+# Board and objects
+board = Box(pos=(GRID_SIZE/2 - CELL_SIZE/2, GRID_SIZE/2 - CELL_SIZE/2, 0), size=(GRID_SIZE*CELL_SIZE, GRID_SIZE*CELL_SIZE, CELL_SIZE*2), color=color.azure)
+scene.add(board)
+
+# Score UI
+score_display = Text("Score: 0", position=(0, 22, 22), scale=2.0, max_size=100, color=color.yellow)
+game_over_display = Text("Game Over — Press R to Restart", position=(0, 30, 22), scale=2.0, max_size=100, color=color.red, visible=False)
+scene.add(score_display)
+scene.add(game_over_display)
+
+# state
+snake = []
+snake_segments = []
+snake_positions = set()
+food = Vec3(10,10,Z)  # initial maybe
+score = 0
+game_over = False
+current_direction = Vec2(0,1)
+game_time = 0.0
+step_delay = BASE_STEP
+
+# helper functions...
+```
+Potential issue initializing `food = Vec3` and later assigning; okay. `Vec3` available.
+Need set initial snake. Could call reset_game at end. But reset function uses score_display etc. Good.
+
+Implement reset_game:
+```
+def reset_game():
+    global snake, snake_segments, snake_positions, food, score, game_over, current_direction, game_time, step_delay
+    # remove old snake meshes and food
+    for mesh in snake_segments:
+        scene.remove(mesh)
+    if food is not None:
+        scene.remove(food)
+    # reset state
+    snake = [
+       Vec3(10,10,Z), Vec3(9,10,Z), Vec3(8,10,Z), Vec3(7,10,Z), Vec3(6,10,Z)
+    ]
+    snake_positions = {(p.x,p.y) for p in snake}
+    current_direction = Vec2(0,1)
+    game_over = False
+    score = 0
+    game_time = 0.0
+    step_delay = BASE_STEP
+    # create snake meshes
+    for idx, pos in enumerate(snake):
+        t = idx / max(len(snake)-1,1)
+        # color maybe from yellow to green
+        c = color.rgb(0.95 - t*0.25, 0.55 + t*0.15, 0.25 + t*0.1)
+        mesh = Box(pos=pos, size=CELL_SIZE*0.8, color=c)
+        scene.add(mesh)
+        snake_segments.append(mesh)
+    # spawn food
+    spawn_food()
+    score_display.text = f"Score: {score}"
+    game_over_display.visible = False
+```
+Need ensure `scene.remove(food)` works. Food is an entity (Vec3? Wait food variable maybe set to Vec3, not entity!). Mist. If `food` is position Vec3, cannot remove entity. We need maintain food mesh entity separately. Let's define `food_entity` mesh. Use `food_pos` variable for position. Or store `food = None` and create mesh in spawn_food. Better:
+- `food_pos = Vec3()`
+- `food_mesh = None` entity.
+`spawn_food()` sets food_pos to random and creates mesh `food_mesh = Box(...)`, adds, scene. But need remove old food on reset. Could store `food_mesh`. Or simply keep food entity and reset by removing/recreating. Let's use `food` as entity object? Then compare `food_pos`. We'll manage.
+Define:
+```
+food_pos = Vec3(0,0,Z)
+food_entity = None
+```
+`spawn_food()`:
+```
+def spawn_food():
+    global food_pos, food_entity
+    # choose random free cell
+    free = [(x,y) for x in range(GRID_SIZE) for y in range(GRID_SIZE) if (x,y) not in snake_positions]
+    if not free:
+        food_entity = None
+        return
+    x,y = random.choice(free)
+    food_pos = Vec3(x,y,Z)
+    food_entity = Box(pos=food_pos, size=CELL_SIZE*0.8, color=color.red, emissive=color.red*0.2)
+    scene.add(food_entity)
+```
+On reset remove old food entity if not None.
+Movement check `if food_pos == new_head` not `food`.
+After eating spawn new food.
+
+Need note snake positions z constant. `new_head = snake[0] + current_direction` yields Vec3 with z same. Compare to food_pos.
+
+Movement and rendering. Implement `move_snake()`:
+```
+def move_snake():
+    global game_over, snake, snake_positions, score, food_pos, snake_segments
+    new_head = snake[0] + current_direction
+    # wall collision
+    if new_head.x < 0 or new_head.x >= GRID_SIZE or new_head.y < 0 or new_head.y >= GRID_SIZE:
+        game_over = True
+        game_over_display.visible = True
+        return
+    # self collision
+    if any((new_head.x, new_head.y) in snake_positions for _ in range(1)): # just check set
+        game_over = True
+        game_over_display.visible = True
+        return
+    old_tail = snake[-1]
+    if food_pos == new_head:
+        score += 1
+        snake.insert(0, new_head)
+        # add segment mesh at front for new head
+        # create a segment mesh for new head
+        t = len(snake) - 1
+        c = color.rgb(0.95 - t*0.15, 0.55 + t*0.15, 0.25 + t*0.1)
+        new_segment = Box(pos=new_head, size=CELL_SIZE*0.8, color=c)
+        scene.add(new_segment)
+        snake_segments.insert(0, new_segment)
+        snake_positions.add((new_head.x, new_head.y))
+        spawn_food()
+    else:
+        snake.pop()
+        snake_positions.remove((old_tail.x, old_tail.y))
+        snake.insert(0, new_head)
+        snake_positions.add((new_head.x, new_head.y))
+    # Update all segment positions
+    for seg, pos in zip(snake_segments, snake):
+        seg.position = pos
+    score_display.text = f"Score: {score}"
+```
+Wait when not eating: we pop tail then insert new head. The old tail position removed. But note `snake_positions` after pop/insert should include all snake positions. We add new head. Good.
+When eating: `snake.insert(0,new_head)` without pop; `snake_positions.add(new head)`. Since we didn't remove old tail, correct. But we also need update all segment positions; `snake_segments` has same length because inserted new mesh. Good. However what about previous head moving? It shifts down; segment list insertion at 0 matches. Good.
+Potential issue: In eating branch, `old_tail` variable not used; fine.
+When game over, `game_time` maybe continues? In update we return if game_over. But R restart handled. Could reset.
+
+Update loop:
+```
+def update():
+    global game_over, snake, ...
+    if game_over:
+        if Keyboard.pressed('r'):
+            reset_game()
+        return
+    # Direction control
+    # We need process key presses every frame. Use if Keyboard.pressed...
+    # Prevent reversal based on current_direction
+    if Keyboard.pressed('w') or Keyboard.pressed('up'):
+        if current_direction.y <= 0:  # not moving up? Wait if current_direction (0,-1) down, pressing up allowed. If current_direction y=0 left/right, pressing up allowed? Hmm if moving left and press up, direction changes to up. That's allowed. Condition current_direction.y <= 0 means if current direction is down or horizontal? Actually if current_direction=(1,0), y=0, condition <=0 true, so set up. Fine. But if current_direction=(0,1) already up, no change. 
+            current_direction = Vec2(0,1)
+    elif Keyboard.pressed('s') or Keyboard.pressed('down'):
+        if current_direction.y >= 0:
+            current_direction = Vec2(0,-1)
+    elif Keyboard.pressed('a') or Keyboard.pressed('left'):
+        if current_direction.x >= 0:
+            current_direction = Vec2(-1,0)
+    elif Keyboard.pressed('d') or Keyboard.pressed('right'):
+        if current_direction.x <= 0:
+            current_direction = Vec2(1,0)
+```
+Need be careful with simultaneous key press and reversing. Suppose current direction up and user presses down; second condition sees current_direction.y >=0 true, sets down. That's okay. Suppose current direction left and user presses up; allowed. Good.
+
+Then movement timing:
+```
+    dt = time.delta_time
+    # Gradually increase speed based on score
+    speed_factor = 1.0 + min(score, 200) * 0.015
+    step_delay = max(0.08, BASE_STEP / speed_factor)
+    game_time += dt
+    if game_time >= step_delay:
+        move_snake()
+        game_time -= step_delay
+```
+But `step_delay` variable global in update. Need if game_time accumulates and step_delay changes, okay. However if score changes, step_delay recalculated each frame. Fine.
+Potential issue: `time.delta_time` may be zero? fine.
+Maybe use `if game_time >= step_delay` and step_delay changes; good.
+
+At end update score display already in move_snake. On initial reset score display set. If score unchanged, no need.
+
+Need initial game setup before run. At bottom:
+```
+reset_game()
+camera.position.set(0, 45, 45)
+camera.rotation = Euler(0.7, 0, 0)  # looking down at angle? 
+app.run()
+```
+But `reset_game` defined before camera maybe. Need include after definitions.
+
+Potential issue: `scene.remove(mesh)` in reset_game while iterating over `snake_segments`. In Python, modifying list while iterating can skip; we just iterate over list and remove. It's okay but if list mutated? No modification during loop. It removes from scene but not list. Fine.
+`scene.remove(food_entity)` if not None.
+Need when resetting, board stays. Score display stays. game_over display visible false.
+Need maybe hide game_over_display initially.
+
+Need ensure `food_entity` initially None. In spawn_food set. On reset remove old food entity. On initial call, `food_entity=None`. Fine.
+Need define all functions before initial reset? We can call `reset_game()` after definitions. But `reset_game` references `spawn_food` which defined. Fine.
+
+Let's think about coordinate and camera. Board center: `GRID_SIZE/2 - CELL_SIZE/2` = 9.5. Cell positions x=0..19. Board size=20. Good.
+
+Potential issue: Ursina's `Text` with max_size and color. Syntax: `Text("...", position=..., scale=..., max_size=..., color=...)`. Good.
+Potential issue: `Vec2` addition with Vec3? `snake[0]` is Vec3; current_direction is Vec2. Does `Vec3 + Vec2` work? In Ursina, Vec3 and Vec2 can be added? Likely yes? To be safe, use current_direction as Vec3 or convert. Define current_direction = Vec3(0,1,0). Directions as Vec3. Then all coordinates consistent. Let's use `Vec3` for current_direction and movement. `snake[0] + current_direction` works. Define current_direction = Vec3(0,1,0). Update directions to Vec3. Good.
+
+`current_direction.y <= 0` etc. Use z=0.
+
+Need maybe prevent moving backwards relative to current direction. Using conditions based on components. Good.
+
+Potential issue: if snake hits itself after movement, we check `snake_positions` set before updating. If new head equals any existing segment including tail, collision. Good. If eating, snake grows and new head is at food cell which by definition free, so not self. Good.
+When not eating, we pop tail then insert head. If snake length 1, pop removes head then insert? Wait snake length can be 1? Initial length 5. If snake fills board? Not. But if length 1, pop then insert would keep length 1. Fine. If game over maybe. Good.
+Need update snake_segments positions after move. If game over, return before update. Fine.
+
+Need handle game over label visible. In `update`, if game_over True, check R. If game over display visible true. On reset set false. Good.
+
+Now consider score display position and visibility. `score_display` at (0,22,22) maybe outside board but visible. Could use screen-space? Not necessary. Maybe create score label above board. With camera looking down, should be visible. We can also set `score_display.position = (0, 12, 15)`. Hmm. Let's set score display at `(0, 15, 15)` and game_over display at `(0, 20, 15)`. Board extends x/y ±10, z 0. Camera at (0,45,45). Text likely visible. Fine.
+
+Need maybe add grid lines? Not required. Could add floor. Already board.
+
+Potential issue with random free cell selection performance: list comprehension over 400 cells fine. `random.choice`.
+Need ensure food spawns not on snake. snake_positions set includes z? We store (x,y). Good.
+Need food position z = Z.
+
+Let's produce final code only in ```python block. But before final, double-check all code syntax and logic. Let's write complete code:
+
+```
+from ursina import *
+import random
+
+GRID_SIZE = 20
+CELL_SIZE = 1.0
+Z = 0.5
+BASE_STEP = 0.30
+
+app = Ursina()
+
+# Board
+board = Box(pos=(GRID_SIZE/2 - CELL_SIZE/2, GRID_SIZE/2 - CELL_SIZE/2, 0),
+           size=(GRID_SIZE*CELL_SIZE, GRID_SIZE*CELL_SIZE, CELL_SIZE*2),
+           color=color.azure)
+scene.add(board)
+
+# UI
+score_display = Text("Score: 0", position=(0, 15, 15), scale=2.0, max_size=120, color=color.yellow)
+game_over_display = Text("Game Over — Press R to Restart", position=(0, 22, 15), scale=2.0, max_size=120, color=color.red, visible=False)
+scene.add(score_display)
+scene.add(game_over_display)
+
+# Global state
+snake = []
+snake_segments = []
+snake_positions = set()
+food_pos = Vec3(0, 0, Z)
+food_entity = None
+score = 0
+game_over = False
+current_direction = Vec3(0, 1, 0)
+game_time = 0.0
+step_delay = BASE_STEP
+
+def spawn_food():
+    global food_pos, food_entity
+    free_cells = [(x, y) for x in range(GRID_SIZE) for y in range(GRID_SIZE) if (x, y) not in snake_positions]
+    if not free_cells:
+        food_entity = None
+        return
+    x, y = random.choice(free_cells)
+    food_pos = Vec3(x, y, Z)
+    food_entity = Box(pos=food_pos, size=CELL_SIZE*0.8, color=color.red, emissive=color.red * 0.2)
+    scene.add(food_entity)
+
+def reset_game():
+    global snake, snake_segments, snake_positions, food_pos, food_entity, score, game_over, current_direction, game_time, step_delay
+    # Cleanup previous snake and food
+    for mesh in snake_segments:
+        scene.remove(mesh)
+    if food_entity is not None:
+        scene.remove(food_entity)
+        food_entity = None
+
+    # Start new snake
+    snake = [
+        Vec3(10, 10, Z), Vec3(9, 10, Z), Vec3(8, 10, Z),
+        Vec3(7, 10, Z), Vec3(6, 10, Z)
+    ]
+    snake_positions = {(p.x, p.y) for p in snake}
+    current_direction = Vec3(0, 1, 0)
+    game_over = False
+    score = 0
+    game_time = 0.0
+    step_delay = BASE_STEP
+
+    # Create snake segments and food
+    for idx, pos in enumerate(snake):
+        t = idx / max(len(snake) - 1, 1)
+        c = color.rgb(0.95 - t * 0.25, 0.55 + t * 0.15, 0.25 + t * 0.1)
+        mesh = Box(pos=pos, size=CELL_SIZE * 0.8, color=c)
+        scene.add(mesh)
+        snake_segments.append(mesh)
+
+    spawn_food()
+    score_display.text = f"Score: {score}"
+    game_over_display.visible = False
+
+def move_snake():
+    global game_over, snake, snake_positions, score, food_pos, snake_segments
+    new_head = snake[0] + current_direction
+
+    # Wall collision
+    if new_head.x < 0 or new_head.x >= GRID_SIZE or new_head.y < 0 or new_head.y >= GRID_SIZE:
+        game_over = True
+        game_over_display.visible = True
+        return
+
+    # Self collision
+    if (new_head.x, new_head.y) in snake_positions:
+        game_over = True
+        game_over_display.visible = True
+        return
+
+    old_tail = snake[-1]
+
+    if food_pos == new_head:
+        score += 1
+        snake.insert(0, new_head)
+        # Add new head segment
+        t = len(snake) - 1
+        c = color.rgb(0.95 - t * 0.15, 0.55 + t * 0.15, 0.25 + t * 0.1)
+        new_segment = Box(pos=new_head, size=CELL_SIZE * 0.8, color=c)
+        scene.add(new_segment)
+        snake_segments.insert(0, new_segment)
+        snake_positions.add((new_head.x, new_head.y))
+        spawn_food()
+    else:
+        snake.pop()
+        snake_positions.remove((old_tail.x, old_tail.y))
+        snake.insert(0, new_head)
+        snake_positions.add((new_head.x, new_head.y))
+
+    # Update rendered segment positions
+    for seg, pos in zip(snake_segments, snake):
+        seg.position = pos
+    score_display.text = f"Score: {score}"
+
+def update():
+    global game_over, current_direction, game_time, step_delay
+
+    if game_over:
+        if Keyboard.pressed('r'):
+            reset_game()
+        return
+
+    # Steering: Arrow keys and WASD
+    if Keyboard.pressed('w') or Keyboard.pressed('up'):
+        if current_direction.y <= 0:  # allow turn upward unless already moving up
+            current_direction = Vec3(0, 1, 0)
+    elif Keyboard.pressed('s') or Keyboard.pressed('down'):
+        if current_direction.y >= 0:  # allow turn downward unless already moving down
+            current_direction = Vec3(0, -1, 0)
+    elif Keyboard.pressed('a') or Keyboard.pressed('left'):
+        if current_direction.x >= 0:  # allow turn left unless already moving left
+            current_direction = Vec3(-1, 0, 0)
+    elif Keyboard.pressed('d') or Keyboard.pressed('right'):
+        if current_direction.x <= 0:  # allow turn right unless already moving right
+            current_direction = Vec3(1, 0, 0)
+
+    # Gradually increase speed based on score
+    speed_factor = 1.0 + min(score, 300) * 0.015
+    step_delay = max(0.08, BASE_STEP / speed_factor)
+
+    game_time += time.delta_time
+    if game_time >= step_delay:
+        move_snake()
+        game_time -= step_delay
+
+reset_game()
+
+# Camera looking down at an angle
+camera.position.set(0, 45, 45)
+camera.rotation = Euler(0.7, 0, 0)
+
+app.run()
+```
+
+Check some details:
+- In `reset_game`, we call `scene.remove(mesh)` for `snake_segments`; but if we later update game over display. Good.
+- `food_pos` global maybe not used in spawn? used.
+- `game_time` updated even if no movement? yes.
+- `step_delay` recalculated each frame. If score increases, speed increases. But if game_over false and `game_time` accumulates large dt maybe. Fine.
+- When food spawned, `food_entity` is a Box, and `food_pos` set. After eating, `spawn_food` creates new entity. The old food entity is replaced, not removed explicitly in move_snake. Wait in eat branch: we call spawn_food() which creates a new food entity but does not remove old food entity. This leads to multiple food cubes in scene. Need remove old food entity before spawning. Add in spawn_food maybe remove old? Since `food_entity` global. In spawn_food, before creating new, remove old? We should do:
+```
+if food_entity is not None:
+    scene.remove(food_entity)
+food_entity = None
+...
+```
+Or in eat branch after scoring, call spawn_food and remove old. Better implement in `spawn_food`: if old exists, remove it. But careful during initial call food_entity None. Let's modify:
+```
+def spawn_food():
+    global food_pos, food_entity
+    if food_entity is not None:
+        scene.remove(food_entity)
+        food_entity = None
+    free_cells = ...
+    ...
+```
+This removes old food when new spawned. Good. Need update code accordingly.
+- In reset_game, we remove food then call spawn_food; spawn_food sees food_entity None. Fine.
+- When snake grows, `snake_segments.insert(0, new_segment)`; but if `snake` list already had old segments. Alignment: snake head at index 0, segments list index 0. Insert at 0 both. Good.
+- In non-eating branch, we remove old tail from positions before pop. We do `snake.pop(); snake_positions.remove(old_tail); snake.insert(0,new_head); add new head`. Good. `snake_segments` positions updated later. The tail mesh remains at old tail position but its segment list entry now corresponds to shifted body; position updated to new snake positions, effectively tail moves forward. Fine.
+- Initial snake positions: all z=Z. Food spawn uses `snake_positions`. Good.
+- Game over display visible; if R pressed, reset. If game over label remains visible false after reset. Good.
+- The score display is always visible. Good.
+- Camera rotation: `Euler(0.7,0,0)` sets pitch? In Ursina, Euler(pitch, yaw, roll). Looking down at angle. Fine.
+- Board and text may not be centered relative to camera? fine.
+- Potential issue: `Vec3(0, 1, 0)` and movement. Starting snake at y=10, moving up (+y) will move toward top edge. Fine.
+- Potential issue with `Keyboard.pressed('w')` in update: It checks keys held. If multiple keys pressed, only first matching due elif. If user presses w and a simultaneously, it picks w. Fine.
+- Potential issue with "steer" while moving: current_direction updates immediately; next step uses new direction. Good.
+- "snake moves step by step on a 20x20 grid board" yes one cell per step.
+- "Food cube spawns at random free cell" yes.
+- "speed increases gradually" yes via speed_factor.
+- "game over when hits wall or itself" yes.
+- "R to restart" yes.
+- "score shown on screen" yes.
+- "single file using Ursina" yes.
+- "Output only Python code in one ```python block, no explanation." Need final only code block.
+
+Let's consider if there are any hidden pitfalls with Ursina imports. `from ursina import *` includes `Vec3`, `Vec2`? We use Vec3 only. `color` exists. `Box`, `Text`, `Scene`, etc. `time` from ursina? `time.delta_time` available via import. `random` imported. `math` not needed. `Euler` available via import *. Good.
+Could use `scene.remove` for meshes. In Ursina, `scene.remove` may expect a list? It supports single entity. Good.
+Potential issue with `Text` `color=color.yellow` maybe color object. Good.
+Potential issue with `max_size` param for Text: In Ursina Text has `max_size`? I think yes? Let's verify. Ursina Text signature: `Text(text='', position=(-100, 0, -100), scale=1, max_size=100, ...` maybe. Actually in Ursina, `Text` properties include `text`, `position`, `scale`, `max_size`, `color`, `opacity`, `order`, etc. Should work. If not, could omit max_size to be safe. To maximize compatibility, remove `max_size` maybe. But it's standard. We can keep. However if API uses `max_size` it's okay. To avoid potential errors, maybe use simpler Text without optional advanced params. But requirement just score shown. Simpler:
+```
+score_display = Text("Score: 0", position=(0,15,15), scale=2, color=color.yellow)
+game_over_display = Text("Game Over — Press R to Restart", position=(0,22,15), scale=2, color=color.red, visible=False)
+```
+Does `visible` param exist? Text has `visible` property. Yes. Use scale. Remove max_size to reduce risk. But no need. Let's consider if `Text` constructor supports `visible` in older versions? likely. Could just set `game_over_display.visible = False` after creation. But if Text doesn't have visible param? It does. Keep.
+Maybe use `Text` with `order` not needed.
+Potential issue: `scene.remove(mesh)` while iterating; okay.
+Potential issue: In `move_snake`, when eating and spawning new food, `spawn_food` removes old food. We need ensure `spawn_food` defined before `move_snake`; yes.
+Potential issue: `snake_positions` contains z? We store only x,y. `new_head` Vec3; check `(new_head.x, new_head.y) in snake_positions`. Good.
+Potential issue: When game over due self, we set game_over True but do not update snake. Fine.
+Potential issue: The snake segment color gradient uses `idx / max(len(snake)-1,1)`. If snake length changes, new segments use t based on len. Fine.
+Potential issue: Score speed increases with min(score,300)*0.015, at score 300 factor=1.45, interval=0.207. Gradual. Good.
+Potential issue: `game_time` after move subtracts step_delay; if step_delay recalculated in same frame, okay.
+Potential issue: `step_delay` global variable not updated if game_over. Fine.
+Potential issue: `reset_game` called before camera; camera settings after. Fine.
+Potential issue: `app = Ursina()` before creating board? yes.
+Potential issue: The board is a large box; cell cubes at z=0.5, board height 2 centered at z=0, top at z=1, cells bottom at z=0.1? Actually cell cube size 0.8 centered at z=0.5 => bottom at 0.1, inside board. Fine.
+Potential issue: Food cube size 0.8. Good.
+Potential issue: The camera at (0,45,45) looking at origin? Default camera looks along -z? With rotation Euler(0.7,0,0), it looks down. Good.
+Potential issue: We didn't set `camera.look_at` target. Default camera looks at (0,0,0). Fine.
+Potential issue: The board center is (9.5,9.5). Camera centered at origin may see board? Board spans x,y ±10, center near (9.5,9.5), camera at origin? The board is shifted to positive x/y. Camera at (0,45,45) sees it. Fine. Could center board at origin to be more aesthetic, but not required. But score display at origin. Could shift coordinates? Not needed. Maybe better set board pos=(0,0,0) and cells coordinates relative to origin? But current okay.
+Potential issue: initial snake at (10,10) near center. Good.
+Potential issue: If snake grows to entire board, free_cells empty, spawn_food sets food_entity None. Then no more eating; game over eventually? Not specified. But if board full, snake occupies all cells and next move will self collide/wall. Fine.
+Potential issue: On eating, we add new head segment but `snake_positions` already includes old head etc. We add new head. No need to remove anything. Good.
+Potential issue: When not eating, we remove old tail from snake_positions then add new head. If snake length 1? initial 5; but if somehow length 1, pop removes head then insert new head; old_tail is same as head, remove then add new head; positions correct. But snake segments list length? one segment; position updated. Fine.
+Potential issue: `current_direction` reversal logic: Suppose current_direction=(0,1) (up). Press down: `current_direction.y >=0` true => set down. Press up again: current_direction.y <=0 true => set up. Good. Suppose current_direction=(1,0) right. Press left: condition current_direction.x >=0 true => set left. Press right: current_direction.x <=0 true => set right. Good. No reversal.
+Potential issue: If holding both up and left, only up handled due elif. Fine.
+Potential issue: If the snake is very long and segment list grows, updating positions each step loops over up to 400, fine.
+Potential issue: `scene.remove(mesh)` on reset while there might be old food entity not in snake_segments. handled.
+Potential issue: We didn't remove board, score display. Good.
+Potential issue: `food_pos` initially Vec3(0,0,Z). reset spawn. fine.
+Potential issue: The code uses em dash `—` in text. UTF-8 fine.
+Potential issue: The output must be only code block. So final should be a single ```python block with code. No preamble. Good.
+
+Let's finalize with updated spawn_food removal. Need include all code. Use exact syntax.
+
+Let's produce final.

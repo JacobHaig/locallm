@@ -14,6 +14,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | ornith:long@ornith | on | 113 | 112 | 6/6 | yes (0 KiB/token) |
 | minicpm:long@minicpm | off | 420 | 388 | 6/6 | yes (0 KiB/token) |
 | minicpm:long@minicpm | on | 294 | 288 | 6/6 | yes (0 KiB/token) |
+| nanbeige:long@nanbeige | off | 110 | 107 | 6/6 | yes (0 KiB/token) |
+| nanbeige:long@nanbeige | on | 105 | 104 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -24,11 +26,13 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | inkling-gguf3x:long@inkling-half | off | 30 | 39 | 43 | 52 | 46 | 5712 (-) | 125s | 2/2 | 17 / 78 |
 | inkling-gguf3x:long@inkling-half | on | 29 | 40 | 37 | 41 | 43 | 10102 (-) | 238s | 2/2 | 17 / 79 |
 | bonsai:long@bonsai | off | 153 | 221 | 255 | 276 | 238 | 1893 (-) | 8s | 2/2 | 89 / 276 |
-| bonsai:long@bonsai | on | 140 | 165 | 179 | 161 | 183 | 23087 (-) | 129s | 2/2 | 91 / 299 |
+| bonsai:long@bonsai | on | 140 | 165 | 179 | 161 | 183 | 23087 (-) | 129s | 1/2 | 91 / 299 |
 | ornith:long@ornith | off | 113 | 113 | 115 | 115 | 115 | 1790 (-) | 16s | 2/2 | 93 / 276 |
 | ornith:long@ornith | on | 115 | 115 | 115 | 115 | 112 | 15350 (-) | 137s | 2/2 | 94 / 287 |
 | minicpm:long@minicpm | off | 201 | 418 | 439 | 678 | 421 | 2512 (-) | 6s | 1/2 | 81 / 219 |
 | minicpm:long@minicpm | on | 192 | 244 | 372 | 278 | 369 | 12053 (-) | 33s | 2/2 | 85 / 245 |
+| nanbeige:long@nanbeige | off | 122 | 121 | 120 | 115 | 118 | 2082 (-) | 18s | 1/2 | 93 / 272 |
+| nanbeige:long@nanbeige | on | 123 | 123 | 122 | 117 | 93 | 18379 (-) | 198s | 2/2 | 96 / 309 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -46,6 +50,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | ornith:long@ornith | on | 23,387 | 6,150 | 102 | 101 | 101 | 3.8s | 214s | 21567 (-) | 1/2 |
 | minicpm:long@minicpm | off | 24,022 | 7,173 | 363 | 235 | 235 | 3.3s | 10s | 2304 (-) | 1/2 |
 | minicpm:long@minicpm | on | 24,019 | 7,173 | 310 | 286 | 286 | 3.3s | 44s | 12622 (-) | 2/2 |
+| nanbeige:long@nanbeige | off | 27,755 | 3,366 | 61 | 52 | 52 | 8.2s | 53s | 2737 (-) | 0/2 |
+| nanbeige:long@nanbeige | on | 27,751 | 3,351 | 54 | 53 | 53 | 8.3s | 328s | 17276 (-) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -61,3 +67,5 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | ornith:long@ornith | 123,687 | 4,520 | 4,527 | 27.4s |
 | minicpm:long@minicpm | 25,875 | 6,985 | 7,064 | 3.7s |
 | minicpm:long@minicpm | 97,395 | 3,695 | 3,706 | 26.4s |
+| nanbeige:long@nanbeige | 32,983 | 3,051 | 3,062 | 10.8s |
+| nanbeige:long@nanbeige | 61,311 | 2,037 | 2,039 | 30.1s |

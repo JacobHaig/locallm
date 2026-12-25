@@ -16,8 +16,8 @@ press Ctrl+C there to stop.
 
 ## Which engine
 
-An *engine* is the program that runs a model. The model itself is a file, in the format its engine reads. The presets all run
-**Basalt**, the fastest here by far. The other engines are for tests: on this PC Strata, RustingStrata and L0xRE read part of
+An *engine* is the program that runs a model. The model itself is a file, in the format its engine reads. The Qwen4 presets and `muse` run
+**Basalt**, the fastest here by far; the other small models run on llama.cpp. The rest are for tests: on this PC Strata, RustingStrata and L0xRE read part of
 Qwen4 from the SSD while they write, and Betelgeuse and FLYX make Windows page. llama.cpp can keep off the SSD with 21.5 GiB of
 RAM available, at about a fifth of Basalt's writing speed.
 
@@ -49,7 +49,11 @@ Only one server runs at a time, always at port 8090.
 |---|---|---|---:|---:|
 | **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~18.2 GiB; 19.5, 21.5 or 23 for faster long prompts |
 | `long` | the same with a 360K window, for prompts of 256K to 350K tokens; it misses more details the longer they are | **never** | 368,640 | ~20 GiB |
-| `muse` | Basalt on Muse Glimmer 1.5 STQ 2.5: half of `daily`'s memory in all, but 14 GiB of it must be free on the card; under half its writing speed; ahead of Qwen4 on the public leaderboards | **never** | 135,168 | ~7.5 GiB |
+| **`muse`** | Muse Glimmer 1.5: the one to try when the PC has other work. 14.0 GiB of the card must be free; about half of `daily`'s writing speed; ahead of Qwen4 on the public leaderboards | **never** | 135,168 | ~7.5 GiB |
+| `minicpm` | MiniCPM5 15B: the fastest small one, low on the leaderboards; 13.2 GiB of the card | **never** | 131,072 | ~5 GiB |
+| `bonsai` | Ternary Bonsai 2.5 27B: use it with reasoning off, with it on it thinks past any limit; 14.5 GiB of the card | **never** | 131,072 | ~5 GiB |
+| `inkling` | Inkling 2 Mini: it always thinks a little; 14.5 GiB of the card | **never** | 65,536 | ~5 GiB |
+| `ornith` | Ornith 1.5 9B: leaves the most of the card free (needs 10.0 GiB); use it with reasoning off | **never** | 131,072 | ~5 GiB |
 | `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
 | `million-ssd` | the same pack with image input, for prompts past 350K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
 

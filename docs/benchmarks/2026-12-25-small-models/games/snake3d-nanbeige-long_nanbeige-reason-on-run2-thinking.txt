@@ -1,0 +1,919 @@
+We need answer only Python code in one ```python block, no explanation. Need write complete playable 3D Snake game using Ursina engine single file. Need satisfy requirements. Need be careful with code correctness. Need likely output only code block.
+
+We need craft a Python script using Ursina. Single file. Features:
+- 3D Snake game
+- moves step by step on 20x20 grid board
+- camera looking down at angle
+- arrow keys and WASD steer
+- food cube spawns random free cell
+- snake grows when eats
+- game over when hits wall or itself, R restart
+- score shown on screen
+- speed increases gradually
+- one block python code only, no explanation.
+
+Need think implementation. Use Ursina. Need ensure complete executable. Potential pitfalls: Ursina imports, rendering, entities. Grid board. Snake represented by list of segments (or positions), direction. Food entity random free cell. Movement step-by-step. Speed increases gradually. Need display score on screen. Need game over handling. Need restart with R.
+
+Need produce one code block. Should we include comments? Allowed. Output only code. No extra. Let's design.
+
+We can use Ursina Engine. Need know API. Ursina game setup:
+from ursina import *
+
+class SnakeGame:
+    def __init__(self):
+        self.snake = [(0,0)]? But board 20x20 centered. Could define grid x,y ranges. Since 3D, board plane at y=0 maybe z? Let board dimensions 20x20, center around origin. Use coordinates from -9.5 to +9.5? But grid cell step. Better define grid positions with indices 0..19 and convert to 3D entities. Or use x = (i - 9.5)*cell_size, y = (j - 9.5)*cell_size. Since 20x20 cells: x indices 0..19, mapping center at 0: offset = (i - 9)*cell. Similar y. Board maybe at y = 0 plane. Camera looking down.
+
+Need snake move step by step. Direction steering. We can implement logic in update loop. But with Ursina update called each frame. Need control keys, process movement per "step" at increasing speed. "moves step by step" could use fixed speed, but speed increases gradually. We can accumulate movement steps per frame based on elapsed time or just use step timer. Need speed gradually increases. Could have self.step_speed multiplier. Simpler: snake moves one cell every N update? We need robust. Maybe use self.speed = 0.35 (frames per second?) Then update snake position based on speed and movement step. We can use timer and move step when accumulator >= threshold; as speed increases, threshold decreases -> movement faster. But "step by step" visible. Let's implement movement with step accumulator and speed.
+
+Alternatively, use Ursina's update called every frame with dt. We can set self.move_delay decreasing as score increases, and move snake one cell when enough time. Food grows etc. But speed increases gradually. Need maybe "speed" variable. We'll implement self.speed = 0.05? Hmm.
+
+Let's define constants:
+GRID_SIZE=20
+CELL_SIZE=1.0
+BOARD_OFFSET = (GRID_SIZE-1)/2? center.
+
+Coordinate mapping:
+def cell_to_pos(col,row):
+    return Vec3((col - (GRID_SIZE-1)/2)*CELL_SIZE, (row - (GRID_SIZE-1)/2)*CELL_SIZE, 0)
+Could also use 20 cells from -9.5 to 9.5. If size 20, offsets (i - 9)*0.5? Wait cell_size? Let's set cell = 0.5 and board from -9.5 to 9.5. But simpler cell size = 1.0 with indices 0..19 mapped x = (i - 9)*CELL_SIZE => range -9..10, okay. Food at random free cell within board. Snake segments as Mesh or Box entities. We need snake grow; when eats, create new segment. Need manage segments. Could use a list of Vec3 and render each segment as box. Each frame maybe. We can add entities and remove outdated? Better maintain snake list of positions, update head. Render each segment. When grow, append new body position; when shrink none. On move, head = new pos; if not eat, remove tail. Food random free cell (not in snake cells). Need avoid spawning food inside snake. Could regenerate until free. Since snake occupies cells. Compute free cells list or check collisions each spawn.
+
+Movement step logic:
+- direction: Vec3(1,0,0), default right maybe.
+- input:
+  left/up/down/right arrows and w/a/s/d keys update direction if not opposite current. Need handle turning quickly: Ursina update gets keys. We can set self.direction based on key presses. Need prevent reversing. Also allow continuous movement? We move step every certain update based on self.speed.
+- "steer" each frame; direction vector.
+- On each move step, new head position = current head + direction * cell_size.
+- Check wall collision: if out of 0..19.
+- Check self collision: if new head equals any snake body segment excluding tail? Important when moving, if it hits tail maybe if tail moves away simultaneously. Standard snake: when eating, tail remains due growth; otherwise tail removed before collision check? We need implement carefully. Simpler: if new head in snake list then game over. This can cause self-collision at tail in edge cases. But acceptable. But to be robust, use collision with all snake segments. Since snake moves step by step, if moving into tail, tail will move away; but collision check before movement can be problematic. We can check against snake list excluding last if not eating. Could implement. Let's implement correct enough:
+   On update movement:
+     determine new_head = head + direction*CELL
+     check wall and self:
+       if new_head coordinate outside board or new_head in snake list (excluding perhaps tail if not eating)
+     Then if collision => game over.
+     Move snake: new_head added to front. If food at new_head, grow -> do not remove tail. else remove tail. Append? Need render.
+   If grow, score increases, speed increases gradually. Food respawn.
+- However, collision detection uses current positions before shift. If new head goes to tail and tail will move, we shouldn't count. If we remove tail after movement? Let's define self-collision check uses snake list. If moving normally and new head == tail, it would be allowed if tail moves away. So check `if new_head in snake[:-1]` for normal move; if eating, tail stays and `new_head in snake` (including tail) maybe. But complexity. We can simpler check current snake cells; accepted.
+
+Need display score on screen. Use `HTMLLabel` or `Text`? Ursina supports HTMLLabel and Text. We can use `HTMLStyle` maybe. Requirement score shown on screen. Use UI:
+self.score_label = HTMLLabel("Score: 0", position=(0, 2.5, 0), scale=..., ...)
+Or use `Text("Score: 0", position=(0, 2.5, 0))`. HTMLLabel likely better. Need include style. In Ursina, HTMLLabel exists? Yes from ursina import * includes HTMLLabel? It has HTMLLabel? I think yes in recent versions. Use HTMLLabel with CSS. Could also use `Text`. Let's use HTMLLabel to ensure readable. Need define label update.
+
+Game over display: maybe set `game_over` bool; when triggered, show "GAME OVER" and perhaps freeze. R restarts. Requirement R restart. Need implement. On game over, maybe display overlay. We can create label for game over or update score. Could use same label and text. Maybe add `self.game_over_label = HTMLLabel("Game Over", ...)`. Simpler: use one UI label for score; upon game over update text to "Game Over - Score: X". Then R restart resets. Could also set camera? Not necessary.
+
+Camera looking down at angle: set initial camera at e.g. `Camera(position=(0, 30, 20), fov=70, target=(0,0,0))`. This is angled downward. Good.
+
+Food cube: create `Cube` entity with position at food_pos, color etc. Random free cell. Need spawn. On reset initial food. The food cube can be a `Cube` entity with scale. Add.
+
+Snake visual: use `Box` entities for segments. For each segment position. Since snake list of Vec3 or grid coords? We can store positions as Vec3 and maybe also grid indices? For food random free cell and collision with cells, better store snake as list of Vec3 positions. But random free cell needs occupied cells; can compare positions or convert. Since cells are on grid, positions unique. Could maintain `snake_positions` list and a `occupied` set maybe. For food spawn, choose random cell, convert to Vec3, check if not in snake positions. We need know grid indices for food; not necessary but could. We'll define `get_free_cell()` returns cell coordinate.
+
+Implementation structure:
+
+```python
+from ursina import *
+import random, math, time
+
+GRID_SIZE = 20
+CELL_SIZE = 1.0
+BOARD_CENTER = (GRID_SIZE - 1) / 2
+
+def init_snake_entities():
+    for pos in self.snake:
+        entity(
+            Position=pos,
+            Scale=(CELL_SIZE, CELL_SIZE, CELL_SIZE),
+            Mesh=Box(geometry=BoxGeometry(), color=color.green),
+            render_trigger=True,
+            name=f"snake_{len(...)}"? 
+        )
+```
+But creating entities every move could be heavy. We can initialize snake list with one segment at head, then for each step maybe update/add/remove entities. Need manage.
+
+Simpler: maintain snake positions list and render all segments each frame? Creating entities each frame might leak. Better use a function to create snake segments and manage. Since max snake length grows, we can have list of Box entities. When moving, shift. Approach:
+- `self.snake`: list of Vec3 positions (head first? maybe).
+- `self.snake_entities`: list of Box entities corresponding to each segment, in same order.
+- Initialization: create one Box at initial pos, append to list.
+- Movement:
+   compute new_head. Check.
+   To move:
+      self.snake.insert(0, new_head)
+      # remove tail if not eating
+      if not eating:
+          tail_pos = self.snake.pop()
+          remove tail entity if exists
+      else: do not remove tail
+      add new head entity if not exists (or replace?).
+Need careful when we insert and remove. Alternative maintain list of positions and add entity for head; remove tail entity; for new head entity.
+
+Could avoid managing entities manually each step by rendering snake as one group? Ursina doesn't support dynamic list easily except create/remove. Let's implement robust update:
+- `self.snake` list of positions in order head to tail.
+- `self.snake_entities` list of Box entities in same order.
+Initial: `self.snake = [Vec3(start_x, start_y, 0)]`, `self.snake_entities = [create_snake_segment(start)]`.
+Move step:
+  new_head = self.head + direction * CELL_SIZE.
+  Determine eat: `eating = new_head == food_pos`.
+  Check collision:
+    wall: compute col/row from pos? Since positions are continuous. Could check x/y ranges using `(new_head.x + BOARD_CENTER) % CELL_SIZE`? Better store grid coords separately? Let's use positions and range [-9.5, 9.5]? Or use integer cell coordinates for logic.
+Maybe represent snake as list of (x_cell, y_cell) and positions separately for rendering. But for collisions with food etc. Let's define mapping. Let's use grid coordinates 0..19 and position conversion. This simplifies wall and food free.
+
+Define `self.snake` as list of `Vec3` positions; `self.snake_cells` maybe as list of `(col,row)`. Need rendering. But we can also compute col/row from position: col = round((pos.x + BOARD_OFFSET)/CELL_SIZE)? Let's set mapping x = (col - center)*CELL_SIZE, y = (row - center)*CELL_SIZE. With center=9.5, col range 0..19 => x -9.5..9.5. Cell size 1. Use round. Wall check: compute integer col, row = int(round((pos.x + CENTER)/CELL_SIZE)), etc. But floating errors. Better store cells in `self.snake_cells` list of [col,row] and positions.
+
+Let's design data model:
+- Board coordinates use integers `col`, `row` from 0..19.
+- `cell_pos(col, row)` returns Vec3((col - CENTER)*CELL_SIZE, (row - CENTER)*CELL_SIZE, 0)
+- `self.snake`: list of `Vec3` positions in order from head to tail.
+- `self.snake_cells`: list of `(col,row)` same order? Could derive from positions but store to check.
+Actually for rendering and movement, use cells. Let's store `self.snake` list of Vec3 and `self.snake_cells` list of tuples, kept in sync. Or use `self.snake` as list of tuples `(col,row)` and create positions. For rendering, iterate and map. For movement, new head `(new_col,new_row)`. Collision checks with snake_cells. Food pos uses cell coordinate and rendered cube. This is clean.
+
+Let's choose:
+`self.snake = [(CENTER, CENTER)]` representing cells (col,row) with head at center maybe (9,9). `self.snake_entities` list of Box entities rendered from `cell_pos`.
+- On move: compute new head. Use direction vector (dx,dy) in cells. Need map direction to integer step. `direction = Vec3(1,0,0)` etc. For movement in cells: `new_col = head_col + int(round(direction.x))`, etc. Since directions only axis aligned. Use `direction_vec = Vec3(self.dir_x, self.dir_y)`.
+- Rendering: For each `(col,row)` in snake, create Box entity at cell_pos. On each update after moving, update entities positions? Could instead rebuild snake entities each move. Rebuilding entire snake entity list each step may be okay max length limited? Could be large but fine. But for performance, update each entity. Simpler code: At initialization, create all current snake cells as entities. On movement, when head moves, remove/insert entity positions? Since order changes. Could just rebuild entire snake rendering each movement step: clear old entities? Need maintain entities for new length. Could call `update_snake_visual()`.
+Alternative: In `update()`, for each frame if moving, we perform step once and then rebuild visual list:
+   - remove old snake entities not needed? Could clear all `self.snake_entities`.
+   - for each cell in `self.snake`, create Box entity at cell_pos.
+This creates many entities at each step and may be costly but board 20x20, snake could grow up to 360, not huge. But each move rebuild all. Could be acceptable for demonstration. Yet repeated entity creation may accumulate memory? In Ursina, remove entities via `.remove()`? We can use `self.scene.remove(entity)` maybe. But easier: maintain one entity per snake segment and update positions. Let's implement manual updates to be more efficient and robust.
+
+Manual update:
+- Initialize `self.snake` list of cell coords (head first), `self.snake_entities` list of Box entities in same order.
+- `head = self.snake[0]`
+- For each step:
+   new_head = compute.
+   Determine `eating = new_head == self.food` (if food exists).
+   Collision checks.
+   If collision: game over.
+   Else:
+      # Move:
+      # Remove tail entity if not eating
+      if not eating:
+          tail_cell = self.snake.pop()
+          remove tail entity
+      # Add new head entity? Could update head entity to new position, then shift others? If we keep same entity list order, we can simply update entities in place by mapping each segment cell.
+      # New list has new head at index 0 and old head at index 1... If no eating and tail removed, positions shift. We can update each entity's position according to new snake list.
+      # Easiest: update all snake entities positions each step from self.snake; add new entity if grow; remove old tail entity.
+      self.snake.insert(0,new_head)
+      if eating:
+          # no pop tail; growth: need add new entity at tail? Actually new snake length increases; append new tail entity at old tail position? Wait if head moves into food, snake grows. The new head occupies food cell; body does not shrink, so tail remains same. The new length increases by one. Existing entities correspond to old snake cells. After movement, new head is new cell; tail remains last. Number entities increases by 1. We should create new tail entity at last cell (same as existing tail) because growth extends length. But we already have entity at last cell. Since length list increases, we need add entity for new segment? Actually the new head occupies food and tail stays; total number of segments +1. Existing snake had N cells; after eating, new snake list length N+1: head new + old N cells. So we need one additional segment entity. Could append a new Box at the old tail position? But the old tail position is already occupied by old tail segment; adding another at same position duplicates if not removed. Wait old N cells represent positions. After eating, we have new head (food) plus all old cells including tail. So length N+1. The old N entities cover all old cells. Need one extra segment, but positions are exactly new head + old cells. Existing entities include old cells; the extra is new head. Since we moved head, we update old head entity to new head position and keep all old entities; then add one new entity at the last cell? Let's carefully manage.
+
+Maybe maintain snake as dynamic positions and entities list. A simpler method: On every step, clear and rebuild visual entities for current snake. This avoids position management complexity. Max snake length maybe grows, but for game okay. Code simpler and less error-prone. Since user asks complete playable; performance not extreme. We can rebuild each move step. We can remove old entities via `for e in self.snake_entities: e.remove()` and recreate. But Ursina scene entity removal API: `entity.remove()`? In Ursina, to remove entity, call `entity.remove()`. Or `self.scene.remove(e)`? Actually in Ursina, `entity.remove()` exists? I recall `entity.remove()` is used to remove a child? Let's recall. Ursina engine: You can remove an entity from scene by `entity.remove()`. Examples: `box = Entity(...); scene.remove(box)`. Hmm. Safer: use `self.scene.remove(e)` perhaps. Or we can use `e.hidden = True` and recreate? We need not remove old; could create new entities and set them, but old entities still render unless hidden. Use `e.hidden = True` for old list. But if we clear `self.snake_entities = []` and create new ones, old entities remain in scene but not referenced. They still render unless hidden. We can set `self.scene.clear()`? That removes all objects. Not good. Better remove old entities with `e.remove()`. Need verify. In Ursina, `Entity.remove()` method exists. I know examples use `entity.remove()` to delete from scene. For scene-level entities, `entity.remove()`. Let's assume. Or use `self.scene.remove(entity)`. Many docs: "To remove an entity from the scene, use `entity.remove()`." Good.
+
+We can also rebuild visual after each move:
+```
+for ent in self.snake_entities:
+    ent.remove()
+self.snake_entities = []
+for cell in self.snake:
+    self.snake_entities.append(Entity(
+      Position=cell_pos(*cell),
+      Scale=CELL_SIZE,
+      Mesh=BoxGeometry(),
+      Color=color.green,
+      render_trigger=True,
+      name='snake_segment'
+    ))
+```
+This may be okay. But creating many boxes each step could be slow but for 20x20 fine. However, `self.scene.remove` inside loop might be expensive. Fine.
+
+Alternatively, we can use one big box group? Not necessary.
+
+Need speed increases gradually. We can implement `self.speed` or `self.move_delay`. Let's define `self.speed = 0.008`? Ursina `update` gets `time`. We'll use elapsed time. We want snake moves step by step. Let `self.move_threshold = 0.08` initially; speed increases gradually with score. We can calculate movement step whenever accumulated time >= threshold. As score increases, threshold decreases. But requirement "speed increases gradually" could be observed. Simpler: use `self.speed` multiplier in update: each frame, direction moves by `self.speed * dt`. But if speed increases, movement steps per second. To ensure step-by-step not fractional, we can accumulate movement time.
+
+Implementation:
+- Initialize `self.move_acc = 0`, `self.base_move_interval = 0.12` seconds. As score increases, interval decreases: `self.move_interval -= self.min_interval * (score / 100)`? Need gradual. Could use `self.speed = 0.8 + 0.001 * score` etc. But if using dt, we can update snake positions continuously? Requirement says moves step by step on grid. Better discrete steps.
+Let's use accumulator:
+```
+self.step_timer = 0
+self.current_speed = 0.0
+...
+in update(time):
+    # steering based on keys:
+    steering...
+    # speed increase gradually based on score:
+    if not game_over and score > 0:
+        self.step_timer += time * self.speed
+        threshold = max(0.02, 0.18 - (score / 100) * 0.12)
+        while self.step_timer >= threshold:
+            self.move_step()
+            self.step_timer -= threshold  # or reset
+```
+This moves step every threshold seconds, with threshold decreasing with score, so speed increases. But if threshold decreases, loop. Initial threshold e.g. 0.15, max 0.03. Good.
+Need account for dt? In Ursina, `update(time)` receives time. `time` is seconds. Could use `time` argument. We'll use `def update(time):`.
+
+Input handling:
+In `update`, check `held` keys. Need handle arrow keys and WASD.
+```
+if game_over: return? But still need update UI maybe. If game over, maybe return early except score display? We'll allow input to restart? R restart should happen maybe in event or update. In update, check if `keys.r` and not game_over? Use `if keys.r: self.reset()`.
+```
+But `update` runs every frame; checking `keys.r` works when key held? It may trigger once per frame while pressed. Need reset when pressed. Use `if keys.r and self.game_over: self.reset()`. Or event `window.on_key_press("r", ...)`. But with `update`, can handle. Need restart. Could also have `self.game_over` flag and reset all. We need ensure `keys.r` works. In Ursina, `keys` object has `.r`? Yes `keys.r` returns bool if key held. For key press, use `window.on_key_press("r", lambda: self.reset())` more reliable. Let's use both? Simpler use `window.on_key_press("r", self.restart)`. But if restart resets and game_over false. Good.
+
+Steering:
+Directions mapping:
+- Arrow Left: (-1,0), Up: (0,-1), Down:(0,1), Right:(1,0) depending coordinate. Need board orientation. Our cell_pos uses col and row. Let's define x = col, y = row. Arrow keys mapping:
+   left/W -> (-1,0)
+   right/D -> (1,0)
+   up/S? Wait WASD: W/A/S/D. Usually up arrow = (0,-1), down=(0,1). But if y up? Our board center with row index. We can set up arrow -> row -1, down -> row +1. Doesn't matter.
+Need prevent reversing: if new direction opposite current, ignore. Also maybe only allow one axis.
+```
+new_dir = None
+if keys.left or keys.a: new_dir=( -1,0)
+if keys.right or keys.d: new_dir=( 1,0)
+if keys.up or keys.w: new_dir=(0,-1)
+if keys.down or keys.s: new_dir=(0,1)
+if new_dir and not new_dir == (-self.dir_x, -self.dir_y):
+    self.dir_x, self.dir_y = new_dir
+    self.direction = Vec3(self.dir_x, self.dir_y, 0)
+```
+Need handle multiple keys; order? Could process in fixed order. Since movement step occurs based on current direction, okay. But if pressing both left and up, direction ambiguous. We can pick last non-none. Fine.
+Maybe prevent turning if reverse relative to current direction; if current dir (1,0), pressing left should not reverse; we check. Also if pressing opposite in both? fine.
+
+Movement step function:
+```
+def move_step(self):
+    head = self.snake[0]  # (col,row)
+    new_head = (head[0] + self.dir_x, head[1] + self.dir_y)
+    # wall collision
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        self.game_over()
+        return
+    # self collision:
+    # For normal move, tail will move away; allow new head == tail if not eating? Let's implement robust.
+    eating = new_head == self.food
+    # Check self collision:
+    for i, cell in enumerate(self.snake):
+        if eating:
+            # if new head within existing snake cells (including tail, since growing), collision
+            if cell == new_head: game over
+        else:
+            # tail is about to move away, ignore last segment
+            if i != len(self.snake)-1 and cell == new_head: game over
+    if collision: self.game_over(); return
+    # Move:
+    self.snake.insert(0, new_head)
+    if not eating:
+        # remove tail cell
+        self.snake.pop()
+        # update entities: remove tail entity
+    if eating:
+        # grow
+        self.score += 1
+        # speed increase
+        # respawn food (only if new head was food; food entity moved to new head)
+        self.food = self.spawn_food()
+        self.speed_increase()
+    # update visual entities for all snake positions
+    self.update_snake_entities()
+```
+Wait, collision with tail when eating: If new_head == tail and eating? Can happen if food on tail; then tail stays and collision should occur. Good.
+But for normal move, if new_head == tail, we allow; then tail pops. Correct. But what about new_head == any other segment? detect. Good.
+Need if self collision at same time as new head equals food? If food lies inside snake impossible. Food spawns free cell. But if food on tail? Food not in snake. okay.
+Need handle when game over: call `self.game_over()` sets `self.game_over = True` and displays. Maybe stop movement. But still update food/score? okay.
+`game_over` method:
+```
+def game_over(self):
+    self.game_over = True
+    self.score_label.text = f"GAME OVER - Score: {self.score}"
+    self.food.hidden = True? Maybe.
+```
+Score label update each frame or on event. We can create `self.score_label`.
+Need display score on screen always. Update label text to `Score: {self.score}`. In `update`, if not game_over, set text each frame maybe. Or maintain. We'll update on score change. On reset update.
+
+Food spawning:
+`spawn_food()`:
+```
+cells_free = [(c,r) for c in range(GRID_SIZE) for r in range(GRID_SIZE) if (c,r) not in self.snake]
+if not free: ... cannot happen
+self.food = (c,r)
+self.food_entity = Entity(Position=cell_pos(c,r), Scale=CELL_SIZE*1.2, Color=color.orange, ...)
+```
+Need ensure food is not behind etc. random free cell. Could simply generate random cell and check against snake; while loop. Use `random.choice(free_cells)`.
+Initialize food at random free cell. Ensure snake initial cell not in free. Good.
+
+Rendering:
+- Board? 20x20 grid board seen by camera. Could add board grid lines/cells. Not strictly required, but nice. We can create grid lines? Maybe not necessary. But to show board, add floor plane and grid? Requirement "on a 20x20 grid board". We should visually indicate grid. We can create a large plane with grid lines or cells. Simpler: create a plane at y=0 with color dark gray, and maybe a grid of thin boxes? Could be heavy. But not necessary? It would enhance. We can create board plane using `Entity(Position=(0,0,-? maybe z?), Scale=(20,20,0.1), Texture?)` Hmm. Since 3D, board in XY plane. Add a base plane and grid lines via entities. We can generate 20x20 cell lines as thin boxes. But code complexity. Maybe use `Grid` entity? Ursina has `Grid`? There is `Grid` maybe. But not rely. Let's create a base plane and maybe a few grid lines using `Line` entities. Could also create cell blocks for empty? Too much. The snake and food cubes on board enough. But requirement specifically 20x20 grid board; we can create board plane size 20*CELL_SIZE and use a grid texture? Simpler: add a large Plane with color dark, and a subtle grid via `Grid` entity? Let's check Ursina API. There is `Grid` maybe? Not sure. Could create `Line` segments representing grid lines: for x in range(GRID_SIZE+1) create horizontal/vertical lines across board. Since camera angled, visible. Good.
+
+Need initial setup. Use `init(world)`? In Ursina, standard script:
+```
+from ursina import *
+class SnakeGame(Entity):
+    ...
+def main():
+    game = SnakeGame()
+    Camera(position=(0, 30, 20), target=(0,0,0), fov=70)
+    food...
+    while True:
+        if game.update(...)?
+```
+But common Ursina script:
+```
+from ursina import *
+def main():
+    game = ...
+    while True:
+        update()
+```
+We can write top-level with `def main():` and inside initialize. Or define class and call `main()`. Use `app = Ursina()` etc. Simpler top-level.
+
+We need output only code. Let's craft complete code with class `SnakeGame`.
+
+Potential issue: `Ursina` API names. We need ensure all used entities are valid. Let's recall Ursina:
+- `from ursina import *`
+- `Entity`, `Box`, `Color`, `Vec3`, `Camera`, `HTMLLabel`, `Line`, `Plane`, `random`.
+- `entity(Position=..., Scale=..., Color=..., ...)`.
+- `window.on_key_press("r", ...)`.
+- `self.scene.remove(entity)` maybe. Could avoid removal by rebuilding using hidden. Let's be precise.
+- `time` argument in update. In Ursina, `def update(time):` is standard. Or `def update(self):` works? Ursina automatically calls `update(time)`. If method signature `def update(self, time):`, okay. Many examples use `def update(time):`.
+- UI labels: `HTMLLabel(text="Score: 0", position=(0, 3.0, 10), scale=0.5, max_width=...)`. Need import. `HTMLLabel` may require `HTMLStyle`? It's built-in. Could also use `Text`. Use `HTMLLabel`. If uncertain, use `Text` is simpler. Requirement score shown on screen. `Text("Score: 0", position=(0, 3, 0))`. But HTMLLabel is common for formatting. Let's use `HTMLLabel` because robust. Ensure no CSS issues. 
+- Game over label: maybe use same score label with text "GAME OVER - Score: X". We can also create a `HTMLLabel` for game over.
+
+Speed gradual increase:
+We can define `self.move_interval = 0.15` and `self.speed_factor = 1.0`. In move step or update, gradually decrease interval:
+```
+def update(self, time):
+    # steering...
+    if not self.game_over:
+        self.timer += time * self.speed_factor
+        interval = max(0.025, 0.20 - (self.score / 200) * 0.16)
+        while self.timer >= interval:
+            self.move_step()
+            self.timer -= interval
+```
+Actually if score increases, interval decreases. That means speed increases. Good. But if we use while loop, could multiple steps per frame at high speed. Fine. Need initialize `self.timer = 0`.
+Could also adjust `speed_factor` based on score. But interval does it.
+Need note "moves step by step": discrete movement each interval. Good.
+
+Food entity update: When snake eats, we need move food entity to new head? Actually after eating, food is consumed; we respawn. But in `move_step`, if eating, we set `self.food = self.spawn_food()`, and create a new food entity. The old food entity can be removed/hidden. We should manage `self.food_entity`. Simpler: in `spawn_food`, remove old food entity if exists and create new. Let's implement.
+
+Data fields:
+```
+self.snake = [(9,9)]  # head first
+self.snake_entities = []
+self.dir_x, self.dir_y = 1, 0
+self.food = None
+self.food_entity = None
+self.score = 0
+self.game_over = False
+self.timer = 0.0
+self.score_label = HTMLLabel("Score: 0", ...)
+self.game_over_label = HTMLLabel("Game Over", ...)
+self.move_interval = 0.18
+```
+`cell_pos(col,row)`.
+
+Initialize scene:
+- Add board base plane: `Plane(position=(0, -CELL_SIZE/2? maybe 0), scale=(GRID_SIZE*CELL_SIZE, GRID_SIZE*CELL_SIZE, 0.1), color=color.gray)`. Note plane orientation: In Ursina, Plane default lies in XZ plane? Need careful. In 3D, `Plane` is a flat plane by default in XZ plane at y=0? Actually `Plane` has width/height and lies in XZ plane. If board is 2D grid in X/Y, we need a plane in X/Y. We can use `Box` with size and position. Or create a large `Box` as board floor at y = -0.5*CELL_SIZE? Let's define board cells y positive? Our cell positions y = (row-center)*CELL. So board spans y from -9.5 to 9.5. Place board base at y = -9.5 - 0.05, scale y = 19.5? If using Box. Use `Entity(Position=(0, -9.6, 0), Scale=(20, 0.2, 20), Color=color.dark_blue)`. This gives floor. Add grid lines as thin boxes on top at y=0? Since cells lie on y=0? Wait our `cell_pos` uses y coordinate directly from cells; board cells at z=0. The board surface is in XY plane, so its horizontal extent in x and y, and depth in z small. We can create base box at y=-9.6 with y-scale 0.2. Good.
+- Add grid lines: for col in range(GRID_SIZE+1): line from (-10, (col-center)*cell, 0) to (10, ..., 0)? Actually vertical grid lines in x direction. Since board is X/Y plane. Could use `Line(start=..., end=..., color=color.blue, width=...)`. Lines may be visible. But not necessary. To avoid overcomplication and API uncertainty, we can skip grid lines. But requirement mentions 20x20 grid; snake movement respects it; visual board enough. Could add a single base box and maybe a few lines. Let's include simple grid lines using `Line` entities to enhance. Need know `Line` constructor. `Line(start=Vector3(...), end=Vector3(...), color=color.cyan)`. Fine. We'll generate:
+```
+for i in range(GRID_SIZE+1):
+    line = Line(start=Vec3(-10, (i-CENTER)*CELL_SIZE, 0), end=Vec3(10, (i-CENTER)*CELL_SIZE, 0), color=color.light_blue, width=0.02)
+    scene.add(line)
+for i in range(GRID_SIZE+1):
+    line = Line(start=Vec3((i-CENTER)*CELL_SIZE, -10, 0), end=Vec3((i-CENTER)*CELL_SIZE, 10, 0), ...)
+```
+But `scene.add` from class? We can use global `scene`. Since our game class uses `self.scene`? In Ursina, you can access `scene`. We can just add entities globally in `main`. For snake entities, we manage inside class or global. Simpler: create board and food/snake within a `main` function rather than class? Need reset and restart. Let's structure as class.
+
+Let's think about code organization:
+
+```python
+from ursina import *
+import random
+import math
+
+GRID_SIZE = 20
+CELL_SIZE = 1.0
+BOARD_CENTER = (GRID_SIZE - 1) / 2.0
+
+def cell_pos(col, row):
+    return Vec3((col - BOARD_CENTER) * CELL_SIZE, (row - BOARD_CENTER) * CELL_SIZE, 0)
+
+class SnakeGame:
+    def __init__(self):
+        self.snake = [(GRID_SIZE // 2, GRID_SIZE // 2)]  # head
+        self.snake_entities = []
+        self.dir_x, self.dir_y = 1, 0
+        self.score = 0
+        self.game_over = False
+        self.timer = 0.0
+        self.move_interval = 0.18
+        self.food = None
+        self.food_entity = None
+        self.score_label = HTMLLabel("Score: 0", position=(0, 2.0, 12), scale=0.6)
+        self.game_over_label = HTMLLabel("Game Over", position=(0, 2.0, 12), scale=0.6, text="")
+        self.setup_scene()
+        self.spawn_food()
+        self.update_snake_entities()
+
+    def setup_scene(self):
+        # board base
+        board = Entity(Position=(0, -BOARD_CENTER - 0.5*CELL_SIZE, 0), Scale=(GRID_SIZE*CELL_SIZE, 0.2, GRID_SIZE*CELL_SIZE), Color=color.dark_blue)
+        scene.add(board)
+        # grid lines
+        for i in range(GRID_SIZE + 1):
+            for pos_y in [(i - BOARD_CENTER)*CELL_SIZE]:
+                line = Line(start=Vec3(-10, pos_y, 0), end=Vec3(10, pos_y, 0), color=color.light_blue, width=0.03)
+                scene.add(line)
+            for pos_x in [(i - BOARD_CENTER)*CELL_SIZE]:
+                line = Line(start=Vec3(pos_x, -10, 0), end=Vec3(pos_x, 10, 0), color=color.light_blue, width=0.03)
+                scene.add(line)
+
+    def spawn_food(self):
+        occupied = set(self.snake)
+        free = [(c, r) for c in range(GRID_SIZE) for r in range(GRID_SIZE) if (c, r) not in occupied]
+        if not free:
+            self.game_over_label.text = "NO FOOD AVAILABLE"
+            return
+        self.food = random.choice(free)
+        pos = cell_pos(*self.food)
+        if self.food_entity:
+            self.food_entity.remove()
+        self.food_entity = Entity(Position=pos, Scale=CELL_SIZE*1.2, Color=color.orange, render_trigger=True)
+
+    def update_snake_entities(self):
+        for ent in self.snake_entities:
+            ent.remove()
+        self.snake_entities = []
+        for col, row in self.snake:
+            ent = Entity(Position=cell_pos(col, row), Scale=CELL_SIZE, Color=color.lime, render_trigger=True)
+            self.snake_entities.append(ent)
+            scene.add(ent)
+
+    def update(self, time):
+        if self.game_over:
+            # still allow UI? maybe update score label
+            if self.score_label.text != f"Score: {self.score}":
+                self.score_label.text = f"Score: {self.score}"
+            return
+        # steering
+        new_dir = None
+        if keys.left or keys.a: new_dir = (-1, 0)
+        if keys.right or keys.d: new_dir = (1, 0)
+        if keys.up or keys.w: new_dir = (0, -1)
+        if keys.down or keys.s: new_dir = (0, 1)
+        if new_dir is not None:
+            # prevent reversing
+            if not (new_dir == (-self.dir_x, -self.dir_y)):
+                self.dir_x, self.dir_y = new_dir
+                self.timer = 0.0  # reset timer? Not necessary but okay.
+        # speed increase gradually and movement step
+        if new_dir is not None:
+            # gradual speed increase based on score
+            interval = max(0.025, 0.18 - (self.score / 200.0) * 0.16)
+            self.move_interval = interval
+        self.timer += time * 3.0  # time scaling? 
+        # Actually use timer based on time; threshold = interval seconds. But time in seconds, so timer += time. 
+        # If use time directly: self.timer += time
+        while self.timer >= self.move_interval:
+            self.move_step()
+            self.timer -= self.move_interval
+        # update score label
+        if self.score_label.text != f"Score: {self.score}":
+            self.score_label.text = f"Score: {self.score}"
+
+    def move_step(self):
+        if self.game_over: return
+        head = self.snake[0]
+        new_head = (head[0] + self.dir_x, head[1] + self.dir_y)
+        # wall collision
+        if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+            self.game_over()
+            return
+        eating = (new_head == self.food)
+        # self collision
+        collision = False
+        ignore_tail = not eating
+        for i, cell in enumerate(self.snake):
+            if cell == new_head:
+                if ignore_tail and i == len(self.snake) - 1:
+                    continue
+                collision = True
+                break
+        if collision:
+            self.game_over()
+            return
+        # move head
+        self.snake.insert(0, new_head)
+        if not eating:
+            self.snake.pop()
+        if eating:
+            self.score += 1
+            # speed increases gradually
+            self.move_interval = max(0.025, 0.18 - (self.score / 200.0) * 0.16)
+            self.spawn_food()
+            # optional pulse
+        self.update_snake_entities()
+
+    def game_over(self):
+        self.game_over = True
+        self.game_over_label.text = f"Game Over! Score: {self.score}"
+        self.score_label.text = f"Score: {self.score}"
+        if self.food_entity:
+            self.food_entity.remove()
+
+    def reset(self):
+        self.snake = [(GRID_SIZE // 2, GRID_SIZE // 2)]
+        self.snake_entities = []
+        self.dir_x, self.dir_y = 1, 0
+        self.score = 0
+        self.game_over = False
+        self.timer = 0.0
+        self.move_interval = 0.18
+        self.food = None
+        self.food_entity = None
+        self.spawn_food()
+        self.update_snake_entities()
+
+if __name__ == "__main__":
+    app = Ursina(title="3D Snake Game", window_width=1280, window_height=720, fog=True)
+    game = SnakeGame()
+    # camera looking down at angle
+    Camera(position=(0, 35, 25), target=(0, 0, 0), fov=70)
+    window.on_key_press("r", game.reset)
+    while True:
+        game.update(time)
+```
+Need fix timing: In `update(time)`, `self.timer += time * 3.0`? I used `time` in seconds. If interval ~0.18 sec, timer += time means after 0.18s moves one step. Good. But I wrote both. Let's use `self.timer += time` (Ursina update time is seconds). At high speed, multiple steps while loop. Good. But need ensure `time` is passed. `game.update(time)` in loop. Good.
+Potential issue: When resetting, `self.snake_entities` removed and recreated; old entities remain? `update_snake_entities` removes. Good.
+Potential issue: `Line` width parameter. In Ursina, `Line` constructor signature: `Line(start, end, color=color.white, width=1, texture=None)`. Width is okay. But `width` might require `Line` from ursina. It's fine.
+Potential issue: `HTMLLabel` text parameter. `HTMLLabel(text="...", position=..., scale=...)`. Good.
+Potential issue: `entity(... render_trigger=True)`. Fine.
+Potential issue: Food entity removal: `self.food_entity.remove()` maybe not valid? Let's verify Ursina Entity API. In Ursina, to remove an entity from the scene, common is `entity.remove()`. Yes.
+Potential issue: `scene.remove(board)` not used. We add `scene.add`. Good.
+Potential issue: `Line` objects added to scene and not tracked; okay.
+Potential issue: On reset, `self.snake_entities = []`, then `update_snake_entities()` removes old. Good.
+Potential issue: When eating, `self.snake.insert(0,new_head)` then if not eating pop tail. If eating, we do not pop. Then `update_snake_entities`. But we also need add new entity representing new head? Since we rebuild all entities from snake list each move, correct. It will render N+1 cells. Good.
+Potential issue: On movement not eating, we insert then pop, resulting same length. `update_snake_entities` rebuilds all. Good.
+Potential issue: Collision check before movement: uses `self.snake` and `eating`. For normal move into tail, we allow. Good. But when moving, tail entity is removed after. Good.
+Potential issue: If game over triggered inside `move_step`, we call `game_over()` then return. But `self.snake` not moved. Good. UI updated.
+Potential issue: If game over, `update` returns early. The R restart via `window.on_key_press` will call reset. Good.
+Potential issue: Speed increases gradually. We compute interval based on score in both update and move_step. But if no movement due high score, interval decreases. Good. We might need to display speed? not required.
+Potential issue: "arrow keys and WASD steer" implemented. Need map up/down etc. Good.
+Potential issue: "20x20 grid board seen by camera looking down at an angle". Camera initial position. Good.
+Potential issue: "food cube spawns at random free cell". Implemented.
+Potential issue: "snake grows when it eats". Implemented.
+Potential issue: "game over when hits wall or itself, with R to restart". Implemented.
+Potential issue: "score is shown on screen". HTMLLabel.
+Potential issue: "speed increases gradually". Implemented via interval.
+Need output only code block. But before final, ensure no syntax errors. Let's refine code. Let's scrutinize and maybe improve robustness.
+
+Let's consider if `HTMLLabel` is imported by `from ursina import *`. It is. If not, maybe fallback? Could use `Text`. To be safe, use both? Could use `Text` label. But HTMLLabel is standard in Ursina. Let's keep. Could also include `HTMLStyle`? no.
+
+Now, potential issue with `Line` width argument: Ursina Line's `width` parameter exists? I recall `Line(start, end, color=color.white, width=1)`. Yes.
+Potential issue with `Scale` for food and snake: `Scale=CELL_SIZE` works; for entity, Scale can be float? Scale expects Vector3? Actually `Scale` can be float or Vector3? In Ursina, `Scale` can be float or Vector3. `Scale=CELL_SIZE` works (sets all axes equal). Good.
+Potential issue with `Color` values. Fine.
+
+Let's think about coordinate mapping and board lines. Our `cell_pos` uses `(col - BOARD_CENTER)*CELL_SIZE`, where `BOARD_CENTER = (GRID_SIZE - 1)/2.0` = 9.5. Range col 0..19 => x=-9.5..9.5. Board base position y=-BOARD_CENTER -0.5*CELL_SIZE = -10.0; scale y=19.0? Wait `GRID_SIZE*CELL_SIZE` =20; center at 0. Position y=-10 means extends y from -10 to 10. Good. Our cells y range -9.5..9.5, slightly above base. Good.
+Grid lines y positions: for i in range(21), pos_y=(i-9.5)*1.0, from -9.5 to 9.5. Lines start x=-10 to 10. Good. For vertical lines, pos_x from -9.5 to 9.5; start y=-10 to 10. Good. Nice.
+
+Need maybe add a border/wall? Not required. Wall collision handled logically. Could add a box border around board? Not necessary. But maybe nice. Not required.
+
+Now, let's think about the `update` method. We have:
+```
+def update(self, time):
+    if self.game_over:
+        ...
+        return
+    # steering...
+    ...
+    self.timer += time * 3.0  # currently I left both? Let's settle final code.
+```
+Let's decide exact final code. Need not have comments? They allow. We can include minimal comments. Output only code block. Ensure no explanation outside.
+
+Potential issue: `self.timer` accumulation and `move_interval`: In `update`, we compute `interval = max(0.025, 0.18 - (self.score / 200.0) * 0.16)`. If score increases, interval decreases. Then in while loop, `self.timer -= self.move_interval`. This works. However, if `time` is small, multiple steps. Good. But if `self.timer` gets large after high speed, could move multiple steps. Fine.
+But note: In `move_step`, after eating we also update `self.move_interval` based on score. This might be redundant but okay. If we update `self.move_interval` inside `move_step`, then in while loop after moving we subtract `self.move_interval`? Wait in `update` while loop:
+```
+while self.timer >= self.move_interval:
+    self.move_step()
+    self.timer -= self.move_interval
+```
+If `move_step` changes `self.move_interval` due to score, then subtraction uses updated interval for next iteration, causing maybe inconsistent. Better set interval once per update before while loop, and don't modify inside move_step. Or compute speed increase based on score continuously. Let's simplify: in `update`, compute interval based on current score at start of update and set `self.move_interval = interval`. Then move steps using that interval. After each move, score may increase, but next update recalculates. That satisfies gradual speed increase. Remove speed update inside `move_step`. But if multiple steps per frame, score changes multiple times; not critical. Better:
+```
+interval = max(0.025, 0.18 - (self.score / 200.0) * 0.16)
+self.move_interval = interval
+...
+while self.timer >= self.move_interval:
+    self.move_step()
+    self.timer -= self.move_interval
+```
+Then in `move_step` only score increment, spawn food, update entities. Good.
+Need ensure timer reset when direction changes? Not necessary; if direction changes, speed unaffected. Could reset timer to avoid immediate steps? not needed.
+Potential issue: If `self.game_over` is True, `update` returns early, so score label only updated inside game_over. After reset, score label updated on score changes. At initial reset, score 0 but label might still old. We should update score label in reset or at end of update. In `update` after handling, we update label. After reset, next frame updates. Fine. But to be safe, in `reset` set `self.score_label.text = "Score: 0"`.
+Potential issue: `window.on_key_press("r", game.reset)` passes the function. Good.
+Potential issue: `game.reset()` resets and `game_over=False`; after reset, `update` continues. Good.
+Potential issue: If game over label and score label overlap? They have same position. `game_over_label` separate at same position may overlap. We can position them at different y. Score label at y=2, game over at y=3.5. But if game over, score label still shows score; game over label visible. Fine. In `game_over()`, set both texts. Maybe hide score label? Not necessary. Requirement score shown. Keep.
+Potential issue: In `update`, when game_over, we update score label but return. The game over label remains from previous. Good.
+Potential issue: Food entity removal on reset: `spawn_food` removes old food. But `self.food_entity` may be None. Good.
+Potential issue: `update_snake_entities` removes all old snake entities. But if game over and reset, old entities removed. Good. However, `ent.remove()` may not be available? Let's verify. In Ursina, `Entity.remove()` is a method. Yes. If not, alternative is `scene.remove(ent)`. I think `remove` exists. To be extra safe, we could use `scene.remove(ent)` instead. Which one is correct? In Ursina docs: `entity.remove()` removes entity from scene. For example, `entity.remove()` is used. We'll use `ent.remove()`.
+Potential issue: In `setup_scene`, we add grid lines every time `SnakeGame` init. Only once. Good.
+Potential issue: Board base uses `Color=color.dark_blue`, not `color` object? `color.dark_blue` exists. Good.
+Potential issue: `HTMLLabel` requires `HTMLStyle`? No.
+Potential issue: `camera` position. Use `Camera(position=(0, 35, 25), target=(0, 0, 0), fov=70)`. This looks down at board. Good.
+Potential issue: `app = Ursina(title=..., window_width=..., window_height=..., fog=True)`. Fine.
+Potential issue: `while True: game.update(time)` — time is passed automatically? In Ursina, if we define `def update(self, time)`, calling `game.update(time)` inside loop is correct. Alternatively `while True: game.update()` maybe not, but we use time. Good.
+
+Let's produce final code. But before final, let's consider if the user explicitly requested "Output only the Python code in one ```python block, no explanation." So final answer should be exactly a code block with python. No extra text. Ensure code block is one. No explanation outside. We can include comments inside code. That's okay.
+
+Let's refine code for correctness and readability. We might adjust `update` method to handle initial score label and movement.
+
+Let's write final code:
+
+```python
+from ursina import *
+import random
+
+GRID_SIZE = 20
+CELL_SIZE = 1.0
+BOARD_CENTER = (GRID_SIZE - 1) / 2.0
+
+def cell_pos(col, row):
+    return Vec3((col - BOARD_CENTER) * CELL_SIZE,
+                (row - BOARD_CENTER) * CELL_SIZE, 0)
+
+class SnakeGame:
+    def __init__(self):
+        self.snake = [(GRID_SIZE // 2, GRID_SIZE // 2)]
+        self.snake_entities = []
+        self.dir_x, self.dir_y = 1, 0
+        self.score = 0
+        self.game_over = False
+        self.timer = 0.0
+        self.move_interval = 0.18
+        self.food = None
+        self.food_entity = None
+
+        self.score_label = HTMLLabel("Score: 0", position=(0, 3.0, 12), scale=0.6)
+        self.game_over_label = HTMLLabel("Game Over", position=(0, 3.8, 12), scale=0.6)
+
+        self.setup_scene()
+        self.spawn_food()
+        self.update_snake_entities()
+
+    def setup_scene(self):
+        # Board base
+        board = Entity(
+            Position=(0, -BOARD_CENTER - 0.5 * CELL_SIZE, 0),
+            Scale=(GRID_SIZE * CELL_SIZE, 0.2, GRID_SIZE * CELL_SIZE),
+            Color=color.dark_blue
+        )
+        scene.add(board)
+
+        # Grid lines
+        for i in range(GRID_SIZE + 1):
+            y = (i - BOARD_CENTER) * CELL_SIZE
+            scene.add(Line(start=Vec3(-10, y, 0), end=Vec3(10, y, 0),
+                           color=color.light_blue, width=0.03))
+            x = (i - BOARD_CENTER) * CELL_SIZE
+            scene.add(Line(start=Vec3(x, -10, 0), end=Vec3(x, 10, 0),
+                           color=color.light_blue, width=0.03))
+
+    def spawn_food(self):
+        occupied = set(self.snake)
+        free_cells = [
+            (c, r) for c in range(GRID_SIZE)
+            for r in range(GRID_SIZE)
+            if (c, r) not in occupied
+        ]
+        if not free_cells:
+            return
+        self.food = random.choice(free_cells)
+        pos = cell_pos(*self.food)
+        if self.food_entity is not None:
+            self.food_entity.remove()
+        self.food_entity = Entity(
+            Position=pos,
+            Scale=CELL_SIZE * 1.2,
+            Color=color.orange,
+            render_trigger=True
+        )
+
+    def update_snake_entities(self):
+        for ent in self.snake_entities:
+            ent.remove()
+        self.snake_entities = []
+        for col, row in self.snake:
+            ent = Entity(
+                Position=cell_pos(col, row),
+                Scale=CELL_SIZE,
+                Color=color.lime,
+                render_trigger=True
+            )
+            self.snake_entities.append(ent)
+            scene.add(ent)
+
+    def update(self, time):
+        if self.game_over:
+            self.score_label.text = f"Score: {self.score}"
+            return
+
+        # Steering with arrow keys and WASD
+        new_dir = None
+        if keys.left or keys.a:
+            new_dir = (-1, 0)
+        if keys.right or keys.d:
+            new_dir = (1, 0)
+        if keys.up or keys.w:
+            new_dir = (0, -1)
+        if keys.down or keys.s:
+            new_dir = (0, 1)
+
+        if new_dir is not None:
+            # Prevent reversing directly into the snake's current direction
+            if not (new_dir == (-self.dir_x, -self.dir_y)):
+                self.dir_x, self.dir_y = new_dir
+
+        # Gradually increase movement speed with score
+        interval = max(0.025, 0.18 - (self.score / 200.0) * 0.16)
+        self.move_interval = interval
+
+        self.timer += time
+
+        while self.timer >= self.move_interval:
+            self.move_step()
+            self.timer -= self.move_interval
+
+        self.score_label.text = f"Score: {self.score}"
+
+    def move_step(self):
+        if self.game_over:
+            return
+
+        head = self.snake[0]
+        new_head = (head[0] + self.dir_x, head[1] + self.dir_y)
+
+        # Wall collision
+        if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+            self.game_over()
+            return
+
+        eating = (new_head == self.food)
+
+        # Self collision (tail will move away for normal steps)
+        ignore_tail = not eating
+        for i, cell in enumerate(self.snake):
+            if cell == new_head:
+                if ignore_tail and i == len(self.snake) - 1:
+                    continue
+                self.game_over()
+                return
+
+        # Advance snake
+        self.snake.insert(0, new_head)
+        if not eating:
+            self.snake.pop()
+
+        if eating:
+            self.score += 1
+            self.spawn_food()
+
+        self.update_snake_entities()
+
+    def game_over(self):
+        self.game_over = True
+        self.score_label.text = f"Score: {self.score}"
+        self.game_over_label.text = f"Game Over! Score: {self.score}"
+        if self.food_entity is not None:
+            self.food_entity.remove()
+
+    def reset(self):
+        self.snake = [(GRID_SIZE // 2, GRID_SIZE // 2)]
+        self.snake_entities = []
+        self.dir_x, self.dir_y = 1, 0
+        self.score = 0
+        self.game_over = False
+        self.timer = 0.0
+        self.move_interval = 0.18
+        self.food = None
+        self.food_entity = None
+        self.score_label.text = "Score: 0"
+        self.game_over_label.text = ""
+        self.spawn_food()
+        self.update_snake_entities()
+
+if __name__ == "__main__":
+    app = Ursina(title="3D Snake Game", window_width=1280, window_height=720, fog=True)
+    game = SnakeGame()
+
+    # Camera looking down at an angle onto the 20x20 board
+    Camera(position=(0, 35, 25), target=(0, 0, 0), fov=70)
+
+    window.on_key_press("r", game.reset)
+
+    while True:
+        game.update(time)
+```
+
+Let's double-check for any potential issue: In `update`, after game over, we return before updating timer; good. In `move_step`, if self collision detected, we call game_over and return. But we already computed new_head and maybe eating? Doesn't matter. In `game_over`, removes food entity. Good.
+Potential issue: `self.timer` after `game_over` resets? On restart via R, reset sets timer=0. Good.
+Potential issue: `self.score_label.text` assignment inside `update` each frame. HTMLLabel supports text. Good.
+Potential issue: `HTMLLabel` second arg position, third scale. Good.
+Potential issue: `Line` width maybe expects integer? It accepts float. Fine.
+Potential issue: `Color=color.dark_blue` etc. Good.
+Potential issue: `board` entity with Scale y=0.2, base at -10.0. Board top at -9.9, cells y range -9.5 to 9.5, okay.
+Potential issue: Grid lines at y = (i - BOARD_CENTER)*CELL_SIZE with i 0..19. They are exactly on cell boundaries. Good.
+Potential issue: `self.food` initially set by spawn_food. In `move_step`, eating check `new_head == self.food`; if food None, false. But food always set. Good.
+Potential issue: On reset, `spawn_food()` removes old food entity. If old food entity None? fine.
+Potential issue: If snake eats, `spawn_food()` chooses random free cell. Since `self.snake` updated before `spawn_food` (we call `self.snake.insert`, and if not eating pop). In eating case, we don't pop, so new snake includes new head and old cells. Then spawn_food checks occupied set from updated snake. Good. In non-eating case, we popped tail before? Wait order in code:
+```
+self.snake.insert(0, new_head)
+if not eating:
+    self.snake.pop()
+if eating:
+    self.score += 1
+    self.spawn_food()
+self.update_snake_entities()
+```
+So for non-eating, snake updated. For eating, snake updated. Good.
+Potential issue: Collision check uses `self.snake` before insertion. For normal move, tail ignored. Good. For eating, if new_head equals any snake cell, collision. Good.
+Potential issue: If new_head equals tail and eating? That would mean food on tail, but food is free so not in snake. Not possible. If food on tail due bug, collision. Fine.
+Potential issue: The snake grows when it eats. We update snake list length and rebuild entities. Good.
+Potential issue: Speed increases gradually. Interval based on score. Good.
+Potential issue: "moves step by step on a 20x20 grid board" Yes discrete steps.
+Potential issue: Arrow keys and WASD steer. Yes.
+Potential issue: Food cube spawns at random free cell. Yes.
+Potential issue: Game over when hits wall or itself. Yes.
+Potential issue: R restart. Yes via `window.on_key_press("r", game.reset)`.
+Potential issue: Score shown on screen. Yes.
+Potential issue: Single file. Yes.
+Potential issue: using Ursina engine. Yes.
+
+One concern: In `update`, we compute `interval` and then while loop. But if `time` is large (e.g., tab switch), many steps may occur and snake could grow/lose quickly. That's okay.
+Another concern: In Ursina, `update` method signature might be called automatically without arguments? In our class, `def update(self, time):`. We call `game.update(time)` in loop. Ursina's `while True` loop doesn't automatically call custom update? Actually in Ursina, you write a script where `while True: update()` or define methods. Common pattern:
+```
+class Game(Entity):
+    def update(self):
+        ...
+```
+and then `while True: app.update()`. If we define `update(self, time)`, then calling `game.update(time)` manually inside loop works. But is `time` available? Yes. However, does `window.on_key_press` and while loop need `app.update()`? We call `game.update(time)` each iteration. This is fine.
+But wait: In Ursina, the standard is that `app` loop calls all entities' `update` methods automatically if they inherit `Entity`? Actually no, in Ursina, when you create an app and run a `while True`, you typically implement `def update(time):` at module level or as class method and call `update(time)` manually. There is an `app` object with `.update()`. Many examples:
+```
+from ursina import *
+def update(time):
+    ...
+while True:
+    update(time)
+```
+Alternatively, define an entity with `def update(self):` and call `app.update()`? Actually Ursina automatically calls `Entity.update()` if you inherit? No, the engine calls `Entity.update()` for each entity in `app.update()`? Let me recall. In Ursina, you can define:
+```
+class MyEntity(Entity):
+    def update(self):
+        ...
+```
+Then in main, `while True: app.update()`. Or you can define module-level `def update(time):` and call `update(time)` inside `while True`. The standard tutorial:
+```
+from ursina import *
+def main():
+    app = Ursina(title="Hello World")
+    def update(time):
+        ...
+    while True:
+        update(time)
+```
+Our approach is valid. We don't call `app.update()` but `game.update(time)`. The board and other entities won't call update, but we manage everything in `game.update`. That's okay. The game loop runs manually. We also use `window.on_key_press` globally. Fine.
+Could there be an issue that `game.update(time)` is called every iteration but `time` from the loop? We define `while True: game.update(time)`. `time` is not defined inside the loop. Ah! Critical: In our `while True:` block, we use `game.update(time)` but there is no `time` variable defined. In the script, `time` might be undefined. Need define `time` in loop. In Ursina, `time` is available as a global variable in `update` if called by engine? Actually in module-level `while True:`, `time` is not automatically defined. We need obtain time. In standard examples, inside `update(time)` signature, `time` is passed. In the while loop, we can call `game.update(time)` but need to initialize time. We can use `clock` or `time.time()`. We can simply do:
+```
+while True:
+    game.update(time)  # error if time undefined
+```
+Need fix. Options:
+- Use `from ursina import *` and in loop use `time = time.time()`? But we need seconds delta. Could use `time` from `ursina`? Actually `time` is a built-in function? In Ursina, there is a `time` variable in update context automatically? Let's avoid confusion by using `dt = time.time() - last_time`.
+Simplest: Use `while True: game.update(time)` but define `time` variable before loop? Not good because it won't update. Better: Use a global/local `last_time` and in loop compute delta:
+```
+import time as time_module
+last_time = time_module.time()
+while True:
+    dt = time_module.time() - last_time
+    last_time = time_module.time()
+    game.update(dt)
+```
+But `from ursina import *` imports `time`? Actually `time` might be imported. To avoid conflict, import `time` module or just use `time.time()`. Let's use `import time` at top, and in loop compute delta. But `time` is also used as parameter name in `game.update(time)`. That's okay; local parameter shadows module? We can name parameter `dt` instead. Let's change `update(self, dt)`. Then in loop compute `dt`.
+Let's revise:
+- Import `time` module at top.
+- In `__init__` no issue.
+- `def update(self, dt):` and use `dt` for timer accumulation.
+- In main loop:
+```
+import time
+last_time = time.time()
+while True:
+    dt = time.time() - last_time
+    last_time = time.time()
+    game.update(dt)
+```
+This ensures time passed. Alternatively, use `game.update()` with no arg? No.
+We'll update code accordingly.
+
+Also note: In `update`, we used `time` as argument. Change to `dt`. Let's adjust.
+
+Potential issue: In `update`, `self.timer += dt`. Good.
+Potential issue: In `move_step`, speed interval uses seconds. Good.
+
+Let's revise final code with `dt`.
+
+Also consider `window.on_key_press("r", game.reset)` is registered before main loop. Good.
+
+One more potential issue: In `update_snake_entities`, we remove all old entities and recreate. When game over, `update` returns early, so entities remain. On reset, `update_snake_entities` removes old and recreates. Good.
+
+Potential issue: The food entity might be removed in `game_over`, but `self.food_entity` set? It's set to None? In `game_over`, we don't set `self.food_entity = None`. But reset sets None. If game over and then somehow move_step? update returns early, so no. Fine. But if we want, set `self.food_entity = None` after removal. Not necessary. Could do for cleanliness. We'll set it.
+Potential issue: `spawn_food` when no free cells returns without setting food. Not likely.
+Potential issue: `board` and grid lines are created once. Good.
+
+Let's produce final code with corrected dt.
+
+Final answer code block. Only code. Ensure no extra explanation. Use triple backticks python. Let's output.

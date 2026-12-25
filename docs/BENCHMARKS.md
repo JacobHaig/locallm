@@ -66,6 +66,12 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-23 | Basalt v0.11.0 · Inkling 2 Mini NVFP4-MX8 · 256K, 20.1 GiB free; **no SSD reads** | 192 | 251 | 283 | 310 | 270 | 7,858 (26K); 6,568 (106K) | 1.5 GB |
 | 2026-12-23 | Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · 135,168-token context, 19.8 GiB free; **no SSD reads** | 133 | 251 | 344 | 454 | 310 | 2,604 (26K); 2,127 (107K) | 1.3 GB |
 | 2026-12-23 | llama.cpp b13649 · Inkling 2 Mini UD-IQ4_XS · 64K, **8.0 GiB of the card** (a 10 GB card imitated), 20.5 GiB free; **no SSD reads** | 48 | 56 | 62 | 72 | 67 | 2,390 (26K); 2,252 (48K) | 1.1 GB |
+| 2026-12-25 | **Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · `muse`** · 135,168-token context, 18.5 GiB free, 2 runs; **no SSD reads** | 127 | 275 | 349 | 509 | 289 | 2,577 (26K); 2,161 (98K) | 0.6 GB |
+| 2026-12-25 | llama.cpp b13709 · MiniCPM5 15B Q4_K_M, DSpark · `minicpm` · 128K, 19.9 GiB free, 2 runs; **no SSD reads** | 201 | 418 | 439 | 678 | 421 | 6,985 (26K); 3,695 (97K) | 0.6 GB |
+| 2026-12-25 | PrismML llama.cpp · Ternary Bonsai 2.5 27B PTQ1, MTP · `bonsai` · 128K, 19.7 GiB free, 2 runs; **no SSD reads** | 153 | 221 | 255 | 276 | 238 | 2,372 (33K); 1,604 (124K) | 0.7 GB |
+| 2026-12-25 | llama.cpp b13709 · Inkling 2 Mini UD-IQ3_XXS on the card, DSpark · `inkling` · 64K, 19.2 GiB free, 2 runs; **no SSD reads** | 113 | 149 | 172 | 205 | 177 | 3,201 (26K); 2,778 (48K) | 0.6 GB |
+| 2026-12-25 | llama.cpp b13709 · Ornith 1.5 9B Q6_K · `ornith` · 128K, 19.9 GiB free, 2 runs; **no SSD reads** | 113 | 113 | 115 | 115 | 115 | 5,947 (33K); 4,520 (124K) | 0.6 GB |
+| 2026-12-25 | llama.cpp b13709 · Nanbeige4.3 3B Q6_K · 64K, 19.8 GiB free, 2 runs; **no SSD reads** | 122 | 121 | 120 | 115 | 118 | 3,051 (33K); 2,037 (61K) | 0.6 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -86,6 +92,93 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-25 (07:55): six smaller models on the same ten coding prompts: Muse writes 310 tok/s in 13 GiB of the card, MiniCPM5 420, and only two finish their programs with reasoning on
+
+**In short.** The user wants the PC usable while a model runs. Every model here takes far less than `daily`'s 29.8 GiB (12.8 of the card, 17.0 of RAM), and most of what it takes is on the
+card. **Muse Glimmer 1.5** is the pick: 310 / 257 write / total tok/s with reasoning off and 215 / 199 with it on, 13.2 GiB of the card and 4.4 of RAM, first of these on the public
+leaderboards. **Ornith 1.5 9B** leaves the most room (9.2 GiB of the card, 1.7 of RAM) at 113 write tok/s. **MiniCPM5** is the fastest small one (420) and scores low on the leaderboards. With
+reasoning on, only Muse and MiniCPM5 finished most programs inside 28,000 tokens. Nothing read the SSD while running, and nothing crashed in six hours.
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last; total tok/s = output ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the
+first token. Higher is better. "Whole programs" counts answers whose code parses (Python) or whose page is complete (HTML), out of 12: 3D Snake, the agent task, Tetris, a kanban board, a REST
+API with tests, and a module with bugs to fix, two runs each. **Nobody ran the programs**: this says the answer was finished, not that it works. Quality comes from the leaderboards below.
+
+**Inputs.** [queue.py](benchmarks/2026-12-25-small-models/queue.py), groups `graphs` and `coding`, 01:39–07:55, PC idle, one start per model, median of 2 runs a task. Prompts of 36 to 1,277 tokens;
+the agent task 22,058 to 30,205 (the same text, counted by each model). Output limits: 768 tokens for prose, code, JSON and edit; with reasoning off 16,384 for a program and 6,144 for the agent
+task; with it on 28,000 and 24,000. 18.5–19.9 GiB of RAM available, 600–671 MiB of the card held by other programs, which used 5–9% of the CPU. Muse on Basalt v0.11.0 (STQ 2.5, DFlash 2 drafter,
+135,168-token window); Bonsai on PrismML's llama.cpp (PTQ1, MTP drafter, 128K); the others on llama.cpp b13709 (Ornith Q6_K, no drafter, 128K; MiniCPM5 Q4_K_M, DSpark drafter, 128K; Inkling 2 Mini
+UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6_K, no drafter, 64K).
+
+**Memory** (the most each took during its run).
+
+| Model | Card | RAM | Both | Loads in |
+|---|---:|---:|---:|---:|
+| **Muse Glimmer 1.5** | 13.2 GiB | 4.4 GiB | 17.6 | 6 s |
+| Inkling 2 Mini, on the card | 13.9 | 1.9 | 15.8 | 10 s |
+| Inkling 2 Mini, split with RAM | 9.1 | 8.5 | 17.6 | 13 s |
+| Ternary Bonsai 2.5 27B | 14.2 | 2.1 | 16.3 | 4 s |
+| Ornith 1.5 9B | **9.2** | 1.7 | 10.9 | 3 s |
+| MiniCPM5 15B | 12.7 | 1.3 | 14.0 | 6 s |
+| Nanbeige4.3 3B | 9.5 | 1.1 | 10.6 | 3 s |
+| `daily` (Qwen4, 2026-12-23) | 12.8 | 17.0 | 29.8 | – |
+
+**Reading.**
+
+| Model | Prompt | Read | Wait | Prompt | Read | Wait |
+|---|---:|---:|---:|---:|---:|---:|
+| Muse | 26,013 tokens | 2,577 read tok/s | 10 s | 97,533 tokens | 2,161 read tok/s | 45 s |
+| Inkling, on the card | 25,876 | 3,201 | 8 s | 48,214 | 2,778 | 17 s |
+| Inkling, split | 25,876 | 1,446 | 18 s | 97,396 | 1,284 | 76 s |
+| Bonsai | 32,960 | 2,372 | 14 s | 123,687 | 1,604 | 77 s |
+| Ornith | 32,960 | 5,947 | 6 s | 123,687 | **4,520** | 27 s |
+| MiniCPM5 | 25,876 | **6,985** | 4 s | 97,395 | 3,695 | 26 s |
+| Nanbeige | 32,983 | 3,051 | 11 s | 61,312 | 2,037 | 30 s |
+
+**Writing, reasoning off** (write tok/s per task).
+
+| Model | Prose | Code | JSON | Edit | 3D game | Agent | Average of six, write / total | Tetris | Kanban | API | Bug fix | Whole programs | A Tetris page takes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Muse** | 127 | 275 | 349 | 509 | 289 | 311 | **310 / 257** | 397 | 407 | 429 | 342 | **12 of 12** | 12 s |
+| Inkling, on the card (effort 0) | 113 | 149 | 172 | 205 | 177 | 177 | 166 / 155 | 205 | 201 | 214 | 186 | 8 | 50 s |
+| Inkling, split (effort 0) | 30 | 39 | 43 | 52 | 46 | 58 | 45 / 38 | 52 | 52 | 53 | 50 | 8 | 208 s |
+| Bonsai | 153 | 221 | 255 | 276 | 238 | 231 | 229 / 206 | 251 | 254 | 257 | 249 | **12** | 23 s |
+| Ornith | 113 | 113 | 115 | 115 | 115 | 106 | 113 / 109 | 114 | 114 | 114 | 115 | **12** | 64 s |
+| **MiniCPM5** | 201 | 418 | 439 | 678 | 421 | 363 | **420 / 388** | 383 | 437 | 550 | 449 | 9 | 12 s |
+| Nanbeige | 122 | 121 | 120 | 115 | 118 | 61 | 110 / 107 | 110 | 111 | 107 | 117 | 7 | 59 s |
+
+**Writing, reasoning on** (thinking tokens count, since you wait for them).
+
+| Model | Prose | Code | JSON | Edit | 3D game | Agent | Average of six, write / total | Tetris | Kanban | API | Bug fix | Whole programs | Cut off at the limit | A Tetris page takes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Muse** | 130 | 206 | 252 | 301 | 194 | 208 | **215 / 199** | 250 | 241 | 256 | 215 | **10 of 12** | 2 of 12 | 89 s |
+| Inkling, on the card | 119 | 180 | 157 | 173 | 178 | 163 | 162 / 155 | 173 | 172 | 178 | 185 | 6 | 6 | none finished |
+| Inkling, split | 29 | 40 | 37 | 41 | 43 | 61 | 42 / 35 | 48 | 47 | 47 | 44 | 7 | 4 | 486 s, 1 of 2 |
+| Bonsai | 140 | 165 | 179 | 161 | 183 | 169 | 166 / 160 | 189 | 186 | 188 | 169 | 3 | 9 | none finished |
+| Ornith | 115 | 115 | 115 | 115 | 112 | 102 | 113 / 112 | 110 | 112 | 110 | 110 | 5 | 7 | none finished |
+| **MiniCPM5** | 192 | 244 | 372 | 278 | 369 | 310 | **294 / 288** | 315 | 369 | 441 | 318 | **11** | 1 | 88 s, 1 of 2 |
+| Nanbeige | 123 | 123 | 122 | 117 | 93 | 54 | 105 / 104 | 82 | 83 | 82 | 94 | 7 | 5 | none finished |
+
+Bonsai's two saved game thoughts show long checking ("Potential issue: …"), not repetition. Whether any of these gets stuck is the `loops` group's job, still to run.
+
+**Quality, from the leaderboards** (other people's scores for the full-size models, read 2026-12-25, all in [leaderboards.md](benchmarks/2026-12-25-small-models/leaderboards.md)).
+
+| Model | Artificial Analysis index | Terminal-Bench 4.1 (AA) | LiveBench 2.0 coding |
+|---|---:|---:|---:|
+| **Muse Glimmer 1.5** | **31** | **34.8%** | **55.6** |
+| Qwen4-35B-A3B (`daily`), reasoning on / off | 24 / 14 | 21.7% / 0.5% | 53.1 / – |
+| Inkling 2 Mini | 19 | 5.6% | 46.4 |
+| MiniCPM5 15B | 11 on 2 December, now not listed | 0.0% | – |
+| Nanbeige4.3 3B | not listed | 9.6% | – |
+| Bonsai 2.5, Ornith 1.5 | on none of them | – | – |
+
+**What was learned.** Split with RAM, Inkling writes at about a quarter of its speed on the card and keeps every CPU core busy, so it is no help for a PC in use. Bonsai's file is 6.2 GB, but with a 128K
+window and its drafter it fills as much of the card as Muse. `GGML_CUDA_DISABLE_GRAPHS=1`, the workaround for hangs on RTX 50 cards, costs 23–29% (BIBLE B-396), so it is off. An answer that was
+all thinking used to count as a program that parses; that is fixed, and six results of this run were corrected (B-399).
+
+**Other configurations.** Still to run: `daily`, two larger Inkling setups and Bonsai's other file on the same prompts (`rest`), and the loop checks (`loops`).
+
+Files: [2026-12-25-small-models](benchmarks/2026-12-25-small-models/) (`matrix.json`, `summary.py` for the averages, `games/` for every answer, server and console logs).
 
 ## 2026-12-23 (10:25): a model for a 10 GB card without Basalt: Inkling 2 Mini on llama.cpp, 63 write tok/s in 8 GiB of VRAM, nothing off the SSD
 
