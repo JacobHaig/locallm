@@ -36,7 +36,7 @@ SETTLE_S = 10  # load is over once the server answers and has read under SETTLE_
 SETTLE_MIB = 64
 ARM_AFTER_S = 120  # or this long after the API first answers, whatever it reads (a server that reads all the time)
 # Basalt answers before it loads, and its reads pause for 10 s and more while it plans (2026-12-22 02:35: the guard armed
-# there and stopped the load), so a Basalt start arms only on its end-of-load log line, or this long after answering.
+# there and stopped the load), so a Basalt start arms only on its end-of-load log line (load_ended), or this long after answering.
 BASALT_ARM_AFTER_S = 600
 URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
@@ -59,6 +59,12 @@ def added(before):
                 f.seek(before.get(p, 0))
                 text += f.read().decode("utf-8", "replace")
     return text
+
+
+def load_ended(text):
+    """Whether the last Basalt start in `text` has everything loaded. Only Qwen4 logs prompt slots (load_verdict); Muse and Inkling say no more
+    than this, and without it the guard began 10 minutes late on them (2026-12-25). On 125 starts it never came before the prompt slots."""
+    return bool(FREE.search(text[text.rfind("basalt: system: ") + 1:]))
 
 
 def longest_prompt(text, spare):
@@ -105,19 +111,21 @@ def answers():
 
 
 def asleep():
-    """Whether the server is up with its model unloaded (idle). Basalt ends its engine process and keeps its web server; llama.cpp says
-    so in /props, which neither wakes it nor counts as use."""
-    running = common.processes()
-    mine = [running.get(pid, "").lower() for pid in common.server_pids()]
-    if any("basalt" in p for p in mine):
-        return not any(os.path.basename(p) == common.exe("basalt") for p in mine)
-    request = urllib.request.Request(URL.replace("/v1/models", "/props"))
-    if os.path.exists(common.API_KEY):
-        with open(common.API_KEY, encoding="ascii") as f:
-            request.add_header("Authorization", "Bearer " + f.read().strip())
-    try:
+    """Whether the server is up with its model unloaded (idle). Basalt says so in /health and llama.cpp in /props; neither wakes the model nor
+    counts as use. Basalt's process list can't tell: its launcher has the engine's file name and stays (2026-12-25)."""
+    def get(path):
+        request = urllib.request.Request(URL.replace("/v1/models", path))
+        if os.path.exists(common.API_KEY):
+            with open(common.API_KEY, encoding="ascii") as f:
+                request.add_header("Authorization", "Bearer " + f.read().strip())
         with urllib.request.urlopen(request, timeout=2) as r:
-            return json.load(r).get("is_sleeping") is True
+            return json.load(r)
+
+    try:
+        health = get("/health")
+        if health.get("service") == "basalt":
+            return health.get("loaded") is False and not health.get("loading")
+        return get("/props").get("is_sleeping") is True
     except (urllib.error.URLError, OSError, ValueError, AttributeError):
         return False
 
@@ -156,7 +164,7 @@ def watch_load(logs_before, limit_mib, done, page_limit_mib):
         basalt = basalt or bool(text)  # Basalt writes its engine log from the start
         verdict = load_verdict(text)  # Basalt logs its prompt slots as loading ends
         settled = now - seen[0][0] >= SETTLE_S - POLL_S and io - seen[0][1] < SETTLE_MIB * 2**20
-        if first_up and io and (verdict is not None or
+        if first_up and io and (verdict is not None or load_ended(text) or
                                 (now - first_up >= BASALT_ARM_AFTER_S if basalt else now - first_up >= ARM_AFTER_S or settled)):
             break
         time.sleep(POLL_S)
@@ -216,6 +224,13 @@ def selftest():
         ok = got is not None and (got[0] == "ok") == want
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {got}")
+    for name, want in (("engine-muse25-long_f4f4a07-place.log", True), ("engine-inkling-long_v0.10.0.log", True)):  # no prompt slots in these
+        with open(os.path.join(d, name), encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        loading = text[:FREE.search(text).start()] if FREE.search(text) else text
+        ok = load_verdict(text) is None and load_ended(text) == want and not load_ended(loading) and not load_ended(text + "basalt: system: next start")
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: loaded {load_ended(text)}, while loading {load_ended(loading)}")
     # (engine log, longest prompt it read with nothing off the SSD, the one it was stopped at)
     for name, held, stopped in (("2026-12-22-no-ssd/engine-stq25-long_v0.10.0-full-base.log", 243000, None),
                                 ("2026-12-22-no-ssd/engine-stq25-long_v0.10.0-full-cap1.9.log", 135000, 243000),
