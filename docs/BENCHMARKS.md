@@ -122,6 +122,8 @@ UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6
 | MiniCPM5 15B | 12.7 | 1.3 | 14.0 | 6 s |
 | Nanbeige4.3 3B | 9.5 | 1.1 | 10.6 | 3 s |
 | `daily` (Qwen4) | 13.4 | 17.1 | 30.5 | 18 s |
+| Inkling 2 Mini NVFP4 on Basalt | 14.4 | 14.6 | 29.0 | 13 s |
+| Bonsai, the Q2_0 file | 13.5 | 2.0 | 15.5 | 6 s |
 
 **Reading.**
 
@@ -135,6 +137,8 @@ UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6
 | MiniCPM5 | 25,876 | **6,985** | 4 s | 97,395 | 3,695 | 26 s |
 | Nanbeige | 32,983 | 3,051 | 11 s | 61,312 | 2,037 | 30 s |
 | `daily` (2K prompt chunks) | 32,972 | 4,287 | 8 s | 123,697 | 4,326 | 29 s |
+| Inkling on Basalt | 25,875 | 7,959 | 3 s | 97,397 | 6,697 | 15 s |
+| Bonsai, Q2_0 | 32,958 | 2,042 | 16 s | 123,686 | 1,383 | 89 s |
 
 **Writing, reasoning off** (write tok/s per task).
 
@@ -148,6 +152,8 @@ UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6
 | **MiniCPM5** | 201 | 418 | 439 | 678 | 421 | 363 | **420 / 388** | 383 | 437 | 550 | 449 | 9 | 12 s |
 | Nanbeige | 122 | 121 | 120 | 115 | 118 | 61 | 110 / 107 | 110 | 111 | 107 | 117 | 7 | 59 s |
 | `daily` (Qwen4) | 300 | 629 | 675 | 960 | 680 | 742 | **664 / 537** | 759 | 739 | 782 | 664 | **12** | 11 s |
+| Inkling on Basalt (effort 0) | 186 | 241 | 267 | 300 | 330 | 259 | 264 / 238 | 351 | 349 | 369 | 317 | 9 | 35 s |
+| Bonsai, Q2_0 | 109 | 167 | 174 | 194 | 168 | 152 | 161 / 148 | 178 | 180 | 184 | 176 | **12** | 32 s |
 
 **Writing, reasoning on** (thinking tokens count, since you wait for them).
 
@@ -161,8 +167,12 @@ UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6
 | **MiniCPM5** | 192 | 244 | 372 | 278 | 369 | 310 | **294 / 288** | 315 | 369 | 441 | 318 | **11** | 1 | 88 s, 1 of 2 |
 | Nanbeige | 123 | 123 | 122 | 117 | 93 | 54 | 105 / 104 | 82 | 83 | 82 | 94 | 7 | 5 | none finished |
 | `daily` (Qwen4) | 309 | 429 | 564 | 748 | 481 | 516 | **508 / 443** | 513 | 586 | 707 | 507 | **12 of 12** | 0 | 19 s |
+| Inkling on Basalt | 164 | 234 | 264 | 297 | 279 | 245 | 247 / 224 | 312 | 295 | 324 | 287 | 7 | 4 | 86 s |
+| Bonsai, Q2_0 | 117 | 104 | 136 | 117 | 114 | 108 | 116 / 113 | 131 | 122 | 140 | 118 | 3 | 10 | none finished |
 
-Bonsai's two saved game thoughts show long checking ("Potential issue: …"), not repetition. Whether any of these gets stuck is the `loops` group's job, still to run.
+Bonsai's two saved game thoughts show long checking ("Potential issue: …"), not repetition. Twenty-four long answers for each preset (09:50–12:06, B-404): Muse and
+MiniCPM5 never got stuck and always wrote code; Inkling left it out 3 times; Bonsai and Ornith, with reasoning on, 8 and 7 times out of 12. **With a limit of 8,192 thinking tokens** (`--reasoning-budget`, now in
+both presets) they wrote code 12 times out of 12 (B-405).
 
 **Quality, from the leaderboards** (other people's scores for the full-size models, read 2026-12-25, all in [leaderboards.md](benchmarks/2026-12-25-small-models/leaderboards.md)).
 
@@ -183,7 +193,9 @@ finished every program in both modes. It also left 2.4 GiB of RAM free at its fu
 window and its drafter it fills as much of the card as Muse. `GGML_CUDA_DISABLE_GRAPHS=1`, the workaround for hangs on RTX 50 cards, costs 23–29% (BIBLE B-396), so it is off. An answer that was
 all thinking used to count as a program that parses; that is fixed, and six results of this run were corrected (B-399).
 
-**Other configurations.** Still to run: two larger Inkling setups and Bonsai's other file on the same prompts (`rest`), and the loop checks (`loops`).
+**Other configurations.** Added at 14:10: Inkling's full-quality file on Basalt (12:06–12:29) is faster than the preset's smaller one, takes nearly as much memory as `daily` and still leaves programs unfinished
+(B-406). Bonsai's Q2_0 file, for stock llama.cpp, is 30% slower than the preset's PTQ1 file (13:07–14:04, B-407). Not run: Inkling UD-IQ4_XS split with RAM, about 90 minutes and ~18 GiB of RAM, and the loop
+checks of the two setups without a preset (Nanbeige, Inkling split with RAM).
 
 Files: [2026-12-25-small-models](benchmarks/2026-12-25-small-models/) (`matrix.json`, `summary.py` for the averages, `games/` for every answer, server and console logs).
 

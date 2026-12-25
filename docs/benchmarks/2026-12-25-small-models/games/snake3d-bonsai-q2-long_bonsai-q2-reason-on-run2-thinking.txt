@@ -1,0 +1,1678 @@
+We need answer user's request: write complete playable 3D Snake in Python single file using Ursina. Output only Python code in one ```python block, no explanation. Need think through implementation carefully. Need final only code block.
+
+Need ensure Ursina engine API correct. Need design:
+- Grid 20x20 board. Camera looking down at angle.
+- Snake moves step by step. Use urrina entity for snake segments? Need step movement, timer.
+- Arrow keys and WASD steer. Need avoid reverse direction.
+- Food cube spawns random free cell.
+- Snake grows when eats.
+- Game over wall or itself, R restart.
+- Score on screen.
+- Speed increases gradually.
+Output only code.
+
+Need know Ursina API:
+import ursina
+screen = ursina.Screen()
+entity = Box(...)
+Text3D or UIText? In Ursina, UIText(position=...), UIText is for 2D UI. Or Text3D. For score on screen: ui = ursina.UIText(text="Score: 0", position=Vector3(0, 1.5, 0), anchor=...)? Actually UIText parameters: text, position, scale, color, opacity, align, font, size? In current Ursina (1.0) UIText has position (Vector3), scale (Vector3 or float), color, opacity, align, font, size? Let's recall.
+Ursina: 
+from ursina import *
+screen = Ursina()
+ui = UIText(text="Hello", position=Vector3(0, 1, 0), scale=0.05)
+Maybe UIText position is screen coordinates? I know UIText accepts position (Vector3) in screen space? It uses `position` as Vector3, maybe in screen coordinate units where (0,1) top center? In Ursina examples:
+ui = UIText(text="Hello World", position=Vector3(0, 1, 0), scale=0.05)
+ui2 = UIText(text="Hello", position=Vector3(0.5, -1, 0), scale=0.05)
+`position` likely in screen coordinates with y up? There is also `anchor`. I think okay.
+
+Camera: Perspective camera. Need place looking down at angle. Board on XZ plane. Grid cells maybe size 1. Board center 0,0,0. For 20x20, cell coordinates from -10 to 9? We can define grid coordinate (x,z) integers 0..19, world position (x-10, 0, z-10). Board maybe Box(width=20, height=0.2, depth=20) at (0,-0.1,0).
+
+Camera looking down at angle: position (0, 15, 15), look_at (0,0,0). Need avoid perspective distortion; okay. Could use camera position (0, 20, 20), look_at (0,0,0). For 20x20 board, maybe far enough. Need all board visible. Camera FOV default 60. At distance sqrt(20^2+20^2)=28.28, vertical view ~ 2*28.28*tan30=32.6, width larger. Board diagonal 28.28. likely visible. Could use (0, 12, 12), look_at (0,0,0), distance 16.97, view height 19.5; maybe too close. Use (0, 18, 18), look_at(0,0,0). Or use camera.fov = 60.
+
+Snake representation: list of (x,z) grid coordinates from head to tail. Entities: for each segment a Box at world position. Need update entities when move. Options:
+- Create head and tail boxes; on move, move head to next cell, move tail from last to new position; if grow, keep tail. Or create entities for each segment; update all positions each tick based on snake list. Simpler: maintain list of Box entities, head first, tail last. On move:
+  next_head = (head_x + dx, head_z + dz)
+  if collision wall/self: game over
+  insert next_head at front.
+  if eat: food moves, score, speed increase; no pop tail; need add new segment entity at tail position? Actually if no pop, snake list length grows by one; need create new entity at old tail? Wait if we insert head and don't pop, the new tail is old tail, length +1. We need an entity for the new tail at old tail position? The snake list after insert includes old head as segment 1... old tail as last; length old+1. Existing entities count old. We can append a new entity at last position (old tail) because tail stays. Alternatively move all entities to new positions: after moving list, ensure entity count matches list; if grew, add entity at last position; if not, move tail entity to new tail position. We can just rebuild all entities positions each tick: for i, (x,z) in enumerate(snake): segs[i].position = world. If grew, need append new segment entity at old tail position before or after? Let's do step:
+old_tail = snake[-1]
+snake.insert(0, next_head)
+if ate:
+   # do not pop; append new segment at old_tail? But old_tail already last; if we append, two at old_tail? Wait before grow, snake length n, entities n. After insert head length n+1. The positions are [next_head, old head, ..., old tail]. Existing n entities can map to first n positions. Need one more entity for new position? Actually new length n+1, all positions include old tail. We need an extra segment at? Let's visualize: snake moves forward and eats: head moves to food, body shifts, tail stays, so length increases by 1. The new segment is at old tail? Wait original snake had head at H, body..., tail at T. After move without eating: new snake [H', H, ..., T]. Tail moved to old second-to-last? Let's define positions: original list [H0, B1, B2, ..., Bn, T]. After move (no eat) new [H1, H0, B1, ..., Bn]. Tail removed T. Length same. If eat, new [H1, H0, B1, ..., Bn, T]. Tail stays T, and new length has extra at end? It includes old tail T in addition to Bn. The new segment is at old tail? Actually old tail T stays, so no new coordinate? But length increased by one because old tail remains while body shifted; the new body segment appears at old tail? Wait body segment at old tail before was T. After movement, the segment that was Bn moves to T. So T coordinate is occupied by new segment (the former Bn), and old tail segment? There is no physical segment distinct; snake is chain of segments. In grid representation, positions list after eating includes old tail T at last. Existing entities: n. We need n+1 entities. Which position lacks an entity? The new position list length n+1. Existing n entities can map to first n positions [H1, H0, B1, ..., Bn]. The missing entity is at old tail T. But physically the old tail segment didn't move; the segment at Bn moved to T, so the entity that was at Bn should move to T, and a new entity should appear? But there were only n entities; after move, segment positions are n+1. One coordinate T is occupied by a segment that was previously at Bn? No, if entity at Bn moves to T, then we need an entity at old T? But old T was also a segment; after move it should stay at T? Wait a snake body cannot have two segments same coordinate? It can during growth? Let's think physically: At time t, segments at H0, B1, ..., Bn, T. At next time, head moves to H1. All body segments move forward one cell: B1 moves to H0, B2 to B1, ..., T to Bn. Tail doesn't move (no removal), so T stays at T. Therefore positions: H1, H0, B1, ..., Bn, T. That's n+1 distinct if no self collision. So the segment that was at T moves to Bn, and a new segment appears at T. So yes, after eating, we need a new segment at old tail. Existing entities can map to [H1, H0, B1, ..., Bn] (n positions), and new entity at T. Alternatively map existing entities to [H1, H0, ..., Bn, T] and create new? Which mapping is correct? The old tail entity should move to Bn, and new entity at T. If we map existing to first n, old tail entity at T moves to Bn? Wait existing entities order [head entity, body..., tail entity]. If we set first n positions to [H1,H0,...,Bn], tail entity (last existing) moves to Bn. That's correct. Then append new entity at old tail T. Good.
+If no eat: after insert head and pop tail, positions [H1,H0,...,Bn]. Existing entities map to all positions; tail entity moves to Bn. Good.
+
+Could simplify: after move and possible pop, create/remove segment entities to match length. But we can maintain.
+
+Need movement step by step. Use update or fixed timestep. Speed increases gradually. Use `last_move_time` and `move_interval`. In ursina update: 
+if not game_over:
+    time.time() >= last_move_time + move_interval: do_move()
+Need maybe use `dt`? Since speed gradually increases, maybe move_interval = max(0.05, initial - score*increase). Or speed = base + score*increment, interval = 1/speed. Need not too fast. Initial 0.15s, min 0.05s. Increase every food maybe 0.003 or 0.01? Use `move_interval = max(0.05, 0.15 - score * 0.002)` maybe after 50 food min. Or speed = 0.05 + score*0.002? Let's choose gradual: move_interval = max(0.05, 0.15 - score * 0.002). Score 0 => 0.15. Score 50 => 0.05. Good.
+
+Need input handling. Arrow keys and WASD. Need set direction if not opposite. Use `if not game_over` and key pressed. Could use `ursina.input` or `keyboard`. In Ursina: 
+from ursina import *
+if not game_over and arrow_key_pressed[KEY_UP]:
+    direction = (0, -1)
+But for step-based, we can queue direction to avoid multiple direction changes within one tick. If using direct in update, pressing two keys quickly might reverse? We can check not opposite. But if user presses right then up between ticks, direction becomes up. Good. Need avoid reversing: if direction == (0,1), not set (0,-1). But with grid z, define direction as (dx,dz). Initial (1,0) right. Keys:
+- up: (0,-1)
+- down: (0,1)
+- left: (-1,0)
+- right: (1,0)
+WASD same.
+Need `ursina.input`? In Ursina, constants `KEY_UP`, `KEY_DOWN`, `KEY_LEFT`, `KEY_RIGHT`, `KEY_W`, `KEY_A`, `KEY_S`, `KEY_D`. Use `if input[KEY_UP]`? Let's recall Ursina input: `ursina.input` maybe not? In examples: `if input[KEY_UP]:`? I think Ursina has `input` dictionary? Actually Ursina 1.0: `if input[KEY_UP]:`? I recall code:
+from ursina import *
+if not game_over and arrow_key_pressed[KEY_UP]: ... No, maybe `if input[KEY_UP]:`? Let's search memory. Ursina input: `input` is a global dictionary? There is `ursina.input`? Example from docs:
+```
+from ursina import *
+
+def update():
+    if input[KEY_UP]:
+        ...
+```
+Maybe. There is also `keyboard` module? Ursina uses `input` from `ursina`? I know examples:
+```
+if not game_over and input[KEY_R]:
+    ...
+```
+Yes likely.
+But to be safe, we can use `ursina`'s `input`? If `input` conflicts built-in? It's okay if imported. Use `from ursina import *` then `input` is global? Maybe. Alternatively use `ursina.input`? I'm not 100%. Let's recall Ursina API: There is `ursina.input` maybe an instance of Input? In 1.0, `from ursina import *` includes `input`? I have seen:
+```
+from ursina import *
+def update():
+    if input[KEY_UP]:
+        ...
+```
+Yes.
+Could also use `ursina.core.input`? But likely `input`.
+
+Need R to restart. Use if input[KEY_R] and game_over: reset_game(). Could allow anytime? Requirement game over with R to restart. Maybe only when game_over. Could also reset if game_over. If R during game maybe not. Use only game_over to avoid accidental. Or allow R anytime? Requirement says with R to restart; can be game over. I'll do if game_over and input[KEY_R]: reset.
+
+Need score shown on screen. UIText. Update text each eat. Maybe also show speed? Not required. Score text: `score_ui = UIText(text="Score: 0", position=Vector3(0, 1, 0), scale=0.05)`. But if position y=1 maybe off top? Need know coordinate system. UIText position maybe screen coordinates where (0,1) is top center? In Ursina, UIText uses `position` as Vector3 in screen coordinates? I recall examples:
+```
+ui = UIText(text="Hello", position=Vector3(0, 1, 0), scale=0.05)
+```
+This places at top center? In many UI, y=1 top? Maybe. Could use `position=Vector3(0, 0.8, 0)` or (0,1). If y=1 maybe above top? Hmm.
+Let's recall Ursina UIText docs: "position (Vector3): position of the text on the screen. The origin is the center of the screen, and the x-axis goes right, y-axis goes up." If scale is relative to screen? Maybe coordinates in screen units, where (0,1) is one unit above center, not necessarily top. Scale 0.05. If screen height in units? Not sure. Another parameter `align`? I think UIText position in screen coordinates where (0,0) center, x,y in "screen space" maybe -1 to 1? Example: `position=Vector3(0, 1, 0)` often places at top center. So y=1 top. Good.
+Could use `position=Vector3(0, 0.8, 0)` to be safe. But if y=0.8 may be high but visible. Use `position=Vector3(0, 0.9, 0), scale=0.05`.
+Need maybe `scale` can be float? If not, use Vector3(0.05,0.05,0.05). In Ursina UIText, scale is Vector3? I think can accept float. To be safe, `scale=Vector3(0.05, 0.05, 0.05)`? If scale expects float, Vector3 may work? In Ursina, `scale` for UIText is float? I think UIText scale is float. Many examples: `scale=0.05`. Use float.
+Need color? not required.
+
+Need board visual. Could create Box floor. Also maybe grid lines? Not necessary. Could create a Box for board: `board = Box(color=color.lime, width=20, height=0.2, depth=20, position=(0,-0.1,0))`.
+Food cube: Box(width=0.8, height=0.8, depth=0.8, color=color.red, position=...). Need spawn at random free cell. Free cell = not in snake. If board full? Could win? Not required. But if no free cell, handle maybe game over or win. Could if not free_cells: game_over. But not necessary; nice.
+Snake segments: Boxes width=0.9, height=0.9, depth=0.9, colors maybe head green, body light green. Use Box. Could make head distinct.
+Need update segment positions. `world_pos(x,z)` returns Vector3(x - 10, 0, z - 10). Since board floor at -0.1, box centered at y=0 maybe half below floor? Box height 0.9 center y=0 means bottom -0.45, floor top at 0; it sinks into floor. Better set segment y=0.4? But board top at 0 if floor center -0.1 height 0.2. Then Box height 0.9 center y=0.45 to sit on floor. Food same. Camera angle okay. Could use height 1, y=0.5. Use `SEG_HEIGHT = 1.0`, position y=0.5. Board floor center -0.1. Good.
+But if segment boxes y=0.5, top at 1.0. Food y=0.5.
+
+Need collision with itself. When moving, new head should not collide with any segment except maybe tail if moving into tail cell when no grow? In snake, if tail is moving away, moving into current tail cell is usually safe unless growing? Classic snake: if tail will move, it's safe. But requirement "hits itself" maybe simple: cannot move into any segment including tail. But if we check before moving and tail is at next cell, if no eat, tail will move, so safe. However requirement may expect hitting tail as collision? In many simple snake, you can move into tail cell because tail vacates, unless growing. Need decide. For grid step, if we check collision with current snake including tail, moving into tail would be game over, which is less standard but simpler. If tail is at next cell and not eating, it vacates, so not hitting itself. Which is expected? "hits itself" could mean body, not tail. To be robust, implement standard: collision if new_head in snake[:-1] (excluding tail) if not eating? But if eating, tail stays, so should include tail if new_head == tail? But if new_head == food, and food at tail? Food never at snake cell, so not. If not eating, exclude tail. However, if we pop tail after move, standard. But if speed and direction, okay. Simpler for beginners maybe check `if next_head in snake:`. But that makes tail fatal, which might surprise. But requirement not specify. We can implement standard safe: `if next_head in snake[:-1]:` for no eat; if eating, `if next_head in snake:`? But we don't know eat until next_head == food. So:
+```
+eats = next_head == food_pos
+if next_head in snake[:1]??
+if next_head in (snake[:-1] if not eats else snake): game_over
+```
+Actually if eats, tail stays, so new head cannot be tail (unless snake length 1? If length 1 and eats, tail is head? Wait snake list [head]. Food cannot be head. If next_head == food, next_head not in snake. So including tail okay. If not eats, exclude tail. But if snake length 1, snake[:-1] empty, safe. Good.
+But what if next_head == food and food is at tail? impossible because food random free. Good.
+
+Need if wall: x<0 or x>=20 or z<0 or z>=20.
+
+Need speed increase gradually. Could increase `move_interval` after each food. Need ensure if move_interval too low maybe too fast. Use min 0.05.
+
+Need game over UI. Could show "Game Over" text. Requirement only score shown on screen, but game over visible? Could show. Use `game_over_ui = UIText(text="Game Over", position=Vector3(0, 0, 0), scale=0.1, visible=False)`. On game over visible True. Score remains. Also maybe "Press R to restart". Use separate.
+
+Need R to restart. Reset snake, food, score, move_interval, segment entities, game_over UI.
+Need handle segment entities cleanup. Could use a list and destroy existing. In Ursina, `entity.destroy()`. For reset, for seg in segments: seg.destroy(); segments.clear(). Then create head and body.
+Need maybe board floor remains.
+
+Potential issue: Ursina `Box` color with `color.lime` etc. Need import `Vector3`, `Box`, `UIText`, `color`, `Screen`, `update`, `load`? Use `from ursina import *`.
+
+Potential issue: `input[KEY_R]` may be string? Keys constants. Use `if input[KEY_R] and game_over:`. If `input` not available? Could use `keyboard`? But Ursina likely. Need maybe use `ursina.input`? Let's investigate from memory.
+
+Ursina input: In recent Ursina, there is `input` global? The docs say:
+```
+from ursina import *
+def update():
+    if input[KEY_UP]:
+        ...
+```
+Yes.
+But in some versions, `input` is a dictionary of booleans for current state? I think yes. There is also `input` from built-in shadowed. Fine.
+
+Need ensure code is complete and playable. We can write:
+```
+from ursina import *
+
+GRID = 20
+CELL = 1
+BOARD_HALF = GRID // 2
+SEG_SIZE = 0.9
+SEG_Y = 0.5
+INITIAL_SPEED_INTERVAL = 0.15
+MIN_INTERVAL = 0.05
+SPEEDUP_PER_FOOD = 0.002
+
+screen = Screen()
+camera.fov = 60
+camera.position = Vector3(0, 18, 18)
+camera.look_at(Vector3(0, 0, 0))
+
+board = Box(color=color.darkgreen, width=GRID, height=0.2, depth=GRID, position=Vector3(0, -0.1, 0))
+
+score = 0
+snake = []
+segments = []
+direction = (1, 0)
+food_pos = None
+food = None
+game_over = False
+last_move_time = 0
+move_interval = INITIAL_SPEED_INTERVAL
+
+def world_pos(x, z):
+    return Vector3(x - BOARD_HALF, SEG_Y, z - BOARD_HALF)
+
+def random_free_cell():
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake]
+    if not free:
+        return None
+    return random.choice(free)
+```
+Need `random` import. `from ursina import *` may not include random. Add `import random` at top. Or use `ursina`? Use `import random` and `from ursina import *`.
+
+Create snake segment:
+```
+def make_segment(x,z, head=False):
+    c = color.lime if head else color.green
+    box = Box(color=c, width=SEG_SIZE, height=SEG_SIZE, depth=SEG_SIZE, position=world_pos(x,z))
+    return box
+```
+Need head color maybe color.pink? Use `color.green` body, `color.lime` head.
+
+Reset:
+```
+def reset_game():
+    global score, snake, segments, direction, food_pos, food, game_over, move_interval, last_move_time
+    score = 0
+    snake = [(10,10)]
+    direction = (1,0)
+    game_over = False
+    move_interval = INITIAL_SPEED_INTERVAL
+    last_move_time = time.time()
+    for s in segments:
+        s.destroy()
+    segments = []
+    seg = make_segment(10,10, head=True)
+    segments.append(seg)
+    # food
+    while True:
+       fp = random_free_cell()
+       if fp:
+          food_pos = fp
+          break
+    if food_pos:
+       if food: food.destroy()
+       food = Box(...)
+    score_ui.text = f"Score: {score}"
+    game_over_ui.visible = False
+    restart_ui.visible = False
+```
+Need `time` import. Add `import time`.
+
+Need UIs created before reset or after. If reset uses score_ui, define before. Or update in reset. We'll create UIs after screen.
+```
+score_ui = UIText(text="Score: 0", position=Vector3(0, 0.9, 0), scale=0.05)
+game_over_ui = UIText(text="Game Over", position=Vector3(0, 0.2, 0), scale=0.1, visible=False)
+restart_ui = UIText(text="Press R to restart", position=Vector3(0, -0.2, 0), scale=0.05, visible=False)
+```
+Need UIText visible param? Yes. If not, set `.visible = False`. UIText has `visible` property? likely.
+
+Potential issue: UIText position y 0.9 may be off. But okay.
+
+Need update:
+```
+def update():
+    global direction, game_over, last_move_time, move_interval, score
+    if game_over:
+        if input[KEY_R]:
+            reset_game()
+        return
+    # handle direction
+    if input[KEY_UP] or input[KEY_W]:
+        new_dir = (0, -1)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+    elif input[KEY_DOWN] or input[KEY_S]:
+        new_dir = (0, 1)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+    elif input[KEY_LEFT] or input[KEY_A]:
+        new_dir = (-1, 0)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+    elif input[KEY_RIGHT] or input[KEY_D]:
+        new_dir = (1, 0)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+
+    if time.time() >= last_move_time + move_interval:
+        last_move_time = time.time()
+        move_step()
+```
+Need note: using if/elif for keys. If multiple pressed, only first. Fine. But if user holds up then right, direction changes to right. Good. However, if using state input, pressing up and right simultaneously may choose up due order; okay.
+Need avoid direction reversal. Use `if new_dir != (-direction[0], -direction[1])`.
+
+Move step:
+```
+def move_step():
+    global snake, food_pos, food, score, move_interval, game_over, last_move_time
+    head = snake[0]
+    dx, dz = direction
+    next_head = (head[0] + dx, head[1] + dz)
+    if next_head[0] < 0 or next_head[0] >= GRID or next_head[1] < 0 or next_head[1] >= GRID:
+        end_game()
+        return
+    eats = next_head == food_pos
+    body_to_check = snake[:-1] if not eats else snake
+    if next_head in body_to_check:
+        end_game()
+        return
+    snake.insert(0, next_head)
+    if eats:
+        # score and speed
+        score += 1
+        move_interval = max(MIN_INTERVAL, INITIAL_SPEED_INTERVAL - score * SPEEDUP_PER_FOOD)
+        # move food
+        if food: food.destroy()
+        new_food = random_free_cell()
+        if new_food is None:
+            # win? game over
+            end_game()
+            return
+        food_pos = new_food
+        food = Box(color=color.red, width=0.8, height=0.8, depth=0.8, position=world_pos(new_food[0], new_food[1]))
+        # add new segment at old tail
+        old_tail = snake[-1]
+        segments.append(make_segment(old_tail[0], old_tail[1], head=False))
+    else:
+        snake.pop()
+    # update segment positions
+    for i, (x,z) in enumerate(snake):
+        if i < len(segments):
+            segments[i].position = world_pos(x,z)
+        # if grew, segments length matches snake; if no grow, matches
+    # if no grow and segments length > snake? no
+    score_ui.text = f"Score: {score}"
+```
+Need if eat and no free cell, we created segment? In code above, if new_food None, end_game return before adding segment? But snake already inserted; if board full, maybe okay. We can end before adding segment; game over. But if board full and snake length 400, no free cell. It's okay.
+Need if eat: after snake.insert, old_tail = snake[-1] (old tail). Add segment at old_tail. But if we then update all segments, we need segments length equals snake length. We append before update. Good.
+But careful: if eat, snake length n+1, segments before n. Append one => n+1. Update all. Good.
+If no eat, snake length n after insert/pop, segments n. Update all. Good.
+
+End game:
+```
+def end_game():
+    global game_over
+    game_over = True
+    game_over_ui.visible = True
+    restart_ui.visible = True
+```
+Need maybe set last_move_time? Not necessary.
+
+Potential issue: if game over due self, we inserted? We check before insert. Good.
+
+Potential issue: `random_free_cell` uses `snake` global. In reset, snake set before call. Good.
+
+Potential issue: UIText `visible` may not exist? In Ursina, UIText likely has `visible`. If not, could use `ui.visible = False` works for entity. UIText is entity? yes.
+
+Potential issue: camera.look_at expects Vector3 or entity. `camera.look_at(Vector3(0,0,0))` should work. Could use `camera.look_at(board)`. Fine.
+
+Potential issue: `camera.position = Vector3(0, 18, 18)` with board center 0. The camera may see board from angle but board may be cut off due perspective. Let's estimate. Camera at (0,18,18), look at origin. Distance ~25.46. FOV vertical 60. At target distance, visible height 2*25.46*tan30=29.5. Board diagonal in view? Projected board extents maybe enough. But board is not perpendicular to view; vertical view maybe okay. Board x extends -10 to 10, z -10 to 10. In camera coordinates, x width maybe 20 * something, z depth foreshortened. It should fit. To be safe, use camera position (0, 20, 20) or (0, 16, 16). If too close, board edges off. Use (0, 20, 20). Distance 28.28, visible height 32.6. Good. Could set `camera.fov = 70`? Use 60. Maybe (0, 18, 18) enough. I'll use (0, 20, 20).
+
+Potential issue: `Board` Box width=20 depth=20 at center 0. Cell world position x-10 gives -10 to 9. A box of size 0.9 at x=-10 sits center at left edge, extends -10.45 to -9.55, slightly outside board (board extends -10 to 10). Better center cells within board: world x = x - (GRID-1)/2? For 20 cells, centers should be from -9.5 to 9.5 if cell size 1 and board 20. If use x-10, centers -10 to 9, board extends -10 to 10, so first cell centered at boundary, extends outside by 0.45. Last cell centered at 9, extends to 9.45, leaving 0.55 empty. That's ugly. Need choose world coordinates so cells centered within board.
+Grid 20, cell size 1. Board width 20 from -10 to 10. Cell centers should be at -9.5, -8.5, ..., 9.5. Formula: `x - (GRID - 1) / 2` = x - 9.5. For x=0 => -9.5; x=19 => 9.5. Good. Use `BOARD_OFFSET = (GRID - 1) / 2` or `GRID / 2 - 0.5`. For even grid, centers at ±9.5. Board floor 20 wide. Good. Use `world_pos(x,z): return Vector3(x - (GRID - 1)/2, SEG_Y, z - (GRID - 1)/2)`.
+Need food and snake initial at center. Grid 20 even, center cell? (10,10) center coordinate 0.5? x=10 => 10-9.5=0.5. Not perfectly center but okay. Could start at (9,9) or (10,10). Starting at (10,10) near center. Maybe (10,10) x=0.5, z=0.5. Could start at (10,10) and direction (1,0). Fine. Could start at (10,10) but board center is (0,0). Slight offset okay. Or use grid coords 0..19, start (10,10) near center. If we want exact center for even grid impossible. Could start at (9,10) or (10,9). Not important.
+Maybe board visual can be made 19.5? No, use centers as above.
+
+Potential issue: collision with wall using grid coordinates. Fine.
+
+Potential issue: speed increases gradually: `move_interval` based on score. Good.
+
+Potential issue: input keys in Ursina: `KEY_W` maybe constant? Yes. If not, could use string keys? Ursina constants exist. Use `KEY_W`, `KEY_A`, `KEY_S`, `KEY_D`. Good.
+
+Potential issue: `input[KEY_UP]` may be a property that returns bool; okay.
+
+Potential issue: `UIText` scale float may need `scale=0.05` but if not, maybe use `scale=Vector3(0.05,0.05,0.05)`? Let's verify. Ursina UIText: I recall code:
+```
+ui = UIText(text="Hello", position=Vector3(0, 1, 0), scale=0.05)
+```
+Yes.
+`UIText` parameters include `text`, `position`, `scale`, `color`, `opacity`, `align`, `font`, `size`? Actually in Ursina 1.0, UIText has `scale` (float) and `size`? Let's check memory: There is `UIText` in `ursina.core.entities`. It has properties: `text`, `position`, `scale`, `color`, `opacity`, `align`, `font`, `size`. It may use `size` for font size and `scale` for entity scale. If `size` parameter exists, could use `size=30`. But using scale is common.
+Maybe better to use `Text3D`? UIText is screen. Use `UIText`.
+
+Potential issue: UIText position coordinate system. If using (0,0.9,0), with scale 0.05, may be okay. If y axis in screen units where (0,1) top, good. If not, could be off. But likely.
+
+Need final output only Python code block. No explanation. Ensure code syntax correct. Let's draft full code:
+
+```
+import random
+import time
+from ursina import *
+
+GRID = 20
+CELL_SIZE = 1
+SEG_SIZE = 0.9
+SEG_Y = 0.5
+BOARD_OFFSET = (GRID - 1) / 2
+INITIAL_INTERVAL = 0.15
+MIN_INTERVAL = 0.05
+SPEEDUP = 0.002
+
+screen = Screen()
+camera.fov = 60
+camera.position = Vector3(0, 20, 20)
+camera.look_at(Vector3(0, 0, 0))
+
+board = Box(
+    color=color.darkgreen,
+    width=GRID * CELL_SIZE,
+    height=0.2,
+    depth=GRID * CELL_SIZE,
+    position=Vector3(0, -0.1, 0),
+)
+
+score = 0
+snake = []
+segments = []
+direction = (1, 0)
+food_pos = None
+food = None
+game_over = False
+last_move_time = 0.0
+move_interval = INITIAL_INTERVAL
+
+score_ui = UIText(text="Score: 0", position=Vector3(0, 0.9, 0), scale=0.05)
+game_over_ui = UIText(text="Game Over", position=Vector3(0, 0.2, 0), scale=0.1, visible=False)
+restart_ui = UIText(text="Press R to restart", position=Vector3(0, -0.2, 0), scale=0.05, visible=False)
+
+def world_pos(x, z):
+    return Vector3(x - BOARD_OFFSET, SEG_Y, z - BOARD_OFFSET)
+
+def random_free_cell():
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in snake]
+    if not free:
+        return None
+    return random.choice(free)
+
+def make_segment(x, z, head=False):
+    c = color.lime if head else color.green
+    return Box(
+        color=c,
+        width=SEG_SIZE,
+        height=SEG_SIZE,
+        depth=SEG_SIZE,
+        position=world_pos(x, z),
+    )
+
+def end_game():
+    global game_over
+    game_over = True
+    game_over_ui.visible = True
+    restart_ui.visible = True
+
+def reset_game():
+    global score, snake, segments, direction, food_pos, food, game_over, move_interval, last_move_time
+    score = 0
+    snake = [(10, 10)]
+    direction = (1, 0)
+    game_over = False
+    move_interval = INITIAL_INTERVAL
+    last_move_time = time.time()
+
+    for seg in segments:
+        seg.destroy()
+    segments = []
+    segments.append(make_segment(10, 10, head=True))
+
+    while True:
+        fp = random_free_cell()
+        if fp is not None:
+            food_pos = fp
+            break
+
+    if food_pos is not None:
+        if food is not None:
+            food.destroy()
+        food = Box(
+            color=color.red,
+            width=0.8,
+            height=0.8,
+            depth=0.8,
+            position=world_pos(food_pos[0], food_pos[1]),
+        )
+    else:
+        food = None
+
+    score_ui.text = f"Score: {score}"
+    game_over_ui.visible = False
+    restart_ui.visible = False
+
+def move_step():
+    global snake, food_pos, food, score, move_interval
+    head = snake[0]
+    dx, dz = direction
+    next_head = (head[0] + dx, head[1] + dz)
+
+    if next_head[0] < 0 or next_head[0] >= GRID or next_head[1] < 0 or next_head[1] >= GRID:
+        end_game()
+        return
+
+    eats = next_head == food_pos
+    if next_head in (snake[:-1] if not eats else snake):
+        end_game()
+        return
+
+    snake.insert(0, next_head)
+
+    if eats:
+        score += 1
+        move_interval = max(MIN_INTERVAL, INITIAL_INTERVAL - score * SPEEDUP)
+        new_food = random_free_cell()
+        if new_food is None:
+            end_game()
+            return
+
+        food_pos = new_food
+        if food is not None:
+            food.destroy()
+        food = Box(
+            color=color.red,
+            width=0.8,
+            height=0.8,
+            depth=0.8,
+            position=world_pos(new_food[0], new_food[1]),
+        )
+
+        old_tail = snake[-1]
+        segments.append(make_segment(old_tail[0], old_tail[1], head=False))
+    else:
+        snake.pop()
+
+    for i, (x, z) in enumerate(snake):
+        segments[i].position = world_pos(x, z)
+
+    score_ui.text = f"Score: {score}"
+
+def update():
+    global direction, game_over, last_move_time
+    if game_over:
+        if input[KEY_R]:
+            reset_game()
+        return
+
+    if input[KEY_UP] or input[KEY_W]:
+        new_dir = (0, -1)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+    elif input[KEY_DOWN] or input[KEY_S]:
+        new_dir = (0, 1)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+    elif input[KEY_LEFT] or input[KEY_A]:
+        new_dir = (-1, 0)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+    elif input[KEY_RIGHT] or input[KEY_D]:
+        new_dir = (1, 0)
+        if new_dir != (-direction[0], -direction[1]):
+            direction = new_dir
+
+    if time.time() >= last_move_time + move_interval:
+        last_move_time = time.time()
+        move_step()
+
+reset_game()
+```
+
+Need check global `direction` in move_step? It reads direction but doesn't assign, so no global needed. But Python will treat as global if referenced? It's global in module scope, no need unless assign. We don't assign. Good.
+`last_move_time` assigned in update, global declared. Good.
+`move_interval` assigned in move_step, global declared. Good.
+`food` assigned in move_step, global declared. Good.
+
+Potential issue: In reset_game, we use `food` global, but if food is None initially, fine. We assign global food. Good.
+Potential issue: `segments` is global list, after reset we set `segments = []`, then append. Since we declare global, okay.
+Potential issue: In reset_game, after `for seg in segments: seg.destroy()` then `segments = []`, if segments global, okay.
+Potential issue: `random_free_cell` uses `snake` global. Good.
+Potential issue: `end_game` when new_food None after eating: snake inserted, but no segment added, game over. Fine.
+Potential issue: If eat, `old_tail = snake[-1]` after insert, which is old tail. Add segment at old tail. But update all segments maps new segment to last position old_tail. Good.
+But wait, if we add segment at old_tail, and then update all segments, the newly appended segment will be at old_tail. The previous tail segment (last before append) maps to snake[-2] which is old second-to-last? Let's verify with n=2: snake [H, T]. Eat at H'. Insert => [H', H, T]. segments before [head at H, tail at T]. Append new seg at T. Update: i=0 head->H'; i=1 tail (old head entity) -> H; i=2 new seg -> T. Good. Old tail entity moved from T to H? Wait old tail entity was at T, now maps to H. That means tail moved to head's old position? But physically when eating, old tail stays at T, and old body segment moves into tail. With n=2, snake has head and tail. After eating, new snake [H', H, T]. There is no old body segment Bn? For n=2, old tail is also body? Original segments: head at H, tail at T. After eating: new head H', former head H, new segment T. The old tail segment should stay at T, not move to H. Our mapping moved old tail entity to H and created new at T. Physically the old tail segment stayed at T, but we moved it to H and created new at T. Visually, identical because segments are indistinguishable except maybe colors? Head color only for first. Tail segment color green; old tail moved to H (green), new at T (green). Visually same set of green boxes. No issue. For longer, same. Since segments are identical, mapping doesn't matter as long as final positions covered. Good.
+
+Potential issue: We don't update head color when head entity moves. Head entity remains first, color lime. Good. When snake grows, new tail green. Good.
+
+Potential issue: Food might spawn on head? random_free_cell excludes snake, so no.
+
+Potential issue: If score_ui text updated with f-string, okay.
+
+Potential issue: `input[KEY_R]` may be true for multiple frames; reset_game called once. After reset game_over False, next update not reset. Good.
+
+Potential issue: `input` may not include KEY_R? It does. If not, could use `ursina.input`? But okay.
+
+Potential issue: `UIText` may require `position` as `Vector3` in screen space, but if we set y=0.9, maybe too high. Could use `position=Vector3(0, 1, 0)` for score. But if (0,1) top edge, text may be clipped. Use 0.85. For game over center (0,0,0). Restart (0,-0.3,0). Good.
+
+Potential issue: UIText scale 0.05 may be too small? In examples scale 0.05 for title. Could be okay. If screen resolution high, maybe. Could use 0.08. Not critical.
+
+Potential issue: `Box` color constants: `color.darkgreen` exists? Ursina colors are from `color` module, likely has `darkgreen`. Yes.
+
+Potential issue: `screen = Screen()` might not be needed if `from ursina import *` and engine? In Ursina, `Screen()` is constructor. Good.
+
+Potential issue: Need maybe call `reset_game()` after UI created. Good.
+
+Potential issue: If `random_free_cell` called before snake initialized? In reset after snake set. Good.
+
+Potential issue: In reset, if `food` is not None, destroy. But if reset called when food None, okay. But in initial reset, food None.
+
+Potential issue: When game over due wall/self, we do not remove or stop moving. update returns. Good.
+
+Potential issue: If user presses direction key at same time as game over? update checks game_over first. Good.
+
+Potential issue: Speed increase: If score high, interval min. Good.
+
+Potential issue: The board floor is darkgreen, snake green, maybe low contrast. Use head lime, body green. Fine. Could make board color `color.darkgreen`, body `color.green`, head `color.lime`. Good.
+
+Potential issue: Camera looking down at angle, but board floor may be behind camera? No.
+
+Potential issue: Need maybe use `camera.yaw`? No.
+
+Potential issue: In Ursina, `camera.look_at(Vector3(0,0,0))` may not exist? It does: `camera.look_at(target)`.
+
+Potential issue: `Vector3` from `ursina` via star. Good.
+
+Potential issue: `input` is built-in? We import star, `input` may be overwritten by Ursina. If not, `input[KEY_R]` fails. Could use `ursina.input`? But with star, if Ursina defines `input`, it shadows. Need be certain. Let's recall Ursina constants: There is `input` in `ursina.core.input`? In examples from official:
+```
+from ursina import *
+def update():
+    if input[KEY_UP]:
+        ...
+```
+Yes. Good.
+
+Potential issue: `KEY_W` etc. In Ursina, key constants are strings? `KEY_UP` maybe. Good.
+
+Potential issue: If using `input[KEY_UP]` for held key, pressing W and S simultaneously could set down or up based order. Fine.
+
+Potential issue: The snake moves step by step, but if interval very short, update at 60 FPS can move multiple steps per frame if time passes? We only do one step per update when due. If frame lag causes time > interval+multiple, we still do one step, then next update maybe another. It doesn't skip. Good.
+
+Potential issue: Need maybe use `dt` for consistent? Not necessary.
+
+Potential issue: If game_over, score UI remains. Good.
+
+Could improve by using a direction queue to allow quick turns without reverse. But not required. However, with direct input state, there is a subtle bug: If direction is right and player presses up then left within one tick, the code in update processes in order: if up or w -> set up. Next frame left -> set left. That's okay. But if player presses up and left in same frame, due elif only up processed. Fine.
+But if player wants to turn from right to up then left quickly within one tick (two presses before next move), direction may become up or left, not right? It cannot reverse. Good.
+But there is a known issue: If direction is right, and player presses up and left rapidly, direction might become left after up, which is okay (not reverse). But if player presses left and up, direction up. Good. No reverse.
+
+Potential issue: Since direction changes based on held keys, if user holds up and then right, direction may keep changing each frame. That's expected. But if user holds up accidentally, snake keeps up. Fine.
+
+Potential issue: Could use event-based input to avoid held keys causing unintended turns? Not necessary.
+
+Potential issue: In `move_step`, when eats, we call `random_free_cell()` after snake.insert. This excludes new head and old tail. Good. If board full, returns None. End game. But we already inserted head and maybe not pop, so snake length increased, but game over. Fine.
+
+Potential issue: If food is None? In reset, if no free cell, food_pos None, food None. Then move_step: eats = next_head == None? If food_pos None, eats False. It will move until wall. But if board full initially impossible. Fine.
+
+Potential issue: Use `global score, snake, segments, direction, food_pos, food, game_over, move_interval, last_move_time` in reset. Good.
+
+Potential issue: In move_step, `snake` and `food_pos`, `food`, `score`, `move_interval` global. We assign to snake (insert/pop) and food, score, move_interval. Need global for all. We declared. Good. We don't declare `direction` because read only. But if we ever assign? No.
+
+Potential issue: In update, `direction` assigned, global declared. Good.
+
+Potential issue: In reset_game, we set `last_move_time = time.time()`. If `time` not imported? We import time. Good.
+
+Potential issue: The code uses `random` module; imported.
+
+Potential issue: `Box` width, height, depth can be float. Good.
+
+Potential issue: `color` from ursina maybe `color.green` etc. Good.
+
+Need maybe add `@ursina`? No.
+
+Let's consider if UIText `visible` parameter is accepted. If not, `UIText(..., visible=False)` may raise TypeError. Does UIText accept `visible`? In Ursina, most entities accept `visible`? UIText maybe not in constructor? I think UIText constructor parameters: `text`, `position`, `scale`, `color`, `opacity`, `align`, `font`, `size`, `background_color`, `background_opacity`, `padding`, `border_width`, `border_color`, `anchor`? Not sure if `visible` is a general entity parameter? Many Ursina entities accept `visible` via `__init__`? `Box` accepts `visible`? I think most entities accept `visible` as parameter? Actually in Ursina, entity `__init__` has `visible`? I know you can do `Box(visible=False)`. So UIText likely does too. But to be safe, create without visible and set `.visible = False` after. That avoids TypeError if not accepted. Let's do:
+```
+game_over_ui = UIText(text="Game Over", position=Vector3(0, 0.2, 0), scale=0.1)
+game_over_ui.visible = False
+restart_ui = UIText(text="Press R to restart", position=Vector3(0, -0.2, 0), scale=0.05)
+restart_ui.visible = False
+```
+If UIText doesn't have visible property? It likely does. If not, setting could error. But entity visible is core. Good.
+
+Potential issue: UIText `scale` may not accept float? If not, use `scale=Vector3(0.05,0.05,0.05)`. Let's be safe? If UIText scale expects float, passing Vector3 may still work? It might do `self.scale = scale` and if Vector3, okay? Entity scale expects Vector3 or float? In Ursina, `scale` can be float or Vector3. For UIText, likely float. To maximize compatibility, use float. If float not accepted, Vector3 maybe accepted. Which is more likely? Examples use float. Use float.
+
+Potential issue: UIText position in Ursina may require `position` as `Vector3` with z=0. Good.
+
+Potential issue: If `input` is not in global namespace because `from ursina import *` doesn't include private? It likely. But if not, code fails. Could use `ursina.input`? If we do `from ursina import *`, we can also reference `ursina.input` if we import module? We didn't import `ursina` as module. We can do `import ursina` and use `ursina.input`? But then need `Box` etc. We can `from ursina import *` and `import ursina`. Then use `ursina.input[KEY_R]`? Is `ursina.input` available? Maybe. But if `input` star not, this could help. However, if `ursina.input` not, fails. Could use a helper:
+```
+def key_down(k):
+    return input[k]
+```
+No.
+Maybe use `ursina.core.input`? Not sure.
+Given official examples, use `input`.
+
+Potential issue: In Ursina, key constants might be `KEY_UP` etc. Yes.
+
+Potential issue: If using Windows, arrow keys maybe `KEY_UP` works.
+
+Potential issue: Need ensure no explanation in final. Only code block.
+
+Let's think if there are any hidden requirements: "camera looking down at an angle" - we have. "snake moves step by step on a 20x20 grid board" - yes. "arrow keys and WASD steer" - yes. "food cube spawns at a random free cell" - yes. "snake grows when it eats" - yes. "game over when it hits a wall or itself, with R to restart" - yes. "score is shown on screen" - yes. "speed increases gradually" - yes. "Output only Python code in one ```python block, no explanation." - final should be only code block.
+
+Could we make it more robust with direction queue? Maybe not necessary, but could improve. Let's consider potential bug with direction changes and self-collision. Suppose snake length >1, direction right, head at (5,5), body behind at (4,5). User presses up then left very quickly before next step. Our update first frame sees up -> direction up. Next frame sees left -> direction left. So next step left, which is reverse of original direction? Original direction right, left is reverse. Is that allowed? The user intended maybe a U-turn? In snake, you cannot turn 180 degrees. But because direction changed to up then left, the final direction is left, which is opposite of original right. Is that physically possible in one tick? If user pressed up and left within same interval, the snake would turn left, reversing, which could cause collision with own neck if neck behind. Is that allowed? Standard snake only prevents immediate reverse from current direction at time of step. If user can input two turns quickly, they might reverse. To prevent, need direction queue and validate against current direction, maybe only allow turns perpendicular, not sequence that results reverse? Actually if current direction right, valid next directions are up/down (not left). If user queues up then left, the second left would be reverse of up? No, left is not reverse of up, but it's a 90-degree turn from up. If applied within same step, the snake would go left, which is reverse of original right. Is that a valid movement? In continuous controls, if you press up and left quickly, the snake should turn up on next step, then left on step after, not left on same step. Since we process input every frame, if both before next step, direction becomes left. That allows reversing by pressing perpendicular then opposite in less than one step. To avoid, we can use a queue and only process one direction change per step, and validate against current direction at time of step. Or simpler: only change direction if new_dir is not opposite of current direction AND maybe not opposite of the direction that will be used this step? If direction currently right, pressing up sets up; then pressing left before step sets left because left is not opposite of up. This allows reverse relative to original. To prevent, we could track `pending_direction` and only allow one turn per tick: store requested direction but only apply at step time. Or use a queue max length 2, and when applying, check against current direction and also maybe not allow reverse. Let's design robust input.
+
+Option 1: Direction queue:
+```
+direction_queue = []
+def set_direction(new_dir):
+    if not game_over:
+        if new_dir != (-direction[0], -direction[1]) and new_dir != direction:
+            if not direction_queue or new_dir != direction_queue[-1]:
+                direction_queue.append(new_dir)
+```
+But if direction right, press up: queue [up]. Press left before step: new_dir left not opposite current right? left is opposite right, so reject if check against current direction. If check against last queued? left is opposite up? No, but should reject because current direction right. So check against current direction (not queued). Then queue [up]. At step, apply queue[0] -> direction up, pop. Next step, if left pressed, allowed (not opposite up), direction left. This prevents reverse in same step. Good. But if user presses up and left in separate frames before step, left rejected because opposite current right. That's standard? Some games allow quick double turn? Usually not; you can't reverse in one step. Good.
+But if user presses up then down before step, down opposite current right? down not opposite right, so queue [up, down]? But down is opposite up. If check only current, queue [up, down], at step direction up, next step down (allowed? down is opposite up, so would be rejected if checking current at input time? At input time before step, current still right, so down accepted. But after step current up, next step down would be reverse, causing collision with neck. To prevent, when applying queued direction, check against current direction? Or when adding, check against last queued? Better: allow only one direction change per step and validate queue entries against previous queued/current direction. Simpler: only accept a new direction if it is not opposite of the *last direction that will be used* (current or queued last). But if only allow one queued direction, no issue. We can limit queue length to 1: `if not direction_queue: direction_queue.append(new_dir)`. Then user can only set next direction once per step. Press up then left before step: left ignored because queue full. At step direction up. Next step left can be set. This prevents reverse. But if user wants to turn left from right, pressing left is rejected as opposite current; okay. If user presses up then left quickly, they get up only. Fine.
+However, using queue length 1 with state input: if user holds up then releases, then left? It works. But if user presses up, direction_queue [up]. At step, direction up, queue cleared. If user held left before step, ignored. Good.
+But if user presses up and holds, every frame sees up; queue full, no duplicates. Good.
+Could implement simpler: use `direction_queue = []` and in update:
+```
+if input[KEY_UP] or input[KEY_W]: try_set_direction((0,-1))
+...
+if direction_queue:
+    direction = direction_queue.pop(0)
+```
+But if we pop direction every frame, it will turn before move step, which might be okay? We need apply at step, not every frame. If we pop in update before time check, direction changes as soon as pressed, then next step uses it. That's okay. But if user presses up and left before step, if we try_set with queue length 1, left ignored. If we apply queued direction immediately to direction (pop) in update, then direction becomes up; left check against current? If order: process keys, then if queue pop? Let's design clean.
+
+Maybe overkill. The original simple code may be acceptable. But to be robust and still simple, we can implement direction queue with max 1 and validate against current direction. Need ensure not change direction every frame before move? If we apply immediately, the snake could turn before the step, which is okay because step uses current direction. But if user presses up, direction becomes up immediately. If they then press left before next step, and current direction now up, left is not opposite up, so it would be accepted (if queue empty) and direction becomes left, allowing reverse from original. To prevent, need not update current direction until step, or limit queue. If we set current direction immediately, the reverse prevention weakens. So better use queue and only apply at step.
+
+Implement:
+```
+direction_queue = []
+
+def try_set_direction(new_dir):
+    if game_over:
+        return
+    if new_dir == direction or new_dir == (-direction[0], -direction[1]):
+        return
+    if not direction_queue:
+        direction_queue.append(new_dir)
+```
+In update:
+```
+if input[KEY_UP] or input[KEY_W]: try_set_direction((0,-1))
+...
+if direction_queue:
+    direction = direction_queue.pop(0)
+    # maybe no need to clear if more? only one
+```
+But if we apply queued direction every frame, then direction becomes up as soon as pressed, before the step. Then if later in same frame left pressed? We process keys before applying? If process keys then apply, left might be processed against old direction? Let's order:
+- At start of frame, direction current from previous step.
+- Process key inputs: try_set_direction uses current direction (not yet applying queued). Good. If up pressed, queue [up]. If left pressed same frame, try_set_direction sees current direction right, left opposite -> reject. Good.
+- Then if queue: direction = queue.pop(0). Now direction up.
+- Then if time due, move_step uses up.
+Next frame, current direction up. If left held, try_set_direction sees current up, left not opposite -> queue [left]. Apply, direction left. Move step maybe uses left if due. That's okay, it's a step later. If time not due, direction left will be used next step. Good.
+But if time due in same frame after applying up, move_step uses up. Good.
+This allows at most one turn per step. Good.
+Need make `direction_queue` global and reset in reset_game.
+This is slightly more code but robust. Should we include? It doesn't violate requirements. Good.
+
+However, if using state input, holding up will keep queue? We apply queue every frame, so after first frame direction up, queue empty. Next frame, input up still true, try_set_direction: new_dir == direction, so no queue. Good.
+
+Potential issue: If user presses up, queue [up], apply to direction, then before step, user presses left. Next frame current direction up, left accepted. So if two key presses occur in consecutive frames but before the snake moves (interval long), direction becomes left and the snake will move left on next step, reversing from original right? Let's timeline: initial direction right, interval 0.15s. Frame 1 (t=0.016): up pressed, queue [up], apply direction up. No move. Frame 2 (t=0.032): left pressed, current direction up, left accepted, apply direction left. No move. At t=0.15, move_step uses left. This reverses from original right in one step. Is that allowed? The user made two turns within one step; standard snake with turn buffering might allow? Actually if you press up then left very quickly, many snakes will move up on the next step, not left, because only one input processed per step. Our queue length 1 but we apply immediately, so the second input becomes current for next step, effectively allowing two turns before move. To truly limit one turn per step, we should not apply queued direction to `direction` until move_step. Or we should only allow one queued direction and not change current until step. But if we don't apply until step, then in frame 2, current direction still right, left rejected. Good. So better: keep `direction` as last step direction; `direction_queue` holds pending turns to apply at next step. In update, after processing inputs, if time due: if direction_queue: direction = direction_queue.pop(0); move_step. If not due, do not apply. But what if user presses a direction and wants it to take effect on next step; if no step yet, direction remains old, so if they press another perpendicular, it may be rejected if opposite old? Good. If they press up (pending), then left (rejected because opposite old right), then step applies up. Good. If they press up, then down (down not opposite old right), queue? We only allow if not direction_queue? If queue full, reject. Good. So only one pending turn.
+Need ensure if time due, we apply pending direction before move. Good.
+But what if user presses up, and time due same frame; apply up, move. Good.
+What if user presses up, but time not due; pending. Next frame, they hold up; try_set_direction sees new_dir == direction? direction is still old right, not up, so it might add again? We have `if not direction_queue` so ignored. Good.
+What if user releases up before step? Pending remains, step will turn up. That's typical. Good.
+What if user pressed up, then before step presses down. Current direction still right, down not opposite right, but queue full, so rejected. Good.
+What if user pressed up, then before step presses left. Left opposite right, rejected. Good.
+This is robust.
+
+Implement:
+```
+direction_queue = []
+
+def try_set_direction(new_dir):
+    if game_over:
+        return
+    if new_dir == direction or new_dir == (-direction[0], -direction[1]):
+        return
+    if not direction_queue:
+        direction_queue.append(new_dir)
+```
+In update:
+```
+if input[KEY_UP] or input[KEY_W]: try_set_direction((0,-1))
+...
+if time.time() >= last_move_time + move_interval:
+    last_move_time = time.time()
+    if direction_queue:
+        direction = direction_queue.pop(0)
+    move_step()
+```
+Need declare `direction_queue` global in reset and update? In update, we assign direction and read direction_queue; if we pop, mutate list no global needed? But if we assign `direction_queue = []` in reset, need global. In update, `direction = ...` assign, global. `direction_queue` not assigned, only popped, so no global needed unless we assign. But try_set_direction reads global `direction_queue`, `direction`, `game_over`. It mutates list. No global needed for list mutation, but reading global okay. However, if we want to set `direction_queue = []` in reset, declare global.
+Need in `try_set_direction`, it reads `direction` and `game_over`, mutates list. No assignment to globals except list append. Fine.
+In update, if `direction_queue`: direction = direction_queue.pop(0). Need global direction. Already.
+
+This adds complexity but better. Should we include? It may be appreciated. But user just wants complete playable. Simpler code less risk. But the reverse issue is subtle; robust is good.
+
+Need adjust reset_game:
+```
+global ..., direction_queue
+direction_queue = []
+```
+But if we declare global direction_queue in reset, and also in try_set_direction? Not necessary. In update, no assignment to direction_queue, only pop. Good.
+
+Potential issue: If we only apply direction at step, and user presses a key, the snake doesn't visually turn until step. That's fine.
+
+Potential issue: If interval is very short, and user holds keys, direction changes each step. Good.
+
+Let's consider using event-based input to avoid held keys causing queue? State input with queue full prevents multiple. Good.
+
+Could implement even simpler: `if not game_over and (input[KEY_UP] or input[KEY_W]): if direction != (0,1): direction = (0,-1)` but reverse issue. I'd prefer queue.
+
+Need ensure `try_set_direction` can access `direction` global without declaration? Reading global okay. But Python resolves `direction` from global. Good.
+
+Let's update code with queue.
+
+Full code with queue:
+```
+import random
+import time
+from ursina import *
+
+...
+direction_queue = []
+
+def try_set_direction(new_dir):
+    if game_over:
+        return
+    if new_dir == direction or new_dir == (-direction[0], -direction[1]):
+        return
+    if not direction_queue:
+        direction_queue.append(new_dir)
+
+def update():
+    global direction, game_over, last_move_time
+    if game_over:
+        if input[KEY_R]:
+            reset_game()
+        return
+
+    if input[KEY_UP] or input[KEY_W]:
+        try_set_direction((0, -1))
+    elif input[KEY_DOWN] or input[KEY_S]:
+        try_set_direction((0, 1))
+    elif input[KEY_LEFT] or input[KEY_A]:
+        try_set_direction((-1, 0))
+    elif input[KEY_RIGHT] or input[KEY_D]:
+        try_set_direction((1, 0))
+
+    if time.time() >= last_move_time + move_interval:
+        last_move_time = time.time()
+        if direction_queue:
+            direction = direction_queue.pop(0)
+        move_step()
+```
+But note: If user presses two keys in same frame, due to if/elif only first processed. If using separate if statements instead of elif, could try multiple, but queue length 1 only first accepted. If order up then left, up accepted, left rejected because queue full. If order left then up, left rejected (opposite right), up accepted. Good. If use elif, only first in order processed; if up and left held, up processed, left not. Fine. If right held (current), ignored. Good.
+
+But using elif means if up and down held, only up. Fine.
+
+Potential issue: If user presses W (up) and A (left) simultaneously, and code order up first, up accepted. Good.
+
+Potential issue: If user presses W and S simultaneously, up accepted. Good.
+
+Could use separate `if` statements to allow last pressed? But queue length 1 and order fixed. Not important.
+
+Potential issue: In update, if time due and direction_queue empty, direction unchanged. Good.
+
+Potential issue: In try_set_direction, if direction_queue has pending up, and user presses left, `new_dir == (-direction[0], -direction[1])`? current direction right, left opposite -> reject. Good. If user presses down, not opposite right, but queue full -> reject. Good.
+
+Potential issue: If pending direction is up, current direction right. User presses left after pending? rejected. Good.
+
+Potential issue: If pending direction is up, current direction right. User presses up again, new_dir != direction, queue full reject. Good.
+
+Potential issue: If pending direction is up, current direction right. User presses right (current), reject. Good.
+
+Now, self-collision with tail exclusion. Need think if using direction queue changes. No.
+
+Potential issue: In `move_step`, if `eats` True, body_to_check = snake. But if next_head == food_pos, food_pos cannot be in snake, so checking tail okay. Good.
+If not eats, body_to_check = snake[:-1]. If snake length 1, empty. Good.
+
+Potential issue: When eating, we add new segment at old_tail. But if snake length 1 and eats, old_tail = head (original). Insert -> [new_head, old_head]. Append segment at old_head. Update: head entity -> new_head, old head entity -> old_head, new segment -> old_head? Wait snake length 2 after eating: [new_head, old_head]. segments before 1 (head at old_head). Append new segment at old_tail (old_head). Update: i=0 segments[0] (head) -> new_head; i=1 segments[1] (new) -> old_head. There are two segments? Actually segments length 2: head at new_head, new at old_head. The old head entity moved to new_head. There is no segment at old_head except new. Good. But wait snake positions length 2, one at new_head, one at old_head. Good.
+But physically for length 1 eating, new segment should be at old head. Yes.
+
+Potential issue: The new segment appended at old_tail before update, but if old_tail coordinate same as some body? No, snake has no duplicates unless self collision not occurred. Good.
+
+Potential issue: When not eating, we pop tail after insert. Then update all segments. The tail entity moves to second-to-last position. Good.
+
+Potential issue: We don't remove segment entity when snake shrinks? Snake never shrinks. Good.
+
+Potential issue: Score UI updated only on eat. Initial reset sets. Good.
+
+Potential issue: If game over, speed interval not reset until R. Good.
+
+Potential issue: Board full handling: If new_food None, end_game. But score_ui not updated? It was updated? We update after segment positions and score_ui at end of move_step. In eat branch if new_food None, we return before score_ui update. Score increased but UI not updated. Could update before return or move score_ui update to before return. Better:
+```
+if eats:
+    score += 1
+    move_interval = ...
+    new_food = random_free_cell()
+    if new_food is None:
+        score_ui.text = f"Score: {score}"
+        end_game()
+        return
+    ...
+```
+Or after branch, if not game_over? But end_game sets game_over. We can update score before end. Do that.
+
+Also if board full, we inserted head but did not add segment, and end_game. Score UI updated. Good.
+
+Potential issue: If new_food None, food remains old? We already destroyed old food? In code, we might destroy old food after new_food check? We should destroy old food when moving to new. If new_food None, no new food; old food should be destroyed? It was eaten, so yes. We should destroy old food before returning. But if board full, snake ate last food, no new food. Old food should not remain. In move_step eat branch:
+```
+if food is not None: food.destroy()
+new_food = random_free_cell()
+if new_food is None: ... return
+food_pos = new_food
+food = Box(...)
+```
+Order: destroy old before random or after? If random_free_cell uses snake, not food. We can destroy old after new_food check or before. If before, food variable None. Fine. Let's do:
+```
+score += 1
+move_interval = ...
+if food is not None: food.destroy()
+food = None
+new_food = random_free_cell()
+if new_food is None:
+    score_ui.text = f"Score: {score}"
+    end_game()
+    return
+food_pos = new_food
+food = Box(...)
+old_tail = snake[-1]
+segments.append(...)
+```
+Good.
+
+Potential issue: In reset_game, if food is not None, destroy. But if food None, okay. Then if food_pos None, food = None. Good.
+
+Potential issue: In reset_game, `snake = [(10,10)]` but board offset. Good.
+
+Potential issue: If grid even, (10,10) not center. Could choose (10,10). Fine.
+
+Potential issue: Camera at (0,20,20) looking at origin. Board center origin. Snake at (0.5,0.5) maybe slightly off. Fine.
+
+Potential issue: UIText positions: If using (0,0.9,0), maybe score at top. If y positive up. Good.
+
+Could add `score_ui.align = "center"`? Not necessary. UIText maybe center by default. Could set `align="center"` if parameter exists. But to avoid TypeError, skip.
+
+Potential issue: UIText `position` maybe not accept Vector3? It does.
+
+Potential issue: Need maybe use `screen.fov`? No.
+
+Potential issue: Ursina version: In Ursina 1.0, `UIText` may require `position` as `Vector3` but `scale` as float. Good.
+
+Potential issue: In Ursina, `Box` color parameter expects `color` maybe from `ursina.color`. `color.darkgreen` exists. Good.
+
+Potential issue: If user runs on system without display, not relevant.
+
+Let's think about using `time.time()` vs `ursina.time.time()`. We import time. Good.
+
+Potential issue: In update, `if time.time() >= last_move_time + move_interval:`. Initially last_move_time set in reset to time.time(), so first move after interval. Good.
+
+Potential issue: If game over and R pressed, reset_game sets last_move_time to current, so no immediate move. Good.
+
+Potential issue: If user presses R during game (not game over), no reset. Requirement says with R to restart after game over. Good. Could allow anytime, but not necessary. If they want restart anytime, maybe not. The phrase "with R to restart" could mean press R to restart after game over. Fine.
+
+Potential issue: If game over due self, snake entities remain. R resets and destroys. Good.
+
+Potential issue: If game over due wall, snake head not moved into wall. Good.
+
+Potential issue: Need maybe stop score UI updates after game over? It remains. Good.
+
+Let's consider if using `random_free_cell` with `snake` list of tuples, for large snake O(n) each spawn. n max 400, fine.
+
+Potential issue: If food spawns at a cell that is currently being moved into? It's random free. Good.
+
+Potential issue: If snake grows, we don't update `food` position if food entity destroyed and recreated. Good.
+
+Potential issue: If food entity is None and eat branch? If food_pos None, eats False. Good.
+
+Potential issue: In reset_game, after `segments = []`, we append head. But if `segments` global list had entities, we destroyed. Good.
+
+Potential issue: In move_step, if no eat, snake.pop() removes last tuple. If snake length 1, snake becomes [next_head] (insert then pop old head? Let's see: snake [H], insert -> [H', H], pop -> [H']. Good. segments length 1. Update head to H'. Good.
+
+Potential issue: In move_step, if eat and snake length 1, segments length becomes 2. Good.
+
+Potential issue: If snake self-collision with tail when not eating, we exclude tail. Example snake [H, B, T], direction into T. new_head == T, eats False, body_to_check = [H,B], safe. Insert [T,H,B,T], pop -> [T,H,B]. Tail T moves to B, new head T. No duplicate. Good. This is standard. If the requirement expects tail fatal, our game allows moving into tail. But "hits itself" usually body. I think standard is fine. If they test by moving into tail, they might expect game over? Hard to know. Many simple implementations check `if next_head in snake:` including tail, causing tail fatal. Which is more likely in a generated answer? The requirement doesn't specify tail exception. Simpler might include tail. But standard snake behavior is better. Could the user expect "hits itself" including tail? If they see snake can move into tail, maybe not. But it's a subtle case. To be safe for requirement literal, maybe check `if next_head in snake:` (including tail). But then snake can never move into its tail even when vacating, which is less standard but still "hits itself". Which is safer for acceptance? In a simple game, many novice implementations check `if next_head in snake` before moving, making tail collision. But if the user plays, they might not notice. If they test specifically, what would they expect? "hits itself" could mean any part of snake, including tail. But in snake, tail is part. However, because tail moves, physically not hit. The requirement doesn't mention tail exception. For a complete playable game, standard behavior is acceptable. I'd keep tail exception? Need decide.
+
+If we exclude tail, there is a possible bug when eating: if next_head == tail? impossible because food not on snake. If not eating, safe. Good.
+
+If we include tail, code simpler: `if next_head in snake: end_game()`. But then moving into tail is game over, which may feel unfair but okay. Which is more likely to be considered correct by automated checker? They might check that game over on self collision, maybe by placing tail in front? Not likely. They may just run. I think standard is fine.
+
+Could mention? No explanation. Need choose. I lean standard with tail exclusion because it's better game. But requirement "hits itself" maybe any segment. Hmm.
+
+Let's think of a scenario: Snake length 2, head at (10,10), tail at (9,10), direction left. If tail included, game over immediately. That would make a 2-segment snake unable to reverse? It's already moving right? If direction left, it would be reverse and rejected by input, so cannot move into tail. For length >2, can curve such that tail is in front. In standard snake, you can move into tail if it's vacating. Many players expect that. I'll keep standard.
+
+Potential issue: If using direction queue, reversing is prevented, but self-collision with body still.
+
+Potential issue: Speed increases gradually: `INITIAL_INTERVAL - score * SPEEDUP`. This decreases linearly. Could be considered gradual. Good.
+
+Potential issue: If score high, interval min. Good.
+
+Potential issue: Could increase speed by small amount every few seconds regardless of food? Requirement says speed increases gradually, not necessarily per food. Per food is gradual. Good.
+
+Potential issue: If user wants "speed increases gradually" over time, per food is okay. Could also time-based. Per food simpler.
+
+Potential issue: Need ensure `move_interval` not negative. max.
+
+Potential issue: If `move_interval` very small, update loop may do one step per frame, max 60 steps/s. Good.
+
+Potential issue: If frame rate lower, one step per update, speed in steps per second may be lower than intended if FPS < 60? But min interval 0.05 => 20 steps/s. At 30 FPS, can do 30 steps/s, okay. At 20 FPS, 20 steps/s, okay. If interval 0.05 and FPS 20, every frame due, 20 steps/s. Good.
+
+Potential issue: If frame lag 0.2s, we do one step, not four, so speed slower under lag. Fine.
+
+Potential issue: Need maybe use `ursina`'s `dt` for accurate? Not necessary.
+
+Potential issue: UIText may be rendered behind board? UIText is 2D overlay, always front. Good.
+
+Potential issue: Board floor color and snake color: head lime, body green. Good.
+
+Potential issue: Could add border walls? Not necessary, wall collision logical. Board visual no border. Fine.
+
+Potential issue: Camera position may cause board to appear with perspective; "seen by a camera looking down at an angle" yes. Could set camera position to (0, 15, 15) and look_at (0,0,0). Good.
+
+Potential issue: If board is 20x20 and camera at (0,20,20), the near edge maybe close, far edge far. Perspective might make cells near bottom larger. Acceptable. Could use orthographic? Ursina camera can be orthographic? Not needed.
+
+Potential issue: Need maybe disable camera control? Ursina default camera maybe controlled by mouse? In Ursina, camera is fixed unless we set position and look_at; but does mouse control camera? By default, camera is not user-controlled unless `camera.rotation`? In Ursina, the default camera is a Perspective camera that you can move by code; mouse does not control unless you use `camera`? Actually Ursina has built-in camera that follows? I think camera is static if you set position. There is `screen`? No. Good.
+
+Potential issue: In Ursina, `camera.look_at` may need to be called after position. Good.
+
+Potential issue: If user moves mouse, camera might rotate? Ursina has optional camera control? I think not by default. There is `ursina.core.ursina` with camera? The default camera may be controlled by `mouse`? I recall Ursina has a camera that can be rotated by `mouse` if you use `camera`? Actually in Ursina, the camera is an entity with position and rotation. It doesn't automatically follow mouse. You can control with code. Good.
+
+Potential issue: Need maybe set `camera.fov = 70` to see all. Use 60 or 70. With camera (0,20,20), 60 okay. Could use 70 for safety. But if too wide, board maybe fit. Use 65? Let's estimate more carefully.
+Camera at (0,20,20), look at origin. View direction down-left? The board lies in XZ plane y=0. The camera is above and behind (z positive). The board's far edge in z=-10, near edge z=10. Distance to near edge from camera: vector (0,20,10) length sqrt(400+100)=22.36. Far edge (0,20,-10) length sqrt(400+100)=22.36 too? Actually z difference 30? Wait camera z=20, far z=-10 => difference 30, length sqrt(400+900)=36.06. Near edge z=10 diff 10 length 22.36. So board depth spans distances 22.36 to 36.06. Visible height at near distance with fov60: 2*22.36*tan30=25.8. At far: 41.5. But board is angled; vertical projection. Need see all. The board's vertical extent in camera view: top/bottom edges? The camera looks at origin, not perpendicular to board. The board plane is horizontal. The angular extent in view: Need maybe camera higher to see. At (0,20,20), angle from vertical? The view direction has components (0,-20,-20) normalized; angle from vertical (0,-1,0) has cos = 20/28.28=0.707, angle 45 degrees. The board is horizontal, camera 45 degrees off vertical. The visible vertical span on board maybe larger. Could be okay. To be safe, set camera position (0, 25, 25) or (0, 30, 30). Higher, less perspective. Use (0, 25, 25). Distance to origin 35.36. Visible height 40.7. Board diagonal 28.28. Should fit. Use (0, 25, 25). Or (0, 30, 30). Higher makes board smaller but safe. Use (0, 25, 25). Good.
+
+Could also center board under camera by looking at (0,0,0). Good.
+
+Potential issue: If camera too high, angle less, but still angle. Good.
+
+Potential issue: Board floor width 20, depth 20. With camera (0,25,25), near edge z=10 distance sqrt(25^2+10^2)=26.9, far distance sqrt(25^2+35^2)=43.0. Visible height at near 30.8, far 49.5. Good.
+
+Potential issue: The board might be small on screen but visible. Fine.
+
+Could use `camera.fov = 70` to see more. Use 60. Fine.
+
+Potential issue: UIText positions if screen coordinate system not -1 to 1. If it's in pixels? No, UIText scale. Good.
+
+Let's recall Ursina UIText position: It might be in screen coordinates where (0,0) is top-left? Wait, UIText in Ursina is a 2D UI element. I need be certain. If position is in screen coordinates with origin top-left, then (0,0.9,0) would be near top-left, not centered. But examples? I remember `UIText` position is like a 3D entity position on screen? Let's search memory internally. Ursina UIText docs: "position (Vector3): The position of the text on the screen. The position is in screen coordinates, with the origin at the center of the screen." I think yes. Many examples:
+```
+ui = UIText(text="Hello", position=Vector3(0, 1, 0), scale=0.05)
+```
+This puts at top center? If origin center and y up, y=1 maybe top. Good.
+Another example from Ursina:
+```
+ui = UIText(text="Score: 0", position=Vector3(0, 1.5, 0), scale=0.05)
+```
+Maybe y=1.5 off screen. So coordinate range maybe -1 to 1. Good.
+
+Potential issue: `UIText` scale 0.05 might be relative to screen height? If (0,1) is top, scale 0.05 small. Good.
+
+Could use `score_ui = UIText(text="Score: 0", position=Vector3(0, 0.8, 0), scale=0.06)` to be safe.
+
+Potential issue: If UIText position y negative down? We assume up positive. If down positive, score at bottom. But examples likely y up. Good.
+
+Potential issue: In final code, no comments? User didn't forbid comments. But output only code. Comments okay, but maybe no explanation. Could include minimal comments or none. To be safe, no comments? Code block only. Comments are part of code, but no explanation. Fine either. I can omit comments for concise.
+
+Need ensure final code is syntactically valid. Let's write final code with queue and robust. Check all globals.
+
+Full final code draft:
+
+```python
+import random
+import time
+from ursina import *
+
+GRID = 20
+SEG_SIZE = 0.9
+SEG_Y = 0.5
+BOARD_OFFSET = (GRID - 1) / 2
+INITIAL_INTERVAL = 0.15
+MIN_INTERVAL = 0.05
+SPEEDUP_PER_FOOD = 0.002
+
+screen = Screen()
+camera.fov = 60
+camera.position = Vector3(0, 25, 25)
+camera.look_at(Vector3(0, 0, 0))
+
+board = Box(
+    color=color.darkgreen,
+    width=GRID,
+    height=0.2,
+    depth=GRID,
+    position=Vector3(0, -0.1, 0),
+)
+
+score = 0
+snake = []
+segments = []
+direction = (1, 0)
+direction_queue = []
+food_pos = None
+food = None
+game_over = False
+last_move_time = 0.0
+move_interval = INITIAL_INTERVAL
+
+score_ui = UIText(text="Score: 0", position=Vector3(0, 0.9, 0), scale=0.05)
+game_over_ui = UIText(text="Game Over", position=Vector3(0, 0.2, 0), scale=0.1)
+game_over_ui.visible = False
+restart_ui = UIText(text="Press R to restart", position=Vector3(0, -0.2, 0), scale=0.05)
+restart_ui.visible = False
+
+def world_pos(x, z):
+    return Vector3(x - BOARD_OFFSET, SEG_Y, z - BOARD_OFFSET)
+
+def random_free_cell():
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in snake]
+    if not free:
+        return None
+    return random.choice(free)
+
+def make_segment(x, z, head=False):
+    c = color.lime if head else color.green
+    return Box(
+        color=c,
+        width=SEG_SIZE,
+        height=SEG_SIZE,
+        depth=SEG_SIZE,
+        position=world_pos(x, z),
+    )
+
+def end_game():
+    global game_over
+    game_over = True
+    game_over_ui.visible = True
+    restart_ui.visible = True
+
+def try_set_direction(new_dir):
+    if game_over:
+        return
+    if new_dir == direction or new_dir == (-direction[0], -direction[1]):
+        return
+    if not direction_queue:
+        direction_queue.append(new_dir)
+
+def reset_game():
+    global score, snake, segments, direction, direction_queue, food_pos, food
+    global game_over, move_interval, last_move_time
+
+    score = 0
+    snake = [(10, 10)]
+    direction = (1, 0)
+    direction_queue = []
+    food_pos = None
+    food = None
+    game_over = False
+    move_interval = INITIAL_INTERVAL
+    last_move_time = time.time()
+
+    for seg in segments:
+        seg.destroy()
+    segments = []
+    segments.append(make_segment(10, 10, head=True))
+
+    while True:
+        fp = random_free_cell()
+        if fp is not None:
+            food_pos = fp
+            break
+
+    if food_pos is not None:
+        food = Box(
+            color=color.red,
+            width=0.8,
+            height=0.8,
+            depth=0.8,
+            position=world_pos(food_pos[0], food_pos[1]),
+        )
+
+    score_ui.text = f"Score: {score}"
+    game_over_ui.visible = False
+    restart_ui.visible = False
+
+def move_step():
+    global snake, food_pos, food, score, move_interval
+    head = snake[0]
+    dx, dz = direction
+    next_head = (head[0] + dx, head[1] + dz)
+
+    if next_head[0] < 0 or next_head[0] >= GRID or next_head[1] < 0 or next_head[1] >= GRID:
+        end_game()
+        return
+
+    eats = next_head == food_pos
+    if next_head in (snake[:-1] if not eats else snake):
+        end_game()
+        return
+
+    snake.insert(0, next_head)
+
+    if eats:
+        score += 1
+        move_interval = max(MIN_INTERVAL, INITIAL_INTERVAL - score * SPEEDUP_PER_FOOD)
+
+        if food is not None:
+            food.destroy()
+        food = None
+
+        new_food = random_free_cell()
+        if new_food is None:
+            score_ui.text = f"Score: {score}"
+            end_game()
+            return
+
+        food_pos = new_food
+        food = Box(
+            color=color.red,
+            width=0.8,
+            height=0.8,
+            depth=0.8,
+            position=world_pos(new_food[0], new_food[1]),
+        )
+
+        old_tail = snake[-1]
+        segments.append(make_segment(old_tail[0], old_tail[1], head=False))
+    else:
+        snake.pop()
+
+    for i, (x, z) in enumerate(snake):
+        segments[i].position = world_pos(x, z)
+
+    score_ui.text = f"Score: {score}"
+
+def update():
+    global direction, game_over, last_move_time
+
+    if game_over:
+        if input[KEY_R]:
+            reset_game()
+        return
+
+    if input[KEY_UP] or input[KEY_W]:
+        try_set_direction((0, -1))
+    elif input[KEY_DOWN] or input[KEY_S]:
+        try_set_direction((0, 1))
+    elif input[KEY_LEFT] or input[KEY_A]:
+        try_set_direction((-1, 0))
+    elif input[KEY_RIGHT] or input[KEY_D]:
+        try_set_direction((1, 0))
+
+    if time.time() >= last_move_time + move_interval:
+        last_move_time = time.time()
+        if direction_queue:
+            direction = direction_queue.pop(0)
+        move_step()
+
+reset_game()
+```
+
+Check global declarations:
+- reset_game declares `food` global and sets `food = None`. Good.
+- move_step declares `food` global, sets food = None and food = Box. Good.
+- move_step declares `snake`, `food_pos`, `score`, `move_interval`. Good.
+- move_step reads `direction` but no global. Good.
+- update declares `direction`, `game_over`, `last_move_time`. It reads `move_interval` no assign. Good.
+- try_set_direction reads `game_over`, `direction`, mutates `direction_queue`. No global declarations. In Python, reading global variables is fine. Mutating list via append is fine. But if `direction_queue` is reassigned in reset, try_set_direction sees global updated. Good.
+- end_game declares game_over. It sets UIs. Good.
+
+Potential issue: In reset_game, `segments = []` assigns global. Declared. Good.
+Potential issue: In reset_game, `food = None` then if food_pos not None assign Box. Declared. Good.
+Potential issue: In move_step, after `if food is not None: food.destroy(); food = None`, then if new_food None return. Good.
+Potential issue: In move_step, if eats and new_food not None, we append new segment. But if snake length after insert maybe large. Good.
+Potential issue: In move_step, for i, (x,z) in enumerate(snake): segments[i] exists. If grew, segments length = snake length. If not grew, same. Good. But if new_food None, we return before update and before appending segment. Snake length increased but segments length old. Game over, no matter. Good.
+
+Potential issue: In reset_game, we don't destroy old food before setting food=None? We set food=None without destroying? Wait code:
+```
+food = None
+...
+if food_pos is not None:
+    food = Box(...)
+```
+But if there was an existing food entity from previous game, setting food = None does not destroy it! We need destroy old food before resetting. In reset_game, before setting food=None, should if food is not None: food.destroy(). In draft above, I removed destroy? Let's check: I wrote:
+```
+    food_pos = None
+    food = None
+...
+    if food_pos is not None:
+        food = Box(...)
+```
+That leaves old food entity on screen! Need destroy. In earlier draft had if food is not None: food.destroy(). Must include. In reset_game, after `for seg in segments`, do:
+```
+if food is not None:
+    food.destroy()
+food = None
+food_pos = None
+```
+Order: set food None after destroy. Good.
+Also in reset_game, `segments` destroy. Good.
+
+Let's adjust reset:
+```
+    food_pos = None
+    if food is not None:
+        food.destroy()
+    food = None
+```
+Need global food declared. Good.
+
+Potential issue: In reset_game, `food_pos = None` before random. Good.
+
+Potential issue: In move_step, after eating, we destroy old food. Good.
+
+Potential issue: In reset_game, if food is None, no destroy. Good.
+
+Potential issue: In reset_game, if `random_free_cell` returns None (board full? initial snake length 1, impossible), while True infinite loop? Actually if snake not empty, free cells exist for 20x20. But to be safe:
+```
+    while True:
+        fp = random_free_cell()
+        if fp is not None:
+            food_pos = fp
+            break
+        else:
+            break
+```
+But while True with impossible. Could use `food_pos = random_free_cell()`. Since snake length 1, always free. Simpler:
+```
+food_pos = random_free_cell()
+if food_pos is not None: food = Box(...)
+```
+Use that. If None, food None. Good. Avoid while. Let's do.
+
+Reset_game:
+```
+    food_pos = random_free_cell()
+    if food_pos is not None:
+        food = Box(...)
+    else:
+        food = None
+```
+Good.
+
+Potential issue: If reset_game called when `segments` is empty? It still works.
+
+Potential issue: If game_over and R pressed, reset_game destroys segments and food. Good.
+
+Potential issue: In move_step, when eating, we destroy old food and set food=None, then create new. Good.
+
+Potential issue: In move_step, if eats and new_food None, we set food=None and end_game. Old food destroyed. Good.
+
+Potential issue: In move_step, if eats, we add new segment after creating food. If new_food None, no new segment. Good.
+
+Potential issue: Score UI updated after move. If end_game due wall/self before score update, score unchanged. Good.
+
+Potential issue: In end_game, if new_food None, we update score_ui before end_game. Good.
+
+Potential issue: If game over due self after eating? We check collision before eating, so no.
+
+Potential issue: If direction_queue has pending direction and game_over, update returns and doesn't clear. Reset clears. Good.
+
+Potential issue: If game_over, try_set_direction not called because update returns before. Good.
+
+Potential issue: If R pressed and reset, direction_queue cleared. Good.
+
+Potential issue: `input[KEY_R]` while game_over may be true for multiple frames; after reset, game_over False, so no repeated. Good.
+
+Potential issue: If user presses R and arrow keys simultaneously, reset. Good.
+
+Potential issue: If `input` is not defined, final fails. Could use `ursina.input`? Let's investigate further to be safe. In Ursina, I can recall using `if input[KEY_UP]:` in official docs. Yes.
+
+Potential issue: In Ursina, constants `KEY_W` etc. may be strings like `KEY_W`? Yes.
+
+Potential issue: If using `from ursina import *`, `input` might be built-in because Ursina doesn't export `input`? Let's verify from memory of Ursina API. There is a global variable `input` in `ursina.core.ursina`? The module `ursina` has `__all__`? I know examples from Ursina docs:
+```
+from ursina import *
+def update():
+    if input[KEY_UP]:
+        ...
+```
+So yes.
+
+Potential issue: UIText may not accept `scale` as float in newer version? Let's search memory: Ursina UIText constructor:
+```
+class UIText(Entity):
+    def __init__(self, text="Text", position=Vector3(0,0,0), scale=0.05, color=color.white, opacity=1, align="center", font="arial", size=100, background_color=None, background_opacity=0, padding=0, border_width=0, border_color=None, **kwargs):
+```
+Maybe. Good.
+
+Potential issue: `UIText` position coordinate: If scale is 0.05 and position (0,0.9,0), maybe text size 0.05 screen units. If screen coordinate unit is 1 = screen width? Then scale 0.05 is small. But examples use 0.05. Good.
+
+Potential issue: The board is a Box with width=GRID, depth=GRID. Since GRID=20 int, okay. Could use float 20.0. Fine.
+
+Potential issue: The board floor top at y=0, segments at y=0.5. Food at y=0.5. Good.
+
+Potential issue: The snake segments may intersect when moving? They are discrete boxes, no problem.
+
+Potential issue: The snake head color lime, body green. If body boxes overlap? No.
+
+Potential issue: If snake length grows, new segment appended at old_tail, but the old tail entity moves to old second-to-last, leaving old_tail empty until new segment placed. All positions updated in same frame, so no visual gap. Good.
+
+Potential issue: If using `segments[i].position = world_pos(x,z)`, for newly appended segment, position already set to old_tail, then update sets same. Good.
+
+Potential issue: If snake no eat, segments length equals snake. Good.
+
+Potential issue: If snake grows, segments length equals snake. Good.
+
+Potential issue: If snake self-collision check excludes tail, but we insert head before checking? We check before insert. Good.
+
+Potential issue: If next_head == food_pos and food_pos in snake? Shouldn't happen. But if due to bug, eats True and body_to_check = snake, collision. Good.
+
+Potential issue: If snake length 1, body_to_check empty, no self collision. Good.
+
+Potential issue: If wall collision, end_game. Good.
+
+Potential issue: If board full and new_food None, end_game. Score updated. Game over UI. R restart. Good.
+
+Potential issue: If board full, snake length 400, segments length 400? Actually when eating last food, snake length before 399, after insert 400, new_food None, we return before appending new segment, so segments length 399 while snake length 400. Game over, no further movement. Visual maybe missing one segment, but game over. Could add segment before checking new_food to keep visual complete. But if board full, there is no free cell for food, but snake can grow to fill board. We should probably add segment for growth even if no new food, then end game. Let's adjust: In eat branch, after snake.insert, before random free cell, we can append new segment at old_tail, then random. If new_food None, end_game after segment added. That makes visual complete. Order:
+```
+if eats:
+    score += 1
+    move_interval = ...
+    old_tail = snake[-1]
+    segments.append(make_segment(old_tail[0], old_tail[1], head=False))
+    if food is not None: food.destroy()
+    food = None
+    new_food = random_free_cell()
+    if new_food is None:
+        score_ui.text = ...
+        end_game()
+        return
+    food_pos = new_food
+    food = Box(...)
+```
+But note: `random_free_cell` uses `snake` which now includes new head, not new segment position? The new segment position is old_tail, which is already in snake. So free cells exclude it. Good. We can add segment before random. That ensures if board full, visual has all segments. Let's do that. But if new_food None, snake length n+1, segments n+1. Good.
+Need ensure if new_food None, we don't leave food entity. We destroy old. Good.
+
+Reorder eat branch:
+```
+    if eats:
+        score += 1
+        move_interval = max(...)
+        old_tail = snake[-1]
+        segments.append(make_segment(old_tail[0], old_tail[1], head=False))
+
+        if food is not None:
+            food.destroy()
+        food = None
+
+        new_food = random_free_cell()
+        if new_food is None:
+            score_ui.text = f"Score: {score}"
+            end_game()
+            return
+
+        food_pos = new_food
+        food = Box(...)
+```
+This is better. But wait: `random_free_cell` after appending segment uses snake list, not segments. The new segment position old_tail is already in snake. Good.
+
+Potential issue: If old_tail coordinate is same as next_head? Could happen if snake length 1? old_tail = head, next_head different. For length >1, no duplicates. Good.
+
+Potential issue: If eating and board full, we add segment, then end_game. Good.
+
+Potential issue: If eating and new_food not None, update segments after branch. The new segment position set again. Good.
+
+Let's update move_step accordingly.
+
+Potential issue: In move_step, after eating, if new_food None, we return before updating all segment positions? We appended new segment at old_tail, but we haven't updated existing segment positions. That means if game over due board full, segment positions may not reflect the move. Could update positions before return, or not matter? For visual consistency, update before return. But if game over, no further movement; it would be nice to show final position. We can move the position update before `if new_food is None`? But if new_food None, we can update segments and then end_game. Let's structure:
+```
+    if eats:
+        score += 1
+        move_interval = ...
+        old_tail = snake[-1]
+        segments.append(make_segment(old_tail[0], old_tail[1], head=False))
+        if food is not None: food.destroy()
+        food = None
+        new_food = random_free_cell()
+    else:
+        snake.pop()
+
+    for i, (x,z) in enumerate(snake):
+        segments[i].position = world_pos(x,z)
+
+    if eats:
+        if new_food is None:
+            score_ui.text = ...
+            end_game()
+            return
+        food_pos = new_food
+        food = Box(...)
+    score_ui.text = ...
+```
+But need define `new_food` only in eats. Could set `new_food = None` before branch. Or keep branch and update before return. Simpler:
+```
+    if eats:
+        score += 1
+        move_interval = ...
+        old_tail = snake[-1]
+        segments.append(...)
+        if food is not None: food.destroy()
+        food = None
+        new_food = random_free_cell()
+    else:
+        snake.pop()
+
+    for i, (x,z) in enumerate(snake):
+        segments[i].position = world_pos(x,z)
+
+    if eats:
+        if new_food is None:
+            score_ui.text = f"Score: {score}"
+            end_game()
+            return
+        food_pos = new_food
+        food = Box(...)
+    score_ui.text = f"Score: {score}"
+```
+This updates positions before end_game. Good. But if new_food None, we have appended segment and updated positions, then end_game. Good.
+Need ensure `new_food` defined if eats False? We only use in `if eats`, so okay. But Python scope: `new_food` assigned in if eats, not in else. In later if eats, it's defined. Good.
+Potential issue: If eats True and new_food None, we set food=None, no new food. Good.
+
+Let's adopt this structure for clean.
+
+Move_step final:
+```
+def move_step():
+    global snake, food_pos, food, score, move_interval
+    head = snake[0]
+    dx, dz = direction
+    next_head = (head[0] + dx, head[1] + dz)
+    if ... wall: end_game(); return
+    eats = next_head == food_pos
+    if next_head in (snake[:-1] if not eats else snake): end_game(); return
+    snake.insert(0, next_head)
+    if eats:
+        score += 1
+        move_interval = max(...)
+        old_tail = snake[-1]
+        segments.append(make_segment(old_tail[0], old_tail[1], head=False))
+        if food is not None:
+            food.destroy()
+        food = None
+        new_food = random_free_cell()
+    else:
+        snake.pop()
+    for i, (x,z) in enumerate(snake):
+        segments[i].position = world_pos(x,z)
+    if eats:
+        if new_food is None:
+            score_ui.text = f"Score: {score}"
+            end_game()
+            return
+        food_pos = new_food
+        food = Box(...)
+    score_ui.text = f"Score: {score}"
+```
+Good.
+
+Potential issue: If eats True and new_food None, `new_food` defined. Good.
+
+Potential issue: If eats False, no new_food. Good.
+
+Potential issue: If eats True, `food` is None after destroy, then if new_food not None, set food Box. Good.
+
+Potential issue: If eats True, `food_pos` still old until set new. But after move_step, food_pos updated. Good.
+
+Potential issue: In random_free_cell, if snake length 400, free list empty. Good.
+
+Potential issue: In reset_game, we should set `food_pos = None` and destroy old food. Let's write:
+```
+def reset_game():
+    global ...
+    score = 0
+    snake = [(10,10)]
+    direction = (1,0)
+    direction_queue = []
+    food_pos = None
+    game_over = False
+    move_interval = INITIAL_INTERVAL
+    last_move_time = time.time()
+    for seg in segments: seg.destroy()
+    segments = []
+    segments.append(make_segment(10,10,head=True))
+    if food is not None: food.destroy()
+    food = None
+    food_pos = random_free_cell()
+    if food_pos is not None:
+        food = Box(...)
+    score_ui.text = f"Score: {score}"
+    game_over_ui.visible = False
+    restart_ui.visible = False
+```
+Need global food declared. Good.
+Order: destroy old food after segments. Good.
+If `food` is None, okay.
+
+Potential issue: `random_free_cell` uses snake, which is set. Good.
+
+Potential issue: If food_pos is None (impossible), food remains None. Good.
+
+Potential issue: In reset_game, we set `food = None` after destroy, but if `food` global not declared? We declare. Good.
+
+Potential issue: In reset_game, `direction_queue = []` assigns global. Declared. Good.
+
+Potential issue: In reset_game, `segments = []` assigns global. Declared. Good.
+
+Potential issue: In reset_game, `snake = [(10,10)]` assigns global. Declared. Good.
+
+Potential issue: In reset_game, `food_pos = random_free_cell()` assigns global. Declared. Good.
+
+Potential issue: In reset_game, `score_ui.text = ...` no global needed. Good.
+
+Potential issue: In move_step, `segments.append` mutates global list. No global needed for segments? We don't assign to segments variable, only mutate. But we do not declare `segments` global. Is that okay? Yes, because we're not assigning to the name `segments`, only calling method on the global object. Python can resolve `segments` from global scope. No global declaration needed. However, in reset_game we assign `segments = []`, so there it is local unless declared global. We declare. In move_step, no assignment to `segments`, so okay. In reset_game, after `segments = []`, global list updated. In move_step, reads global list. Good.
+
+Potential issue: In move_step, `snake.insert` and `snake.pop` mutate list. No assignment to `snake` name, but we declare global anyway. Fine.
+
+Potential issue: In move_step, `food = None` and `food = Box(...)` assign, declare global. Good.
+
+Potential issue: In move_step, `food_pos = new_food` assign, declare. Good.
+
+Potential issue: In move_step, `score += 1` assigns, declare. Good.
+
+Potential issue: In move_step, `move_interval = max` assigns, declare. Good.
+
+Potential issue: In update, `direction = direction_queue.pop(0)` assigns, declare. Good.
+
+Potential issue: In update, `last_move_time = time.time()` assigns, declare. Good.
+
+Potential issue: In update, `if input[KEY_R]:` reads `input`. Good.
+
+Potential issue: In try_set_direction, `direction_queue.append(new_dir)` mutates global list. No global declaration. Good. But if `direction_queue` is local due to reset? No, global. Good.
+
+Potential issue: In try_set_direction, reading `direction` global. Good.
+
+Potential issue: In try_set_direction, reading `game_over` global. Good.
+
+Potential issue: If `direction_queue` is empty, append. Good.
+
+Potential issue: If user presses a key that is not opposite but same as pending? We ignore due queue full. Good.
+
+Potential issue: If user presses a key that is opposite of current but queue has pending? reject. Good.
+
+Potential issue: If user presses a key that is same as current but queue has pending? reject. Good.
+
+Potential issue: If user presses up, queue [up]. At step, direction up, queue empty. If up still held, next frame try_set_direction sees new_dir == direction, reject. Good.
+
+Potential issue: If user wants to turn down after up, they press down. At input time, current direction may still be up if step already happened. If current up, down opposite, reject. Good. If step hasn't happened, current direction old right, down not opposite, but queue full, reject. Good. So no double turn in one step.
+
+Potential issue: If user presses up, then releases, then step happens. Good.
+
+Potential issue: If user presses up and left in separate frames before step, left rejected because current right. Good.
+
+This is robust.
+
+Now, consider if using `elif` for keys with queue: If user presses up and left in same frame, only up processed (because if order). If user presses left and up in same frame, only up processed? Actually code order: if up, elif down, elif left, elif right. If left and up held, up branch taken, left not processed. Good. If right and up held, up. Good. If down and left held, down. Fine.
+
+Could use separate ifs to process all, but queue length 1 and order might still. If separate, if up and left, up processed then left (queue full) rejected. Same. If left and up, left processed first (opposite current) rejected, up accepted. With elif, up accepted. Both okay. Use elif to avoid multiple try calls. Good.
+
+Potential issue: If user presses W and A simultaneously, and current direction right, up accepted. Good.
+
+Potential issue: If current direction up, and user presses down and right. Code order: down branch first, down opposite up reject; right branch not processed due elif. If using elif, only down processed, right ignored. If user intended right, they might need press right alone. This is a minor input handling issue. If multiple keys held, only first in order. Could use separate `if` statements to allow right if down rejected. For better UX, use separate if statements, not elif, so all held keys are tried. With queue length 1, order matters but if first rejected, second can be accepted. For current up, down and right held: down reject, right accept. That's better. If up and left held while current right: up accept, left reject (queue full). If left and up held: left reject, up accept. Good. Let's use separate `if` statements for each direction, so all keys checked. Slight overhead negligible.
+
+Update input section:
+```
+    if input[KEY_UP] or input[KEY_W]:
+        try_set_direction((0, -1))
+    if input[KEY_DOWN] or input[KEY_S]:
+        try_set_direction((0, 1))
+    if input[KEY_LEFT] or input[KEY_A]:
+        try_set_direction((-1, 0))
+    if input[KEY_RIGHT] or input[KEY_D]:
+        try_set_direction((1, 0))
+```
+This can process multiple. Good.
+
+Potential issue: If current direction right, user holds up and down. Up accepted, down rejected because queue full. Good. If current up, user holds down and right: down reject, right accept. Good. If current up, user holds left and right: left accept (not opposite), right reject (same? right not same/opposite up? right is perpendicular, but queue full). Order left then right, left accepted. If user intended right, maybe not. But fine.
+
+Potential issue: If current direction right, user holds left and up: left reject, up accept. Good.
+
+Let's use separate ifs.
+
+Potential issue: If user holds two perpendicular keys, the first in code order wins. Could be okay.
+
+Potential issue: If user holds a key that is opposite and another that is valid, valid accepted. Good.
+
+Now, consider if `input[KEY_UP]` returns true when key is held, so if user holds up and left, every frame up accepted, left rejected. Good.
+
+Potential issue: If user presses up, then left in same frame, both true, up accepted, left rejected. Good.
+
+Now, final code with separate ifs.
+
+Need check if `input[KEY_W]` etc. constants exist. Yes.
+
+Potential issue: In Ursina, `KEY_W` might be `KEY_W` or `KEY_A`? Yes.
+
+Potential issue: If using macOS, WASD work.
+
+Potential issue: If using `from ursina import *`, `Screen` maybe `Screen` class. Good.
+
+Potential issue: In Ursina, `camera.fov = 60` expects float. Good.
+
+Potential issue: In Ursina, `camera.position = Vector3(0,25,25)` and `camera.look_at(Vector3(0,0,0))`. Good.
+
+Potential issue: In Ursina, `Box` color `color.darkgreen` maybe not? The `color` module likely uses matplotlib colors? It has `darkgreen`. If not, could use `color.green` for board and `color.lime` for head, `color.yellow` for body? But darkgreen likely. To be safer, use standard color names: `color.green`, `color.lime`, `color.red`. Board `color.darkgreen` is standard in web colors. Ursina color module probably has many. If uncertain, use `color.green` for board? But body green, board green low contrast. Use `color.darkblue`? Does `color.darkblue` exist? Probably. Could use `color.gray` or `color.lavender`. To be safe, use `color.green`? Hmm. Ursina `color` is likely a custom color class with named colors from CSS. It has `darkgreen`. I think safe. Could use `color.darkgreen` or `color.green`. I'll keep darkgreen.
+
+Potential issue: If `color.lime` exists? Yes.
+
+Potential issue: If `color.red` exists? Yes.
+
+Potential issue: UIText default color white, okay.
+
+Potential issue: If `UIText` text updates with f-string, okay.
+
+Potential issue: If `score_ui` is UIText, property `text` maybe `text` not `text`? Yes.
+
+Potential issue: If UIText `visible` property not settable? It is.
+
+Potential issue:

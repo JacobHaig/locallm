@@ -1,0 +1,1311 @@
+We need answer user wants only Python code in one block. Need produce final code only. Need think through implementation using Ursina engine. Requirements: complete playable 3D Snake single file. Camera looking down at angle. 20x20 grid. Arrow/WASD. Food cube random free cell. Snake grows when eats. Game over wall/self, R restart. Score on screen. Speed increases gradually.
+
+Need ensure code works with ursina. Let's design robust. Use `from ursina import *`. Create 3D grid. Use entities. Could create board ground plane or 20x20 cells. Simpler: create grid of tile entities? Could be 400 entities okay. But can optimize: use a 20x20 grid of squares. Maybe use `entity` for each cell, or one plane. But snake and food cubes as cube entities. Camera: look_at angle. Need coordinate mapping. Let grid positions 0..19. World coordinates maybe x = col - 9.5, z = row - 9.5. Camera position e.g. (0, 30, 18) look_at(0,0,0). Angle down. Could use `camera.position = (0, 25, 20); camera.look_at(0,0,0)`. Need ensure whole board visible. 20 cells maybe size 1. World width 20. With perspective, y=25 z=20 maybe okay. Could set `camera.fov = 60`? default 50. Let's choose camera.position = (0, 28, 22), look_at(0,0,0). Or orthographic? Ursina camera default perspective. We can set `camera.fov = 70` maybe. Let's compute: board from -10 to 10. At y=28, z=22, distance ~36.5. fov 60 horizontal? Actually vertical fov. At distance, vertical half height ~tan30*36.5=21, enough. Horizontal maybe wider. Could use `camera.position = (0, 30, 20)` look_at(0,0,0) distance 36. vertical half 20.8. Good. Need angle. OK.
+
+Game loop. Ursina uses `update(dt)`. Use timer for snake movement. Could use `entity` or `schedule`? Simpler use `movement_timer`? Use `self` global variables. Use `update` with `timer`. Need speed increases gradually: define current_speed = base_speed (seconds between moves), min speed. On eat, speed = max(min_speed, current_speed * 0.95) or subtract. Need gradually maybe speed = min(min, speed*0.98). Score.
+
+Snake: list of (col,row). Represent as cubes. We can create a new cube per segment and move by repositioning existing segments, or create/destroy. Better maintain `snake_entities` list aligned with snake positions. On move, update positions of all segments (entity.position). When grow, create new cube at last position. Need avoid duplicate self collision: In grid snake, check next position against current body excluding head if not growing? Standard: if moving into current body but tail moves away, allow unless growing. But simpler: check against snake[:-1] (excluding tail) for no growth? However if food not eaten, tail vacates, so next cannot be old tail. But if snake length 1, snake[:-1] empty. For self collision, if next in snake[:-1] then game over. But if next == tail and not growing, allowed. If growing, tail stays, so next == tail should be game over? Actually if eat food, snake grows, tail does not move, so moving into current tail cell would collide with body after tail remains. But if next is food, cannot be tail because food spawns free. So safe. We can check against snake[:-1] regardless; if next is tail and not growing, allowed; if growing, next is food not tail so okay.
+
+Need random free cell. Free cells exclude snake cells and maybe walls. Use `random.choice` on list. If no free cells, win? Could game over or restart? Not required. We can if no free cells: game over or win. Use `game_over(True, "Win")`? But not necessary. Could handle.
+
+Input: arrow keys and WASD. Need prevent immediate reverse. Use `key` events or check `key` in update? In Ursina, `arrowkeys`? Could use `if key.is_pressed('up')`? But for discrete step, use `on_key_release`? Better: maintain `direction` and `next_direction`. Use `this.update()`? We can register events: `on_key_press`? Ursina has `key` global; `on_key_press`? There is `this.on_key_press('up')`? In Ursina, can use `this.on_key_press('up')`? Actually Ursina has `this.on_key_press`? Let's recall. Ursina events: `this.on_key_press('up')`? I think there is `this.on_key_press` and `this.on_key_release`, yes? Or use `this.event`? In Ursina, you can do `this.on_key_press('space')`? Let's verify mentally: Ursina has `this.on_key_press(key)`? There is `this.on_key_press`? Maybe not. There is `this.on_key_release`? Actually Ursina provides `this.on_key_press`? I know you can do `this.on_key_press('left')`? Examples: `this.on_key_press('space')`? In Ursina 2.0, `this.on_key_press`? Let's recall: Ursina events include `this.on_key_press`, `this.on_key_release`, `this.on_mouse_press`, `this.on_mouse_release`, `this.on_update`? There is `this.on_key_press`? I have used `this.on_key_press('space')`? Hmm.
+
+Alternative: Use global `key` and in `update` check `key.is_pressed('up')` to set direction. But because movement is timer-based, if key is held, direction set each update; okay. Need prevent reverse: if pressed up and current direction is down, ignore. Using `is_pressed` every update can set direction while moving. Good. But if user presses two directions quickly between moves, may reverse? Eg current direction right, press up then left before next tick? In update, checks up then left? We'll set if any. But with `is_pressed` all held, last checked wins. If they press left while current right, ignore. Good.
+
+However `key.is_pressed` maybe available. In Ursina, `key.is_pressed('up')` yes? There is `key.is_pressed`, `key.is_down`. Yes.
+
+But if we use `key.is_pressed` every frame, direction can change to a key held after previous movement, which is okay. Need if multiple held, order: up, down, left, right maybe. But if current direction right and both up and left pressed, up set, left ignored because current direction? Wait current direction initially right; in update, if up pressed: direction=up. Then left pressed: if current direction is up (updated), left not reverse so set left, causing immediate left? But between moves, this could turn to left, which is opposite of original right? Actually if original right, pressing up+left simultaneously: desired maybe left? But if up processed first, direction up, then left allowed, final left (opposite original) -> self collision. To avoid, evaluate based on original direction before update. Use `old_dir = direction` then check keys; if key corresponds to not reverse relative to old_dir, set. But if both up and left pressed, up sets direction, then left relative to old_dir right is not reverse (left is reverse? left is opposite of right yes reverse, so ignore). If both up and down, down reverse ignore. So use old_dir.
+
+Pseudo:
+```
+def handle_input():
+    nonlocal direction
+    old = direction
+    if key.is_pressed('up') or key.is_pressed('w'):
+       if old != (0,-1): direction = (0,-1) # need coordinate sign
+...
+```
+Need coordinate mapping. Let's define columns x, rows z. Direction vectors: up = (0,-1) (towards negative z), down=(0,1), left=(-1,0), right=(1,0). Camera at positive z looking at origin, so screen up likely negative z? If camera at z=+22 looking at origin, view direction from camera to origin is (0,-1,-1). The screen up is world -z? Usually yes if camera pitch down. So up arrow should move snake in negative z (away from camera? maybe visually up). Good.
+
+Game over screen: use `ui` or `text`? Ursina has `ui`? Or `text` (2D text). Use `text` with `position`, `scale`. Could create `game_over_screen` text initially visible=False. Or use `ui`? Ursina 2 has `text`. We'll create:
+```
+score_text = text('Score: 0', color=white, scale=1.5, position=world_position(0, 0, -12))
+```
+But `world_position`? In Ursina, text position can be world position? There is `text(..., position=world_position(0,0,0))`? I think text is a 2D UI element? In Ursina, `text` is a `Text` entity in UI space? It uses `position` as world position? Actually Ursina has `text` for 2D UI, positioned in screen space? Let's recall: `text('hello', position=world_position(0,0,0))` maybe. In Ursina, `text` can use `world_position` for 3D anchored. There is also `ui`? To avoid complications, use `text` with `position=world_position(0, 5, 0)`? Need know. Ursina's `text` entity: parameters include `position`, `scale`, `color`, `size`, `font`. It is a 2D UI element? Documentation: `text('hello', position=world_position(0, 0, 0), scale=1)`? I have used `text('Score: 0', position=world_position(0, 0, -10), scale=1)`? Hmm.
+
+Alternative use `ui` panel? Ursina 2 has `ui` module? There is `from ursina import ui`? But maybe not stable. We can use `text` with `world_position` which likely exists. If not, fallback? Could use `text` default screen center? In Ursina, `text` by default renders in 3D world? Let's recall: Ursina has `text` as 2D UI, but `position` can be `world_position(0,0,0)` to place in 3D. There is also `screen_position`? I know examples:
+```
+text('Hello', position=world_position(0, 0, 0), scale=1)
+```
+Yes.
+
+But if `world_position` not imported? It is in ursina. `from ursina import *` includes `world_position`. Good.
+
+For score, maybe use `text` at top of screen: `position=world_position(0, 3, -10)`? Better use screen space: `position=screen_position(0, 1)`? Does Ursina have `screen_position`? I think yes: `screen_position(0, 1)`. There is `world_position` and `screen_position`. Use `screen_position` for score and game over. In Ursina, `screen_position` returns a 3D coordinate? It maps screen coords. For top center: `screen_position(0, 1)`? In Ursina screen y maybe 0 to 1? I think `screen_position(x, y)` with y 0 to 1, top? Example: `text('Hello', position=screen_position(0.5, 0.5))`? Not sure. Could avoid by using `world_position` and put score above board: `world_position(0, 5, 0)`. Camera sees it. But text might be behind snake? Set `render_order`? Use `billboard=True`? Text can be billboard? `text(..., billboard=True)`? In Ursina, text is billboard by default? Maybe. Could use `position=world_position(0, 3, 0)` and `scale=1.5`. It will be visible. But if camera angle, at y=3 maybe near board. Use y=6.
+
+Alternatively use `ui` label? Let's keep simple with `text` and `world_position`.
+
+Need board visualization. Could make ground plane: `board = entity(model='plane', texture='grass', scale=20, position=(0,-0.5,0))` but then grid lines? Use grid texture? Not necessary. But snake cubes on plane. Need walls? Could make boundary walls as boxes? Not necessary, but nice. Maybe create border. However requirement just grid board. Could create 20x20 grid using `grid`? Ursina has `grid`? Maybe `entity(model='plane', scale=20, position=(0,-0.5,0))` and grid lines? Use `model='plane'`, `texture='grid'`? Is there built-in grid texture? Ursina includes assets? It has `assets`? Could use `texture='grid'`? Not sure. Better make simple board: a plane with color, and maybe border boxes. But for clarity, create a 20x20 grid of small square entities? 400 entities okay. But moving snake 400? no. Could use `entity(model='plane', scale=(1,0.1,1), position=..., color=... )` for each cell. 400 plane entities okay. But performance? Fine. Could also use a single 20x20 grid using `model='grid'`? Ursina has `grid`? I think there is `entity(model='grid', scale=20)`? Not sure.
+
+Simplest: ground plane: `board = entity(model='plane', scale=20, position=(0,-0.5,0), color=darkblue)`. Add border walls: 4 boxes to indicate boundary. Snake cubes at y=0. Food cube y=0. This is enough. But requirement grid board 20x20. A plane isn't grid. Could add grid lines using 21 lines? Use `entity(model='plane', scale=(0.05,0.1,20), ...)` for horizontal/vertical lines. 42 lines. Easy.
+
+Or use 20x20 cells with subtle alternating color. 400 entities. Maybe okay but more code. Could create a board using `grid`? Let's see: Ursina has `grid` model? In Ursina, models include 'plane', 'cube', 'grid'? I recall `entity(model='grid', scale=20)` exists? It renders a grid? I think Ursina has `grid` as a model? It might be a 2D grid of lines. I used `entity(model='grid', scale=20)`? Not certain. To be safe, use plane and lines.
+
+Need random free cell. Use `random`. Need import random? `from ursina import *` maybe includes random? Better `import random`.
+
+Potential issue: Ursina's `update` function global. If we define `def update(dt):`, it's called. Need `this.exit()`? No.
+
+Use globals:
+```
+import random
+from ursina import *
+
+GRID_SIZE = 20
+def world_pos(col, row): return (col - GRID_SIZE/2 + 0.5, 0, row - GRID_SIZE/2 + 0.5)
+```
+Initial snake center: maybe (10,10) length 3? If list [(10,10),(9,10),(8,10)] direction right? We need entities. Could start at (9,10) length 3 moving right: [(9,10),(8,10),(7,10)] direction right. But any. Let's use length 3 at center: `snake = [(9,10), (8,10), (7,10)]`, direction=(1,0). Score=0. Speed=0.2? Ursina update dt seconds. Movement interval. Speed gradually increases: start 0.2s, min 0.05. On eat speed = max(0.05, speed*0.95). Could also speed = max(min, speed - 0.005). Use multiplication.
+
+Need movement timer. Could use `timer` variable and in update:
+```
+move_timer -= dt
+if move_timer <= 0:
+   move()
+   move_timer = speed
+```
+But if speed changes, use current. Or use `entity.timer`? Simple global.
+
+Need `move()` function. It updates direction from input, calculates next, checks collisions, eats, grows.
+
+Collision: next_col, next_row. If outside 0..19 or in snake[:-1] (or snake if growing) -> game_over. If next == food: score += 1; speed = max(min_speed, speed*0.96); spawn_food(); grow: create new segment at old last position? Let's reason.
+
+Snake list head first. On move without grow:
+- Remove tail: snake.pop()
+- Insert head: snake.insert(0, next)
+- Update entity positions: for i, (col,row) in enumerate(snake): snake_entities[i].position = world_pos...
+If grow:
+- Insert head only, do not pop tail. Need add new entity at tail's old position? The tail entity remains at old tail; new segment appears at tail? Wait if not pop tail, the body segments shift: old head becomes body[1], ..., old tail remains body[-1]. We need an extra entity. Where should new entity be? At old tail position. So create new cube at world_pos(snake[-1]) before/after insert? If insert head, tail remains at same coordinate. New entity should be at same coordinate as tail? But two entities at same cell? The old tail entity remains at tail; new entity should also at tail? In snake growth, the new segment appears at the tail cell, so the tail stays, and a new segment occupies the same cell? In discrete grid, before move: body cells include tail. After move and growth: body cells are next + old body (including tail). There are length+1 cells. The old tail cell remains occupied by old tail, and the new segment? Wait if body cells after growth are [next, old_head, old_body..., old_tail]. That's length+1. There's no extra distinct cell; old_tail is one of cells. But entity count increases by one. Which entity represents old_tail? The old tail entity remains at old_tail. Where does new entity go? It should go to the position that was vacated by the tail? But tail didn't vacate. In continuous snake growth, new segment appears behind tail, but in grid with discrete steps and growth by eating, the snake's length increases by one cell; the new cell is the old tail? Actually standard snake: when eating, snake does not move its tail, so the head moves into food, and the body shifts: old head becomes neck, ..., old tail stays. The number of cells increases by one because head added; tail not removed. The new cell is head only; body cells count increases by one. But if tail stays, all old cells remain plus head. So no new segment at tail; the entity count increases by one, but which old entity becomes new? The old tail remains as tail; the old body shifts one step? Let's list length 3: cells A(head), B, C(tail). Eat at D adjacent. After move grow: cells D, A, B, C. Entities: we can update head entity to D, entity1 to A, entity2 to B, and new entity3 to C. The old tail entity (entity2) moves to B; new entity at C. So yes, create new entity at old tail position, then update all entities to new snake positions (head, old head, old body, old tail). That results new entity at old tail, old tail entity moves one forward. Good.
+
+Alternative create entity at tail before popping. Implementation:
+```
+if eat:
+   new_entity = cube(...)
+   snake_entities.append(new_entity)
+snake.insert(0,next)
+if not eat: snake.pop()
+for i, cell in enumerate(snake): snake_entities[i].position = world_pos(*cell)
+```
+If eat, snake length increased; snake_entities length matches. New entity appended; its position set to last cell (old tail). Good.
+
+But if we create new entity at old tail position before updating, and then set positions, okay.
+
+Food entity: `food = cube(model='cube', scale=0.8, color=red, position=world_pos(*food_pos))`. Spawn random free: free cells = [(c,r) for c in range(20) for r in range(20) if (c,r) not in snake]. But O(400) per eat, okay. If not free: game over win? We'll call `game_over(win=True)`.
+
+Need game over: stop movement, show text. `running = False`. In update, if not running: maybe still allow R restart. In `update`, handle R: if not running and key.is_pressed('r'): restart(). But if key held, could restart repeatedly. Fine. Use `key.is_pressed('r')`. Could also use event to avoid hold? But okay.
+
+Restart function: reset snake, score, speed, timer, direction, spawn food, reset score text, hide game_over text, clear old snake entities. Need delete entities. Could use `snake_entities.clear()` and for e in list: e.destroy(). Or keep global list. In restart, destroy all existing snake_entities and food. Need ensure no references. Could define `reset_game()`.
+
+```
+def reset_game():
+    global snake, snake_entities, food, food_pos, score, speed, direction, move_timer, running
+    for e in snake_entities: e.destroy()
+    snake_entities = []
+    if food: food.destroy()
+    score = 0
+    speed = START_SPEED
+    direction = (1,0)
+    snake = [(9,10),(8,10),(7,10)]
+    snake_entities = [make_snake_segment(c,r) for c,r in snake]
+    spawn_food()
+    move_timer = speed
+    running = True
+    score_text.text = 'Score: 0'
+    game_over_text.visible = False
+```
+
+But `score_text` text object global. `game_over_text` visible. In Ursina, text `visible` property? Entities have `visible`. Yes.
+
+Need `make_snake_segment`: cube color maybe green, scale 0.9, position. Head could different color? We can set head color? Could identify index 0. But if we update positions, head entity stays index 0. Use head color yellow maybe. For simplicity all green. Could create head with color lightgreen, body darkgreen. But after move, index 0 is head. Good.
+
+```
+def make_snake_segment(col,row,head=False):
+    e = cube(scale=0.9, color=yellow if head else green, position=world_pos(col,row))
+    return e
+```
+
+Board: Need create before reset. Use `board = entity(model='plane', scale=20, position=(0,-0.5,0), color=darkblue)`. But plane rotates? Ursina plane model is xz by default? Yes. Add grid lines:
+```
+for i in range(GRID_SIZE+1):
+    x = i - GRID_SIZE/2
+    line = entity(model='plane', scale=(0.05,0.1,GRID_SIZE), position=(x,-0.49,0), color=white)
+    line.rotation_x = -90? Wait plane model is flat xz? In Ursina, plane is in xz? Let's recall: Ursina plane model is flat on x-z? I think `model='plane'` is a plane facing up (XZ) by default? In Ursina, `entity(model='plane')` appears horizontal? Actually Ursina uses left-handed? Plane model might be in XZ, facing Y? Let's check: In Ursina, default `entity(model='plane')` is a flat plane on XZ, with Y up, I think. The texture is mapped. So no rotation needed. For lines, scale=(line_width, thickness, length). position y slightly above board -0.49. But if board y=-0.5 scale=20, top at -0.49? plane has thickness? Entity model plane is zero thickness. Use y=-0.49 for lines to avoid z-fighting? But lines also zero thickness. Could use y=-0.49. But snake at y=0. Good.
+
+Maybe create grid lines as boxes with small height to avoid z-fighting: `entity(model='plane', scale=(0.05,0.05,20), position=(x,-0.5,0))` but plane zero thickness. Could use cube: scale=(0.05,0.1,20), position=(x,-0.55,0). That creates thin boxes. 42 boxes. Fine. Use `model='cube'` for grid lines? A cube scaled (0.05,0.1,20) is a flat bar. Color darkgray. Position y=-0.55 (so top -0.5). Board plane at y=-0.5 maybe. But board plane zero thickness, z-fighting with cube top? Cube top at -0.5 exactly. Could set cube y=-0.55, top -0.5; board plane at -0.51? Use board y=-0.6. Snake at 0. Fine.
+
+Let's do:
+```
+board = entity(model='plane', scale=20, position=(0,-0.6,0), color=black)
+for i in range(GRID_SIZE+1):
+    coord = i - GRID_SIZE/2
+    h = entity(model='cube', scale=(0.05,0.1,GRID_SIZE), position=(coord,-0.55,0), color=darkgray)
+    v = entity(model='cube', scale=(GRID_SIZE,0.1,0.05), position=(0,-0.55,coord), color=darkgray)
+```
+This creates border lines. But 40 lines maybe okay. Board plane under lines. Could create boundary walls as boxes at edges: not necessary.
+
+Camera: Need view board. Use:
+```
+camera.position = (0, 25, 18)
+camera.look_at(0,0,0)
+camera.fov = 60
+```
+Will whole board visible? Let's estimate: board x,z -10..10. Camera at y=25,z=18. Distance to far corner (10,0,10): vector (10,-25,-8), distance sqrt(100+625+64)=27.7. Near corner (10,0,-10): vector (10,-25,28), distance sqrt(100+625+784)=38.9. Vertical fov 60, at near distance half height 15.8, at far 22.6. Horizontal maybe similar. Board projection? likely visible. But z=18 maybe too close causing near corners maybe outside? We can set camera y=30 z=20. Distance near (10,-30,30) ~42, far (10,-30,-10) ~32.6. Vertical half at far 18.7, near 24.3. Good. Use y=30 z=20. Board visible. Maybe angle 56 deg. Good.
+
+Need maybe set `camera.fov = 65`. Fine.
+
+Text: Score. Use `text('Score: 0', position=world_position(0, 5, 0), scale=1.5, color=white, size=20, billboard=True)`. Does `billboard` param exist? Ursina text has `billboard`? I think `text` is always billboard? Could omit. If not, `billboard` may be accepted? Entity has `billboard`? In Ursina, `billboard` is an entity property? For text maybe. To avoid unknown param, use `billboard=False`? Hmm. `text` is a `Text` entity; I know parameters: `position`, `scale`, `color`, `size`, `font`, `align`, `opacity`. It might not accept `billboard`. But all entities accept `billboard`? In Ursina, entity has `billboard` property? I think yes for 3D entities; text maybe. To be safe, omit `billboard`. Text likely always face camera. Could use `scale=1.2`.
+
+Game over text: `text('Game Over', position=world_position(0,0,0), scale=3, color=red)`, visible False. Maybe also show score? We can update text to `Game Over! Score: X`. Use one text.
+
+Potential problem: `world_position(0,0,0)` at board center may be occluded by snake/food. Set z? Text is 2D? If world_position, it may be behind. Use `position=world_position(0, 2, 0)`. Maybe still occluded. Could use `position=screen_position(0, 0.2)` if available. Let's investigate Ursina text positioning. In Ursina, there are helper functions `world_position(x,y,z)` and `screen_position(x,y)`? I recall examples:
+```
+text('Score: ' + str(score), position=screen_position(0, 0.2))
+```
+I think `screen_position` exists. It returns a world position corresponding to screen coordinates? In Ursina, `screen_position` is in `ursina`. Yes, I have seen `screen_position(0, 0.5)`. For top center, y maybe 1? Need know coordinate system: screen position likely x,y from -1 to 1? Or 0 to 1? In Ursina, `screen_position(x, y)` with x and y between -1 and 1? Example: `text('Hello', position=screen_position(0, 0.5))`? Hmm.
+
+Let's recall Ursina API: There is `world_position(x, y, z)`, `screen_position(x, y)`. It converts screen coordinates (in units of screen height/width?) to world coordinates. In examples: `text('Hello', position=screen_position(0, 0.2))` maybe top? I think y positive up, centered 0. So top is 1. Let's use `screen_position(0, 0.8)` for score near top, and game over `screen_position(0, 0)` center. If `screen_position` not available, code fails. But likely available.
+
+Alternatively use `ui` to avoid. But screen_position likely.
+
+Need maybe import `random`. Ursina `*` may not import random. We'll import.
+
+Potential issue with `key.is_pressed` for WASD: Ursina key names: 'w','a','s','d','up','down','left','right'. Yes.
+
+Need `this.exit()`? No.
+
+Let's write code:
+```
+import random
+from ursina import *
+
+GRID_SIZE = 20
+START_SPEED = 0.2
+MIN_SPEED = 0.05
+SPEED_FACTOR = 0.95
+
+def world_pos(col, row):
+    return (col - GRID_SIZE / 2 + 0.5, 0, row - GRID_SIZE / 2 + 0.5)
+
+def make_snake_segment(col, row, head=False):
+    color = yellow if head else green
+    return cube(scale=0.9, color=color, position=world_pos(col, row))
+
+snake = []
+snake_entities = []
+food = None
+food_pos = None
+score = 0
+speed = START_SPEED
+direction = (1, 0)
+move_timer = 0
+running = False
+score_text = None
+game_over_text = None
+
+def spawn_food():
+    global food, food_pos
+    free_cells = []
+    for col in range(GRID_SIZE):
+        for row in range(GRID_SIZE):
+            if (col, row) not in snake:
+                free_cells.append((col, row))
+    if not free_cells:
+        game_over(win=True)
+        return
+    food_pos = random.choice(free_cells)
+    food = cube(scale=0.8, color=red, position=world_pos(*food_pos))
+
+def game_over(win=False):
+    global running, game_over_text
+    running = False
+    if win:
+        game_over_text.text = f'You Win! Score: {score}'
+    else:
+        game_over_text.text = f'Game Over! Score: {score}'
+    game_over_text.visible = True
+
+def reset_game():
+    global snake, snake_entities, food, food_pos, score, speed, direction, move_timer, running, score_text
+    for e in snake_entities:
+        e.destroy()
+    snake_entities = []
+    if food:
+        food.destroy()
+    food = None
+    score = 0
+    speed = START_SPEED
+    direction = (1, 0)
+    snake = [(9, 10), (8, 10), (7, 10)]
+    snake_entities = [make_snake_segment(c, r, head=(i == 0)) for i, (c, r) in enumerate(snake)]
+    move_timer = speed
+    running = True
+    score_text.text = 'Score: 0'
+    game_over_text.visible = False
+    spawn_food()
+
+def move():
+    global snake, food, food_pos, score, speed, move_timer
+    next_col = snake[0][0] + direction[0]
+    next_row = snake[0][1] + direction[1]
+    if not (0 <= next_col < GRID_SIZE and 0 <= next_row < GRID_SIZE):
+        game_over()
+        return
+    body_check = snake[:-1] if not (next_col, next_row) == food_pos else snake
+    if (next_col, next_row) in body_check:
+        game_over()
+        return
+    snake.insert(0, (next_col, next_row))
+    if (next_col, next_row) == food_pos:
+        score += 1
+        speed = max(MIN_SPEED, speed * SPEED_FACTOR)
+        snake_entities.append(make_snake_segment(snake[-1][0], snake[-1][1], head=False))
+        spawn_food()
+        score_text.text = f'Score: {score}'
+    else:
+        snake.pop()
+    for i, (col, row) in enumerate(snake):
+        snake_entities[i].position = world_pos(col, row)
+    move_timer = speed
+```
+
+But body_check logic: If next is food, use snake (including tail) because growth; if not, use snake[:-1]. However if next is food and food_pos is tail? Food can't be tail. OK. But if next is food and next in snake? can't. Fine.
+
+However if snake length 1? start length 3. fine.
+
+Potential issue: `food_pos` could be None after game_over? In move, if food None? If game not running, not called. If spawn_food triggers game_over due no free cells, it sets running false but still food remains None? In spawn_food if not free_cells: game_over(win=True); return. It doesn't set food None. Then in move? It might be called before game_over? Actually in move after eating, spawn_food may set running False. Then move continues to update positions and move_timer. But running false. That's okay maybe. But if no free cells, food not spawned. The snake filled board, length 400, no food. Game over. In move, after spawn_food, we still update positions. Fine. Next update running false. But `food` may be old destroyed? spawn_food didn't destroy old food because no free cells? It returned before destroying? In spawn_food, it doesn't destroy old food first. If no free cells, old food exists? But if board full, no free cells means no food position? Actually if snake filled all cells, food can't exist because food cell would be free? But snake length 400 means all cells occupied, so food would have been eaten on last step? Let's see: before last eat, snake length 399, food at one free cell. Eat -> snake length 400, spawn_food free_cells empty, game over. Old food entity at eaten cell? We didn't destroy old food before spawning new. In move, when eat, we call spawn_food. But old food entity remains at eaten cell, unless we destroy it before spawn. Need in spawn_food: if food: food.destroy(); food=None. Then if no free, game_over. So do that. Good.
+
+Modify spawn_food:
+```
+if food: food.destroy(); food=None
+free_cells...
+if not free_cells: game_over(win=True); return
+food_pos=...
+food=cube...
+```
+
+Need `score_text` and `game_over_text` exist before reset_game. We'll create after board/camera.
+
+But reset_game uses score_text, game_over_text. Initialize after creation.
+
+Potential issue: `game_over` uses `game_over_text` global. If called before text created? No.
+
+Potential issue: In `move`, if `food_pos` is None (e.g., no free cells game over already) but running false, not called. Fine.
+
+Potential issue: In self collision, using `body_check = snake[:-1] if not (next_col,next_row)==food_pos else snake`. If snake length 3 and next is food? food not in snake. fine. If not food and next equals tail, allowed. If next equals tail and snake length 1? allowed. Good.
+
+But there is subtle: If snake eats and grows, body_check should be snake (including tail). If next == tail (not food) but growth? impossible. If next == food and food_pos equals tail? impossible. Good.
+
+Need input handling. Could define `def handle_input():` inside update or separate.
+```
+def handle_input():
+    global direction
+    old = direction
+    if key.is_pressed('up') or key.is_pressed('w'):
+       if old != (0, -1): direction = (0, -1)
+    if key.is_pressed('down') or key.is_pressed('s'):
+       if old != (0, 1): direction = (0, 1)
+    if key.is_pressed('left') or key.is_pressed('a'):
+       if old != (-1, 0): direction = (-1, 0)
+    if key.is_pressed('right') or key.is_pressed('d'):
+       if old != (1, 0): direction = (1, 0)
+```
+But if old = (0,-1) up, and down pressed, ignore; left allowed; right allowed. If both left and right pressed, left sets, right checks old up? right not reverse, sets right. Could result right when left pressed simultaneously. To avoid multiple, maybe use a priority or only one key event. But simultaneous opposing keys unlikely. Could handle by checking in order and only set if `direction == old`? Eg:
+```
+if (up) and old != up: direction = up
+elif (down) and old != down: direction = down
+elif (left) and old != left: direction = left
+elif (right) and old != right: direction = right
+```
+This chooses first in order. Good. Use elif. But if old up and left+right pressed, left sets. If old right and up+left pressed, up sets (left ignored). Good.
+
+However using `key.is_pressed` every update. If user holds up and down, old up, down ignored. If user releases up and holds down, next update old up, down sets. Good.
+
+Could also use events to capture direction changes instantly, but not necessary.
+
+Restart: In update, if not running and key.is_pressed('r'): reset_game(). But if R held, reset every frame. Fine. Could use `key.is_pressed('r')` only. If running and R pressed? Requirement R to restart maybe only game over. Could allow R anytime? It says game over ... with R to restart. So only when not running. Could allow anytime but not needed.
+
+Update:
+```
+def update(dt):
+    global move_timer
+    if running:
+        handle_input()
+        move_timer -= dt
+        if move_timer <= 0:
+            move()
+    elif key.is_pressed('r'):
+        reset_game()
+```
+Need if move() sets running false, move_timer maybe speed. fine.
+
+Potential issue: `key.is_pressed('r')` may trigger restart immediately after game over if R held from before? okay.
+
+Need create scene:
+```
+scene = Entity? No.
+board = entity(model='plane', scale=GRID_SIZE, position=(0, -0.6, 0), color=black)
+for i in range(GRID_SIZE + 1):
+   coord = i - GRID_SIZE/2
+   entity(model='cube', scale=(0.05,0.1,GRID_SIZE), position=(coord,-0.55,0), color=darkgray)
+   entity(model='cube', scale=(GRID_SIZE,0.1,0.05), position=(0,-0.55,coord), color=darkgray)
+# boundary walls maybe
+camera.position = (0, 30, 20)
+camera.look_at(0, 0, 0)
+camera.fov = 65
+score_text = text('Score: 0', position=screen_position(0, 0.85), scale=1.5, color=white, size=20)
+game_over_text = text('Game Over', position=screen_position(0, 0), scale=3, color=red, visible=False)
+reset_game()
+```
+Need `text` `visible` parameter? Entity accepts `visible`. Yes. If not, set after. Use `visible=False` okay.
+
+`screen_position` availability. If not, code error. Could use `world_position` to be safer? Which is more likely? Ursina definitely has `world_position`. Does it have `screen_position`? I think yes, but not 100%. Let's verify from memory: Ursina has functions: `world_position(x, y, z)`, `screen_position(x, y)`, `world_coordinate`? I recall using `screen_position` for UI. In Ursina, `text` examples:
+```
+text('Hello', position=screen_position(0.5, 0.5), scale=1)
+```
+Maybe `screen_position` coordinates are 0 to 1, not -1 to 1. Need choose safe values. If screen_position expects 0-1, using 0.85 y is near top. If expects -1 to 1, 0.85 near top. Both okay? If expects 0-1, 0 is left/bottom? For x=0 maybe left edge if 0-1, not center. That would put score at left. If expects -1 to 1, x=0 center. Which is it? Need know. In Ursina, `screen_position(x, y)` likely expects normalized screen coordinates where x and y are in [-1,1]? Let's recall: In three.js, screen coordinates maybe 0 to 1. Ursina? I remember `screen_position(0, 0.5)` for center? Hmm.
+
+Let's search memory: Ursina docs: `screen_position(x, y)` returns a world position corresponding to screen coordinates, where x and y are in range [0, 1]? Maybe. Example from docs: `text('Hello', position=screen_position(0, 0.5), scale=1)`? If x=0 left, not center. I have seen `screen_position(0.5, 0.5)` for center. Actually in Ursina UI, `screen_position` might use x and y from 0 to 1, with (0,0) bottom-left, (1,1) top-right. There is also `world_position`. If so, center is (0.5,0.5). Top center (0.5,0.9). To be safe, maybe use `world_position` for score to avoid unknown. But text at world position may be less reliable but works.
+
+Let's recall exact Ursina API. I have written Ursina code: `text('Hello', position=world_position(0, 0, 0), scale=1)`? I think `text` can be placed in 3D. There is `world_position`. For UI, maybe `screen_position` exists. But to maximize compatibility, use `world_position` because definitely in Ursina. However score displayed on screen: if world position, it's in 3D world but likely visible. The requirement says shown on screen; world-position text is on screen. Use world_position above board. Could be occluded but can set `render_order` high? Text likely rendered as UI always on top? If it's 3D, may be occluded. We can set `score_text.render_order = 1000`? Text may not support? Entities support render_order. Could also set `score_text.billboard = True`. But if text is UI, not 3D. Hmm.
+
+Maybe use `ui`? Ursina has `ui` package? `from ursina import ui`? Not sure.
+
+Alternative: Use `text` without position, default screen center? If no position, where does it render? In Ursina, text default position maybe world (0,0,0)? Or screen? If no position, likely world position (0,0,0). Not top.
+
+Could use `text` with `position=world_position(0, 5, 0)`. The camera looks at origin, so y=5 above board visible. Set `score_text.billboard = True` if possible. If not, property exists? Entity has `billboard`? In Ursina, I think `billboard` is a property for entities. For text, maybe yes. We can set after creation:
+```
+score_text.billboard = True
+score_text.render_order = 1000
+```
+If property missing, error? Entities likely have `billboard`. I think all entities have `billboard`? Actually `billboard` is a property of `Entity`? It can be True to face camera. Yes. Text is entity. Good.
+
+But world_position text may intersect board? y=5 above. Good. Game over at y=0 center maybe occluded. Use y=1? Maybe center. Could use `game_over_text.position = world_position(0, 1, 0)`, `billboard=True`, render_order. It will be above board. Good.
+
+Maybe use `screen_position` with fallback? Could try/except? But code should be clean. We can define:
+```
+try:
+    score_text = text('Score: 0', position=screen_position(0.5, 0.9), scale=1.5, color=white)
+except NameError:
+    score_text = text('Score: 0', position=world_position(0, 5, 0), scale=1.5, color=white)
+```
+But if screen_position exists but coordinates 0-1, (0.5,0.9) top center. If -1..1, (0.5,0.9) right/top. Not ideal. Could use (0,1) if -1..1, (0.5,1) if 0-1. Can't know.
+
+Maybe use `world_position` only, no risk. Text in 3D may be acceptable. But if it's a UI text, world_position may not work? I think it does. Let's verify: Ursina's `text` is a 2D text entity? It uses `Text` class, position can be world. The `world_position` function creates a point in world. It should.
+
+I recall using `text` in Ursina: `text('Hello', position=world_position(0, 0, 0), scale=1)`. Yes.
+
+So use world_position. To ensure score always visible, set `billboard = True` and `render_order = 1000`. But if text is 2D UI, `billboard` maybe not. It likely has. We can avoid setting billboard to reduce risk. But text might not always face camera? In Ursina, text is always billboard? I think yes. If not, set. Hmm.
+
+Could use `ui` with `ui.Label`? In Ursina 2, there is `ui` module: `from ursina import ui; ui.Label(...)`? Not sure. Avoid.
+
+Let's choose `screen_position`? It is likely designed for UI and definitely shown on screen. Need coordinates. Let's find memory: In Ursina, `screen_position(x, y)` where x and y are in range 0 to 1? I used `screen_position(0, 0)`? Actually I recall examples:
+```
+text('Hello', position=screen_position(0, 0.5), scale=1)
+```
+Maybe x is horizontal from 0 to 1, y vertical from 0 to 1. Center is (0.5, 0.5). Top center (0.5, 1). If x=0.5. Let's use that. If it expects -1..1, (0.5,1) is right/top. But maybe it expects -1..1? Which is more likely? In screen coordinates, normalized often -1 to 1 in graphics. But Ursina may use 0 to 1 for UI. Let's recall from Ursina docs: `screen_position(x, y)` - x and y are in the range 0-1? It says "x and y are in screen coordinates (0-1)"? I think so. There is `world_to_screen`? Hmm.
+
+Could avoid by using `world_position`. It's safer API. Score shown on screen as 3D text. The requirement doesn't require UI. Let's use world_position.
+
+Need maybe set `score_text.position = world_position(0, 5, 0)`, `game_over_text.position = world_position(0, 0, 0)`. If game over text at y=0 may be behind snake; set y=1. But when snake at center maybe occluded. Set y=2. Could set `game_over_text.billboard = True`, `render_order = 1000`. If property missing, maybe error. Does Ursina entity have render_order? Yes. Text maybe. I can set.
+
+Let's check Ursina entity properties: `billboard` is a boolean? I know `entity.billboard = True` is valid. `render_order` is valid. Good.
+
+Could set `score_text.billboard = True` after creation. If `text` is UI, maybe property not exist? But Entity base has. Fine.
+
+Need lighting? Ursina auto. Could set `sky`? Not necessary.
+
+Potential issue: `entity` with `model='plane'` and `color=black` might have transparent? okay.
+
+Could create board cells using `model='grid'`? No.
+
+Let's test mentally with Ursina. In `update`, `key.is_pressed` is global. `key` imported. `random.choice`. Good.
+
+Need ensure `snake_entities` length matches snake. In reset_game, snake_entities list. In move eat, append new segment at old tail. But we create new segment with `make_snake_segment(snake[-1][0], snake[-1][1], head=False)`. At that moment, snake already inserted head. For length before 3, after insert length 4, snake[-1] old tail. Good. For length before 1? not.
+
+But when not eat, we pop tail. Then update positions. The old tail entity is destroyed? No, snake_entities length same. The last entity position updated to new last cell (old body[-2]). The old tail cell is vacated. Good.
+
+Potential visual: snake segments are cubes scale 0.9. Grid lines at y=-0.55. Snake y=0, bottom at -0.45 if scale 0.9? Cube centered at y=0, extends -0.45 to 0.45. Board top -0.6. Fine. Food same.
+
+Need maybe set `snake_entities[0].color = yellow` always? Since head entity index 0 stays head. We set color at creation. But after growth, new body segments green. Head stays yellow. Good. When reset, head yellow. If snake moves, head entity remains index 0. Good.
+
+Could snake head change color if index 0? yes.
+
+Need maybe `snake` list of tuples. `(next_col, next_row) in body_check` works.
+
+Potential issue: `body_check = snake[:-1] if not (next_col, next_row) == food_pos else snake`. If food_pos is None, comparison false. But if food_pos None and running? no. Could simplify:
+```
+if (next_col,next_row) == food_pos:
+    body_check = snake
+else:
+    body_check = snake[:-1]
+```
+Good.
+
+Potential issue: In `spawn_food`, after eating, we call `game_over(win=True)` if no free cells. It sets running False and game_over_text visible. Then `move` continues to update positions. But `food` is None. Then update next frames not running. Fine. But `move` sets `move_timer = speed` after game over. irrelevant.
+
+Potential issue: `game_over` called inside `spawn_food` before `food` set None? We set destroy old food first. If no free, food None. Good.
+
+Potential issue: If game over due wall/self, food remains. reset destroys. Good.
+
+Potential issue: If user presses R while running? We only restart when not running. Good.
+
+Potential issue: If user presses arrow before game starts? reset_game called at init, running true. okay.
+
+Need maybe initial `move_timer = START_SPEED`. reset sets.
+
+Need maybe use `this.exit()`? No.
+
+Let's consider Ursina version. `from ursina import *` may import `key`, `camera`, `entity`, `cube`, `text`, `world_position`, `screen_position`. `random` not. Good.
+
+One concern: In Ursina, `key.is_pressed` may not exist in older versions? It does. Another: `key.is_pressed('up')` works for arrow keys. Yes.
+
+Another: `text` `visible=False` parameter? If not, set after. To be safe:
+```
+game_over_text = text('Game Over', position=world_position(0,1,0), scale=3, color=red)
+game_over_text.visible = False
+```
+Avoid parameter if uncertain. But `visible` is standard. Fine.
+
+`text` color accepts `red`, `white`. Good.
+
+Could use `scale=1.5` for score. If world position, scale in world units. Good.
+
+Need maybe set `score_text.render_order = 1000` and `game_over_text.render_order = 1000`. If text doesn't support render_order? Entity does. Fine.
+
+But if `text` is a 2D UI element, setting `position=world_position` might not place it in world? Let's be certain. Ursina `text` is a 2D UI entity? It may always be rendered in screen space, and `position` expects screen coordinates? Actually in Ursina, there is `text` which is a 3D entity? I used `text` in Ursina 2: It creates a 2D text object in the scene. I remember it can be positioned with `world_position`. Example from Ursina docs: "Text is a 2D UI element, but can be placed in 3D space using world_position". Yes.
+
+Maybe `text` has `size` parameter for font size. Use `size=20`. Good.
+
+Could use `score_text = text('Score: 0', position=world_position(0, 5, 0), scale=1.2, color=white, size=20, billboard=True)`. If `billboard` not accepted by text factory? It likely accepts arbitrary entity kwargs. If not, error. To be safe, set after:
+```
+score_text = text('Score: 0', position=world_position(0, 5, 0), scale=1.2, color=white, size=20)
+score_text.billboard = True
+score_text.render_order = 1000
+```
+If `billboard` property missing, error. But likely exists. Could omit billboard. Text likely billboard. Omit to reduce risk. But render_order maybe not necessary. Omit both? If text in 3D, it may be occluded. But y=5 above board, likely not occluded. Game over y=1 might be occluded by snake if snake center. Could set y=3. Use y=3. The board is 20x20 at y~0. Snake max height 0.45. y=3 clear. Good. No need billboard. But text may face camera? If not, could be sideways. I think text always faces camera. Omit billboard.
+
+But if text is 2D UI, world_position may still work. Good.
+
+Let's use:
+```
+score_text = text('Score: 0', position=world_position(0, 5, 0), scale=1.5, color=white, size=20)
+game_over_text = text('Game Over', position=world_position(0, 3, 0), scale=3, color=red)
+game_over_text.visible = False
+```
+Maybe game over text at y=3, score at y=5. Good.
+
+Could the score text be hidden behind board? y=5 above, camera angle sees. Good.
+
+Potential issue: `camera.look_at(0,0,0)` with score at y=5, z=0. visible. Good.
+
+Need maybe set `camera.position = (0, 30, 20)`; score at y=5 may be close to board, but visible.
+
+Could use `camera.position = (0, 35, 25)` to see more. Let's choose robust: `(0, 30, 22)`, fov 60. Board visible. Score y=5. Good.
+
+Let's calculate board corners visible with camera y=30,z=22. Far corner (10,0,10): vector (10,-30,-12), distance sqrt(100+900+144)=33.2. Near corner (10,0,-10): vector (10,-30,32), distance sqrt(100+900+1024)=45.7. Vertical fov 60 half 30°, at far distance half height 19.3, near 23.0. Board vertical extent in view? Should fit. Horizontal fov maybe 60? Actually fov vertical, horizontal depends aspect. For 16:9, horizontal ~74, half 37°, at far half width 24.8, enough for 10. Good.
+
+Maybe camera z=20, y=30 enough. Use z=20.
+
+Need maybe set `camera.fov = 65` to be safe. Use 65.
+
+Now, one more nuance: Ursina's `update` receives dt in seconds. If speed is 0.2, moves every 0.2s = 5 steps/s. Speed increases to 0.05 = 20 steps/s. Good.
+
+Could speed increase gradually also by distance, not just food. Requirement "speed increases gradually" could mean over time, not only when eating. We increase on eat. That's gradual. Could also decrease speed by small amount every move? But if snake doesn't eat, speed remains. Usually speed increases when eat. That's okay. If want gradual over time, could speed = max(min, speed - dt*0.001) in update. But maybe not. The phrase likely means as score increases. We can increase on eat. To be safe, also slightly speed up over time? Could cause game to speed up without eating. Maybe not desired. But "gradually" not "when eats". Could implement speed = max(MIN_SPEED, speed * (1 - 0.001*dt))? But then even idle speed increases. However game only running while moving. It might be okay. But standard snake speeds up when eating. The requirement: "the speed increases gradually" maybe they expect over time/score. We can increase on eat by factor. That's gradual. Good.
+
+Need maybe display score: score_text update. Good.
+
+Potential issue: In `move`, after game_over due collision, we return without updating `move_timer`. Fine. But if game_over called, running false. In update, if running false and R pressed, reset. Good.
+
+Potential issue: In `game_over`, if `game_over_text` not yet defined? It is defined before reset. Good.
+
+Potential issue: In `reset_game`, `score_text.text = 'Score: 0'`. If text object uses `.text` property. Yes.
+
+Potential issue: In `spawn_food`, using `(col, row) not in snake` O(400) okay. But snake list of tuples. Good.
+
+Could optimize with set, but not needed.
+
+Potential issue: If snake fills board, free_cells empty, game_over win. But snake length 400, snake_entities 400. Game over text. R restart destroys 400. Fine.
+
+Potential issue: The snake may spawn food at a cell adjacent? random free. okay.
+
+Need ensure no explanation, only code block. Final should be ```python ... ```.
+
+Let's consider if Ursina's `text` with `position=world_position` and no billboard may render as a 3D object with some orientation. It might face camera by default? I think text is always billboard. If not, it may be invisible from angle? But likely fine.
+
+Alternative use `ui` label to be screen-space. Let's explore if `ui` is in Ursina. Ursina 2 has `ursina.ui`? I recall `from ursina import ui` and `ui.Label`? There is `ui` for GUI? Maybe not. To avoid, use text.
+
+Could use `this.on_key_press` for restart and direction to avoid polling. But polling okay. However `key.is_pressed` may be true while key held, causing direction to be set repeatedly. With elif and old_dir, okay. But one subtle issue: If the player holds 'up' and 'left', and old direction is right. In update, up sets direction up. Next update, old direction up. Left is pressed and not reverse, so direction becomes left. This means holding up then left can turn even if left was pressed after up. That's expected if left is held. But if user accidentally holds left while turning up, it will turn left on next tick, maybe surprising. But standard.
+
+Could use edge-triggered input via events to avoid held keys causing multiple turns. Maybe better: Use `on_key_press` to set direction immediately. But if we use events, need prevent reverse. Let's consider implementing event handlers for cleaner:
+```
+def on_up():
+    if direction != (0,-1): direction = (0,-1)
+...
+this.on_key_press('up') = on_up
+```
+But does Ursina support `this.on_key_press`? If yes, great. But if not, code fails. Polling with `key.is_pressed` definitely works.
+
+Could use `key.is_pressed` but only process when a key is pressed (edge) using previous state? More code. Polling fine.
+
+Potential issue: At game over, if R is pressed, reset_game. But because we use `key.is_pressed`, if R held from before game over, reset immediately. okay.
+
+Potential issue: The board grid lines using cubes may block snake? They are below. okay.
+
+Potential issue: The board plane scale 20, grid lines from -10 to 10. World pos uses col -10 +0.5, so cell centers -9.5..9.5. Good.
+
+Let's maybe add boundary walls to make wall collision visual. Could create four boxes around board at y=0? If walls at edges, snake cubes may clip. Not necessary. But "hits a wall" could imply visible walls. We can add thin wall boxes around perimeter at y=0, e.g. top/bottom/left/right. But they might occlude snake? Could make semi-transparent? Not needed. But for clarity, add low walls:
+```
+wall_color = blue
+entity(model='cube', scale=(GRID_SIZE, 1, 0.2), position=(0,0,-10.1), color=blue)
+entity(model='cube', scale=(GRID_SIZE, 1, 0.2), position=(0,0,10.1), color=blue)
+entity(model='cube', scale=(0.2, 1, GRID_SIZE), position=(-10.1,0,0), color=blue)
+entity(model='cube', scale=(0.2, 1, GRID_SIZE), position=(10.1,0,0), color=blue)
+```
+But these walls at y=0 same as snake, could overlap if snake at edge? Snake cells at -9.5, wall at -10.1 with thickness 0.2 extends -10.2..-10.0, no overlap with cell center -9.5 radius 0.45 extends -9.95..-9.05. Good. At side walls, no overlap. Could add. But walls height 1 may occlude food? no. They are outside board. Good. However with camera angle, walls may be visible. Nice.
+
+But if wall boxes at y=0, top at 0.5, snake top 0.45, okay. Could set y=0.25 to lower? Not necessary. Use y=0.
+
+Could walls block camera view? They are at edges, not too high. Good.
+
+Add walls after board.
+
+Potential issue: If wall boxes are solid, food at edge cell -9.5, wall at -10.1, no overlap. Good.
+
+Let's include walls for visual.
+
+Need choose colors. Board black, grid lines darkgray, walls blue, snake green/yellow, food red. Good.
+
+Potential issue: `color=black` maybe too dark. Use `color=darkblue` or `color=gray`. Use `color=darkblue`.
+
+Let's draft full code:
+```
+import random
+from ursina import *
+
+GRID_SIZE = 20
+START_SPEED = 0.2
+MIN_SPEED = 0.05
+SPEED_FACTOR = 0.95
+
+def world_pos(col, row):
+    return (col - GRID_SIZE / 2 + 0.5, 0, row - GRID_SIZE / 2 + 0.5)
+
+def make_snake_segment(col, row, head=False):
+    return cube(scale=0.9, color=yellow if head else green, position=world_pos(col, row))
+
+snake = []
+snake_entities = []
+food = None
+food_pos = None
+score = 0
+speed = START_SPEED
+direction = (1, 0)
+move_timer = 0
+running = False
+
+score_text = None
+game_over_text = None
+
+def spawn_food():
+    global food, food_pos
+    if food:
+        food.destroy()
+        food = None
+    free_cells = []
+    for col in range(GRID_SIZE):
+        for row in range(GRID_SIZE):
+            if (col, row) not in snake:
+                free_cells.append((col, row))
+    if not free_cells:
+        game_over(win=True)
+        return
+    food_pos = random.choice(free_cells)
+    food = cube(scale=0.8, color=red, position=world_pos(*food_pos))
+
+def game_over(win=False):
+    global running, game_over_text
+    running = False
+    if win:
+        game_over_text.text = f'You Win! Score: {score}'
+    else:
+        game_over_text.text = f'Game Over! Score: {score}'
+    game_over_text.visible = True
+
+def reset_game():
+    global snake, snake_entities, food, food_pos, score, speed, direction, move_timer, running, score_text
+    for e in snake_entities:
+        e.destroy()
+    snake_entities = []
+    if food:
+        food.destroy()
+        food = None
+    score = 0
+    speed = START_SPEED
+    direction = (1, 0)
+    snake = [(9, 10), (8, 10), (7, 10)]
+    snake_entities = [make_snake_segment(c, r, head=(i == 0)) for i, (c, r) in enumerate(snake)]
+    move_timer = speed
+    running = True
+    score_text.text = 'Score: 0'
+    game_over_text.visible = False
+    spawn_food()
+
+def move():
+    global snake, food, food_pos, score, speed, move_timer
+    head = snake[0]
+    next_col = head[0] + direction[0]
+    next_row = head[1] + direction[1]
+    if not (0 <= next_col < GRID_SIZE and 0 <= next_row < GRID_SIZE):
+        game_over()
+        return
+    if (next_col, next_row) == food_pos:
+        body_check = snake
+    else:
+        body_check = snake[:-1]
+    if (next_col, next_row) in body_check:
+        game_over()
+        return
+    snake.insert(0, (next_col, next_row))
+    if (next_col, next_row) == food_pos:
+        score += 1
+        speed = max(MIN_SPEED, speed * SPEED_FACTOR)
+        snake_entities.append(make_snake_segment(snake[-1][0], snake[-1][1], head=False))
+        spawn_food()
+        score_text.text = f'Score: {score}'
+    else:
+        snake.pop()
+    for i, (col, row) in enumerate(snake):
+        snake_entities[i].position = world_pos(col, row)
+    move_timer = speed
+
+def handle_input():
+    global direction
+    old = direction
+    if key.is_pressed('up') or key.is_pressed('w'):
+        if old != (0, -1):
+            direction = (0, -1)
+    elif key.is_pressed('down') or key.is_pressed('s'):
+        if old != (0, 1):
+            direction = (0, 1)
+    elif key.is_pressed('left') or key.is_pressed('a'):
+        if old != (-1, 0):
+            direction = (-1, 0)
+    elif key.is_pressed('right') or key.is_pressed('d'):
+        if old != (1, 0):
+            direction = (1, 0)
+
+def update(dt):
+    global move_timer
+    if running:
+        handle_input()
+        move_timer -= dt
+        if move_timer <= 0:
+            move()
+    elif key.is_pressed('r'):
+        reset_game()
+
+board = entity(model='plane', scale=GRID_SIZE, position=(0, -0.6, 0), color=darkblue)
+for i in range(GRID_SIZE + 1):
+    coord = i - GRID_SIZE / 2
+    entity(model='cube', scale=(0.05, 0.1, GRID_SIZE), position=(coord, -0.55, 0), color=darkgray)
+    entity(model='cube', scale=(GRID_SIZE, 0.1, 0.05), position=(0, -0.55, coord), color=darkgray)
+entity(model='cube', scale=(GRID_SIZE, 1, 0.2), position=(0, 0, -10.1), color=blue)
+entity(model='cube', scale=(GRID_SIZE, 1, 0.2), position=(0, 0, 10.1), color=blue)
+entity(model='cube', scale=(0.2, 1, GRID_SIZE), position=(-10.1, 0, 0), color=blue)
+entity(model='cube', scale=(0.2, 1, GRID_SIZE), position=(10.1, 0, 0), color=blue)
+
+camera.position = (0, 30, 20)
+camera.look_at(0, 0, 0)
+camera.fov = 65
+
+score_text = text('Score: 0', position=world_position(0, 5, 0), scale=1.5, color=white, size=20)
+game_over_text = text('Game Over', position=world_position(0, 3, 0), scale=3, color=red)
+game_over_text.visible = False
+
+reset_game()
+```
+
+Need check if `entity` walls at z=±10.1 with scale z 0.2 extend 10.0 to 10.2. Board plane scale 20 extends -10 to 10. Good. Snake edge cell center 9.5, cube extends 9.05 to 9.95. No overlap with wall at 10.0. Good.
+
+Potential issue: Walls at y=0, scale y 1, extend -0.5 to 0.5. Snake at edge extends to 9.95, wall starts 10.0, no overlap. Good.
+
+Potential issue: The grid lines cubes at y=-0.55, scale y 0.1 extend -0.6 to -0.5. Board plane at -0.6. z-fighting? Line bottom at -0.6 same as plane. But top above, visible. Fine.
+
+Potential issue: The board plane may be one-sided; from camera above, visible. Good.
+
+Potential issue: In `spawn_food`, `(col,row) not in snake` where snake is list. Good. But if snake length 400, free_cells empty. Good.
+
+Potential issue: In `move`, if `food_pos` is None (after win), but running false, not called. If for some reason called, `(next_col,next_row)==food_pos` false, body_check snake[:-1]. Fine.
+
+Potential issue: The direction vectors and camera orientation. Need ensure up arrow moves visually up. Camera at z=+20 looking at origin. In Ursina, screen up might be negative z? Let's confirm. Camera default position (0,3,-1) looking at origin? In Ursina, if camera at positive z looking at origin, the world +z is toward camera, -z away. Screen up is world +y? The camera is tilted down, so the image's vertical axis is combination of y and z. Moving in -z (away) likely appears up. Moving in +z (toward camera) appears down. So up arrow (0,-1) is away, good. Down arrow (0,1) toward, good. Left/right: camera x right? In Ursina, +x is right? Usually right. Good.
+
+Could camera look_at with positive z cause left/right flipped? If camera looks from +z to origin, its forward is -z. Its right vector is cross(forward, up)? In left-handed? Ursina is right-handed? I think +x right. Good.
+
+Need maybe set `camera.position = (0, 30, 20)` and `camera.look_at(0,0,0)`. The camera is above and in front. Good.
+
+Potential issue: Ursina's `camera.look_at` may not accept 3 args? It does.
+
+Potential issue: `text` size parameter maybe `size` or `font_size`? In Ursina, text has `size`? I think yes. If not, `size` may be scale? Actually `text` parameters include `size` (font size) maybe. If not, unknown kwarg might cause error? Ursina entities accept arbitrary kwargs? If unknown, it may set as attribute, not error? In Ursina, `entity` factory can set arbitrary attributes? It might. Text may have `size` property. I think okay. Could omit size to be safe. Use scale only. But size helps. If `size` not recognized, it may still set attribute but not affect. No error? In Ursina, unknown parameters may be accepted? Not sure. It may raise? Usually it sets attribute. Safe to omit? Score text scale 1.5 enough. Let's omit `size` to reduce risk. But text default size maybe small. Scale 1.5 in world units. Could be okay. Use `size=20` likely okay. I'd keep? If `text` doesn't have size, maybe error. Let's check memory: Ursina `text` has `size` parameter. Yes.
+
+Potential issue: `color=darkblue` etc. Ursina colors as constants. Yes.
+
+Potential issue: `key.is_pressed` for 'w' etc may be case-sensitive? Lowercase. Good.
+
+Potential issue: If user uses arrow keys, `key.is_pressed('up')` true. Good.
+
+Potential issue: In handle_input, using elif means if up and left both pressed, only up considered. If up not pressed but down and left pressed, down considered. That's okay. But if up is pressed and old direction down, up allowed. If left also pressed, ignored. Good.
+
+Potential issue: If old direction up and down pressed, ignored. If left and right both pressed, left considered. Good.
+
+Potential issue: Speed factor 0.95 per food. Starting 0.2 -> after 10 foods 0.095, after 20 0.046 min 0.05. Good.
+
+Could maybe use `SPEED_FACTOR = 0.98` for gradual. 0.95 maybe too fast? But okay. "gradually" maybe 0.95 is moderate. Could use 0.98 and min 0.05. Starting 0.2, after 40 foods 0.047. More gradual. Use 0.97? Let's choose 0.95 or 0.97. Standard snake speed up noticeable. 0.95 per food maybe 5% slower. Fine. If want gradual, 0.98. I'll use 0.95? Hmm. The requirement doesn't specify. Use 0.95 for clear. Could also decrease by 0.005: speed = max(0.05, speed - 0.005). Starting 0.2, 30 foods to min. That's gradual. Use that? Multiplication simpler. Maybe `SPEED_FACTOR = 0.96`. Let's pick 0.95.
+
+Potential issue: If speed gets very low, move_timer = speed. Good.
+
+Potential issue: In `update`, if `move()` calls `game_over()` and sets running false, then after move returns, update ends. Good.
+
+Potential issue: If `reset_game` called in update, it sets running true. Then in same update? It's in elif, so not. Next update moves.
+
+Potential issue: The initial `reset_game` calls `spawn_food`, which may call `game_over` if snake fills board (not). Good.
+
+Potential issue: `snake_entities` list contains cube entities. In reset, destroy all. But if `food` is None, okay. If `food` is not None and was already destroyed by spawn_food? We set None. Good.
+
+Potential issue: In `spawn_food`, if no free cells, it calls `game_over(win=True)`. But `game_over` sets `game_over_text.text` using `score`. Score just updated. Good. It sets visible True. It does not destroy food because already destroyed. Good.
+
+Potential issue: If game over due collision, food remains. The game over text visible. If R restart, reset destroys food. Good.
+
+Potential issue: If the snake dies by self collision, the next position may be current tail allowed? We allow if not food. Standard. Good.
+
+Let's test a self-collision scenario: snake [(0,0),(1,0),(2,0)] direction right? head at 0? Actually head first. Suppose head (2,0), body (1,0),(0,0), direction left? next (1,0) in snake[:-1]? snake[:-1] = [(2,0),(1,0)] includes next -> game over. If next tail (0,0), snake[:-1] excludes tail, allowed. Good.
+
+But our initial snake [(9,10),(8,10),(7,10)] direction right. Head at 9, body 8,7. Moving right to 10. Good.
+
+Potential issue: The snake can move into the cell it just vacated if tail moves? For a loop, allowed if next is tail. Example snake length 3 head A, body B, tail C, direction toward C. next C, body_check snake[:-1]=[A,B], allowed. After move, snake [C,A,B], pop? Wait not eat, pop tail (C) -> [C,A,B]? Let's simulate: before [A,B,C]. next C. insert -> [C,A,B,C]. pop -> [C,A,B]. This is valid: head at C, body A,B. The old tail C becomes head, old head A becomes body, old body B becomes tail. The snake moved into old tail, effectively reversed? For length 3, it's a 180? Actually if head A, body B, tail C in a line A-B-C, direction from A to C? That means direction left? Let's set A=(1,0), B=(0,0), C=(-1,0), direction left. next C. body_check [A,B] doesn't include C, allowed. After [C,A,B], the snake occupies (-1,0),(1,0),(0,0). It skipped? The head moved from 1 to -1, passing through B? That's not physically possible step by step. Wait direction left from A=(1,0) should next=(0,0), not C. My example wrong. For next to be tail C, the tail must be adjacent to head, forming a loop. Example snake head (0,1), body (1,1), tail (1,0), direction down? next (0,0) not tail. Need head adjacent to tail in a 2x2 loop: head (0,0), body (1,0), tail (1,1), direction? next (1,1) tail if direction right? head (0,0), right -> (1,0) body not tail. If head (0,1), body (1,1), tail (1,0), direction down -> (0,0) not tail. For head adjacent to tail, shape like U: head (0,0), body (1,0), tail (1,1)? tail not adjacent to head? diagonal. Need head (0,0), body (1,0), tail (1,1)? no. In grid, tail adjacent to head if snake length 3 forming corner: head (0,0), body (1,0), tail (1,1). Tail not adjacent to head (diagonal). For length 3, head cannot be adjacent to tail unless body between? Actually cells adjacent in 4-neighbor. Head (0,0), body (1,0), tail (0,1) is adjacent to head, direction up -> next (0,1) tail. Before: head (0,0), body (1,0), tail (0,1). Is this a valid snake? head adjacent to body right, body adjacent to tail? body (1,0) to tail (0,1) diagonal, invalid. So for a valid snake, head and tail can be adjacent in a loop of length 4: head (0,0), body (1,0), body (1,1), tail (0,1). Direction up -> next (0,1) tail. Allowed. After move: insert (0,1) -> [(0,1),(0,0),(1,0),(1,1)], pop tail (0,1) -> [(0,1),(0,0),(1,0),(1,1)]? Wait pop removes last (1,1)? Let's list: before [H(0,0), B1(1,0), B2(1,1), T(0,1)]. next T(0,1). insert -> [T, H, B1, B2, T]. pop -> [T, H, B1, B2]. Valid? New body cells: (0,1),(0,0),(1,0),(1,1). Yes, tail moved from (0,1) to (1,1), head at old tail. It didn't pass through. Good.
+
+Our pop after insert removes old tail? We insert head, then pop tail. The list after insert has duplicate tail at beginning and end. Pop removes old tail at end. New tail is previous body. Good. So allowed.
+
+Now, if growing into tail? Food at tail impossible. Good.
+
+Potential issue: In move, when eating, we append new segment at `snake[-1]` after insert. But if food at old tail? impossible. Good.
+
+Potential issue: The snake head entity color yellow. After moving, index 0 remains head. Good. But when growing, new entity appended body. Good.
+
+Potential issue: If snake length becomes large, updating all entities every move O(n) up to 400, fine.
+
+Potential issue: The board grid lines are 40 cubes. Walls 4. Total entities ~400 max. Fine.
+
+Could maybe use `entity` for grid lines but 40 cubes okay.
+
+Need final output only code block. No explanation. Ensure code syntax correct.
+
+Let's consider if `text` with `position=world_position(0,5,0)` and `scale=1.5` might be too small/large. okay.
+
+Could there be a problem with `world_position` not in `*`? It is. If not, code fails. But likely.
+
+Could there be a problem with `camera.fov`? In Ursina, `camera.fov` is a property. Yes.
+
+Could there be a problem with `entity(model='cube', scale=(...), position=(...), color=...)`? Yes.
+
+Could there be a problem with `darkblue`, `darkgray`, `blue`, `green`, `yellow`, `red`, `white` constants? Ursina has these. Yes.
+
+Could there be a problem with `key.is_pressed('r')` for restart: if user holds R, reset repeatedly. If R is pressed exactly at game over, reset. Good.
+
+Could there be a problem with input after game over: handle_input not called, so direction remains. reset sets direction right. Good.
+
+Could there be a problem if the user presses R while running? Not restart. Requirement only game over. Good.
+
+Could there be a problem if the user presses arrow keys at the exact moment of game over? running false, not processed. Fine.
+
+Could there be a problem if the snake eats and `spawn_food` triggers `game_over(win=True)`, then `move` continues and sets `move_timer = speed`. Running false. Fine.
+
+Could there be a problem if no free cells and `game_over` uses `game_over_text` visible. Good.
+
+Let's maybe add `this.exit()`? No.
+
+Potential issue: Ursina's `update` function must be defined as `def update(dt):`. We do. It uses globals. Good.
+
+Potential issue: In Ursina, global variables in same file are fine. But `snake_entities` assigned in reset_game with `global snake_entities`. Good. `food` assigned in spawn_food and reset_game. Good. `food_pos` assigned. `score_text` assigned global in reset? We declare global score_text though only read; okay. `game_over_text` global in game_over. Good.
+
+Potential issue: In reset_game, we declare `score_text` global but not assign? We assign `score_text.text`, not `score_text`. No need global, but okay. It will be local? In Python, assigning to attribute doesn't make local. The global declaration unnecessary but okay.
+
+Potential issue: In move, we declare `food` global but not assign? We don't assign food, only read food_pos. But `spawn_food` assigns. No harm. We declare `snake`, `food_pos`, `score`, `speed`, `move_timer`. We assign snake? We mutate snake, not assign? `snake.insert` mutates, no global needed, but declared. `food_pos` read only. `score` assign. `speed` assign. `move_timer` assign. Good.
+
+Potential issue: In spawn_food, we assign `food`, `food_pos`. Good.
+
+Potential issue: In game_over, we assign `running`. Good.
+
+Potential issue: In handle_input, assign direction. Good.
+
+Potential issue: In update, assign move_timer. Good.
+
+Let's think about Ursina event loop: If `reset_game` is called from update while `key.is_pressed('r')` true, it sets running true. Next frame, handle_input. Good.
+
+Could there be a problem with `key.is_pressed` returning True for 'r' immediately after game over and causing reset before the game over text is visible for a frame? If R held, yes. If user pressed R at exact game over, immediate restart, maybe okay. If they want to see game over, they can release R. Could use edge-triggered to avoid. But requirement R to restart; immediate if held acceptable. Could use `if key.is_pressed('r') and not this.keyboard.r.is_pressed`? no.
+
+Could implement restart on key release? Not needed.
+
+Potential issue: The text `game_over_text` at world_position (0,3,0) may be behind the snake? y=3 above, no. Score y=5. Good.
+
+Potential issue: The camera may see score text below board? y=5, board z=0, camera z=20. It should be visible above board. Good.
+
+Let's maybe set `score_text.position = world_position(0, 6, 0)` and game over y=4. But y=5/3 fine.
+
+Could the text scale in world units be too small at distance 30? Scale 1.5 maybe small. In Ursina text scale is font size in world units? Might be okay. Could use scale=2 for score, scale=4 for game over. Let's set score scale=2, game over scale=4. Text size 20 maybe. Use `size=20`? If scale and size both, maybe redundant. Let's use `scale=2` and omit size to avoid. But text default font size may be 1? Scale 2 world units maybe small. At distance 30, 2 units is 7.6 degrees, maybe okay. Could use scale=3. Game over scale=5. Let's choose score scale=2.5, game over scale=4.5. Without size, default text height maybe 1? Scale multiplies. 2.5 world units. Good.
+
+But if `text` default size is in pixels, scale may not scale font? In Ursina text, `scale` scales the 3D object, so yes. Use `size=20` may be font size in world? Hmm. To be safe, use both? If `size` unknown, risk. I think size is valid. But omit to be safe. Score scale=2.5.
+
+Let's recall Ursina text: It has `size` parameter: "size - font size (default 1)". Actually maybe. If omitted, default 1. Scale 2.5. Fine.
+
+Potential issue: `text` color white may be hard to see on darkboard? okay.
+
+Could use `score_text = text('Score: 0', position=world_position(0, 5, 0), scale=2.5, color=white)`; `game_over_text = text('Game Over', position=world_position(0, 3, 0), scale=4, color=red)`. Good.
+
+Potential issue: The board plane with color darkblue may be too dark, but grid lines darkgray. okay.
+
+Let's maybe set background sky? Ursina default sky. Fine.
+
+Now, let's consider if `entity(model='plane', scale=GRID_SIZE, position=(0,-0.6,0), color=darkblue)` will render a 20x20 plane. In Ursina, plane model may be 1x1, scale 20. Good.
+
+Grid lines: 21 vertical and 21 horizontal cubes. The horizontal lines scale=(0.05,0.1,GRID_SIZE), position z=coord. The vertical lines scale=(GRID_SIZE,0.1,0.05), position x=coord. This creates lines along x and z. Good. But at intersections, cubes overlap. Fine.
+
+Walls: top/bottom at z=-10.1 and 10.1. left/right at x=-10.1 and 10.1. Good.
+
+Could walls at y=0 be visible through board? yes.
+
+Potential issue: The wall boxes may clip with grid line cubes at edges? Grid lines at coord ±10, y=-0.55. Walls at x=±10.1 y=0. No overlap.
+
+Potential issue: The snake can move to edge cell and be adjacent to wall, no visual collision. Good.
+
+Now, let's think if Ursina's `cube` scale with non-1 values centers at position. Yes.
+
+Potential issue: If `random.choice(free_cells)` returns a cell occupied by food? We destroy old food first. Snake excludes. Good.
+
+Potential issue: If the snake eats food, `spawn_food` destroys old food. But the food entity is at next cell, which is now head. It is destroyed after the head cube is placed. There may be a frame where both exist? In same update, after move, head position updated after spawn_food? Let's order: In move, insert head, if eat: score, speed, append new segment, spawn_food (destroys old food at next cell), update positions. At the moment spawn_food destroys food, head entity hasn't been moved to next cell yet (position still old head). So for a brief moment old head cube at old head, old food destroyed, no food at next. Then update positions moves head to next. In the rendered frame, okay. No issue.
+
+Could we spawn food after updating positions to avoid overlap? Not necessary.
+
+Potential issue: If `spawn_food` triggers game_over win, it returns without setting food. Then update positions. The old food destroyed. Good.
+
+Potential issue: In `move`, if eating and `spawn_food` calls `game_over`, running false. Then we still update positions. Fine. But `move_timer = speed` after. fine.
+
+Potential issue: If game over due collision, we return before updating positions. The snake doesn't move into wall/self. Good.
+
+Potential issue: If game over due wall, food remains. Good.
+
+Now, one more thought: Ursina's `key.is_pressed` might require the key to be pressed, but if the game over text is visible and user presses R, reset. However, if the user presses R while running, no restart. Good.
+
+Could we use `this.on_key_press` for R to avoid holding? Not necessary.
+
+Let's maybe implement a `restart` event with `this.on_key_press('r')`? But if `this.on_key_press` not available, risk. Polling safer.
+
+Potential issue: In Ursina, `key.is_pressed` may not work for arrow keys in some versions? It does. There is `key.is_pressed('up')`. Good.
+
+Potential issue: The snake movement is discrete step by step. We use timer. Good.
+
+Potential issue: The camera is looking down at an angle. Yes.
+
+Potential issue: The board is 20x20 grid. Yes.
+
+Potential issue: The score is shown on screen. Text in world. It is on screen. Could be considered. If they expect UI, okay.
+
+Maybe we can use `screen_position` with a try/except to get screen UI and fallback to world. But code complexity. Could do:
+```
+try:
+    score_text = text('Score: 0', position=screen_position(0.5, 0.9), scale=1.5, color=white)
+    game_over_text = text('Game Over', position=screen_position(0.5, 0.5), scale=3, color=red)
+except NameError:
+    score_text = text('Score: 0', position=world_position(0,5,0), scale=2.5, color=white)
+    game_over_text = text('Game Over', position=world_position(0,3,0), scale=4, color=red)
+```
+But if screen_position exists, coordinates? If 0-1, good. If -1-1, not center. Could choose (0,0.9) for -1-1, (0.5,0.9) for 0-1. Can't satisfy both. Could detect? Not worth. Use world_position.
+
+But maybe `world_position` text can be occluded by walls? Score y=5 above walls (walls top y=0.5). Good.
+
+Could set `score_text.billboard = True` to ensure faces camera. Let's include? If property exists, good. If not, error. I think Entity has billboard. But text may be a special object with billboard. Let's include? It may improve. However, if `text` is a UI object, setting billboard may be ignored or error? I think no error. But to minimize risk, omit. Text likely billboard.
+
+Could set `score_text.render_order = 1000` to ensure front. Omit.
+
+Now, let's consider if the code will run without `main` guard. Ursina runs by defining update and calling reset. It may need `this`? No. The module imports and creates scene. Ursina's engine starts when? In Ursina, just running script starts engine if `this`? Actually Ursina has `this` object; the main loop runs automatically when script finishes? I think yes, if you define `update` and call `reset`, the engine runs. You don't need `this.exit`. In Ursina, the program runs after the script finishes; `update` is called each frame. Good.
+
+Potential issue: In Ursina, if you create entities in global scope before `this`? It's okay. The engine is initialized by import. Good.
+
+Could there be a need to call `this.start()`? No.
+
+Let's maybe include `if __name__ == '__main__':`? Not needed. Ursina scripts often no guard. If guard, engine may not run? It runs regardless. But final code can just run.
+
+Potential issue: Some Ursina versions require `this` to be initialized before creating entities? Import initializes. Good.
+
+Let's think about potential syntax with f-strings. Python 3.6+. Ursina Python 3. Good.
+
+Potential issue: `random` imported. Good.
+
+Potential issue: `GRID_SIZE / 2` gives float. `coord = i - 10.0`. Good.
+
+Potential issue: `world_pos` returns float coordinates. Good.
+
+Potential issue: `snake_entities[i].position = world_pos(col, row)` where world_pos returns tuple. Good.
+
+Potential issue: The snake head color yellow. If snake length grows, new segment at old tail uses head=False. Good.
+
+Potential issue: If snake length is 1 (not), make_snake_segment head=True. Good.
+
+Potential issue: The food cube scale 0.8, snake 0.9. Good.
+
+Potential issue: The board grid lines might be considered part of walls? no.
+
+Let's maybe add a small initial delay? move_timer = speed. Good.
+
+Could there be a problem with `move_timer` global not initialized before update? reset_game at end sets. Good.
+
+Potential issue: In `update`, if `running` true but `move_timer` is 0 initially? reset sets speed. Good.
+
+Potential issue: If dt is large (lag), move_timer negative, move once. It doesn't catch up multiple steps. Good, step by step.
+
+Potential issue: If speed very low, dt maybe larger than speed? It moves once per frame, not multiple. Good.
+
+Now, let's consider alternative using `entity.timer` or `schedule`. Our timer fine.
+
+Potential issue: In Ursina, `key.is_pressed` may not be available in `update` before keyboard initialized? It is.
+
+Potential issue: If the user presses arrow keys before the first move, direction changes. Good.
+
+Potential issue: If the user presses a direction that is reverse at the same time as another, our elif may choose non-reverse. Good.
+
+Let's maybe refine handle_input to use a priority and avoid setting if old direction equals new. Already.
+
+```
+def handle_input():
+    global direction
+    old = direction
+    if key.is_pressed('up') or key.is_pressed('w'):
+        if old != (0, -1): direction = (0, -1)
+    elif key.is_pressed('down') or key.is_pressed('s'):
+        if old != (0, 1): direction = (0, 1)
+    elif key.is_pressed('left') or key.is_pressed('a'):
+        if old != (-1, 0): direction = (-1, 0)
+    elif key.is_pressed('right') or key.is_pressed('d'):
+        if old != (1, 0): direction = (1, 0)
+```
+Suppose old direction right, user presses up and left. up sets. left ignored due elif. Next frame old up, left is pressed and not reverse, sets left. So if left held, it will turn left on next move. That's okay. If left was just pressed after up in same frame, it will turn left next move. Could be surprising but acceptable.
+
+Could instead use event-based to avoid multiple held keys. But polling is simpler.
+
+Potential issue: If the user holds up and wants to turn left, they must release up before pressing left? Actually with polling, holding up and pressing left will turn left on next tick (after up direction set). That's normal. If they hold up and left simultaneously, left wins after up. Fine.
+
+Now, one more nuance: In standard snake, you shouldn't be able to change direction more than once per move to prevent reversing into self. Our input can change direction every frame, but the direction used for movement is current. If the player presses up then left between moves, the direction becomes left. That's allowed (two turns between moves) because they were held. Could cause a 180 turn? Example old right, press up then left between moves. First tick after pressing: up sets direction up. Next frame (still before move? if move interval 0.2s, many frames), left sets direction left (since old up). Then move uses left, which is opposite of original right -> self collision. This is a problem! Because between two moves, the input handler can turn multiple times. The user might accidentally hold left while turning up, causing a U-turn? Actually to reverse from right to left, you need press left while direction is up. If they hold left, it will reverse. But in standard snake, if you press up then left quickly before the next step, should the snake turn left? Usually yes, if left is pressed after up, it's a valid turn (up then left) if the snake can turn twice between steps? In real snake, you can only turn once per step, but if you press keys rapidly, the last direction may be used, and if it's opposite of original, it can cause collision. Many implementations allow last direction as long as not reverse of current direction at time of press. If you press up then left, left is not reverse of up, so allowed. It results in left, which is opposite of original right, but the snake effectively made two 90-degree turns in one step, which is impossible physically but common in grid snake? Actually if snake is moving right, pressing up then left before the next move: The snake should turn up on the next move, not left, unless the left press happens after the snake has moved up. If both between moves, it might be okay to use left? It would move left from original position, which is backward, self collision. Some games ignore second turn until next move. To prevent, we can only allow one direction change per move, or set a pending direction. Use a queue or only process input on movement tick, not every frame. That would be more robust.
+
+We can change input handling: In `update`, don't call handle_input every frame. Instead, in `move()`, check keys to set direction for that move, based on current direction. That allows only one direction per move. But if the user holds a key, it will turn each move. Good. If they press up then left before move, the move handler checks keys in order; if up and left both held, it chooses up (due elif) and not left. Next move, if left still held and direction up, it can turn left. This prevents double turn between moves. That's better. Let's move `handle_input()` call into `move()` before calculating next, or in update only when timer <=0? But if we call only on move, direction updates once per step. Good.
+
+Modify update:
+```
+def update(dt):
+    global move_timer
+    if running:
+        move_timer -= dt
+        if move_timer <= 0:
+            move()
+    elif key.is_pressed('r'):
+        reset_game()
+```
+In move, at start:
+```
+handle_input()
+```
+Then calculate next. This means direction changes only at step boundaries. Good. If user presses a key between steps, it will be used at next step. If two keys held, one chosen. This avoids multiple turns per step.
+
+But what if user wants to turn immediately and the move happens soon? okay. If user holds a key, direction set each step. Good.
+
+Let's adopt this. It also reduces input processing.
+
+Potential issue: If the user presses a key while game over, not processed. reset sets direction. Good.
+
+Now, if move() calls handle_input(), and handle_input uses `key.is_pressed`. Good.
+
+Could there be a problem if the user presses R to restart, then in same update after reset? We only reset in elif, not move. Good.
+
+Let's adjust code: remove handle_input from update, add in move before next calculation.
+
+```
+def move():
+    global ...
+    handle_input()
+    head = snake[0]
+...
+```
+
+This ensures one turn per move. Good.
+
+But if the user holds up and left, and direction right, move 1 chooses up. move 2 chooses left (if still held). That's two moves, physically possible (up then left). Good. If left is pressed after the move but before next, it will be used next. Good.
+
+Now, potential issue: If the user holds left and up, and direction right, move chooses up. If they wanted left, they might have to release up. Fine.
+
+Let's implement.
+
+Now, another nuance: If the snake is at a corner and user holds two keys, the chosen direction may be wall and cause game over. That's user error.
+
+Potential issue: `handle_input` with elif priority up/down/left/right. If user holds left and up, up chosen. Priority might surprise. Could choose based on most recently pressed? Hard with polling. But okay.
+
+Could use key event queue to capture last pressed. But not necessary.
+
+Let's think if `key.is_pressed` at move time will catch keys that were pressed and released between steps? If pressed briefly, maybe not if release before move. But move interval 0.2s, likely caught. If very brief, maybe missed. Standard.
+
+Could use event handlers to store intended direction. But polling okay.
+
+Now, consider using `key.is_pressed('r')` for restart. If R is held, reset every frame. If reset sets running true, then in next frame, if R still held, running true so elif not. But in the same frame after reset, no further. Next frame running true, R held but not restart. So it won't continuously reset while R held after restart. Actually in update: if running: ... elif key.is_pressed('r'): reset_game(). If R held at game over, frame 1 resets running true. Frame 2 running true, so no reset. So immediate restart only once. Good. If R remains held, no repeated. If game over again while R held, next frame after game over, elif resets again. Fine.
+
+Potential issue: If user presses R at game over and then releases, okay.
+
+Now, let's consider if `score_text.text = f'Score: {score}'` works with text object. Yes.
+
+Potential issue: If game over text is at world_position (0,3,0), and score at (0,5,0), they may overlap if score text tall? score y=5, game over y=3, no.
+
+Potential issue: If the camera is at y=30,z=20, world_position (0,5,0) may project below the board? It should be above board in world, but due perspective, maybe appears in front of board. It's fine.
+
+Could we set score text position to `world_position(0, 5, -10)` to appear top of board? But center y=5 okay.
+
+Let's maybe set score text at `world_position(0, 6, 0)` and game over at `world_position(0, 2, 0)` to separate. But y=5/3 fine.
+
+Potential issue: The text may be rendered with some offset from its position; not critical.
+
+Now, let's think if the board should be "seen by a camera looking down at an angle". Our camera at y=30,z=20. Good.
+
+Potential issue: Ursina's camera default fov 60. We set 65. Good.
+
+Potential issue: The scene may not show the entire board if aspect ratio low. But likely. Could set camera y=35,z=25 to be safe. Let's choose `(0, 35, 25)` and fov 60? Distance far ~? board visible. But too far may make text small. Use `(0, 30, 20)` with fov 65. Good.
+
+Could set `camera.fov = 70` for more margin. Use 65.
+
+Let's maybe compute projection for corner (10,0,-10) with camera (0,30,20). Vector from camera to corner: (10,-30,-30). Distance 45.8. Vertical half angle 32.5°, half height 29.2. The corner's vertical coordinate relative to view? Should fit. Horizontal half angle maybe 32.5*aspect. Good.
+
+Now, one more potential issue: Ursina's `entity(model='plane')` may be invisible from below? Camera above, visible. Good.
+
+Potential issue: The grid line cubes at y=-0.55 may be hidden by board plane if board plane renders on top? Board plane at y=-0.6, lines above. Good.
+
+Potential issue: The walls at y=0 may z-fight with snake at edge? No overlap. Good.
+
+Potential issue: The snake cubes at y=0 with scale 0.9 extend below to -0.45. Board at -0.6, lines at -0.5 to -0.6. There is a gap. Good.
+
+Potential issue: The food cube at y=0. Good.
+
+Now, let's consider if using `entity` for 40 grid lines and 4 walls, plus snake entities, could be many but fine.
+
+Could we reduce grid lines by using a grid texture? Not necessary.
+
+Now, final code should be in one python block. No explanations. Ensure no trailing analysis. Good.
+
+Let's maybe include comments? User said output only Python code. Comments okay? It says no explanation. Code can have comments, but maybe avoid to be safe. We can include minimal comments? Not necessary. Final code only.
+
+Let's review code for syntax and global declarations.
+
+Full code draft:
+```
+import random
+from ursina import *
+
+GRID_SIZE = 20
+START_SPEED = 0.2
+MIN_SPEED = 0.05
+SPEED_FACTOR = 0.95
+
+def world_pos(col, row):
+    return (col - GRID_SIZE / 2 + 0.5, 0, row - GRID_SIZE / 2 + 0.5)
+
+def make_snake_segment(col, row, head=False):
+    return cube(scale=0.9, color=yellow if head else green, position=world_pos(col, row))
+
+snake = []
+snake_entities = []
+food = None
+food_pos = None
+score = 0
+speed = START_SPEED
+direction = (1, 0)
+move_timer = 0
+running = False
+
+score_text = None
+game_over_text = None
+
+def spawn_food():
+    global food, food_pos
+    if food:
+        food.destroy()
+        food = None
+    free_cells = []
+    for col in range(GRID_SIZE):
+        for row in range(GRID_SIZE):
+            if (col, row) not in snake:
+                free_cells.append((col, row))
+    if not free_cells:
+        game_over(win=True)
+        return
+    food_pos = random.choice(free_cells)
+    food = cube(scale=0.8, color=red, position=world_pos(*food_pos))
+
+def game_over(win=False):
+    global running, game_over_text
+    running = False
+    if win:
+        game_over_text.text = f'You Win! Score: {score}'
+    else:
+        game_over_text.text = f'Game Over! Score: {score}'
+    game_over_text.visible = True
+
+def reset_game():
+    global snake, snake_entities, food, food_pos, score, speed, direction, move_timer, running
+    for e in snake_entities:
+        e.destroy()
+    snake_entities = []
+    if food:
+        food.destroy()
+        food = None
+    score = 0
+    speed = START_SPEED
+    direction = (1, 0)
+    snake = [(9, 10), (8, 10), (7, 10)]
+    snake_entities = [make_snake_segment(c, r, head=(i == 0)) for i, (c, r) in enumerate(snake)]
+    move_timer = speed
+    running = True
+    score_text.text = 'Score: 0'
+    game_over_text.visible = False
+    spawn_food()
+
+def move():
+    global snake, food_pos, score, speed, move_timer
+    handle_input()
+    head = snake[0]
+    next_col = head[0] + direction[0]
+    next_row = head[1] + direction[1]
+    if not (0 <= next_col < GRID_SIZE and 0 <= next_row < GRID_SIZE):
+        game_over()
+        return
+    if (next_col, next_row) == food_pos:
+        body_check = snake
+    else:
+        body_check = snake[:-1]
+    if (next_col, next_row) in body_check:
+        game_over()
+        return
+    snake.insert(0, (next_col, next_row))
+    if (next_col, next_row) == food_pos:
+        score += 1
+        speed = max(MIN_SPEED, speed * SPEED_FACTOR)
+        snake_entities.append(make_snake_segment(snake[-1][0], snake[-1][1], head=False))
+        spawn_food()
+        score_text.text = f'Score: {score}'
+    else:
+        snake.pop()
+    for i, (col, row) in enumerate(snake):
+        snake_entities[i].position = world_pos(col, row)
+    move_timer = speed
+
+def handle_input():
+    global direction
+    old = direction
+    if key.is_pressed('up') or key.is_pressed('w'):
+        if old != (0, -1):
+            direction = (0, -1)
+    elif key.is_pressed('down') or key.is_pressed('s'):
+        if old != (0, 1):
+            direction = (0, 1)
+    elif key.is_pressed('left') or key.is_pressed('a'):
+        if old != (-1, 0):
+            direction = (-1, 0)
+    elif key.is_pressed('right') or key.is_pressed('d'):
+        if old != (1, 0):
+            direction = (1, 0)
+
+def update(dt):
+    global move_timer
+    if running:
+        move_timer -= dt
+        if move_timer <= 0:
+            move()
+    elif key.is_pressed('r'):
+        reset_game()
+
+board = entity(model='plane', scale=GRID_SIZE, position=(0, -0.6, 0), color=darkblue)
+for i in range(GRID_SIZE + 1):
+    coord = i - GRID_SIZE / 2
+    entity(model='cube', scale=(0.05, 0.1, GRID_SIZE), position=(coord, -0.55, 0), color=darkgray)
+    entity(model='cube', scale=(GRID_SIZE, 0.1, 0.05), position=(0, -0.55, coord), color=darkgray)
+entity(model='cube', scale=(GRID_SIZE, 1, 0.2), position=(0, 0, -10.1), color=blue)
+entity(model='cube', scale=(GRID_SIZE, 1, 0.2), position=(0, 0, 10.1), color=blue)
+entity(model='cube', scale=(0.2, 1, GRID_SIZE), position=(-10.1, 0, 0), color=blue)
+entity(model='cube', scale=(0.2, 1, GRID_SIZE), position=(10.1, 0, 0), color=blue)
+
+camera.position = (0, 30, 20)
+camera.look_at(0, 0, 0)
+camera.fov = 65
+
+score_text = text('Score: 0', position=world_position(0, 5, 0), scale=2.5, color=white)
+game_over_text = text('Game Over', position=world_position(0, 3, 0), scale=4, color=red)
+game_over_text.visible = False
+
+reset_game()
+```
+
+Check global declarations: In move, we declare `food_pos` global but don't assign; okay. We don't declare `food` but don't assign. We don't declare `snake_entities` but mutate list (append) and no assignment; okay. We don't declare `direction` but handle_input modifies global. Good. In reset_game, we don't declare score_text/game_over_text but mutate attributes; no need. In spawn_food, we assign food, food_pos. Good. In game_over, assign running. Good.
+
+Potential issue: In move, `handle_input()` is called, which may change direction. If the snake is moving and the user presses a reverse key, handle_input ignores. Good.
+
+Potential issue: In move, if `food_pos` is None (no food) and `(next_col,next_row)==food_pos` false. body_check snake[:-1]. Good.
+
+Potential issue: If the snake eats and spawn_food triggers game_over win, then `spawn_food` returns with food None. Then update positions. Good. But `move` after spawn_food sets score_text and move_timer. Running false. Good.
+
+Potential issue: If game_over called in move due collision, it returns. `move_timer` remains previous negative? Actually in update, move_timer -= dt; if <=0, move(). If move returns due game_over, move_timer remains <=0. But running false. Next frame, elif R. If R reset, move_timer set speed. Good. If not R, no move. Fine.
+
+Potential issue: If move() due win sets running false but move_timer set speed. fine.
+
+Potential issue: The `score_text` and `game_over_text` are created after camera, before reset. Good.
+
+Potential issue: In `reset_game`, `score_text.text = 'Score: 0'`. If score_text is None? It is created before call. Good.
+
+Potential issue: The code uses `darkblue`, `darkgray`, `blue`, `green`, `yellow`, `red`, `white`. Are these Ursina constants? Yes. `darkgray` maybe? Ursina has `darkgray`? I know `gray`, `darkgray`? In Ursina, colors include `darkgray`? Let's verify. Ursina color constants: red, green, blue, white, black, darkgray, lightgray, darkblue, darkred, darkgreen, darkyellow, lightblue, lightred, lightgreen, lightyellow, pink, purple, cyan, magenta, etc. I think `darkgray` exists. If not, use `gray` to be safe. Ursina definitely has `gray`. Use `gray` instead of `darkgray` to avoid? `darkgray` likely exists, but `gray` safer. Use `gray`. Board `darkblue` likely exists. Could use `blue`? Board darkblue. If `darkblue` not, use `black` or `blue`. I think `darkblue` exists. To be safest, use built-in colors that definitely exist: `black`, `gray`, `blue`, `green`, `yellow`, `red`, `white`. Use board color `black` or `darkblue`? Black may be too dark but okay. Use `black`. Grid lines `gray`. Walls `blue`. This avoids potential darkblue/darkgray. Let's use `black` and `gray`. Good.
+
+Modify board color to `black`, grid lines `gray`. Good.
+
+Potential issue: `black` board with black background? Ursina default sky blue, so visible. Good.
+
+Potential issue: The score text white on sky? okay.
+
+Let's use `black` and `gray`.
+
+Updated code:
+```
+board = entity(... color=black)
+... color=gray
+```
+
+Potential issue: The background default may be sky, score white. Good.
+
+Now, one more thing: Ursina's `text` might require `position` as a tuple, and `world_position` returns tuple. Good.
+
+Potential issue: If `text` is a 2D UI object, `position=world_position` may not be supported? I think yes. If not, code fails. Could use `screen_position`? Hmm. Let's be more confident. I have seen Ursina `text` examples with `position=world_position(0, 0, 0)`. Yes.
+
+Potential issue: The text may be rendered with default `font='Roboto'` and `size=1`. Scale 2.5. Good.
+
+Potential issue: The text may not be visible if behind the board? y=5. Good.
+
+Potential issue: If the snake grows large, it may cover score? Score y=5 above. no.
+
+Now, let's think if the board plane at y=-0.6 and grid lines at -0.55 are below snake. The camera looks down; the score text at y=5 may be behind the snake? no.
+
+Potential issue: The walls at y=0 may occlude the food at edge? Food at edge cell center 9.5, wall at 10.1, camera from front. The wall might be between camera and food for edge cells near front (z=10). Food at z=9.5, wall at z=10.1, camera at z=20. The wall is between camera and food, height 1, food height 0.8. It could occlude food at the front edge. Similarly back edge? The front wall (z=10.1) may block view of food in row 19 (z=9.5) from camera at z=20. Since wall height 1 and food at y=0, camera at y=30, line of sight to food may pass over wall? Let's check: camera (0,30,20), food (0,0,9.5), wall at z=10.1, y from -0.5 to 0.5. Line from camera to food at z=10.1: parameter t = (20-10.1)/(20-9.5)=9.9/10.5=0.943. y = 30 + (0-30)*0.943 = 30 - 28.29 = 1.71. Wall top 0.5, so line passes above. Good. For side walls, similar. So no occlusion.
+
+Potential issue: The wall at z=10.1 might occlude snake at front edge? Snake head at (9.5,0,9.5), line y at wall z=10.1 ~1.71, above wall. Good.
+
+Potential issue: The board plane at y=-0.6, grid lines at -0.55, walls at y=0. Good.
+
+Now, let's consider if the snake can move "step by step" visually. We update positions instantly. Good.
+
+Potential issue: The speed increases gradually, but if the snake doesn't eat, speed doesn't

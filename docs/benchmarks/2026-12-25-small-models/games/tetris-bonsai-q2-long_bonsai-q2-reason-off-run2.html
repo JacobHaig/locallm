@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tetris</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Courier New', monospace;
+    color: #fff;
+  }
+  .game-container {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+  }
+  .board-wrapper {
+    position: relative;
+  }
+  canvas {
+    border: 3px solid #333;
+    background: #000;
+    display: block;
+  }
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    width: 180px;
+  }
+  .panel-box {
+    background: #111;
+    border: 2px solid #333;
+    border-radius: 4px;
+    padding: 10px;
+  }
+  .panel-box h3 {
+    font-size: 12px;
+    color: #888;
+    text-align: center;
+    margin-bottom: 8px;
+    letter-spacing: 1px;
+  }
+  .next-piece {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+  .next-piece canvas {
+    border: 1px solid #222;
+    background: #000;
+  }
+  .hold-box canvas {
+    border: 1px solid #222;
+    background: #000;
+  }
+  .stats {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .stats div {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+  .stats span {
+    color: #aaa;
+  }
+  .stats b {
+    color: #fff;
+    font-size: 16px;
+  }
+  .controls {
+    font-size: 11px;
+    color: #666;
+    line-height: 1.6;
+  }
+  .controls b { color: #999; }
+  .overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.8);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 24px;
+    color: #fff;
+    z-index: 10;
+    border-radius: 4px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay p { text-align: center; line-height: 1.8; }
+  .overlay p small { color: #888; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="game-container">
+  <div class="board-wrapper">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div class="overlay hidden" id="overlay">
+      <p>
+        <span id="overlayTitle">PAUSED</span><br>
+        <small>Press P to resume<br>Press R to restart</small>
+      </p>
+    </div>
+  </div>
+  <div class="side-panel">
+    <div class="panel-box">
+      <h3>NEXT</h3>
+      <div class="next-piece" id="nextPieces"></div>
+    </div>
+    <div class="panel-box hold-box">
+      <h3>HOLD</h3>
+      <canvas id="holdCanvas" width="60" height="60"></canvas>
+    </div>
+    <div class="panel-box stats">
+      <div><span>SCORE</span><b id="score">0</b></div>
+      <div><span>LEVEL</span><b id="level">1</b></div>
+      <div><span>LINES</span><b id="lines">0</b></div>
+    </div>
+    <div class="panel-box controls">
+      <b>Controls:</b><br>
+      ← → Move<br>
+      ↑ Rotate CW<br>
+      ↓ Rotate CCW<br>
+      ↓ Soft Drop<br>
+      Space Hard Drop<br>
+      P Pause<br>
+      R Restart<br>
+      C Hold
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const COLS = 10, ROWS = 20, CELL = 30;
+  const boardCanvas = document.getElementById('board');
+  const boardCtx = boardCanvas.getContext('2d');
+  const holdCanvas = document.getElementById('holdCanvas');
+  const holdCtx = holdCanvas.getContext('2d');
+  const nextPiecesDiv = document.getElementById('nextPieces');
+  const scoreEl = document.getElementById('score');
+  const levelEl = document.getElementById('level');
+  const linesEl = document.getElementById('lines');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+
+  const COLORS = {
+    I: '#00f0f0',
+    O: '#f0f000',
+    T: '#a000f0',
+    S: '#00f000',
+    Z: '#f00000',
+    J: '#0000f0',
+    L: '#f0a000'
+  };
+
+  const SHAPES = {
+    I: [
+      [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+      [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]],
+      [[0,0,0,0],[0,0,0,0],[1,1,1,1],[0,0,0,0]],
+      [[0,0,1,0],[0,0,1,0],[0,0,1,0],[0,0,1,0]]
+    ],
+    O: [
+      [[1,1],[1,1]]
+    ],
+    T: [
+      [[0,1,0],[1,1,1],[0,0,0]],
+      [[1,0,0],[1,1,1],[1,0,0]],
+      [[0,0,0],[1,1,1],[0,1,0]],
+      [[0,0,1],[1,1,1],[0,0,1]]
+    ],
+    S: [
+      [[0,1,1],[1,1,0],[0,0,0]],
+      [[1,0,0],[1,1,1],[0,0,1]],
+      [[0,0,0],[1,1,0],[0,1,1]],
+      [[0,1,1],[1,1,0],[0,0,0]]
+    ],
+    Z: [
+      [[1,1,0],[0,1,1],[0,0,0]],
+      [[0,0,1],[1,1,1],[0,1,0]],
+      [[0,0,0],[0,1,1],[1,1,0]],
+      [[1,1,0],[0,1,1],[0,0,0]]
+    ],
+    J: [
+      [[1,0,0],[1,1,1],[0,0,0]],
+      [[1,1,0],[1,0,0],[1,0,0]],
+      [[0,0,0],[1,1,1],[0,0,1]],
+      [[0,0,1],[0,0,1],[1,1,1]]
+    ],
+    L: [
+      [[0,0,1],[1,1,1],[0,0,0]],
+      [[0,1,0],[0,1,0],[0,1,1]],
+      [[0,0,0],[1,1,1],[1,0,0]],
+      [[1,1,0],[0,1,0],[0,1,0]]
+    ]
+  };
+
+  const WALL_KICKS = [
+    [0,0], [1,0], [-1,0], [0,1], [0,-1],
+    [1,1], [-1,1], [1,-1], [-1,-1],
+    [2,0], [-2,0], [0,2], [0,-2],
+    [2,1], [-2,1], [2,-1], [-2,-1],
+    [1,2], [-1,2], [1,-2], [-1,-2]
+  ];
+
+  let board, currentPiece, nextPieces, holdPiece, holdUsed;
+  let score, level, lines;
+  let gameRunning, gameOver, paused;
+  let dropInterval, lastDrop, lastTime;
+  let animationId;
+
+  function createBoard() {
+    return Array.from({length: ROWS}, () => Array(COLS).fill(null));
+  }
+
+  function shuffleBag() {
+    const bag = ['I','O','T','S','Z','J','L'];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    return bag;
+  }
+
+  function newPiece(type) {
+    const shape = SHAPES[type];
+    const rot = 0;
+    const grid = shape[rot].map(row => row.slice());
+    return {
+      type,
+      grid,
+      rot,
+      x: Math.floor((COLS - grid[0].length) / 2),
+      y: 0
+    };
+  }
+
+  function getPieceBounds(piece) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let y = 0; y < piece.grid.length; y++) {
+      for (let x = 0; x < piece.grid[y].length; x++) {
+        if (piece.grid[y][x]) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    return { minX, maxX, minY, maxY };
+  }
+
+  function collides(board, piece, dx, dy, rot) {
+    const grid = SHAPES[piece.type][rot];
+    for (let y = 0; y < grid.length; y++) {
+      for (let x = 0; x < grid[y].length; x++) {
+        if (grid[y][x]) {
+          const nx = piece.x + x + dx;
+          const ny = piece.y + y + dy;
+          if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+          if (ny >= 0 && board[ny][nx]) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function rotatePiece(piece, dir) {
+    const newRot = (piece.rot + dir + 4) % 4;
+    const grid = SHAPES[piece.type][newRot];
+    const bounds = getPieceBounds(piece);
+    const offset = Math.floor(grid[0].length / 2) - Math.floor(bounds.maxX - bounds.minX + 1) / 2;
+
+    const kicks = WALL_KICKS.slice();
+    // Try no kick first
+    if (!collides(board, piece, 0, 0, newRot)) {
+      piece.rot = newRot;
+      piece.grid = grid.map(row => row.slice());
+      return true;
+    }
+    // Try wall kicks
+    for (const [kx, ky] of kicks) {
+      if (!collides(board, piece, kx, ky, newRot)) {
+        piece.rot = newRot;
+        piece.grid = grid.map(row => row.slice());
+        piece.x += kx;
+        piece.y += ky;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function movePiece(piece, dx, dy) {
+    if (!collides(board, piece, dx, dy, piece.rot)) {
+      piece.x += dx;
+      piece.y += dy;
+      return true;
+    }
+    return false;
+  }
+
+  function hardDrop() {
+    let drop = 0;
+    while (!collides(board, currentPiece, 0, 1, currentPiece.rot)) {
+      currentPiece.y++;
+      drop++;
+    }
+    score += drop * 2;
+    lockPiece();
+  }
+
+  function lockPiece() {
+    const grid = SHAPES[currentPiece.type][currentPiece.rot];
+    for (let y = 0; y < grid.length; y++) {
+      for (let x = 0; x < grid[y].length; x++) {
+        if (grid[y][x]) {
+          const ny = currentPiece.y + y;
+          const nx = currentPiece.x + x;
+          if (ny < 0) {
+            gameOver = true;
+            return;
+          }
+          board[ny][nx] = currentPiece.type;
+        }
+      }
+    }
+    clearLines();
+    spawnPiece();
+  }
+
+  function clearLines() {
+    let cleared = 0;
+    for (let y = ROWS - 1; y >= 0; y--) {
+      if (board[y].every(cell => cell !== null)) {
+        board.splice(y, 1);
+        board.unshift(Array(COLS).fill(null));
+        cleared++;
+      }
+    }
+    if (cleared > 0) {
+      const points = [0, 100, 300, 500, 800];
+      score += points[cleared] * level;
+      lines += cleared;
+      level = Math.floor(lines / 10) + 1;
+      dropInterval = Math.max(100, 1000 - (level - 1) * 100);
+      updateStats();
+    }
+  }
+
+  function spawnPiece() {
+    if (nextPieces.length === 0) {
+      nextPieces = shuffleBag();
+    }
+    const type = nextPieces.shift();
+    currentPiece = newPiece(type);
+    if (collides(board, currentPiece, 0, 0, currentPiece.rot)) {
+      gameOver = true;
+      return;
+    }
+  }
+
+  function hold() {
+    if (holdUsed) return;
+    const temp = currentPiece;
+    currentPiece = holdPiece ? newPiece(holdPiece.type) : newPiece(nextPieces[0] || 'I');
+    if (nextPieces.length > 0 && !holdPiece) {
+      // If we had a hold, the next piece stays
+    }
+    holdPiece = temp;
+    holdUsed = true;
+    if (collides(board, currentPiece, 0, 0, currentPiece.rot)) {
+      gameOver = true;
+    }
+  }
+
+  function reset() {
+    board = createBoard();
+    nextPieces = shuffleBag();
+    holdPiece = null;
+    holdUsed = false;
+    score = 0;
+    level = 1;
+    lines = 0;
+    dropInterval = 1000;
+    gameOver = false;
+    paused = false;
+    gameRunning = true;
+    overlay.classList.add('hidden');
+    spawnPiece();
+    updateStats();
+    render();
+    lastTime = performance.now();
+    cancelAnimationFrame(animationId);
+    animationId = requestAnimationFrame(gameLoop);
+  }
+
+  function updateStats() {
+    scoreEl.textContent = score;
+    levelEl.textContent = level;
+    linesEl.textContent = lines;
+  }
+
+  function drawCell(ctx, x, y, color, size) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x * size, y * size, size, size);
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.strokeRect(x * size, y * size, size, size);
+  }
+
+  function drawBoard() {
+    boardCtx.fillStyle = '#000';
+    boardCtx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
+
+    // Grid lines
+    boardCtx.strokeStyle = 'rgba(255,255,255,0.05)';
+    for (let x = 0; x <= COLS; x++) {
+      boardCtx.beginPath();
+      boardCtx.moveTo(x * CELL, 0);
+      boardCtx.lineTo(x * CELL, ROWS * CELL);
+      boardCtx.stroke();
+    }
+    for (let y = 0; y <= ROWS; y++) {
+      boardCtx.beginPath();
+      boardCtx.moveTo(0, y * CELL);
+      boardCtx.lineTo(COLS * CELL, y * CELL);
+      boardCtx.stroke();
+    }
+
+    // Board cells
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (board[y][x]) {
+          drawCell(boardCtx, x, y, COLORS[board[y][x]], CELL);
+        }
+      }
+    }
+
+    if (!gameOver && currentPiece) {
+      // Ghost piece
+      let ghostY = currentPiece.y;
+      while (!collides(board, currentPiece, 0, 1, currentPiece.rot)) {
+        ghostY++;
+      }
+      const ghostGrid = SHAPES[currentPiece.type][currentPiece.rot];
+      boardCtx.globalAlpha = 0.2;
+      for (let y = 0; y < ghostGrid.length; y++) {
+        for (let x = 0; x < ghostGrid[y].length; x++) {
+          if (ghostGrid[y][x]) {
+            drawCell(boardCtx, currentPiece.x + x, ghostY + y, COLORS[currentPiece.type], CELL);
+          }
+        }
+      }
+      boardCtx.globalAlpha = 1;
+
+      // Current piece
+      const grid = SHAPES[currentPiece.type][currentPiece.rot];
+      for (let y = 0; y < grid.length; y++) {
+        for (let x = 0; x < grid[y].length; x++) {
+          if (grid[y][x]) {
+            drawCell(boardCtx, currentPiece.x + x, currentPiece.y + y, COLORS[currentPiece.type], CELL);
+          }
+        }
+      }
+    }
+  }
+
+  function drawNextPieces() {
+    nextPiecesDiv.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+      if (i < nextPieces.length) {
+        const type = nextPieces[i];
+        const canvas = document.createElement('canvas');
+        canvas.width = 60;
+        canvas.height = 60;
+        const ctx = canvas.getContext('2d');
+        const grid = SHAPES[type][0];
+        const size = 15;
+        const offsetX = Math.floor((60 - grid[0].length * size) / 2);
+        const offsetY = Math.floor((60 - grid.length * size) / 2);
+        for (let y = 0; y < grid.length; y++) {
+          for (let x = 0; x < grid[y].length; x++) {
+            if (grid[y][x]) {
+              ctx.fillStyle = COLORS[type];
+              ctx.fillRect(offsetX + x * size, offsetY + y * size, size, size);
+              ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+              ctx.strokeRect(offsetX + x * size, offsetY + y * size, size, size);
+            }
+          }
+        }
+        nextPiecesDiv.appendChild(canvas);
+      } else {
+        const canvas = document.createElement('canvas');
+        canvas.width = 60;
+        canvas.height = 60;
+        nextPiecesDiv.appendChild(canvas);
+      }
+    }
+  }
+
+  function drawHold() {
+    holdCtx.fillStyle = '#000';
+    holdCtx.fillRect(0, 0, holdCanvas.width, holdCanvas.height);
+    if (holdPiece) {
+      const grid = SHAPES[holdPiece.type][0];
+      const size = 15;
+      const offsetX = Math.floor((holdCanvas.width - grid[0].length * size) / 2);
+      const offsetY = Math.floor((holdCanvas.height - grid.length * size) / 2);
+      for (let y = 0; y < grid.length; y++) {
+        for (let x = 0; x < grid[y].length; x++) {
+          if (grid[y][x]) {
+            holdCtx.fillStyle = COLORS[holdPiece.type];
+            holdCtx.fillRect(offsetX + x * size, offsetY + y * size, size, size);
+            holdCtx.strokeStyle = 'rgba(0,0,0,0.3)';
+            holdCtx.strokeRect(offsetX + x * size, offsetY + y * size, size, size);
+          }
+        }
+      }
+    }
+  }
+
+  function render() {
+    drawBoard();
+    drawNextPieces();
+    drawHold();
+  }
+
+  function gameLoop(timestamp) {
+    if (!gameRunning) return;
+    if (paused || gameOver) {
+      if (gameOver) {
+        overlayTitle.textContent = 'GAME OVER';
+        overlay.classList.remove('hidden');
+      }
+      return;
+    }
+
+    const delta = timestamp - lastTime;
+    lastTime = timestamp;
+
+    if (delta >= dropInterval) {
+      lastTime = timestamp;
+      if (!movePiece(currentPiece, 0, 1)) {
+        lockPiece();
+      }
+    }
+
+    render();
+    animationId = requestAnimationFrame(gameLoop);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (gameOver) {
+      if (e.key === 'r' || e.key === 'R') reset();
+      return;
+    }
+    if (e.key === 'p' || e.key === 'P') {
+      paused = !paused;
+      if (paused) {
+        overlayTitle.textContent = 'PAUSED';
+        overlay.classList.remove('hidden');
+      } else {
+        overlay.classList.add('hidden');
+        lastTime = performance.now();
+      }
+      return;
+    }
+    if (e.key === 'r' || e.key === 'R') {
+      reset();
+      return;
+    }
+    if (paused) return;
+
+    switch (e.key) {
+      case 'ArrowLeft':
+        movePiece(currentPiece, -1, 0);
+        break;
+      case 'ArrowRight':
+        movePiece(currentPiece, 1, 0);
+        break;
+      case 'ArrowDown':
+        if (movePiece(currentPiece, 0, 1)) score += 1;
+        else lockPiece();
+        updateStats();
+        break;
+      case 'ArrowUp':
+        rotatePiece(currentPiece, 1);
+        break;
+      case 'ArrowLeft':
+        movePiece(currentPiece, -1, 0);
+        break;
+      case ' ':
+        e.preventDefault();
+        hardDrop();
+        updateStats();
+        break;
+      case 'c':
+      case 'C':
+        hold();
+        break;
+    }
+  });
+
+  // Add a key for CCW rotation (Shift or Q)
+  document.addEventListener('keydown', (e) => {
+    if (gameOver || paused) return;
+    if (e.key === 'q' || e.key === 'Q' || e.key === 'Shift') {
+      rotatePiece(currentPiece, -1);
+    }
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>

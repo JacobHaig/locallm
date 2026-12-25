@@ -20,6 +20,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@daily | on | 508 | 443 | 6/6 | yes (0 KiB/token) |
 | inkling:long@inkling-basalt | off | 264 | 238 | 6/6 | yes (0 KiB/token) |
 | inkling:long@inkling-basalt | on | 247 | 224 | 6/6 | yes (0 KiB/token) |
+| bonsai-q2:long@bonsai-q2 | off | 161 | 148 | 6/6 | yes (0 KiB/token) |
+| bonsai-q2:long@bonsai-q2 | on | 116 | 113 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -41,6 +43,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@daily | on | 309 | 429 | 564 | 748 | 481 | 5423 (3804) | 12s | 2/2 | 95 / 256 |
 | inkling:long@inkling-basalt | off | 186 | 241 | 267 | 300 | 330 | 9825 (8236) | 29s | 2/2 | 97 / 236 |
 | inkling:long@inkling-basalt | on | 164 | 234 | 264 | 297 | 279 | 15805 (13646) | 57s | 2/2 | 97 / 241 |
+| bonsai-q2:long@bonsai-q2 | off | 109 | 167 | 174 | 194 | 168 | 1806 (-) | 11s | 2/2 | 85 / 292 |
+| bonsai-q2:long@bonsai-q2 | on | 117 | 104 | 136 | 117 | 114 | 28000 (-) | 245s | 0/2 | 89 / 305 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -64,6 +68,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@daily | on | 23,398 | 3,559 | 516 | 367 | 156 | 6.6s | 25s | 9165 (5455) | 2/2 |
 | inkling:long@inkling-basalt | off | 30,203 | 8,117 | 259 | 154 | 46 | 3.7s | 14s | 3153 (2232) | 1/2 |
 | inkling:long@inkling-basalt | on | 30,206 | 8,051 | 245 | 149 | 31 | 3.8s | 26s | 6771 (5466) | 1/2 |
+| bonsai-q2:long@bonsai-q2 | off | 23,389 | 2,206 | 152 | 103 | 103 | 10.6s | 33s | 3381 (-) | 2/2 |
+| bonsai-q2:long@bonsai-q2 | on | 23,430 | 2,192 | 108 | 103 | 103 | 10.7s | 229s | 23617 (-) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -85,3 +91,5 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@daily | 123,697 | 4,327 | 4,340 | 28.6s |
 | inkling:long@inkling-basalt | 25,875 | 7,959 | 8,142 | 3.3s |
 | inkling:long@inkling-basalt | 97,397 | 6,698 | 6,763 | 14.5s |
+| bonsai-q2:long@bonsai-q2 | 32,958 | 2,042 | 2,045 | 16.1s |
+| bonsai-q2:long@bonsai-q2 | 123,686 | 1,383 | 1,384 | 89.4s |
