@@ -4,11 +4,14 @@
   python scripts/awake.py python docs/benchmarks/2026-12-25-small-models/queue.py            # everything, as memory allows (scripts/jobs.py)
   python docs/benchmarks/2026-12-25-small-models/queue.py coding loops --dry-run              # some groups, printed only
 
+The PC is shared by turns tonight: `graphs` and `coding` are the first turn here, `rest` and `loops` the second.
+
 graphs   Is GGML_CUDA_DISABLE_GRAPHS=1 cheap? llama.cpp #27330 (CUDA graphs hang RTX 50 cards) names it as a complete workaround, and this PC's driver
          crashed under llama.cpp on 2026-12-23 (B-391). The same three tasks with and without it on the smallest model and on Bonsai.
 coding   The same ten prompts for every model, reasoning off and on, two runs each: the six usual tasks, and four whole programs (Tetris and a kanban board as
          one HTML file, a REST API with tests, a module with bugs to fix). Reads of ~33K and ~120K tokens. Peak RAM and video memory of the server
          itself. Muse and Inkling first (the user). No accuracy sets: the user takes quality from the public leaderboards.
+rest     The same for `daily`, two larger Inkling setups and the second Bonsai file; the first three need ~18 GiB of RAM.
 loops    24 long answers each: does it get stuck (scripts/loopcheck.py)?
 
 The user allowed closing T3 Code, Steam, Brave and Discord for this night's tests (2026-12-25 00:20). make_room() does it when a job lacks memory and
@@ -40,6 +43,7 @@ MODELS = {  # name: (matrix.py config, runtime, engine flags, GiB of RAM and of 
     "inkling-basalt": ("inkling:long", "", "", 17.5, 13.7, "32768,120000"),
     "bonsai-q2": ("bonsai-q2:long", B, "", 5, 13.2, "32768,120000"),
 }
+REST = ("daily", "inkling-q4", "inkling-basalt", "bonsai-q2")
 TASKS = "prose,code,struct,edit,game,agent,tetris,kanban,api,bugfix"
 NO_GRAPHS = {"GGML_CUDA_DISABLE_GRAPHS": "1"}
 MAY_CLOSE = ("steam.exe", "Discord.exe", "brave.exe", "T3 Code (Nightly).exe")
@@ -79,7 +83,7 @@ def make_room():
 JOBS = [
     *(matrix("graphs", f"{m}-graphs-{state}", m, "--workloads", "prose,code,edit", "--reasoning", "off", "--runs", "2", "--no-prefill", env=env)
       for m in ("nanbeige", "bonsai") for state, env in (("on", None), ("off", NO_GRAPHS))),
-    *(matrix("coding", m, m, "--workloads", TASKS, "--runs", "2", "--prefill", MODELS[m][5]) for m in MODELS),
+    *(matrix("rest" if m in REST else "coding", m, m, "--workloads", TASKS, "--runs", "2", "--prefill", MODELS[m][5]) for m in MODELS),
     *(loops(m) for m in ("muse", "inkling-card", "inkling-half", "bonsai", "ornith", "minicpm", "nanbeige")),
 ]
 
