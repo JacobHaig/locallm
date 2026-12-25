@@ -193,7 +193,7 @@ finished every program in both modes. It also left 2.4 GiB of RAM free at its fu
 window and its drafter it fills as much of the card as Muse. `GGML_CUDA_DISABLE_GRAPHS=1`, the workaround for hangs on RTX 50 cards, costs 23–29% (BIBLE B-396), so it is off. An answer that was
 all thinking used to count as a program that parses; that is fixed, and six results of this run were corrected (B-399).
 
-**Other configurations.** Added at 14:10: Inkling's full-quality file on Basalt (12:06–12:29) is faster than the preset's smaller one, takes nearly as much memory as `daily` and still leaves programs unfinished
+**Other configurations.** Added at 14:05: Inkling's full-quality file on Basalt (12:06–12:29) is faster than the preset's smaller one, takes nearly as much memory as `daily` and still leaves programs unfinished
 (B-406). Bonsai's Q2_0 file, for stock llama.cpp, is 30% slower than the preset's PTQ1 file (13:07–14:04, B-407). Not run: Inkling UD-IQ4_XS split with RAM, about 90 minutes and ~18 GiB of RAM, and the loop
 checks of the two setups without a preset (Nanbeige, Inkling split with RAM).
 
