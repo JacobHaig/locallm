@@ -326,12 +326,7 @@ def check_game(text):
     """Pull the Python out of the answer and check that it at least parses. Does not run it."""
     blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
     code = max(blocks, key=len) if blocks else text
-    try:
-        ast.parse(code)
-        ok = True
-    except SyntaxError:
-        ok = False
-    return code, {"code_lines": code.count("\n") + 1, "parses": ok, "uses_ursina": "ursina" in code}
+    return code, {"code_lines": code.count("\n") + 1, "parses": _parses(code), "uses_ursina": "ursina" in code}
 
 
 def check_build(name, text):

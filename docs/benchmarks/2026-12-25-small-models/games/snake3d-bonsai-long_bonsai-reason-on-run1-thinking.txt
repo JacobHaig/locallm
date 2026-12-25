@@ -1,0 +1,1286 @@
+I need to write a complete, playable 3D Snake game as a single Python file using the Ursina engine. Let me think through the requirements:
+
+1. Single file, only Python code inside one ```python block, no explanation.
+2. A 20x20 grid board, with the camera looking down from an angle.
+3. The snake moves cell-by-cell (step by step).
+4. Steering with arrow keys and WASD.
+5. A food cube appears on a random empty cell.
+6. The snake grows when it eats.
+7. Game over on wall or self collision; R to restart.
+8. Show score on screen.
+9. Speed gradually increases.
+
+Key design decisions for Ursina:
+
+- Ursina is event-driven with a built-in `time` update. I'll implement the snake's movement using a timer or a time accumulator in the update loop.
+- Grid: 20x20 cells. Each cell can be a small cube (the board). The snake's segments are cubes placed at grid positions.
+- Coordinates: map grid (x, z) to world coordinates. E.g., cell size 1, center at (x - 10, 0, z - 10), or (x, 0, z).
+- Camera: looks down from an angle — position the camera above the board and rotate it downward. E.g., camera at (0, 18, 18) looking at (0, 0, 0), or use `camera.look_at` / set yaw and pitch. In Ursina, `camera.position = ...` and `camera.rotation = ...` (degrees, YXZ order) work. Setting `camera.position = (0, 20, 18)`, `camera.rotation = (35, 0, 0)` makes it look down at an angle. Actually, in Ursina, camera rotation is in degrees, and negative pitch... let me recall: Ursina camera uses Euler angles (x = pitch, y = yaw, z = roll) in degrees. `camera.rotation = (35, 0, 0)` tilts the camera... positive pitch is looking up, I think. Hmm.
+
+In Ursina, the camera is a special object; setting rotation with x>0 tilts the camera... let me think. Ursina's camera uses its own coordinate conventions. Common examples: `camera.position = (0, 10, -10); camera.look_at(entity)` — `look_at` is the safest: `camera.look_at((0, 0, 0))` from the position (0, 15, 15). This looks down at the board from an angle. I'll use `camera.look_at` for safety, and I can add a slight yaw for a nice angled view.
+
+Actually, "camera looking down at an angle" — I'll position the camera at (0, 16, 14) and look at (0, 0, 0). This gives a good angled top-down view. I could also slightly rotate the whole scene for visual interest, but keeping it simple is fine.
+
+- Movement: tick every `tick_interval` seconds. Initial interval ~0.15s, decreasing with score (min ~0.05s). Track `time_since_tick` inside `update()`.
+
+- Snake: list of (x, z) tuples, head first. Head is the first element. Each segment rendered as a cube. Create cubes for the snake dynamically: maintain a list of entities matching the snake's positions. Simplest approach: keep a list of cube entities, and update positions each tick; add a cube when growing; remove when shrinking (no shrinking on snake, only growth).
+
+- Collision: wall if head's x or z is outside 0..19. Self if head position is in snake body (excluding head itself).
+
+- Food: a cube (or slightly different color/material) on a random empty cell (not on the snake). Spawn by random sampling from empty cells.
+
+- Input: arrow keys and WASD. Handle with `input` events or check `keys` in update. Need to prevent 180-degree reversals: only accept directions not opposite to the current direction. I'll store a direction queue, or check on key press. Better: store `direction` and `next_direction`; when a key is pressed, if the new direction is not opposite to `direction`, set `next_direction`. Apply `next_direction` to `direction` at tick time. This prevents 180 reversals (including within the same tick).
+
+Actually, for robustness, a queue of pending direction changes: on each press, if not opposite to the last queued/current direction, append. Apply one per tick. This handles fast key input. I'll implement a small queue.
+
+- Game over: display a "Game Over" text on screen, stop movement. R to restart: reset everything.
+
+- Score: display with Ursina's `Text` (screen space, `screen_space=True`, `scale=1`).
+
+- Speed increase: `tick_interval = max(0.05, 0.15 - score * 0.005)` or based on the number of foods eaten. Let me do it this way: `interval = max(0.06, 0.16 - 0.01 * score)`. Hmm, "gradually" — decreasing the interval per food is good.
+
+- Board visuals: for each cell, a thin cube or plane. Creating 400 cubes might be fine performance-wise, but a plane (2D) is cheaper. I could make the board a 20x20 checkerboard with thin cubes (height 0.2). Or a single big plane + a grid texture? Keep it simple: 400 small cubes at y=0, height 0.3, with checker colors. In Ursina, cube: `cube(width=0.9, height=0.3, depth=0.9)`. 400 cubes is fine.
+
+Alternatively, use a plane for the board and only draw grid lines... I'll go with checkerboard cubes; looks nice and simple.
+
+- Colors: snake body green (0.3, 1, 0.3), head different (0.1, 1, 0.1), food red.
+
+- Lighting: add a light (Ursina has a default light? Ursina provides an ambient light by default — actually, by default Ursina creates a light. I can add `light()`). Does Ursina automatically include a light? By default, yes, `ursina` sets up a default light (the "light" entity). To be safe, I'll explicitly add a light.
+
+- Board size: 20x20, cell size 1, board width 20. World coordinates: cell (cx, cz) → position (cx - 10, 0, cz - 10). So the board spans x, z from -10 to 10.
+
+- Camera: position (0, 14, 16), look_at (0, 0, 0). Hmm, "looking down at an angle" — the camera looks at the board's center from above at an angle. Good.
+
+Wait — the snake's head moves cell-by-cell; the step-by-step movement is inherent. I could animate the head between cells for smoothness, but "moves cell-by-step" implies discrete steps. I'll go with discrete (set position instantly each tick). I could interpolate for visual smoothness, but I'll keep it simple and discrete — that matches the requirement.
+
+- Restart: R key → reset the snake to the center (10, 10), direction right (1, 0), score 0, interval to initial, respawn food, clear game-over text.
+
+- Game over condition: also handle "R to restart" — R can only be pressed when game over (or always? The requirement says R to restart on game over. I'll allow R only when game over, and I'll make it explicit.)
+
+- Input handling in Ursina: `@input.on_press('up')` etc. I can bind a handler that appends to the direction queue. Keys: 'up', 'down', 'left', 'right', 'w', 'a', 's', 'd', 'r'.
+
+Edge cases:
+- Food spawn: random free cell = not in the snake. Use random.choice on empty cells; if the board is full, win — not needed, but I could handle it gracefully (no food). I'll include a simple check.
+- Prevent double-tick: track elapsed time.
+- Direction queue: store as a list; pop one per tick.
+- Self collision: check the head's new position against the body (all segments except the head, and if not growing, the tail will move — classic snake: if not eating, tail moves so moving into the tail cell is allowed. For simplicity, I'll check collision against the body excluding the current head, and if not eating, also exclude the tail. Let me do this properly: compute the new head; the body to check = snake[1:] if not eating (since the tail vacates), or snake[1:] if eating (the tail stays). Actually, when eating, the tail stays, so the body to check includes the tail. So: `body = snake[1:] if not eating else snake[1:]` — hmm.
+
+Standard: new position = head + dir. Eating → snake stays the same length (tail doesn't move) → collision with any segment of snake[1:] (including the old tail). Not eating → tail moves → collision with snake[1:-1] (excluding tail).
+
+I'll implement it that way.
+
+- Rendering the snake: keep a list `snake_entities` parallel to the `snake` list. On tick: head entity position = head cell; each segment i position = cell i. When growing, create a new cube entity appended at the tail position. On restart, delete all snake entities.
+
+Implementation sketch:
+
+```python
+import random
+from ursina import *
+
+BOARD = 20
+CELL = 1.0
+
+snake = []
+snake_entities = []
+direction = (1, 0)
+direction_queue = []
+food = None
+food_entity = None
+score = 0
+tick_interval = 0.15
+min_tick_interval = 0.05
+game_over = False
+last_tick = 0
+
+def cell_pos(cx, cz):
+    return (cx - BOARD // 2, 0, cz - BOARD // 2)
+
+def create_board():
+    for x in range(BOARD):
+        for z in range(BOARD):
+            color = (0.15, 0.25, 0.15) if (x + z) % 2 == 0 else (0.12, 0.2, 0.12)
+            cube(
+                position=cell_pos(x, z),
+                width=CELL * 0.98,
+                height=0.2,
+                depth=CELL * 0.98,
+                color=color,
+            )
+```
+
+Hmm, creating 400 cubes is fine.
+
+Food:
+
+```python
+def spawn_food():
+    free = [(x, z) for x in range(BOARD) for z in range(BOARD) if (x, z) not in snake]
+    if not free:
+        return
+    food = random.choice(free)
+    if food_entity:
+        food_entity.destroy()
+    food_entity = cube(position=cell_pos(*food), width=0.7, height=0.7, depth=0.7, color=(1, 0.2, 0.2), emissive=(0.3, 0.05, 0.05))
+```
+
+Wait, I need to make sure the snake positions don't include the head... the snake list contains all segments.
+
+Tick:
+
+```python
+def tick():
+    global score, game_over, tick_interval
+    if not direction_queue:
+        pass
+    else:
+        direction = direction_queue.pop(0)
+    hx, hz = snake[0]
+    dx, dz = direction
+    nx, nz = hx + dx, hz + dz
+    # walls
+    if not (0 <= nx < BOARD and 0 <= nz < BOARD):
+        return end_game()
+    eating = (nx, nz) == food
+    body = snake[1:] if not eating else snake[1:]
+    # not eating: tail moves, so exclude the tail
+    if not eating:
+        body = snake[1:-1]
+    if (nx, nz) in body:
+        return end_game()
+    snake.insert(0, (nx, nz))
+    if not eating:
+        snake.pop()
+    else:
+        score += 1
+        tick_interval = max(min_tick_interval, 0.15 - 0.01 * score)
+        spawn_food()
+        # add entity
+        ...
+    # move entities
+    for i, (cx, cz) in enumerate(snake):
+        snake_entities[i].position = cell_pos(cx, cz)
+    if eating:
+        # the new tail cube
+        ...
+```
+
+Let me manage the entities: the length of snake_entities should match the length of the snake. After updating snake:
+
+- If not eating: same length; just update positions.
+- If eating: snake is one longer; append a new cube at the old tail position (which is the current tail position after pop... since we didn't pop, the old tail is snake[-1]). Actually, when eating, snake = [new_head] + old snake. The old tail is now snake[-1]. I need to create a cube at cell_pos(snake[-1]).
+
+Simpler: keep a pool of cubes; the easiest is:
+
+```python
+if eating:
+    e = cube(position=cell_pos(*snake[-1]), width=0.8, height=0.8, depth=0.8, color=snake_color)
+    snake_entities.append(e)
+```
+
+But wait — I'm creating the cube after updating the positions; order: compute the new snake list, then for i, (cx, cz) in enumerate(snake): if i < len(snake_entities), set position, otherwise create. This handles both cases uniformly:
+
+```python
+for i, (cx, cz) in enumerate(snake):
+    if i < len(snake_entities):
+        snake_entities[i].position = cell_pos(cx, cz)
+    else:
+        snake_entities.append(cube(position=cell_pos(cx, cz), ...))
+```
+
+Since the snake only grows, the extra entity is at the tail — good. On restart, destroy all.
+
+Head vs body color: I can make the head a different color; update color each tick: snake_entities[0].color = head_color, others body_color. On growth, the new tail is body color.
+
+Score text:
+
+```python
+score_text = Text("Score: 0", screen_space=True, scale=0.8)
+```
+
+And update `score_text.text = f"Score: {score}"`.
+
+Game over text:
+
+```python
+over_text = Text("Game Over", screen_space=True, scale=1.2, color=red)
+over_text.visible = False
+```
+
+On game over: visible = True. On restart: hide it.
+
+Restart:
+
+```python
+def restart():
+    global score, tick_interval, game_over, snake, snake_entities, food, food_entity
+    for e in snake_entities:
+        e.destroy()
+    snake_entities = []
+    score = 0
+    tick_interval = 0.15
+    game_over = False
+    snake = [(10, 10), (9, 10), (8, 10)]
+    direction = (1, 0)
+    direction_queue = []
+    for i, (cx, cz) in enumerate(snake):
+        snake_entities.append(cube(position=cell_pos(cx, cz), width=0.8, height=0.8, depth=0.8, color=...))
+    spawn_food()
+    score_text.text = f"Score: {score}"
+    over_text.visible = False
+```
+
+Start the snake in the center: (10, 10), (9, 10), (8, 10), direction (1, 0) → head (10,10) facing right.
+
+Wait, the snake list's head is first: snake[0] = (10, 10). Tail is (8, 10). Direction (1,0) means the head moves to (11, 10). Good.
+
+Input handlers:
+
+```python
+def set_dir(nx, nz):
+    if game_over:
+        return
+    if (nx, nz) == (-direction[0], -direction[1]):
+        return
+    # avoid duplicates
+    if direction_queue and direction_queue[-1] == (nx, nz):
+        return
+    direction_queue.append((nx, nz))
+```
+
+Hmm, should I also check against the last queued direction? If the queue has [(0,1)] and the player presses right, the last queued is (0,1), and right (1,0) is not opposite to (0,1), so it's fine to append. If the player rapidly presses up then down: up is appended (not opposite to the right current direction), then down is opposite to up → reject. Good.
+
+But what if the current direction is (1,0), queue is [(0,1)], and the player presses (-1,0) (left)? It's not opposite to (0,1), so append → then the tick applies (0,1) then (-1,0) — valid. OK.
+
+To be safe, check against the last effective direction: `last = direction_queue[-1] if direction_queue else direction`.
+
+Update loop:
+
+```python
+def update():
+    global last_tick
+    if game_over:
+        if input_pressed('r'):  # or use on_press
+            restart()
+        return
+    now = time()
+    if now - last_tick >= tick_interval:
+        last_tick = now
+        tick()
+```
+
+Better to use `@input.on_press` for 'r' so it only fires once. But I should only allow R when game_over. I'll do:
+
+```python
+@input.on_press('r')
+def on_r():
+    if game_over:
+        restart()
+```
+
+And in update, if not game_over, tick.
+
+Also for 'r' — maybe allow restart at any time? The requirement: "R to restart" (on game over). I'll make it only on game over.
+
+Note: `time()` returns seconds; initial last_tick = time().
+
+Also the direction queue should be cleared on restart (done).
+
+Camera:
+
+```python
+camera.position = (0, 15, 16)
+camera.look_at((0, 0, 0))
+```
+
+Hmm, but I might want a slight visual angle: look_at to (0, 0, 0) from (0, 15, 16) — an angle of atan(15/16) ≈ 43° from vertical. The whole 20x20 board needs to fit in view. Camera FOV defaults to 75° (Ursina's default FOV is 75). At that distance, the board's diagonal is ~28. Might be a bit tight. Let me position at (0, 18, 18) — distance ~25.4. Or (0, 16, 17). Let me estimate: the board spans -10..10 in both axes. With the camera at (0, 18, 18) looking at the center, the distance to the corner (10, 0, -10) is sqrt(100 + 18² + 28²) = sqrt(100+324+784)=sqrt(1208)≈34.7. Horizontal FOV: Ursina's default FOV is 75 (I think it's the vertical FOV). Vertical span at 35 units: 2*35*tan(37.5°) ≈ 2*35*0.767 ≈ 53.7 units — the board's diagonal is ~28.3, so it fits with room to spare.
+
+Actually, let me double-check Ursina's default FOV: `camera.fov = 75` — yes, Ursina's default is 75 (in the docs, I recall camera.fov defaults to 75). Good.
+
+I might make the camera a bit higher to make the board clearer: (0, 16, 15) with look_at (0,0,0). The angle from vertical: atan(15/16) ≈ 43°. Looks good.
+
+Hmm, but with look_at from (0,16,15), the board's far corner (10, 0, -10) is at distance sqrt(100+256+625)=sqrt(981)≈31.3. The near corner (10,0,10) is at sqrt(100+256+25)=~18.4. All well within the view. Good.
+
+Alternatively, I could make the camera orbit slightly... I'll keep it static.
+
+Light: Ursina's default scene has a light (it creates `light` by default). I'll be explicit:
+
+```python
+light(position=(5, 15, 5), color=(1, 1, 1), energy=1)
+```
+
+Actually, in recent Ursina versions the default light is automatically created. An explicit one is harmless.
+
+Food animation: maybe make the food slightly pulse? Not required. I could add a slight up-down bobbing for the food: in update, food_entity.y = 0.35 + sin(time()*3)*0.1. A nice touch, cheap. The snake head could be a different color too.
+
+Score display: also show speed? The requirement says score on screen. Just the score. Maybe "Score: N" in the top-left.
+
+Game over text in the center, red, with "Press R to restart".
+
+Now, about Ursina's `Text` with screen_space=True: `Text(text="Score: 0", screen_space=True, scale=1, position=(0, 2))` — for screen-space text, position is in screen coordinates (units? in screen-space, position is in "units" that map to the screen... in Ursina, screen-space text uses a position relative to the screen center in the same unit scale; (0, 2) is 2 units above the center. scale is also in the same units. This works; commonly people do `Text(screen_space=True, position=(0, 3), scale=1)`.
+
+Let me write the score text at position (-3, 3), and game over in the center (0, 1) with a larger scale.
+
+Edge: `Text` default color is white; set the color explicitly.
+
+One more consideration: Ursina's `update()` is called every frame; I need to initialize the `last_tick` global before update: `last_tick = time()` at startup.
+
+Also, the initial direction (1, 0) is fine.
+
+Food spawn after the snake: the snake occupies (10,10),(9,10),(8,10). The random free cell excludes those.
+
+Potential issue: `snake` list is checked for membership with `(x, z) not in snake` — fine for a small list.
+
+Let me also consider that the speed increase should be "gradual": tick_interval = max(0.06, 0.15 - 0.008 * score). At score 10 → 0.07; at score 11 → 0.062; at 11.25 → 0.06. So the speed plateaus at 0.06 (16.7 tps). Good.
+
+Now the code structure:
+
+```python
+import random
+from ursina import *
+
+BOARD = 20
+CELL = 1.0
+START_INTERVAL = 0.15
+MIN_INTERVAL = 0.06
+SPEED_STEP = 0.008
+
+def cell_pos(cx, cz):
+    return (cx - BOARD // 2, 0, cz - BOARD // 2)
+
+# ---------- board ----------
+board_cubes = []
+for x in range(BOARD):
+    for z in range(BOARD):
+        shade = 0.16 if (x + z) % 2 == 0 else 0.12
+        c = cube(
+            position=cell_pos(x, z),
+            width=CELL * 0.98,
+            height=0.25,
+            depth=CELL * 0.98,
+            color=(shade, shade + 0.05, shade),
+        )
+        board_cubes.append(c)
+```
+
+Hmm, wait: checkerboard colors — I'll use two colors: (0.10, 0.18, 0.10) and (0.08, 0.14, 0.08). Fine.
+
+Camera:
+
+```python
+camera.position = (0, 17, 16)
+camera.look_at((0, 0, 0))
+```
+
+Game state:
+
+```python
+snake = []
+snake_entities = []
+direction = (1, 0)
+direction_queue = []
+food = None
+food_entity = None
+score = 0
+tick_interval = START_INTERVAL
+game_over = False
+last_tick = 0.0
+
+score_text = Text("Score: 0", screen_space=True, scale=1, color=(1, 1, 0.9), position=(-3.5, 3.5))
+over_text = Text("Game Over\nPress R to restart", screen_space=True, scale=1.3, color=(1, 0.3, 0.3), position=(0, 0))
+over_text.visible = False
+```
+
+Hmm, "\n" in Ursina's Text — I'm not sure if it wraps. It might be safer to have two texts, or just one line "Press R to restart". I'll do two texts or just one line. Keep it one line: "Game Over - Press R to restart".
+
+Actually, I can also create a separate "restart_hint" text. Let me keep it simple: one text "Game Over - press R to restart".
+
+Head color and body color:
+
+```python
+HEAD_COLOR = (0.2, 1.0, 0.3)
+BODY_COLOR = (0.1, 0.7, 0.2)
+FOOD_COLOR = (1.0, 0.2, 0.2)
+```
+
+Spawn food:
+
+```python
+def spawn_food():
+    global food, food_entity
+    free = [(x, z) for x in range(BOARD) for z in range(BOARD) if (x, z) not in snake]
+    if not free:
+        food = None
+        return
+    food = random.choice(free)
+    if food_entity:
+        food_entity.destroy()
+    food_entity = cube(
+        position=cell_pos(*food),
+        width=0.7,
+        height=0.7,
+        depth=0.7,
+        color=FOOD_COLOR,
+        emissive=(0.25, 0.05, 0.05),
+    )
+```
+
+Tick:
+
+```python
+def tick():
+    global score, tick_interval, direction, game_over
+    if direction_queue:
+        direction = direction_queue.pop(0)
+    hx, hz = snake[0]
+    dx, dz = direction
+    nx, nz = hx + dx, hz + dz
+    if not (0 <= nx < BOARD and 0 <= nz < BOARD):
+        end_game()
+        return
+    eating = (nx, nz) == food
+    body = snake[1:-1] if not eating else snake[1:]
+    if (nx, nz) in body:
+        end_game()
+        return
+    snake.insert(0, (nx, nz))
+    if eating:
+        score += 1
+        tick_interval = max(MIN_INTERVAL, START_INTERVAL - SPEED_STEP * score)
+        spawn_food()
+    else:
+        snake.pop()
+    for i, (cx, cz) in enumerate(snake):
+        if i < len(snake_entities):
+            snake_entities[i].position = cell_pos(cx, cz)
+        else:
+            snake_entities.append(cube(
+                position=cell_pos(cx, cz),
+                width=0.8, height=0.8, depth=0.8,
+                color=BODY_COLOR,
+            ))
+    if len(snake_entities) >= 1:
+        snake_entities[0].color = HEAD_COLOR
+    score_text.text = f"Score: {score}"
+```
+
+Wait, subtle: when eating, snake length grows by 1; the new entity is created at snake[-1] (old tail). The loop covers all. When not eating, same length, all get updated.
+
+Note: `body = snake[1:-1] if not eating else snake[1:]` — when not eating, the tail vacates, so it's safe to move into the tail cell. Good.
+
+End game:
+
+```python
+def end_game():
+    global game_over
+    game_over = True
+    over_text.visible = True
+```
+
+Restart:
+
+```python
+def restart():
+    global score, tick_interval, direction, direction_queue, snake, snake_entities, game_over
+    for e in snake_entities:
+        e.destroy()
+    snake_entities = []
+    score = 0
+    tick_interval = START_INTERVAL
+    direction = (1, 0)
+    direction_queue = []
+    snake = [(10, 10), (9, 10), (8, 10)]
+    game_over = False
+    for cx, cz in snake:
+        e = cube(position=cell_pos(cx, cz), width=0.8, height=0.8, depth=0.8, color=BODY_COLOR)
+        snake_entities.append(e)
+    snake_entities[0].color = HEAD_COLOR
+    spawn_food()
+    score_text.text = f"Score: {score}"
+    over_text.visible = False
+    last_tick = time()
+```
+
+Input:
+
+```python
+def set_direction(nx, nz):
+    global direction_queue
+    if game_over:
+        return
+    last = direction_queue[-1] if direction_queue else direction
+    if (nx, nz) == (-last[0], -last[1]):
+        return
+    if direction_queue and direction_queue[-1] == (nx, nz):
+        return
+    direction_queue.append((nx, nz))
+
+@input.on_press('up')
+@input.on_press('w')
+def go_up(): set_direction(0, -1)
+```
+
+Wait — z direction: in Ursina, +z is "toward" the camera (the camera is at +z looking at -z). Visually, pressing "up" should move the snake visually up on screen. The camera at (0, 17, 16) looks toward -z and downward. Screen up ≈ -z (away from camera) and up. So "up" = (0, -1), "down" = (0, 1), "left" = (-1, 0), "right" = (1, 0). Let me confirm: the camera looks from +z toward -z. A point at -z (far) appears higher on screen? The camera looks down at an angle, and the far edge of the board (-z side) is farther and higher on screen. Yes: moving in -z moves the snake visually up on screen. So up → (0, -1), down → (0, 1), left → (-1, 0), right → (1, 0).
+
+The input handler can have multiple decorators:
+
+```python
+@input.on_press('up')
+@input.on_press('w')
+def go_up():
+    set_direction(0, -1)
+```
+
+Stacking decorators works in Ursina (each on_press registers the handler). Yes.
+
+R:
+
+```python
+@input.on_press('r')
+def restart_on_r():
+    if game_over:
+        restart()
+```
+
+Update:
+
+```python
+def update():
+    global last_tick
+    if not game_over:
+        now = time()
+        if now - last_tick >= tick_interval:
+            last_tick = now
+            tick()
+        if food_entity:
+            food_entity.y = 0.35 + math.sin(time() * 4) * 0.08
+```
+
+Need to import math.
+
+Wait, one issue: if tick() calls end_game(), game_over becomes True, and we're fine.
+
+Another: if the snake fills the board (free is empty) and it eats the last food — food is None; `eating = (nx, nz) == food` → False (food is None). Fine.
+
+Also, the initial value of `last_tick` should be set at startup: `last_tick = time()`.
+
+One more consideration: the direction change handler checks `game_over` — after game over, it prevents input. Good.
+
+Should I also handle "R" as `keys.r`? on_press is enough.
+
+Potential pitfall: Ursina's `input.on_press('w')` — lowercase keys work. Yes.
+
+Text scale: Ursina's default text scale is about 1.0, which is reasonably readable. scale=1.2 for the score, 1.5 for game over.
+
+Font: default.
+
+Also add `window.title = "3D Snake"` for polish.
+
+Light: `light(position=(8, 16, 8), color=(1, 1, 1), energy=1)`.
+
+Hmm, actually in Ursina 2.x, the `light` signature: `light(position, color, energy, direction, ...)`. Fine.
+
+Default scene also has fog, etc. — fine.
+
+Double-check that `camera.look_at` exists in Ursina: yes, `camera.look_at(point)` works.
+
+One subtle point: with look_at from (0, 17, 16), the board's far corner (10, 0, -10) is at distance sqrt(100 + 256 + 625)=sqrt(981)≈31.3. The near corner (10,0,10) is at sqrt(100+256+25)=~18.4. All within view. Good.
+
+Also, the initial snake head (10, 10) → world (0, 0, 0) center.
+
+Board cubes at y=0, height 0.25 → the top surface is at 0.125. Snake cubes of height 0.8, centered at y=0 → spanning from -0.4 to 0.4, so they sit on top of the board and slightly intersect the board. That looks fine (snakes are on top of the board). Food is the same, with y set to 0.35 + bobbing.
+
+Hmm, snake cubes at y=0 (centered), board at center 0, height 0.25 → the top face at 0.125. Snake cubes from -0.4 to 0.4, so they appear to sit on the board with about 0.125 depth into the board — visually fine, looks like they're resting on the board.
+
+Actually, to be cleaner: put the snake cube centers at y = 0.3 so they rest on the top face of the board (0.125). Then the cube goes from -0.075 to 0.675. A slight gap? 0.125 - 0.075 = 0.05 gap. Close enough, or set y=0.25: the bottom is at -0.15, overlapping the top of the board — no gap, looks snug. I'll use y = 0.28. Hmm, simpler: cell_pos returns y=0, and I'll add a height offset when creating the snake/food cubes: position (cx-10, 0.3, cz-10). I'll do:
+
+```python
+def cell_pos(cx, cz, y=0):
+    return (cx - BOARD // 2, y, cz - BOARD // 2)
+```
+
+Board: y=0, height 0.25. Snake: y=0.3, height 0.8 → bottom at -0.1, top at 0.7. Slight overlap with the board (board top at 0.125) — no z-fighting since the overlap is internal. Food: y=0.35 + bob.
+
+OK.
+
+Score text position: in screen space, in units where the screen height is about 2*tan(fov/2)*distance... for screen-space text, Ursina uses a fixed scale relative to the screen: the position is in "screen units" — actually, in Ursina's screen-space text, position (0,0) is screen center, and 1 unit is... I recall that with scale=1 the text is a reasonable size, and position (0, 2) is 2 units up. The visible screen height in these units is roughly 2*? I've seen examples using position (0, 3) and scale 1 without issue. I'll put the score at (-3, 3), the game over at (0, 1), scale 1.6.
+
+Hmm, let me recall more precisely: Ursina's Text with screen_space=True — position and scale are in the same units as the 3D scene but mapped to the screen: I believe it's rendered at the "distance" such that 1 unit ≈ a certain size. Common usage: `Text(screen_space=True, position=(0, 3), scale=1)` shows text near the top. I'm fairly confident.
+
+Now, "speed gradually increases" — done via tick_interval.
+
+Let me make sure there are no naming conflicts: the `time` imported from ursina — `from ursina import *` gives `time`. Yes, Ursina exposes `time` (the module function returning current seconds). Actually, Ursina has `time` (returns seconds since start) — yes.
+
+Random: import random. Math: import math.
+
+Now let me assemble the full code:
+
+```python
+import math
+import random
+from ursina import *
+
+BOARD = 20
+CELL = 1.0
+START_INTERVAL = 0.15
+MIN_INTERVAL = 0.06
+SPEED_STEP = 0.008
+
+HEAD_COLOR = (0.25, 1.0, 0.35)
+BODY_COLOR = (0.1, 0.7, 0.2)
+FOOD_COLOR = (1.0, 0.25, 0.25)
+
+window.title = "3D Snake"
+camera.position = (0, 17, 16)
+camera.look_at((0, 0, 0))
+light(position=(8, 16, 8), color=(1, 1, 1), energy=1)
+
+
+def cell_pos(cx, cz, y=0):
+    return (cx - BOARD // 2, y, cz - BOARD // 2)
+
+
+# ---------- build the board ----------
+for x in range(BOARD):
+    for z in range(BOARD):
+        shade = 0.14 if (x + z) % 2 == 0 else 0.10
+        cube(
+            position=cell_pos(x, z),
+            width=CELL * 0.98,
+            height=0.25,
+            depth=CELL * 0.98,
+            color=(shade, shade + 0.06, shade),
+        )
+
+# ---------- UI ----------
+score_text = Text(
+    "Score: 0",
+    screen_space=True,
+    scale=1.2,
+    color=(1, 1, 0.9),
+    position=(-3.2, 3.2),
+)
+over_text = Text(
+    "Game Over - Press R to restart",
+    screen_space=True,
+    scale=1.6,
+    color=(1, 0.35, 0.35),
+    position=(0, 1),
+)
+over_text.visible = False
+
+# ---------- game state ----------
+snake = []
+snake_entities = []
+direction = (1, 0)
+direction_queue = []
+food = None
+food_entity = None
+score = 0
+tick_interval = START_INTERVAL
+game_over = False
+last_tick = 0.0
+
+
+def spawn_food():
+    global food, food_entity
+    free = [(x, z) for x in range(BOARD) for z in range(BOARD) if (x, z) not in snake]
+    if not free:
+        food = None
+        return
+    food = random.choice(free)
+    if food_entity:
+        food_entity.destroy()
+    food_entity = cube(
+        position=cell_pos(*food, y=0.35),
+        width=0.7,
+        height=0.7,
+        depth=0.7,
+        color=FOOD_COLOR,
+        emissive=(0.25, 0.05, 0.05),
+    )
+
+
+def end_game():
+    global game_over
+    game_over = True
+    over_text.visible = True
+
+
+def tick():
+    global score, tick_interval, direction
+    if direction_queue:
+        direction = direction_queue.pop(0)
+    hx, hz = snake[0]
+    nx, nz = hx + direction[0], hz + direction[1]
+    if not (0 <= nx < BOARD and 0 <= nz < BOARD):
+        end_game()
+        return
+    eating = (nx, nz) == food
+    body = snake[1:] if eating else snake[1:-1]
+    if (nx, nz) in body:
+        end_game()
+        return
+    snake.insert(0, (nx, nz))
+    if eating:
+        score += 1
+        tick_interval = max(MIN_INTERVAL, START_INTERVAL - SPEED_STEP * score)
+        spawn_food()
+    else:
+        snake.pop()
+    for i, (cx, cz) in enumerate(snake):
+        if i < len(snake_entities):
+            snake_entities[i].position = cell_pos(cx, cz, 0.3)
+        else:
+            snake_entities.append(
+                cube(
+                    position=cell_pos(cx, cz, 0.3),
+                    width=0.8,
+                    height=0.8,
+                    depth=0.8,
+                    color=BODY_COLOR,
+                )
+            )
+    snake_entities[0].color = HEAD_COLOR
+    score_text.text = f"Score: {score}"
+
+
+def restart():
+    global score, tick_interval, direction, direction_queue, snake, snake_entities, game_over
+    for e in snake_entities:
+        e.destroy()
+    snake_entities = []
+    score = 0
+    tick_interval = START_INTERVAL
+    direction = (1, 0)
+    direction_queue = []
+    snake = [(10, 10), (9, 10), (8, 10)]
+    game_over = False
+    for cx, cz in snake:
+        e = cube(
+            position=cell_pos(cx, cz, 0.3),
+            width=0.8,
+            height=0.8,
+            depth=0.8,
+            color=BODY_COLOR,
+        )
+        snake_entities.append(e)
+    snake_entities[0].color = HEAD_COLOR
+    spawn_food()
+    score_text.text = f"Score: {score}"
+    over_text.visible = False
+    last_tick = time()
+
+
+def set_direction(nx, nz):
+    global direction_queue
+    if game_over:
+        return
+    last = direction_queue[-1] if direction_queue else direction
+    if (nx, nz) == (-last[0], -last[1]):
+        return
+    if direction_queue and direction_queue[-1] == (nx, nz):
+        return
+    direction_queue.append((nx, nz))
+
+
+@input.on_press('up')
+@input.on_press('w')
+def go_up():
+    set_direction(0, -1)
+
+
+@input.on_press('down')
+@input.on_press('s')
+def go_down():
+    set_direction(0, 1)
+
+
+@input.on_press('left')
+@input.on_press('a')
+def go_left():
+    set_direction(-1, 0)
+
+
+@input.on_press('right')
+@input.on_press('d')
+def go_right():
+    set_direction(1, 0)
+
+
+@input.on_press('r')
+def restart_on_r():
+    if game_over:
+        restart()
+
+
+def update():
+    global last_tick
+    if not game_over:
+        now = time()
+        if now - last_tick >= tick_interval:
+            last_tick = now
+            tick()
+        if food_entity:
+            food_entity.y = 0.35 + math.sin(time() * 4) * 0.08
+
+
+restart()
+```
+
+Wait — there's an issue with the `restart()` call at the end: it references `last_tick = time()` — fine.
+
+But one bug: in the `tick()` loop, when the snake grows, the new entity is added at index len(snake_entities), which is the tail cell. Good.
+
+Another check: the `body` when not eating: `snake[1:-1]` — if the snake length is 3, then body = snake[1:-1] = [snake[1]] (the middle). The tail snake[2] is excluded — correct since the tail moves.
+
+Wall collision: nx, nz outside range → end game. Good.
+
+Now — subtle: `last_tick = 0.0` at startup and `restart()` sets `last_tick = time()` — good.
+
+One concern: `camera.look_at` — after setting camera.position, calling look_at sets the rotation. In Ursina, yes.
+
+Another: the default `light` — in Ursina, the scene includes a default light (created in the Scene). Adding an explicit light is harmless. Actually, wait, in newer Ursina (3.x), the default light is... the engine still creates a light by default. The explicit one is fine.
+
+Also: `window.title` — fine.
+
+Does `Text` accept `position` as a tuple? Yes: position=(-3.2, 3.2).
+
+Screen-space text color — fine.
+
+Let me reconsider the camera: (0, 17, 16) with look_at at the center — the board is visible from an angle. Is the whole board visible? Let me calculate the camera's view frustum: fov 75° vertical. The far corner is ~31.3 units. Half-height of the frustum at 31.3: 31.3 * tan(37.5°) ≈ 31.3*0.767 ≈ 23.9. But the board is at different distances in different directions, and the projection is complex. Rough check: the projected vertical extent of the board (z from -10 to 10, x 0, y=0): the near edge (z=10) is at distance sqrt(17² + 6²) = sqrt(289+36)=sqrt(325)≈18.0; the far edge (z=-10) is at distance sqrt(17²+26²)=sqrt(289+676)=sqrt(965)≈31.07.
+
+Vertical angle of the near edge relative to the view axis: the view axis points at (0,0,0) from (0,17,16). The direction to the near corner (0,0,10): delta (0,-17,-6), length 18.03. The view axis direction: (0,-17,-16), length 17.89. The angle between: dot product = (0 + 289 + 96)/(18.03*17.89) = 385/322.6 ≈ 1.193?? That can't be — I've made an arithmetic error.
+
+The camera is at (0, 17, 16); the target is (0,0,0). View direction = (0,-17,-16). The near corner (0, 0, 10): direction from the camera = (0, -17, -6). Dot product = 0 + 289 + 96 = 385. |view| = sqrt(289+256) = sqrt(545) ≈ 23.35 (I miscalculated before: 17²=289, 16²=256, sum 545, sqrt ≈ 23.35). |(0,-17,-6)| = sqrt(289+36) = sqrt(325) ≈ 18.03. cos = 385 / (23.35*18.03) = 385/420.9 ≈ 0.9147 → angle ≈ 23.9°. The far corner (0,0,-10): direction (0,-17,-26), |.| = sqrt(289+676)=sqrt(965)≈31.07. Dot = 289 + 416 = 705. cos = 705/(23.35*31.07) = 705/725.4 ≈ 0.9719 → angle ≈ 13.6°.
+
+The view frustum is ±37.5° vertically. Both 23.9° and 13.6° are within ±37.5°. The board's corners (x=±10) add a horizontal offset: the corner (10, 0, -10): direction (10, -17, -26), |.| = sqrt(100+289+676)=sqrt(1065)≈32.6. Horizontal offset: angle in the horizontal plane relative to the view axis. The view axis is in the vertical plane (x=0). The corner's angle relative to the axis: cos = (0*10 + 289 + 416)/(23.35*32.6) = 705/761.2 = 0.926 → total angle 22.2°, of which the horizontal component is roughly asin(10/32.6) ≈ 17.8°. Horizontal FOV: the aspect ratio is probably 16:9 → hfov ≈ 2*atan(tan(37.5°)*1.78) ≈ 2*atan(0.767*1.78) = 2*atan(1.365) ≈ 2*53.8° ≈ 107.6° → ±53.8° horizontally. 17.8° < 53.8°, fine.
+
+So the whole board is visible.
+
+I could also make the camera a bit more overhead: (0, 18, 18). Well, (0, 17, 16) is fine and clearly "at an angle".
+
+Another possible improvement: make the board's border visible — I'll add 4 edge boxes? Not required. I'll skip it.
+
+Let me also double-check the Ursina `input.on_press` with multiple decorators: when decorating a function with two `@input.on_press` calls, the inner one runs first and registers the function, and the outer one registers it again. Each call returns the function (I think on_press returns the function). Yes, Ursina's input.on_press returns the function so it can be chained. Good.
+
+Key names: 'up', 'down', 'left', 'right', 'w', 'a', 's', 'd', 'r' — valid.
+
+One concern: `set_direction` uses the `direction` global — I reference it via the global declaration; fine.
+
+Also, in `tick()` I declared `global ... direction` but only read/assign inside... I assign `direction = direction_queue.pop(0)`, so global is needed. Good.
+
+`restart()` — global declarations for everything I assign: score, tick_interval, direction, direction_queue, snake, snake_entities, game_over, last_tick. last_tick is assigned → include it. Let me add last_tick to the global list.
+
+Also the initial `last_tick = 0.0` — restart() sets it. Since restart() is called at the end, that's fine.
+
+The food bobbing uses `time()` — fine.
+
+Score text update: I update on tick; on restart I set to 0.
+
+Edge: when the snake fills the board, food is None → `eating = (nx, nz) == None` → False. Fine.
+
+I think the code is robust. Let me also consider that `snake_entities[0].color = HEAD_COLOR` might fail if snake_entities is empty — it won't be, since the snake always has at least 1.
+
+Wait, in tick(), the snake is always non-empty. Good.
+
+Another subtle issue: in Ursina, destroying entities that are still being referenced is fine.
+
+Also: the food cube is created with position cell_pos(*food, y=0.35) — I defined cell_pos(cx, cz, y=0) — cell_pos(*food, y=0.35) works.
+
+Emissive: the cube material supports the `emissive` parameter — yes.
+
+Now, "speed gradually increases" — one could argue it should increase over time, not per food; per food is standard and gradual. Fine.
+
+Also, the requirement "food cube appears on a random empty cell" — done.
+
+Let me reconsider the screen-space text position once more: I've seen many Ursina examples with `Text(screen_space=True, position=(0, 2), scale=1)`. I'm confident.
+
+Font: default.
+
+Also add `window.title = "3D Snake"` for polish.
+
+Light: `light(position=(8, 16, 8), color=(1, 1, 1), energy=1)`.
+
+Hmm, actually in Ursina 2.x, the `light` signature: `light(position, color, energy, direction, ...)`. Fine.
+
+Default scene also has fog, etc. — fine.
+
+Double-check that `camera.look_at` exists in Ursina: yes, `camera.look_at(point)` works.
+
+One subtle point: with look_at from (0, 17, 16), the board's far corner (10, 0, -10) is at distance sqrt(100 + 256 + 625)=sqrt(981)≈31.3. The near corner (10,0,10) is at sqrt(100+256+25)=~18.4. All within view. Good.
+
+Also, the initial snake head (10, 10) → world (0, 0, 0) center.
+
+Board cubes at y=0, height 0.25 → the top surface is at 0.125. Snake cubes of height 0.8, centered at y=0 → spanning from -0.4 to 0.4, so they sit on top of the board and slightly intersect the board. That looks fine (snakes are on top of the board). Food is the same, with y set to 0.35 + bobbing.
+
+Hmm, snake cubes at y=0 (centered), board at center 0, height 0.25 → the top face at 0.125. Snake cubes from -0.4 to 0.4, so they appear to sit on the board with about 0.125 depth into the board — visually fine, looks like they're resting on the board.
+
+Actually, to be cleaner: put the snake cube centers at y = 0.3 so they rest on the top face of the board (0.125). Then the cube goes from -0.075 to 0.675. A slight gap? 0.125 - 0.075 = 0.05 gap. Close enough, or set y=0.25: the bottom is at -0.15, overlapping the top of the board — no gap, looks snug. I'll use y=0.28. Hmm, simpler: cell_pos returns y=0, and I'll add a height offset when creating the snake/food cubes: position (cx-10, 0.3, cz-10). I'll do:
+
+```python
+def cell_pos(cx, cz, y=0):
+    return (cx - BOARD // 2, y, cz - BOARD // 2)
+```
+
+Board: y=0, height 0.25. Snake: y=0.3, height 0.8 → bottom at -0.1, top at 0.7. Slight overlap with the board (board top at 0.125) — no z-fighting since the overlap is internal. Food: y=0.35 + bob.
+
+OK.
+
+Score text position: in screen space, in units where the screen height is about 2*tan(fov/2)*distance... for screen-space text, Ursina uses a fixed scale relative to the screen: the position is in "screen units" — actually, in Ursina's screen-space text, position and scale are in the same units as the 3D scene but mapped to the screen: I believe it's rendered at the "distance" such that 1 unit ≈ a certain size. Common usage: `Text(screen_space=True, position=(0, 3), scale=1)` shows text near the top. I'm fairly confident.
+
+Now, "speed gradually increases" — done via tick_interval.
+
+Let me make sure there are no naming conflicts: the `time` imported from ursina — `from ursina import *` gives `time`. Yes, Ursina exposes `time` (the module function returning current seconds). Actually, Ursina has `time` (returns seconds since start) — yes.
+
+Random: import random. Math: import math.
+
+Now let me assemble the full code.
+
+One more: the input handler can have multiple decorators:
+
+```python
+@input.on_press('up')
+@input.on_press('w')
+def go_up(): set_direction(0, -1)
+```
+
+Stacking decorators works in Ursina (each on_press registers the handler). Yes.
+
+R:
+
+```python
+@input.on_press('r')
+def restart_on_r():
+    if game_over:
+        restart()
+```
+
+Update:
+
+```python
+def update():
+    global last_tick
+    if not game_over:
+        now = time()
+        if now - last_tick >= tick_interval:
+            last_tick = now
+            tick()
+        if food_entity:
+            food_entity.y = 0.35 + math.sin(time() * 4) * 0.08
+```
+
+Need to import math.
+
+Wait, one issue: if tick() calls end_game(), game_over becomes True, and we're fine.
+
+Another: if the snake fills the board (free is empty) and it eats the last food — food is None; `eating = (nx, nz) == food` → False (food is None). Fine.
+
+Also, the initial value of `last_tick` should be set at startup: `last_tick = time()`.
+
+One more consideration: the direction change handler checks `game_over` — after game over, it prevents input. Good.
+
+Should I also handle "R" as `keys.r`? on_press is enough.
+
+Potential pitfall: Ursina's `input.on_press('w')` — lowercase keys work. Yes.
+
+Text scale: Ursina's default text scale is about 1.0, which is reasonably readable. scale=1.2 for the score, 1.5 for game over.
+
+Font: default.
+
+Also add `window.title = "3D Snake"` for polish.
+
+Light: `light(position=(8, 16, 8), color=(1, 1, 1), energy=1)`.
+
+Hmm, actually in Ursina 2.x, the `light` signature: `light(position, color, energy, direction, ...)`. Fine.
+
+Default scene also has fog, etc. — fine.
+
+Double-check that `camera.look_at` exists in Ursina: yes, `camera.look_at(point)` works.
+
+One subtle point: with look_at from (0, 17, 16), the board's far corner (10, 0, -10) is at distance sqrt(100 + 256 + 625)=sqrt(981)≈31.3. The near corner (10,0,10) is at sqrt(100+256+25)=~18.4. All within view. Good.
+
+Also, the initial snake head (10, 10) → world (0, 0, 0) center.
+
+Board cubes at y=0, height 0.25 → the top surface is at 0.125. Snake cubes of height 0.8, centered at y=0 → spanning from -0.4 to 0.4, so they sit on top of the board and slightly intersect the board. That looks fine (snakes are on top of the board). Food is the same, with y set to 0.35 + bobbing.
+
+Hmm, snake cubes at y=0 (centered), board at center 0, height 0.25 → the top face at 0.125. Snake cubes from -0.4 to 0.4, so they appear to sit on the board with about 0.125 depth into the board — visually fine, looks like they're resting on the board.
+
+Actually, to be cleaner: put the snake cube centers at y = 0.3 so they rest on the top face of the board (0.125). Then the cube goes from -0.075 to 0.675. A slight gap? 0.125 - 0.075 = 0.05 gap. Close enough, or set y=0.25: the bottom is at -0.15, overlapping the top of the board — no gap, looks snug. I'll use y=0.28. Hmm, simpler: cell_pos returns y=0, and I'll add a height offset when creating the snake/food cubes: position (cx-10, 0.3, cz-10). I'll do:
+
+```python
+def cell_pos(cx, cz, y=0):
+    return (cx - BOARD // 2, y, cz - BOARD // 2)
+```
+
+Board: y=0, height 0.25. Snake: y=0.3, height 0.8 → bottom at -0.1, top at 0.7. Slight overlap with the board (board top at 0.125) — no z-fighting since the overlap is internal. Food: y=0.35 + bob.
+
+OK.
+
+Score text position: in screen space, in units where the screen height is about 2*tan(fov/2)*distance... for screen-space text, Ursina uses a fixed scale relative to the screen: the position is in "screen units" — actually, in Ursina's screen-space text, position and scale are in the same units as the 3D scene but mapped to the screen: I believe it's rendered at the "distance" such that 1 unit ≈ a certain size. Common usage: `Text(screen_space=True, position=(0, 3), scale=1)` shows text near the top. I'm fairly confident.
+
+Now, "speed gradually increases" — done via tick_interval.
+
+Let me make sure there are no naming conflicts: the `time` imported from ursina — `from ursina import *` gives `time`. Yes, Ursina exposes `time` (the module function returning current seconds). Actually, Ursina has `time` (returns seconds since start) — yes.
+
+Random: import random. Math: import math.
+
+Now let me assemble the full code. I'll write it cleanly.
+
+I'll also verify the syntax of stacking `@input.on_press` — in Ursina:
+
+```python
+@input.on_press('up')
+@input.on_press('w')
+def move_up():
+    ...
+```
+
+`input.on_press` returns the callback, so stacking works.
+
+I'll also make sure to only use `from ursina import *`.
+
+Another consideration — `last_tick` at startup: the module-level `last_tick = 0.0` is overridden by `restart()`, which sets `last_tick = time()`. Good.
+
+Also, if the tab loses focus and time jumps, the tick will only run once (since I set last_tick = now on each tick, I don't accumulate catch-up ticks). Good — no fast-forwarding.
+
+Final code — let me write it out:
+
+```python
+import math
+import random
+
+from ursina import *
+
+# ---------- settings ----------
+BOARD = 20
+CELL = 1.0
+START_INTERVAL = 0.15
+MIN_INTERVAL = 0.06
+SPEED_STEP = 0.008
+
+HEAD_COLOR = (0.25, 1.0, 0.35)
+BODY_COLOR = (0.10, 0.70, 0.20)
+FOOD_COLOR = (1.0, 0.25, 0.25)
+
+window.title = "3D Snake"
+camera.position = (0, 17, 16)
+camera.look_at((0, 0, 0))
+light(position=(8, 16, 8), color=(1, 1, 1), energy=1)
+
+
+def cell_pos(cx, cz, y=0):
+    return (cx - BOARD // 2, y, cz - BOARD // 2)
+
+
+# ---------- board ----------
+for x in range(BOARD):
+    for z in range(BOARD):
+        shade = 0.14 if (x + z) % 2 == 0 else 0.10
+        cube(
+            position=cell_pos(x, z),
+            width=CELL * 0.98,
+            height=0.25,
+            depth=CELL * 0.98,
+            color=(shade, shade + 0.06, shade),
+        )
+
+# ---------- UI ----------
+score_text = Text(
+    "Score: 0",
+    screen_space=True,
+    scale=1.2,
+    color=(1, 1, 0.9),
+    position=(-3.2, 3.2),
+)
+over_text = Text(
+    "Game Over - press R to restart",
+    screen_space=True,
+    scale=1.6,
+    color=(1, 0.35, 0.35),
+    position=(0, 1),
+)
+over_text.visible = False
+
+# ---------- state ----------
+snake = []
+snake_entities = []
+direction = (1, 0)
+direction_queue = []
+food = None
+food_entity = None
+score = 0
+tick_interval = START_INTERVAL
+game_over = False
+last_tick = 0.0
+
+
+def spawn_food():
+    global food, food_entity
+    free = [(x, z) for x in range(BOARD) for z in range(BOARD) if (x, z) not in snake]
+    if not free:
+        food = None
+        return
+    food = random.choice(free)
+    if food_entity:
+        food_entity.destroy()
+    food_entity = cube(
+        position=cell_pos(*food, y=0.35),
+        width=0.7,
+        height=0.7,
+        depth=0.7,
+        color=FOOD_COLOR,
+        emissive=(0.25, 0.05, 0.05),
+    )
+
+
+def end_game():
+    global game_over
+    game_over = True
+    over_text.visible = True
+
+
+def tick():
+    global score, tick_interval, direction
+    if direction_queue:
+        direction = direction_queue.pop(0)
+    hx, hz = snake[0]
+    nx, nz = hx + direction[0], hz + direction[1]
+    if not (0 <= nx < BOARD and 0 <= nz < BOARD):
+        end_game()
+        return
+    eating = (nx, nz) == food
+    body = snake[1:] if eating else snake[1:-1]
+    if (nx, nz) in body:
+        end_game()
+        return
+    snake.insert(0, (nx, nz))
+    if eating:
+        score += 1
+        tick_interval = max(MIN_INTERVAL, START_INTERVAL - SPEED_STEP * score)
+        spawn_food()
+    else:
+        snake.pop()
+    for i, (cx, cz) in enumerate(snake):
+        if i < len(snake_entities):
+            snake_entities[i].position = cell_pos(cx, cz, 0.3)
+        else:
+            snake_entities.append(
+                cube(
+                    position=cell_pos(cx, cz, 0.3),
+                    width=0.8,
+                    height=0.8,
+                    depth=0.8,
+                    color=BODY_COLOR,
+                )
+            )
+    snake_entities[0].color = HEAD_COLOR
+    score_text.text = f"Score: {score}"
+
+
+def restart():
+    global score, tick_interval, direction, direction_queue, snake, snake_entities, game_over, last_tick
+    for e in snake_entities:
+        e.destroy()
+    snake_entities = []
+    score = 0
+    tick_interval = START_INTERVAL
+    direction = (1, 0)
+    direction_queue = []
+    snake = [(10, 10), (9, 10), (8, 10)]
+    game_over = False
+    for cx, cz in snake:
+        snake_entities.append(
+            cube(
+                position=cell_pos(cx, cz, 0.3),
+                width=0.8,
+                height=0.8,
+                depth=0.8,
+                color=BODY_COLOR,
+            )
+        )
+    snake_entities[0].color = HEAD_COLOR
+    spawn_food()
+    score_text.text = f"Score: {score}"
+    over_text.visible = False
+    last_tick = time()
+
+
+def set_direction(nx, nz):
+    global direction_queue
+    if game_over:
+        return
+    last = direction_queue[-1] if direction_queue else direction
+    if (nx, nz) == (-last[0], -last[1]):
+        return
+    if direction_queue and direction_queue[-1] == (nx, nz):
+        return
+    direction_queue.append((nx, nz))
+
+
+@input.on_press('up')
+@input.on_press('w')
+def go_up():
+    set_direction(0, -1)
+
+
+@input.on_press('down')
+@input.on_press('s')
+def go_down():
+    set_direction(0, 1)
+
+
+@input.on_press('left')
+@input.on_press('a')
+def go_left():
+    set_direction(-1, 0)
+
+
+@input.on_press('right')
+@input.on_press('d')
+def go_right():
+    set_direction(1, 0)
+
+
+@input.on_press('r')
+def restart_on_r():
+    if game_over:
+        restart()
+
+
+def update():
+    global last_tick
+    if not game_over:
+        now = time()
+        if now - last_tick >= tick_interval:
+            last_tick = now
+            tick()
+        if food_entity:
+            food_entity.y = 0.35 + math.sin(time() * 4) * 0.08
+
+
+restart()
+```
+
+Wait — one issue: in `tick()`, `global score, tick_interval, direction` — but I only read `food` (no assignment). Fine.
+
+In `update()`, I declare `global last_tick` and assign it — fine.
+
+Hmm, a subtle point: `snake_entities[i].position = cell_pos(cx, cz, 0.3)` — cell_pos returns a tuple; assigning a tuple to position works in Ursina.
+
+The initial snake's head is (10,10), facing right. Board 0..19 — the head has 9 cells to the right. Good.
+
+The food entity's y bobbing: base 0.35.
+
+Potential concern: `light(position=(8, 16, 8), color=(1, 1, 1), energy=1)` — in Ursina 3.x, the `light` parameter `energy` exists. Yes.
+
+Also, the default scene might add an additional light, causing double lighting — harmless.
+
+I'm fairly confident this will work. Let me also re-check the `Text` parameter names: `Text(text=..., screen_space=..., scale=..., color=..., position=...)`. Yes.
+
+One more: the `camera.look_at` call — in Ursina, the camera is a special camera object; `camera.look_at(world_position)` works. Yes.
+
+Also, `window.title = ...` before the window is created — the window is created automatically at import time (when importing ursina, the window is created). Assigning to title works.
+
+Edge: `input.on_press('r')` — if the user holds R, it only fires on the press event, good.
+
+I think I'm done. The output should be only the code block, no explanation.
