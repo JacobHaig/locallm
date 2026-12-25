@@ -25,7 +25,7 @@ Every figure links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.
 
 ### Smaller models, for a PC you also use
 
-`daily` takes 29.8 GiB of memory (12.8 of the card, 17.0 of RAM). These take 11 to 18, almost all of it on the card. Same ten coding prompts for each, 2026-12-25, two runs a task; averages
+`daily` takes 30.5 GiB of memory (13.4 of the card, 17.1 of RAM). These take 11 to 18, almost all of it on the card. Same ten coding prompts for each, 2026-12-25, two runs a task; averages
 are over the six usual tasks. `gmake models` shows which fit right now, and starting one takes the place of the one that runs
 ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-25-0755-six-smaller-models-on-the-same-ten-coding-prompts-muse-writes-310-toks-in-13-gib-of-the-card-minicpm5-420-and-only-two-finish-their-programs-with-reasoning-on)).
 
@@ -36,7 +36,7 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 | `gmake bonsai` | Ternary Bonsai 2.5 27B, 128K | 14.2 / 2.1 | 229 / 206 | 166 / 160 | 1,604 (124K) | **12** / 3 | – |
 | `gmake inkling` | Inkling 2 Mini UD-IQ3_XXS, 64K | 13.9 / 1.9 | 166 / 155 (lowest effort) | 162 / 155 | 2,778 (48K) | 8 / 6 | 19 |
 | `gmake ornith` | Ornith 1.5 9B Q6_K, 128K | **9.2 / 1.7** | 113 / 109 | 113 / 112 | **4,520** (124K) | **12** / 5 | – |
-| `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K (2026-12-23) | 12.8 / 17.0 | 679 / 601 | 499 / 463 | 4,176–11,715 (135K) | not run yet | 24 |
+| `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K | 13.4 / 17.1 | 664 / 537 | 508 / 443 | 4,326 (124K) | 12 / 12 | 24 |
 
 "Finished" means the code was complete, not that anyone ran it. The index is Artificial Analysis' score for the full-size model at high reasoning effort.
 

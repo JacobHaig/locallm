@@ -16,6 +16,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | minicpm:long@minicpm | on | 294 | 288 | 6/6 | yes (0 KiB/token) |
 | nanbeige:long@nanbeige | off | 110 | 107 | 6/6 | yes (0 KiB/token) |
 | nanbeige:long@nanbeige | on | 105 | 104 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily | off | 664 | 537 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily | on | 508 | 443 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -33,6 +35,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | minicpm:long@minicpm | on | 192 | 244 | 372 | 278 | 369 | 12053 (-) | 33s | 2/2 | 85 / 245 |
 | nanbeige:long@nanbeige | off | 122 | 121 | 120 | 115 | 118 | 2082 (-) | 18s | 1/2 | 93 / 272 |
 | nanbeige:long@nanbeige | on | 123 | 123 | 122 | 117 | 93 | 18379 (-) | 198s | 2/2 | 96 / 309 |
+| stq25:long@daily | off | 300 | 629 | 675 | 960 | 680 | 2157 (0) | 3s | 2/2 | 88 / 233 |
+| stq25:long@daily | on | 309 | 429 | 564 | 748 | 481 | 5423 (3804) | 12s | 2/2 | 95 / 256 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -52,6 +56,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | minicpm:long@minicpm | on | 24,019 | 7,173 | 310 | 286 | 286 | 3.3s | 44s | 12622 (-) | 2/2 |
 | nanbeige:long@nanbeige | off | 27,755 | 3,366 | 61 | 52 | 52 | 8.2s | 53s | 2737 (-) | 0/2 |
 | nanbeige:long@nanbeige | on | 27,751 | 3,351 | 54 | 53 | 53 | 8.3s | 328s | 17276 (-) | 2/2 |
+| stq25:long@daily | off | 23,399 | 3,631 | 742 | 332 | 332 | 6.4s | 12s | 3875 (0) | 2/2 |
+| stq25:long@daily | on | 23,398 | 3,559 | 516 | 367 | 156 | 6.6s | 25s | 9165 (5455) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -69,3 +75,5 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | minicpm:long@minicpm | 97,395 | 3,695 | 3,706 | 26.4s |
 | nanbeige:long@nanbeige | 32,983 | 3,051 | 3,062 | 10.8s |
 | nanbeige:long@nanbeige | 61,311 | 2,037 | 2,039 | 30.1s |
+| stq25:long@daily | 32,971 | 4,287 | 4,308 | 7.7s |
+| stq25:long@daily | 123,697 | 4,327 | 4,340 | 28.6s |

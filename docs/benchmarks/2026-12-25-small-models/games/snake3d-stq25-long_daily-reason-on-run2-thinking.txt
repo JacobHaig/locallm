@@ -1,0 +1,413 @@
+We need a complete Ursina snake game, 3D, 20x20 grid, camera at angle, arrow keys + WASD, food spawn at random empty cell, snake grows on eating, game over on wall or self collision, R to restart, score display, gradual speedup.
+
+Grid 20x20 cells, world coordinates: use cell size 1, centered board maybe offsets. Let's define grid positions from -10 to +9 or 0..19. Simpler: cell (x, z), x,z in [0,19], world pos = (x - 9.5, y, z - 9.5) * cell size... camera at (0, 20, -20) looking at origin with rotation.
+
+Implementation: use a class per snake segment or entities list. Simple approach: maintain a list of Entity cubes; each move update positions. Or create new entity each step and remove tail.
+
+Let's write clean code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+OFFSET = (GRID - 1) / 2 * CELL  # center
+
+def world(pos):
+    x, z = pos
+    return Vec3(x * CELL - OFFSET + ..., ...)
+```
+
+Simplify: world x = (gx - 9.5), z = (gz - 9.5), y = 0.5? Cube scale 1 sits at y=0.5 center above ground plane.
+
+Camera: Camera(position=(0, 18, -16), rotation=(40, 0, 0)).
+
+UI: Text for score, maybe Text for game over.
+
+Speed: move interval decreases from 0.25 to 0.08 as score increases.
+
+Steering: prevent reversing direction. Use queue of directions? Keep simple: store pending direction; on update, if new direction isn't reverse, apply.
+
+Handle held keys: on_key press sets desired direction.
+
+Game loop: use invoke with repeating interval, and recreate invoke on speed change. Use a function step() invoked via invoke(repeat=True, delay=interval). On speed change, call step and re-invoke.
+
+Collision check: head next position out of bounds or in body (excluding tail if not growing — but simpler: check against body minus tail when not eating). Let's do proper: compute new head; if eats food, grow; check collision against body excluding tail segment (since tail moves away) unless growing. Simpler approach: check collision against all segments except last if not growing.
+
+Let's implement:
+
+```python
+class Snake(Entity):
+    def __init__(self):
+        super().__init__()
+        self.reset()
+```
+
+Maybe just procedural with functions and a restart function.
+
+Code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CENTER = (GRID - 1) / 2
+
+app = Ursina()
+window.title = '3D Snake'
+window.color = color.rgb(20, 20, 35)
+
+# ground
+ground = Entity(model='plane', scale=(GRID, GRID, GRID), texture_scale=(GRID, GRID), position=(0,-0.01,0), color=color.rgb(60,60,75), texture='white_cube')
+```
+
+Actually texture_scale on plane... Use model='plane' with scale=(20,1,20)? Plane is 1x1 so scale=(GRID, GRID, GRID) with rotation? Plane model in ursina: 'plane' is a flat quad. scale=(20,1,20) gives 20x20 plane in XZ? A plane's vertices span x,y and scaling y does nothing; better use rotation? Let's just use model='plane', scale=(GRID, GRID, GRID) — plane lies in XY plane, so scale y affects height not depth. Hmm.
+
+Alternative: use a grid of tiles? Or use Entity(model='quad').model? Simplest: create ground as a cube scaled: Entity(model='cube', scale=(GRID, 0.1, GRID), y=-0.05, color=...). Cube is fine.
+
+Also maybe checkerboard tiles for visual. Could add grid lines using entity model='grid'? Ursina has 'grid' model? There is built-in? Not sure. Use tiles: create checkerboard with alternating colors 400 cubes — fine but heavy-ish; acceptable. Let's do simpler: base plane cube plus border walls (four cubes) to indicate boundaries.
+
+Border walls: 4 cubes around the board.
+
+Snake segments: Entity(model='cube', scale=(0.9,0.9,0.9), color=color.green). Head different color.
+
+Food: cube red, maybe spinning.
+
+Code structure:
+
+```python
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.score_text = Text(...)
+        self.init()
+```
+
+Let's write with functions and global vars, restart via setup().
+
+Implementation details:
+
+```python
+segments = []  # list of Entities
+positions = []  # list of (gx,gz) head first
+direction = (0,1) # move in +z
+pending = None
+food = None
+food_pos = None
+alive = True
+score = 0
+interval = 0.22
+
+def spawn_food():
+    global food, food_pos
+    if food: destroy(food)
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in positions]
+    if not free:
+        win()
+        return
+    food_pos = random.choice(free)
+    food = Entity(model='cube', color=color.red, scale=0.8, position=pos(food_pos), y=0.5)
+```
+
+Wait positions as tuples; food at y.
+
+step():
+```python
+def step():
+    global direction, pending, alive, score, interval, food
+    if not alive: return
+    if pending and (pending[0] != -direction[0] or pending[1] != -direction[1]):
+        direction = pending
+    pending = None
+    hx, hz = positions[0]
+    nx, nz = hx + direction[0], hz + direction[1]
+    if not (0 <= nx < GRID and 0 <= nz < GRID):
+        game_over(); return
+    eating = (nx, nz) == food_pos
+    body_to_check = positions if eating else positions[:-1]
+    if (nx, nz) in body_to_check:
+        game_over(); return
+    positions.insert(0, (nx, nz))
+    if eating:
+        segments.insert(0, Entity(model='cube', scale=0.9, color=color.green, position=world_pos((nx,nz))))
+        score += 1
+        update interval
+        spawn_food()
+    else:
+        tail = positions.pop()
+        destroy(segments.pop())
+    # update entity positions
+    for seg, p in zip(segments, positions):
+        seg.position = world_pos(p)
+```
+
+Actually simpler: each step just move entities by setting positions from positions list; when growing create new head entity, when shrinking destroy tail entity. Colors: head brighter, body gradient maybe.
+
+world_pos: Vec3(x - CENTER, 0.5, z - CENTER).
+
+Camera: position=(0, 22, -18), rotation_x=50? Let's compute: we want looking down at angle at board center (0,0,0). Camera at (0, 18, -16) with rotation_x ~ 48 looks toward origin? rotation_x=45 means looking down 45 degrees. Direction forward at rotation (45,0,0) is (0, sin45, cos45)= (0, .707, .707) → moving toward +z and +y. From position z=-16, y=18, forward hits y=0 after t=18/.707=25.5, z=-16+25.5*.707=2. So looks near center. Good: position=(0,18,-16), rotation=(45,0,0). Maybe rotation=(50,0,0). Fine.
+
+Input:
+```python
+def input(key):
+    global pending, alive
+    if key in ('up arrow','w'): pending = (0,1)
+    ...
+    if key == 'r' and not alive: restart()
+```
+
+Note Ursina key names: 'up arrow', 'down arrow', 'left arrow', 'right arrow', 'w','a','s','d'.
+
+Speed: interval = max(0.08, 0.22 - score*0.006) or decrease every N foods.
+
+Invoke management: store handle; on step, if interval changed, re-invoke:
+
+```python
+handle = invoke(step, repeats=1, delay=interval)
+```
+Then inside step, after computing new interval, if changed, re-invoke step with new delay. Simpler: use a timer accumulate in update():
+
+```python
+timer = 0
+def update():
+    global timer
+    if not alive: return
+    timer += time.dt
+    if timer >= interval:
+        timer = 0
+        step()
+```
+That's cleaner. Use that.
+
+Also game over: show text "GAME OVER - press R", destroy snake? Keep snake visible, change color red maybe. R restarts.
+
+Restart: clear segments and positions, reset snake, score, interval.
+
+Food bobbing animation: food.rotation.y += time.dt*90 in update.
+
+Also add a checkerboard for nice look? Add tile grid maybe: create tiles with alternating colors to show cells. 400 cubes with same model but different colors — ursina entities each have own model instance? model='cube' shared; color per entity fine. Performance ok. Let's do it: for x in range(GRID): for z in range(GRID): tile color dark/light. That gives visible grid. y = -0.05, scale (1,0.1,1). Position world (x-10+... ). Use positions aligned: cell (x,z) center at (x - CENTER, z - CENTER) where CENTER=(GRID-1)/2 = 9.5, so x-9.5 gives centers -9.5..9.5. Tiles at those positions works.
+
+Let me also handle win condition when board full.
+
+Write final code.
+
+Also add score text with camera attached? Text entity by default at screen center; use Text(text=..., position=(-0.85, 0.45), scale=1.5) which is screen-space in ursina (Text uses screen coordinates when parent=None? Actually Text entity default parent=camera? In Ursina, Text is a UI entity: parent defaults to camera... Let's check: class Text(Entity): def __init__(... , parent=None ...)? In ursina, Text has `self.parent = parent or camera`? Hmm. Ursina Text: 
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, fontsize=None, scale=1, position=(0,0,0), rotation=(0,0,0), color=color.black, anchor_x='center', ..., parent=None):
+```
+Actually Text entities are rendered in screen space with position in screen coords (-1..1) — the Text class in ursina sets model with mesh and it's rendered via canvas? Ursina Text uses `self.canvas = ...`? I recall ursina Text: entities parented to camera with `Entity(...)`; the Text class uses a TextMesh and is positioned relative to screen when parent is the camera... Common usage: Text(text='Score', position=(-0.8,0.45), scale=2) works as HUD. Yes, that's standard. Text default parent is camera and it uses screen coordinates. Good.
+
+Also game over text created and destroyed.
+
+Let's write it.
+
+Also handle 'esc' to quit? add: if key == 'escape': quit(). Fine.
+
+Full code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CENTER = (GRID - 1) / 2
+
+app = Ursina()
+window.title = '3D Snake'
+window.color = color.rgb(15, 15, 25)
+
+Camera(position=(0, 19, -16), rotation=(48, 0, 0), sky_dome=Sky(color=color.rgb(...)))
+```
+
+Maybe simpler lighting: Ursina default lighting is fine-ish. Add DirectionalLight? Let's add:
+
+```python
+DirectionalLight(rotation=(50, -30, 0), color=color.rgb(255,255,230))
+AmbientLight(color=color.rgb(60,60,80))
+```
+
+Hmm AmbientLight signature: AmbientLight(color=..., exposure=...). Fine.
+
+Walls: border around board.
+
+Write code:
+
+```python
+def world_pos(cell):
+    return Vec3(cell[0] - CENTER, 0.5, cell[1] - CENTER)
+```
+
+Board tiles:
+```python
+for x in range(GRID):
+    for z in range(GRID):
+        c = color.rgb(45,55,70) if (x+z)%2==0 else color.rgb(35,45,60)
+        Entity(model='cube', scale=(1,0.1,1), position=Vec3(x-CENTER,-0.05,z-CENTER), color=c)
+```
+
+Border:
+```python
+w = GRID/2
+for pos, scale in [((0,-0.0? ...)]
+```
+Border cubes: 
+- (0, 0.25, -w-0.25) scale (GRID+1, 0.5, 0.5)? Board extends from -10 to 10 in x and z (tiles centers ±9.5, edges ±10). So borders at x = ±(10+0.25).
+
+Border entities:
+```python
+border_color = color.rgb(120,140,170)
+Entity(model='cube', scale=(GRID+1, 0.6, 0.5), position=(0, 0.2, -10.75), color=border_color)
+Entity(model='cube', scale=(GRID+1, 0.6, 0.5), position=(0, 0.2, 10.75), color=border_color)
+Entity(model='cube', scale=(0.5, 0.6, GRID+1), position=(-10.75, 0.2, 0), color=border_color)
+Entity(model='cube', scale=(0.5, 0.6, GRID+1), position=(10.75, 0.2, 0), color=border_color)
+```
+
+Now game state.
+
+```python
+segments = []
+cells = []
+direction = (0, 1)
+pending = None
+food = None
+food_cell = None
+alive = True
+score = 0
+interval = 0.25
+acc = 0.0
+game_over_text = None
+
+def make_segment(cell, is_head=False):
+    return Entity(model='cube', scale=(0.9,0.9,0.9), position=world_pos(cell), color=color.green if is_head else color.rgb(60,160,90))
+```
+
+Head color update: when snake moves, head entity color changes? Keep simple: head entity created with brighter color; when moving, we move existing entities; the head entity is index 0 always, we could recolor. Let's set: on grow, insert new head entity colored bright; the previous head becomes body color. Fine.
+
+reset():
+```python
+def reset():
+    global segments, cells, direction, pending, alive, score, interval, acc, food, food_cell, game_over_text
+    for s in segments: destroy(s)
+    if food: destroy(food)
+    if game_over_text: destroy(game_over_text); game_over_text=None
+    segments = []
+    cells = []
+    start = [(10,10),(10,9),(10,8)]
+    for i, c in enumerate(start):
+        cells.append(c)
+        segments.append(make_segment(c, i==0))
+    direction = (0,1)
+    pending = None
+    alive = True
+    score = 0
+    interval = 0.25
+    acc = 0
+    score_text.text = 'Score: 0'
+    spawn_food()
+```
+
+spawn_food with win handling.
+
+step():
+```python
+def step():
+    global direction, pending, alive, score, interval, food, food_cell, game_over_text
+    if pending is not None:
+        nx_dir, nz_dir = pending
+        if (nx_dir, nz_dir) != (-direction[0], -direction[1]):
+            direction = pending
+        pending = None
+    hx, hz = cells[0]
+    nx, nz = hx + direction[0], hz + direction[1]
+    if nx < 0 or nx >= GRID or nz < 0 or nz >= GRID:
+        return game_over()
+    eating = (nx, nz) == food_cell
+    check = cells if eating else cells[:-1]
+    if (nx, nz) in check:
+        return game_over()
+    cells.insert(0, (nx, nz))
+    if eating:
+        score += 1
+        score_text.text = f'Score: {score}'
+        interval = max(0.08, 0.25 - score * 0.007)
+        head = make_segment((nx,nz), True)
+        # recolor old head
+        if len(segments) > 1: segments[1].color = color.rgb(60,160,90)
+        segments.insert(0, head)
+        spawn_food()
+    else:
+        cells.pop()
+        destroy(segments.pop())
+    for seg, cell in zip(segments, cells):
+        seg.position = world_pos(cell)
+```
+
+Careful: recolor old head before insert — segments[0] is old head; set segments[0].color = body color. Yes do: segments[0].color = body color, then insert new head entity with bright color.
+
+game_over():
+```python
+def game_over():
+    global alive, game_over_text
+    alive = False
+    for i, s in enumerate(segments):
+        s.color = color.rgb(200,60,60) if i else color.rgb(255,80,80)
+    game_over_text = Text(text='GAME OVER\nPress R to restart', position=(0, 0.05), scale=2.5, color=color.red)
+```
+
+update():
+```python
+def update():
+    global acc
+    if food:
+        food.rotation.y += time.dt * 120
+        food.rotation.z += time.dt * 60
+    if not alive:
+        return
+    acc += time.dt
+    if acc >= interval:
+        acc = 0
+        step()
+```
+
+input(key):
+```python
+def input(key):
+    global pending, alive
+    dirs = {'up arrow': (0,1), 'w': (0,1), 'down arrow': (0,-1), 's': (0,-1), 'left arrow': (-1,0), 'a': (-1,0), 'right arrow': (1,0), 'd': (1,0)}
+    if key in dirs and alive:
+        pending = dirs[key]
+    if key == 'r':
+        reset()
+    if key == 'escape':
+        quit()
+```
+
+Note: with 'r' restarting even during play — fine, restart anytime.
+
+Score text entity defined before reset.
+
+app.run().
+
+One thing: pending direction only applied one step at a time; also if user presses two keys quickly within one step, only last applies — acceptable. But a common issue: pressing up then left quickly could reverse... handled by check against direction (not pending). Could check against pending too. Let's guard: block if new direction equals reverse of the last applied direction OR reverse of pending. Since pending gets applied next step, the reverse check vs direction at application time is fine as long as we check when applying: we compare pending against direction which is the last applied. If user presses left then down quickly: pending=left, then pending=down; direction applied = left? Wait at apply time, direction may still be up (previous). Let's just handle: apply pending vs direction; if direction=(0,1) up and pending=left → direction=(−1,0). Next step pending=down: down != reverse(left)=(1,0), ok applied. Good.
+
+But if user presses left then up quickly while direction is up: pending=left applied next step → fine. Then pending=up? applied, direction=up. Fine.
+
+Edge: two presses in same step could create reverse: direction=(1,0) moving right, pending set left (blocked at apply because reverse). Good.
+
+Also, spawn_food win: if no free cells, show win text and alive=False.
+
+Food color yellow/red.
+
+Also add food y bob maybe.
+
+Let me finalize code. Ensure `Text` created with parent camera default; text HUD position in screen coords.
+
+Also for camera, Ursina's default camera: use `Camera(...)` which replaces editor camera? In Ursina, creating Camera sets it as scene camera. Yes.
+
+Add sky_dome optional. Keep it.
+
+Write final answer.

@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanban Board</title>
+<style>
+  :root{
+    --bg:#1e2430; --panel:#283042; --card:#323c52; --text:#e8ecf4;
+    --muted:#9aa5b8; --accent:#4f8ef7; --danger:#e05d5d; --ok:#4caf7d;
+    --low:#4caf7d; --medium:#e6a23c; --high:#e05d5d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 18px;background:var(--panel)}
+  header h1{font-size:1.2rem;margin:0}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+  input,select,textarea{
+    background:var(--card);color:var(--text);border:1px solid #44506b;border-radius:6px;padding:7px 10px;font:inherit;
+  }
+  button{
+    background:var(--accent);color:#fff;border:none;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer;
+  }
+  button:hover{filter:brightness(1.1)}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .hint{width:100%;font-size:.8rem;color:var(--muted);margin:0}
+  .board{display:flex;gap:14px;padding:18px;align-items:flex-start;flex-wrap:wrap}
+  .column{flex:1 1 260px;min-width:260px;background:var(--panel);border-radius:10px;padding:10px}
+  .column h2{display:flex;align-items:center;gap:8px;font-size:1rem;margin:2px 0 10px}
+  .count{background:var(--card);border-radius:999px;padding:1px 10px;font-size:.8rem;color:var(--muted)}
+  .list{min-height:60px;display:flex;flex-direction:column;gap:8px;border-radius:8px}
+  .list.dragover{outline:2px dashed var(--accent);outline-offset:4px}
+  .card{
+    background:var(--card);border-radius:8px;padding:10px;cursor:grab;
+    border-left:4px solid var(--muted);
+  }
+  .card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .card.dragging{opacity:.4}
+  .card[data-prio="Low"]{border-left-color:var(--low)}
+  .card[data-prio="Medium"]{border-left-color:var(--medium)}
+  .card[data-prio="High"]{border-left-color:var(--high)}
+  .card h3{margin:0 0 4px;font-size:.95rem}
+  .card p{margin:0 0 8px;font-size:.85rem;color:var(--muted);white-space:pre-wrap}
+  .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.75rem}
+  .badge{background:#222a3a;border-radius:999px;padding:2px 8px}
+  .badge.overdue{background:var(--danger);color:#fff;font-weight:600}
+  dialog{
+    background:var(--panel);color:var(--text);border:1px solid #44506b;border-radius:10px;
+    width:min(420px,92vw);padding:18px;
+  }
+  dialog::backdrop{background:rgba(0,0,0,.55)}
+  dialog h2{margin:0 0 12px;font-size:1.05rem}
+  dialog form{display:flex;flex-direction:column;gap:10px}
+  dialog label{display:flex;flex-direction:column;gap:4px;font-size:.85rem}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+  #deleteBtn{background:var(--danger)}
+  #cancelBtn{background:#44506b}
+  .empty{color:var(--muted);font-size:.8rem;font-style:italic;padding:6px 2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📋 Kanban Board</h1>
+  <div class="controls">
+    <input id="search" type="search" placeholder="Filter text…" aria-label="Filter cards by text">
+    <select id="prioFilter" aria-label="Filter cards by priority">
+      <option value="">All priorities</option>
+      <option>Low</option>
+      <option>Medium</option>
+      <option>High</option>
+    </select>
+    <button id="addBtn" type="button">+ New card</button>
+  </div>
+  <p class="hint">Keyboard: Tab to a card, Enter = edit, Delete = remove, Arrow keys = move card (left/right between columns, up/down within column). Drag &amp; drop also works.</p>
+</header>
+
+<main class="board">
+  <section class="column" aria-label="To do">
+    <h2>To do <span class="count" id="count-todo">0</span></h2>
+    <div class="list" data-col="todo" role="list"></div>
+  </section>
+  <section class="column" aria-label="Doing">
+    <h2>Doing <span class="count" id="count-doing">0</span></h2>
+    <div class="list" data-col="doing" role="list"></div>
+  </section>
+  <section class="column" aria-label="Done">
+    <h2>Done <span class="count" id="count-done">0</span></h2>
+    <div class="list" data-col="done" role="list"></div>
+  </section>
+</main>
+
+<dialog id="modal" aria-labelledby="modalTitle">
+  <form id="cardForm">
+    <h2 id="modalTitle">New card</h2>
+    <label>Title
+      <input name="title" required maxlength="80">
+    </label>
+    <label>Description
+      <textarea name="desc" rows="4" maxlength="600"></textarea>
+    </label>
+    <label>Priority
+      <select name="prio">
+        <option>Low</option>
+        <option selected>Medium</option>
+        <option>High</option>
+      </select>
+    </label>
+    <label>Due date
+      <input type="date" name="due">
+    </label>
+    <div class="modal-actions">
+      <button type="button" id="deleteBtn">Delete</button>
+      <button type="button" id="cancelBtn">Cancel</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function(){
+  "use strict";
+  var LS_KEY = "kanban-board-v1";
+  var COLS = ["todo","doing","done"];
+  var COL_NAMES = {todo:"To do", doing:"Doing", done:"Done"};
+
+  var now = new Date();
+  var TODAY = now.getFullYear() + "-" +
+    String(now.getMonth()+1).padStart(2,"0") + "-" +
+    String(now.getDate()).padStart(2,"0");
+
+  var state = load();
+  var editingId = null;
+  var dragId = null;
+
+  function load(){
+    try{
+      var s = JSON.parse(localStorage.getItem(LS_KEY));
+      if(s && s.cards && s.order && s.order.todo && s.order.doing && s.order.done) return s;
+    }catch(e){}
+    return {cards:{}, order:{todo:[], doing:[], done:[]}};
+  }
+  function save(){
+    try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
+  }
+  function uid(){
+    return Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+  }
+  function esc(s){ return s == null ? "" : String(s); }
+
+  function isOverdue(c){
+    return !!c.due && c.col !== "done" && c.due < TODAY;
+  }
+
+  function matchesFilters(c){
+    var t = document.getElementById("search").value.trim().toLowerCase();
+    var p = document.getElementById("prioFilter").value;
+    if(p && c.prio !== p) return false;
+    if(t){
+      var hay = (esc(c.title) + "\n" + esc(c.desc)).toLowerCase();
+      if(hay.indexOf(t) === -1) return false;
+    }
+    return true;
+  }
+
+  /* ---------- rendering ---------- */
+
+  function buildCard(id){
+    var c = state.cards[id];
+    var el = document.createElement("div");
+    el.className = "card";
+    el.dataset.id = id;
+    el.dataset.prio = c.prio;
+    el.draggable = true;
+    el.tabIndex = 0;
+    el.setAttribute("role","listitem");
+    var overdue = isOverdue(c);
+    el.setAttribute("aria-label",
+      c.title + " — priority " + c.prio +
+      (c.due ? ", due " + c.due : "") +
+      (overdue ? ", OVERDUE" : "") +
+      ". Press Enter to edit, arrow keys to move.");
+
+    var h = document.createElement("h3");
+    h.textContent = c.title;
+    el.appendChild(h);
+
+    if(c.desc){
+      var p = document.createElement("p");
+      p.textContent = c.desc;
+      el.appendChild(p);
+    }
+
+    var meta = document.createElement("div");
+    meta.className = "meta";
+
+    var prio = document.createElement("span");
+    prio.className = "badge";
+    prio.textContent = c.prio;
+    meta.appendChild(prio);
+
+    if(c.due){
+      var due = document.createElement("span");
+      due.className = "badge" + (overdue ? " overdue" : "");
+      due.textContent = (overdue ? "⚠ Overdue: " : "Due: ") + c.due;
+      meta.appendChild(due);
+    }
+    el.appendChild(meta);
+    return el;
+  }
+
+  function render(){
+    COLS.forEach(function(col){
+      var list = document.querySelector('.list[data-col="'+col+'"]');
+      list.textContent = "";
+      var shown = 0;
+      state.order[col].forEach(function(id){
+        var c = state.cards[id];
+        if(!c) return;
+        if(!matchesFilters(c)) return;
+        list.appendChild(buildCard(id));
+        shown++;
+      });
+      if(shown === 0){
+        var empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "No cards";
+        list.appendChild(empty);
+      }
+      document.getElementById("count-"+col).textContent = shown;
+    });
+  }
+
+  function focusCard(id){
+    var el = document.querySelector('.card[data-id="'+CSS.escape(id)+'"]');
+    if(el) el.focus();
+  }
+
+  /* ---------- card operations ---------- */
+
+  function moveCard(id, targetCol, beforeId, insertAt){
+    var c = state.cards[id];
+    if(!c) return;
+    state.order[c.col] = state.order[c.col].filter(function(x){ return x !== id; });
+    var arr = state.order[targetCol];
+    var idx;
+    if(beforeId && beforeId !== id){
+      idx = arr.indexOf(beforeId);
+      if(idx === -1) idx = arr.length;
+    } else if(typeof insertAt === "number"){
+      idx = Math.max(0, Math.min(insertAt, arr.length));
+    } else {
+      idx = arr.length;
+    }
+    arr.splice(idx, 0, id);
+    c.col = targetCol;
+    save();
+    render();
+    focusCard(id);
+  }
+
+  function reorderWithin(id, dir){
+    var c = state.cards[id];
+    var arr = state.order[c.col];
+    var oldIdx = arr.indexOf(id);
+    var newIdx = oldIdx + dir;
+    if(newIdx < 0 || newIdx >= arr.length){
+      // wrap into adjacent column for convenience
+      var ci = COLS.indexOf(c.col) + (dir > 0 ? 1 : -1);
+      if(ci < 0 || ci >= COLS.length) return;
+      moveCard(id, COLS[ci], null);
+      return;
+    }
+    arr.splice(oldIdx, 1);
+    arr.splice(newIdx > oldIdx ? newIdx - 1 : newIdx, 0, id);
+    save();
+    render();
+    focusCard(id);
+  }
+
+  function deleteCard(id){
+    var c = state.cards[id];
+    if(!c) return;
+    if(!confirm('Delete "' + c.title + '"?')) return;
+    delete state.cards[id];
+    state.order[c.col] = state.order[c.col].filter(function(x){ return x !== id; });
+    save();
+    render();
+  }
+
+  /* ---------- drag & drop ---------- */
+
+  function getBeforeId(list, y){
+    var els = list.querySelectorAll(".card");
+    for(var i = 0; i < els.length; i++){
+      var el = els[i];
+      if(el.dataset.id === dragId) continue;
+      var r = el.getBoundingClientRect();
+      if(y < r.top + r.height / 2) return el.dataset.id;
+    }
+    return null;
+  }
+
+  COLS.forEach(function(col){
+    var list = document.querySelector('.list[data-col="'+col+'"]');
+    list.addEventListener("dragover", function(e){
+      if(dragId === null) return;
+      e.preventDefault();
+      list.classList.add("dragover");
+    });
+    list.addEventListener("dragleave", function(e){
+      if(!list.contains(e.relatedTarget)) list.classList.remove("dragover");
+    });
+    list.addEventListener("drop", function(e){
+      e.preventDefault();
+      list.classList.remove("dragover");
+      if(dragId === null) return;
+      var id = dragId;
+      dragId = null;
+      moveCard(id, col, getBeforeId(list, e.clientY));
+    });
+  });
+
+  /* ---------- card event delegation ---------- */
+
+  document.querySelector(".board").addEventListener("dragstart", function(e){
+    var card = e.target.closest(".card");
+    if(!card) return;
+    dragId = card.dataset.id;
+    card.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", dragId);
+  });
+  document.querySelector(".board").addEventListener("dragend", function(e){
+    var card = e.target.closest(".card");
+    if(card) card.classList.remove("dragging");
+    dragId = null;
+    document.querySelectorAll(".list.dragover").forEach(function(l){ l.classList.remove("dragover"); });
+  });
+  document.querySelector(".board").addEventListener("click", function(e){
+    var card = e.target.closest(".card");
+    if(card) openModal(card.dataset.id);
+  });
+  document.querySelector(".board").addEventListener("keydown", function(e){
+    var card = e.target.closest(".card");
+    if(!card) return;
+    var id = card.dataset.id;
+    var c = state.cards[id];
+    if(!c) return;
+    if(e.key === "Enter" || e.key === " "){
+      e.preventDefault();
+      openModal(id);
+    } else if(e.key === "Delete" || e.key === "Backspace"){
+      e.preventDefault();
+      deleteCard(id);
+    } else if(e.key === "ArrowLeft" || e.key === "ArrowRight"){
+      e.preventDefault();
+      var ci = COLS.indexOf(c.col) + (e.key === "ArrowRight" ? 1 : -1);
+      if(ci < 0 || ci >= COLS.length) return;
+      var oi = state.order[c.col].indexOf(id);
+      moveCard(id, COLS[ci], null, oi);
+    } else if(e.key === "ArrowUp" || e.key === "ArrowDown"){
+      e.preventDefault();
+      reorderWithin(id, e.key === "ArrowDown" ? 1 : -1);
+    }
+  });
+
+  /* ---------- modal / form ---------- */
+
+  var modal = document.getElementById("modal");
+  var form = document.getElementById("cardForm");
+  var deleteBtn = document.getElementById("deleteBtn");
+
+  function openModal(id){
+    editingId = id || null;
+    form.reset();
+    document.getElementById("modalTitle").textContent = id ? "Edit card" : "New card";
+    deleteBtn.style.display = id ? "" : "none";
+    if(id){
+      var c = state.cards[id];
+      form.elements.title.value = c.title;
+      form.elements.desc.value = c.desc;
+      form.elements.prio.value = c.prio;
+      form.elements.due.value = c.due || "";
+    }
+    if(typeof modal.showModal === "function") modal.showModal();
+    else modal.setAttribute("open","");
+    form.elements.title.focus();
+  }
+
+  document.getElementById("addBtn").addEventListener("click", function(){ openModal(null); });
+
+  document.getElementById("cancelBtn").addEventListener("click", function(){ modal.close(); });
+
+  deleteBtn.addEventListener("click", function(){
+    if(editingId){
+      modal.close();
+      deleteCard(editingId);
+    }
+  });
+
+  modal.addEventListener("click", function(e){
+    if(e.target === modal) modal.close();
+  });
+
+  form.addEventListener("submit", function(e){
+    e.preventDefault();
+    var data = {
+      title: form.elements.title.value.trim(),
+      desc: form.elements.desc.value.trim(),
+      prio: form.elements.prio.value,
+      due: form.elements.due.value
+    };
+    if(!data.title) return;
+    if(editingId && state.cards[editingId]){
+      var c = state.cards[editingId];
+      c.title = data.title; c.desc = data.desc; c.prio = data.prio; c.due = data.due;
+    } else {
+      var id = uid();
+      state.cards[id] = {title:data.title, desc:data.desc, prio:data.prio, due:data.due, col:"todo"};
+      state.order.todo.push(id);
+      editingId = id;
+    }
+    save();
+    render();
+    modal.close();
+    if(editingId) focusCard(editingId);
+  });
+
+  /* ---------- filters ---------- */
+
+  document.getElementById("search").addEventListener("input", render);
+  document.getElementById("prioFilter").addEventListener("change", render);
+
+  render();
+})();
+</script>
+</body>
+</html>
