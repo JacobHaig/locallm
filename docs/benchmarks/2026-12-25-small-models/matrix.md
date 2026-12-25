@@ -12,6 +12,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | bonsai:long@bonsai | on | 166 | 160 | 6/6 | yes (0 KiB/token) |
 | ornith:long@ornith | off | 113 | 109 | 6/6 | yes (0 KiB/token) |
 | ornith:long@ornith | on | 113 | 112 | 6/6 | yes (0 KiB/token) |
+| minicpm:long@minicpm | off | 420 | 388 | 6/6 | yes (0 KiB/token) |
+| minicpm:long@minicpm | on | 294 | 288 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -25,6 +27,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | bonsai:long@bonsai | on | 140 | 165 | 179 | 161 | 183 | 23087 (-) | 129s | 2/2 | 91 / 299 |
 | ornith:long@ornith | off | 113 | 113 | 115 | 115 | 115 | 1790 (-) | 16s | 2/2 | 93 / 276 |
 | ornith:long@ornith | on | 115 | 115 | 115 | 115 | 112 | 15350 (-) | 137s | 2/2 | 94 / 287 |
+| minicpm:long@minicpm | off | 201 | 418 | 439 | 678 | 421 | 2512 (-) | 6s | 1/2 | 81 / 219 |
+| minicpm:long@minicpm | on | 192 | 244 | 372 | 278 | 369 | 12053 (-) | 33s | 2/2 | 85 / 245 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -40,6 +44,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | bonsai:long@bonsai | on | 23,430 | 2,473 | 169 | 158 | 158 | 9.5s | 152s | 24000 (-) | 0/2 |
 | ornith:long@ornith | off | 23,388 | 6,119 | 106 | 85 | 85 | 3.8s | 19s | 1592 (-) | 2/2 |
 | ornith:long@ornith | on | 23,387 | 6,150 | 102 | 101 | 101 | 3.8s | 214s | 21567 (-) | 1/2 |
+| minicpm:long@minicpm | off | 24,022 | 7,173 | 363 | 235 | 235 | 3.3s | 10s | 2304 (-) | 1/2 |
+| minicpm:long@minicpm | on | 24,019 | 7,173 | 310 | 286 | 286 | 3.3s | 44s | 12622 (-) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -53,3 +59,5 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | bonsai:long@bonsai | 123,687 | 1,604 | 1,606 | 77.1s |
 | ornith:long@ornith | 32,959 | 5,947 | 5,978 | 5.5s |
 | ornith:long@ornith | 123,687 | 4,520 | 4,527 | 27.4s |
+| minicpm:long@minicpm | 25,875 | 6,985 | 7,064 | 3.7s |
+| minicpm:long@minicpm | 97,395 | 3,695 | 3,706 | 26.4s |

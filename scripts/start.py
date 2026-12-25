@@ -51,14 +51,27 @@ class Preset(NamedTuple):
 
 # Memory needs. daily had 602 RAM copies to spare at 18.2 GiB of RAM available on 2026-12-23, ~0.6 GiB, with every expert on the card;
 # long had enough for its whole window at 19.9 (1,923 to 2,088 to spare). For that the card needs 13.7 GiB free (11.8 left 1.84 GiB of experts
-# over the same day). muse holds 12.0 GiB of the card and 4.8 of RAM (2026-12-23).
+# over the same day). The others sit on the card: their need is the most they took on 2026-12-25 (docs/benchmarks/2026-12-25-small-models/summary.py) and
+# 0.3 to 0.9 GiB to spare. Speeds in the texts are that run's mean write tok/s over the six usual tasks (daily: 2026-12-23).
+def gguf(model, stack="llamacpp"):
+    return ["--stack", stack, "--model", model, "--mode", "long"]
+
+
 PRESETS = {
-    "daily": Preset("Qwen4 on Basalt, 256K context, text only: the fastest, and it takes most of the PC's memory",
+    "daily": Preset("Qwen4, 256K context, text only: the fastest (679 write tok/s, 499 with reasoning), and it takes most of the PC's memory",
                     ["--mode", "long"], SAFE + " --vision off --open", 18.0, 13.7),
     "long": Preset("Qwen4 with 360K context, for prompts of 256K to 350K tokens, text only",
                    ["--mode", "max"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open", 19.5, 13.7),
-    "muse": Preset("Muse Glimmer 1.5 on Basalt, 132K context: higher than Qwen4 on the leaderboards, slower, little RAM",
+    "muse": Preset("Muse Glimmer 1.5, 132K context: first of these on the leaderboards; 310 write tok/s, 215 with reasoning",
                    ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --max-context 135168 --vram-reserve-mib 700 --open", 7.5, 14.0),
+    "minicpm": Preset("MiniCPM5 15B, 128K context: the fastest small one (420 write tok/s, 294 with reasoning), low on the leaderboards",
+                      gguf("minicpm5-15b-q4km"), "", 5, 13.2),
+    "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s; best with reasoning off, it thinks for very long",
+                     gguf("bonsai25-ptq1", "prism"), "", 5, 14.5),
+    "inkling": Preset("Inkling 2 Mini, 64K context: 166 write tok/s, 162 with reasoning; it can't turn reasoning off completely",
+                      gguf("inkling2-mini-gguf-iq3xxs"), "-c 65536 -fitt 1024 --moe-cache-mib 0", 5, 14.5),
+    "ornith": Preset("Ornith 1.5 9B, 128K context: leaves the most video memory free; 113 write tok/s; best with reasoning off",
+                     gguf("ornith15-9b-q6k"), "", 5, 10.0),
     "low-ram-ssd": Preset("Qwen4 for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
                           SAFE + " --vision off --open"),
     "million-ssd": Preset("Qwen4 with 1M context, for prompts past 350K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
@@ -116,9 +129,12 @@ def running():
 
 
 def list_presets():
-    ram, vram, now = common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1), running()
-    print(f"Free now: {ram} GiB of RAM, {vram} GiB of video memory" + (f", with {now} running" if now else "") + "\n")
-    print(f"{'preset':<13}{'RAM':>6}{'video':>7}  {'fits now':<16}what it is")
+    ram, vram, now = common.ram_available_gib(), common.gpu_free_mib() / 1024, running()
+    if pids := common.server_pids():  # another preset takes its place, so what it holds counts as free
+        ram, vram = round(ram + common.process_use(pids)[0] / 1024, 1), vram + (common.gpu_mib(pids) or {"dedicated": 0})["dedicated"] / 1024
+    vram = round(vram, 1)
+    print(f"Free{' once ' + (now or 'the running server') + ' stops' if pids else ' now'}: {ram} GiB of RAM, {vram} GiB of video memory\n")
+    print(f"{'preset':<13}{'RAM':>6}{'video':>7}  {'fits':<16}what it is")
     for name, p in PRESETS.items():
         short = too_little_memory(name, ram, vram) if p.vram_gib else None
         fits = "running" if name == now else "-" if short is None else f"{short} GiB short" if short else "yes"

@@ -1,0 +1,1121 @@
+The user wants a complete 3D Snake game in Python using Ursina. Output only code in one python block. Let me write it carefully.
+
+Requirements:
+- Single file
+- Ursina
+- 20x20 grid board, top-down angle camera
+- Arrow keys and WASD steer
+- Food cube spawns at random free cell
+- Snake grows when eats
+- Game over on wall or self, R to restart
+- Score shown on screen
+- Speed increases gradually
+
+Let me write the code.
+
+```python
+import random
+import ursina
+from ursina import *
+
+app = Ursina()
+
+GRID_SIZE = 20
+CELL_SIZE = 1.0
+PREFIX = "cell_"  # not needed
+
+# colors
+HEAD_COLOR = color.rgb(80, 220, 80)
+BODY_COLOR = color.rgb(50, 180, 50)
+FOOD_COLOR = color.rgb(255, 80, 80)
+WALL_COLOR = color.rgb(200, 200, 200)
+
+class Snake:
+    ...
+```
+
+I'll build entities. Let me think about how to do it.
+
+Approach: create a list of Vec3 positions for the snake body, head at index 0. The body segments are cubes at (x, 0, z) positions on the grid, offset by CELL_SIZE. Actually the board is 20x20 with each cell size 1. So positions range from -10 to 10 in x and z. Let's use center coordinates: index i has position (i - 10, 0, j - 10) maybe. Actually simpler: grid cells at (x*Cell, y*Cell, z*Cell) for x,z in -10..10. But food at random free cell — cells are grid coordinates from -10 to 10.
+
+Let's define:
+- HEAD initial position: (0, 0, 0) meaning grid cell (0,0). The board spans -10..10.
+- Actually let's use grid coordinates with center at 0.
+
+I'll define function cell_pos(x, z) = (x * CELL_SIZE, 0, z * CELL_SIZE).
+
+Snake body as list of (x, z) grid coords, head first.
+
+Movement: direction vector (dx, dz) in unit steps. New head = head + direction. If new head collides (wall or body), game over. Else prepend new head; if eating, extend (don't pop), else pop tail.
+
+Food: spawn at random cell not in snake body.
+
+Rendering: for each body segment, create an Entity with model='cube', scale=CELL_SIZE, position=cell_pos(x,z), color.
+
+Score display: use Text entity.
+
+Speed: initial 0.05 seconds per step, increasing by 0.002 per step or per food. Use a timer with delay.
+
+Camera: look at (0, 2, 0) with angle... Camera angle -45 or something, position offset.
+
+Let's write:
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+
+CELL = 1.0
+SIZE = 20
+HALF = SIZE // 2  # 10
+
+# ... colors
+```
+
+Let me write the full code.
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+
+CELL = 1.0
+SIZE = 20
+HALF = SIZE // 2
+
+HEAD_COLOR = color.rgb(70, 220, 120)
+BODY_COLOR = color.rgb(40, 180, 80)
+FOOD_COLOR = color.rgb(255, 90, 90)
+WALL_COLOR = color.rgb(230, 230, 230)
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+        self.update()
+
+    def reset(self):
+        self.snake = [(0, 0), (0, 1), (0, 2), (0, 3)]  # grid coords (x, z)
+        self.direction = (1, 0)
+        self.pending_direction = (1, 0)
+        self.score = 0
+        self.length = len(self.snake)
+        self.spawn_food()
+        self.speed = 0.06
+        self.game_over = False
+        self.won = False
+        self.build_board()
+        self.build_snake()
+        self.update_text()
+
+    def build_board(self):
+        # walls optional? Let's add walls for visual but collision with walls.
+        # Actually requirement says hit wall = game over. So we need walls at edges.
+        for x in range(-HALF, HALF + 1):
+            for z in range(-HALF, HALF + 1):
+                if abs(x) == HALF or abs(z) == HALF:
+                    c = Entity(model='cube', texture='white_cube', scale=CELL,
+                               position=cell_pos(x, z), color=WALL_COLOR, collider='box')
+        # hmm collider for walls not needed
+
+    def spawn_food(self):
+        free = [(x, z) for x in range(-HALF, HALF+1) for z in range(-HALF, HALF+1)
+                if (x, z) not in self.snake]
+        if not free:
+            self.won = True
+            return
+        self.food_pos = random.choice(free)
+        self.food = None  # created lazily
+
+    def build_snake(self):
+        # remove old
+        for e in self.snake_entities:
+            e.destroy()
+        self.snake_entities = []
+        for i, (x, z) in enumerate(self.snake):
+            color = HEAD_COLOR if i == 0 else BODY_COLOR
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(x, z), color=color, collider='box')
+            self.snake_entities.append(e)
+
+    def update(self):
+        # input
+        if self.game_over or self.won:
+            if held_keys['r'] or held_keys['space']:
+                self.reset()
+            return
+        # directional input
+        dx, dz = 0, 0
+        if keys['left'] or keys['a']: dx = -1
+        if keys['right'] or keys['d']: dx = 1
+        if keys['up'] or keys['w']: dz = 1
+        if keys['down'] or keys['s': dz = -1
+        if dx != 0 and dx != self.direction[0]:  # prevent reverse
+            ...
+```
+
+Hmm, careful: prevent reversing into itself. Since we only move one step per update, and we prepend head, we should not allow the opposite of current direction. Also we should handle the case of immediate input changes. Common approach: track current direction from the last accepted move, and accept new input only if not opposite.
+
+Actually, we're moving every frame with a timer, so the direction changes are one per step. Let me track `self.direction` as the current direction and only accept input that isn't the reverse. But if the user presses left then right quickly, the reverse check prevents immediate U-turn. Good.
+
+```python
+        if dx != 0:
+            if not (dx == -self.direction[0] and dz == -self.direction[1]):
+                self.pending_direction = (dx, dz)
+        ...
+```
+
+Actually simpler: store direction as the last move direction. Accept new input if it's not the exact reverse. Let me write:
+
+```python
+        new_dir = None
+        if keys['left'] or keys['a']: new_dir = (-1, 0)
+        elif keys['right'] or keys['d']: new_dir = (1, 0)
+        elif keys['up'] or keys['w']: new_dir = (0, 1)
+        elif keys['down'] or keys['s']: new_dir = (0, -1)
+        if new_dir and new_dir != (-self.direction[0], -self.direction[1]):
+            self.direction = new_dir
+```
+
+Hmm, but if the user presses left while direction is right, that's reverse and should be ignored. If they press left while direction is up, new_dir = (-1,0) which is fine. This works because direction is a unit step.
+
+But there's a subtlety: if the user holds left then right, the right would be reverse of left... but direction hasn't changed because left was accepted. Right: new_dir = (1,0), reverse of current direction (which might be (-1,0)) is (1,0). Hmm, new_dir == reverse? reverse of (-1,0) is (1,0). So new_dir == reverse → ignore. Good.
+
+But what if the user is moving right (direction=(1,0)) and presses left? reverse of (1,0) is (-1,0). new_dir=(-1,0) equals reverse → ignore. Good.
+
+Timer: use ` invokesound`... Let's use `invoke(self.step, delay=self.speed)`.
+
+```python
+        if held_keys['r'] and self.game_over:
+            self.reset()
+```
+
+Actually let's handle restart in reset on R press during game over. Let's have a global key handler.
+
+Let me structure:
+
+```python
+def update():
+    if game.game_over or game.won:
+        if held_keys['r']:
+            game.reset()
+        return
+    # handle input and stepping
+    ...
+    invoke(game.step, delay=game.speed)
+```
+
+Hmm, but `invoke` inside update is fine.
+
+Actually let me use a flag for stepping. Let's write:
+
+```python
+def update():
+    global game
+    if game.game_over or game.won:
+        if held_keys['r']:
+            game.reset()
+        return
+    # input
+    dx, dz = 0, 0
+    if keys['left'] or keys['a']: dx = -1
+    elif keys['right'] or keys['d']: dx = 1
+    elif keys['up'] or keys['w']: dz = 1
+    elif keys['down'] or keys['s']: dz = -1
+    if dx or dz:
+        # avoid reversing
+        if not (dx == -game.direction[0] and dz == -game.direction[1]):
+            game.direction = (dx, dz)
+    # step
+    head = game.snake[0]
+    new_head = (head[0] + game.direction[0], head[1] + game.direction[1])
+    # check wall
+    if abs(new_head[0]) > HALF or abs(new_head[1]) > HALF:
+        game.game_over = True
+        return
+    # check self
+    if new_head in game.snake[:-1]:
+        game.game_over = True
+        return
+    game.snake.insert(0, new_head)
+    if new_head == game.food_pos:
+        game.score += 1
+        game.length += 1
+        game.spawn_food()
+        # speed up
+        game.speed = max(0.015, game.speed - 0.0015)
+        # regenerate food if needed
+        game.build_food()
+    else:
+        game.snake.pop()
+        game.build_snake()  # hmm inefficient
+    game.build_snake()
+```
+
+That's wasteful. Better to update positions directly. Let's just rebuild the snake entities every step — with max length 400, that's fine actually but could be slow. Better to update positions.
+
+Let me write a helper to update all entities:
+
+```python
+    game.update_snake()
+```
+
+where update_snake iterates over snake_entities and sets position and color.
+
+Let me restructure:
+
+```python
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+        self.update()
+
+    def reset(self):
+        self.snake = [(0,0),(0,1),(0,2),(0,3)]
+        self.direction = (1,0)
+        self.score = 0
+        self.speed = 0.06
+        self.game_over = False
+        self.won = False
+        self.build_board()
+        self.spawn_food()
+        self.build_snake()
+        self.update_text()
+
+    def build_board(self):
+        # create wall cubes
+        self.wall_entities = []
+        for x in range(-HALF, HALF+1):
+            for z in range(-HALF, HALF+1):
+                if abs(x)==HALF or abs(z)==HALF:
+                    e = Entity(model='cube', texture='white_cube', scale=CELL,
+                               position=cell_pos(x,z), color=WALL_COLOR, collider='box')
+                    self.wall_entities.append(e)
+
+    def spawn_food(self):
+        free = [(x,z) for x in range(-HALF, HALF+1) for z in range(-HALF, HALF+1)
+                if (x,z) not in self.snake and abs(x)<HALF and abs(z)<HALF]
+        if not free:
+            self.won = True
+            self.food_pos = None
+            return
+        self.food_pos = random.choice(free)
+
+    def build_food(self):
+        if self.food:
+            self.food.destroy()
+        if self.won:
+            self.food = None
+            return
+        self.food = Entity(model='sphere', texture='white_cube', scale=CELL*0.8,
+                           position=cell_pos(*self.food_pos), color=FOOD_COLOR, collider='sphere')
+
+    def build_snake(self):
+        for e in self.snake_entities:
+            e.destroy()
+        self.snake_entities = []
+        for i,(x,z) in enumerate(self.snake):
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(x,z),
+                       color=HEAD_COLOR if i==0 else BODY_COLOR,
+                       collider='box')
+            self.snake_entities.append(e)
+
+    def update_snake(self):
+        for i,e in enumerate(self.snake_entities):
+            x,z = self.snake[i]
+            e.position = cell_pos(x,z)
+            e.color = HEAD_COLOR if i==0 else BODY_COLOR
+```
+
+Hmm, entity.destroy() and rebuild each step is okay for 20x20 max 400 segments. Actually max length is 400. Rebuilding 400 entities per step... that's 400 destroy + 400 create per step, which is heavy. Better to update positions.
+
+Let me just do update_snake:
+
+```python
+    def update_snake(self):
+        for i, e in enumerate(self.snake_entities):
+            x, z = self.snake[i]
+            e.position = cell_pos(x, z)
+            e.color = HEAD_COLOR if i == 0 else BODY_COLOR
+```
+
+And create initial entities in build_snake with proper colors. Since colors won't change (head stays head), just position updates needed. But when snake grows, the new head entity is created with head color. Fine.
+
+Actually simpler: build_snake creates entities once. update_snake updates position and color. Let's do that.
+
+Now, the camera: 
+
+```python
+camera.position = (20, 12, 20)
+camera.look_at((0, 1, 0))
+```
+
+With an orthographic projection? Ursina uses PerspectiveCamera by default. That's fine, top-down angle. Let's set:
+
+```python
+camera.orthographic = True
+camera.fov = 30
+camera.position = Vec3(18, 10, 18)
+camera.look_at(Vec3(0, 2, 0))
+```
+
+Or use the default perspective. Let's do a nice angle:
+
+```python
+camera.position = Vec3(20, 12, 20)
+camera.look_at(Vec3(0, 1.5, 0))
+```
+
+Also add a ground? Not necessary.
+
+Text display:
+
+```python
+score_text = Text(text='Score: 0', position=(-0.5, 0.45), origin=TextOrigin.corner, scale=2, color=color.black)
+```
+
+Hmm, Text origin. Let's just use default.
+
+Let me put the score text on the top-left of the screen. Ursina's default canvas is a full-screen quad. Text entities default origin is center, so position (-0.5, 0.45) puts it top-left-ish. Let's use:
+
+```python
+score_text = Text(text='Score: 0', position=(-0.6, 0.45), scale=1.5, color=color.black, origin=('left','top'))
+```
+
+Actually origin default is center. With position (-0.6, 0.45), text appears centered at that point. For top-left, use origin=('left','top') and position=(-0.6,0.45). Let me use that.
+
+Game over text: 
+
+```python
+gameover_text = Text(text='GAME OVER\nPress R to restart', position=(0,0), scale=2, color=color.red, origin=('center','center'), visible=False)
+```
+
+Now the step logic with invoke. Let's write:
+
+```python
+def update():
+    if game.game_over or game.won:
+        if held_keys['r']:
+            game.reset()
+        return
+    # input
+    dx = dz = 0
+    if keys['left'] or keys['a']: dx = -1
+    if keys['right'] or keys['d']: dx = 1
+    if keys['up'] or keys['w']: dz = 1
+    if keys['down'] or keys['s']: dz = -1
+    if dx or dz:
+        if not (dx == -game.direction[0] and dz == -game.direction[1]):
+            game.direction = (dx, dz)
+    # step
+    head = game.snake[0]
+    nhead = (head[0]+game.direction[0], head[1]+game.direction[1])
+    if abs(nhead[0]) > HALF or abs(nhead[1]) > HALF:
+        game.game_over = True
+        game.over_text.visible = True
+        return
+    if nhead in game.snake[:-1]:
+        game.game_over = True
+        game.over_text.visible = True
+        return
+    game.snake.insert(0, nhead)
+    game.update_snake()
+    if nhead == game.food_pos:
+        game.score += 1
+        game.speed = max(0.015, game.speed - 0.0012)
+        game.update_text()
+        game.spawn_food()
+        game.build_food()
+    else:
+        game.snake.pop()
+        game.update_snake()
+    invoke(game.step_timer, delay=game.speed)
+```
+
+Wait, I'm calling update_snake twice in some branches. Let me clean up.
+
+Actually, let me not call update_snake until the end, but when the snake grows, the new head entity is created with the right position already. Hmm, I create entities in build_snake only. On growth, I need to add a new entity for the new head. Let me handle that.
+
+Better: maintain snake_entities in sync. On growth, append new entity at new head position with head color. On movement, update all positions. On shrink, destroy last entity.
+
+Let me rewrite:
+
+```python
+    def build_snake(self):
+        for e in self.snake_entities:
+            e.destroy()
+        self.snake_entities = []
+        for i, (x, z) in enumerate(self.snake):
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(x, z),
+                       color=HEAD_COLOR if i == 0 else BODY_COLOR,
+                       collider='box')
+            self.snake_entities.append(e)
+```
+
+Then in step:
+
+```python
+    def step(self):
+        if self.game_over or self.won:
+            return
+        head = self.snake[0]
+        nhead = (head[0] + self.direction[0], head[1] + self.direction[1])
+        if abs(nhead[0]) > HALF or abs(nhead[1]) > HALF or nhead in self.snake[:-1]:
+            self.game_over = True
+            self.over_text.visible = True
+            return
+        self.snake.insert(0, nhead)
+        self.update_snake_positions()
+        if nhead == self.food_pos:
+            self.score += 1
+            self.speed = max(0.015, self.speed - 0.0015)
+            self.update_text()
+            self.spawn_food()
+            self.build_food()
+            # add new head entity
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(nhead[0], nhead[1]),
+                       color=HEAD_COLOR, collider='box')
+            self.snake_entities.append(e)
+        else:
+            self.snake.pop()
+            self.update_snake_positions()
+            self.snake_entities.pop()
+```
+
+Hmm, careful: after insert, self.snake has the new head at index 0. update_snake_positions iterates over self.snake and self.snake_entities with the same length. But we inserted then possibly added an entity. Let's think:
+
+Initially snake_entities has same length as snake (4). On step:
+- insert nhead → snake length 5
+- update_snake_positions → updates positions of entities 0..4, but there are only 4 entities. Bug!
+
+I need to add a new entity for the new head when growing. Let me restructure:
+
+```python
+    def step(self):
+        if self.game_over or self.won:
+            return
+        head = self.snake[0]
+        nhead = (head[0]+self.direction[0], head[1]+self.direction[1])
+        if abs(nhead[0]) > HALF or abs(nhead[1]) > HALF or nhead in self.snake[:-1]:
+            self.game_over = True
+            self.over_text.visible = True
+            return
+        self.snake.insert(0, nhead)
+        self.update_snake_positions()
+        if nhead == self.food_pos:
+            self.score += 1
+            self.speed = max(0.015, self.speed - 0.0015)
+            self.update_text()
+            self.spawn_food()
+            self.build_food()
+            # extend: add new head entity
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(nhead[0], nhead[1]),
+                       color=HEAD_COLOR, collider='box')
+            self.snake_entities.append(e)
+            self.snake_length += 1
+        else:
+            # move: remove tail
+            self.snake.pop()
+            self.snake_entities.pop()
+            self.update_snake_positions()
+```
+
+Wait, order: we inserted nhead into self.snake (length +1). update_snake_positions updates entities for old snake indices. Then if growing, we append an entity for nhead. But update_snake_positions was called before appending, so the new entity's position is set correctly in build_food... no, build_food is for food.
+
+Let me simplify: always append entity for new head, then pop tail entity if not growing.
+
+```python
+        self.snake.insert(0, nhead)
+        # add new head entity
+        e = Entity(model='cube', texture='white_cube', scale=CELL,
+                   position=cell_pos(nhead[0], nhead[1]),
+                   color=HEAD_COLOR, collider='box')
+        self.snake_entities.insert(0, e)
+        self.update_snake_positions()
+        if nhead == self.food_pos:
+            self.score += 1
+            self.speed = max(0.015, self.speed - 0.0015)
+            self.update_text()
+            self.spawn_food()
+            self.build_food()
+        else:
+            self.snake.pop()
+            self.snake_entities.pop()
+            self.update_snake_positions()
+```
+
+That's cleaner: insert both at head.
+
+Now update_snake_positions:
+
+```python
+    def update_snake_positions(self):
+        for i, e in enumerate(self.snake_entities):
+            x, z = self.snake[i]
+            e.position = cell_pos(x, z)
+```
+
+Since snake_entities and self.snake stay in sync.
+
+Let me rewrite build_snake to just create the initial 4 segments:
+
+```python
+    def build_snake(self):
+        for e in self.snake_entities:
+            e.destroy()
+        self.snake_entities = []
+        for i, (x, z) in enumerate(self.snake):
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(x, z),
+                       color=HEAD_COLOR if i == 0 else BODY_COLOR,
+                       collider='box')
+            self.snake_entities.append(e)
+```
+
+In reset, call build_board, spawn_food, build_snake.
+
+Now the food entity: created in spawn_food / build_food.
+
+Let me write spawn_food properly:
+
+```python
+    def spawn_food(self):
+        if self.won:
+            self.food_pos = None
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            return
+        free = [(x, z) for x in range(-HALF, HALF+1) for z in range(-HALF, HALF+1)
+                if (x, z) not in self.snake and abs(x) < HALF and abs(z) < HALF]
+        if not free:
+            self.won = True
+            self.food_pos = None
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            return
+        self.food_pos = random.choice(free)
+        self.build_food()
+
+    def build_food(self):
+        if self.food:
+            self.food.destroy()
+        if self.won or self.food_pos is None:
+            self.food = None
+            return
+        self.food = Entity(model='sphere', texture='white_cube', scale=CELL*0.9,
+                           position=cell_pos(self.food_pos[0], self.food_pos[1]),
+                           color=FOOD_COLOR, collider='sphere')
+```
+
+Note: food_pos is a tuple.
+
+Now the update function:
+
+```python
+def update():
+    if game.game_over or game.won:
+        if held_keys['r']:
+            game.reset()
+        return
+    # input
+    dx = dz = 0
+    if keys['left'] or keys['a']: dx = -1
+    if keys['right'] or keys['d']: dx = 1
+    if keys['up'] or keys['w']: dz = 1
+    if keys['down'] or keys['s']: dz = -1
+    if dx or dz:
+        if not (dx == -game.direction[0] and dz == -game.direction[1]):
+            game.direction = (dx, dz)
+    game.step()
+    invoke(game.step, delay=game.speed)
+```
+
+But careful: invoke(game.step, ...) each frame, so step is called every speed seconds. Good.
+
+But if game over, step does nothing (returns). Actually we check game_over in step. Good.
+
+Also, on game over, we don't want to step. Let's have step check.
+
+Let's finalize.
+
+Camera setup:
+
+```python
+camera.position = Vec3(18, 12, 18)
+camera.look_at(Vec3(0, 1.5, 0))
+```
+
+Add lighting: Ursina provides DirectionalLight by default.
+
+Let me also add a grid floor? Optional. Let's add a subtle grid using `grid` entity? Actually Entity has model='grid' which is a quad with grid texture. We can place it at z=0. But the snake is at z=0 too. Let's skip or put at z=-0.5.
+
+Let's not add a grid to keep it simple. Or add one at z=-0.6 for visual reference.
+
+```python
+grid_entity = Entity(model='grid', scale=(SIZE, SIZE), position=(0, -0.5, 0), color=colorColor... )
+```
+
+Hmm, model='grid' creates a flat quad. Color applies. Let's add it.
+
+Actually the default Ursina scene already has a camera and light. Let's keep it minimal.
+
+Score text update:
+
+```python
+    def update_text(self):
+        score_text.text = f'Score: {self.score}'
+```
+
+Let me write the final code.
+
+One more thing: `held_keys` and `keys` are dictionaries in Ursina. `keys['left']` etc. `held_keys['r']` works.
+
+Let's also handle the restart: In reset, we rebuild everything. Good.
+
+Let me also add a subtle pause? Not needed.
+
+Potential issue: `invoke` is imported from ursina. Yes, `from ursina import *` includes invoke.
+
+Let me write it out.
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+
+CELL = 1.0
+SIZE = 20
+HALF = SIZE // 2
+
+HEAD_COLOR = color.rgb(80, 230, 130)
+BODY_COLOR = color.rgb(50, 190, 90)
+FOOD_COLOR = color.rgb(255, 90, 90)
+WALL_COLOR = color.rgb(235, 235, 235)
+
+def cell_pos(x, z):
+    return (x * CELL, 0, z * CELL)
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+        self.update()
+
+    def reset(self):
+        self.snake = [(0, 0), (0, 1), (0, 2), (0, 3)]
+        self.direction = (1, 0)
+        self.score = 0
+        self.speed = 0.06
+        self.game_over = False
+        self.won = False
+        self.build_board()
+        self.spawn_food()
+        self.build_snake()
+        self.update_text()
+
+    def build_board(self):
+        for x in range(-HALF, HALF + 1):
+            for z in range(-HALF, HALF + 1):
+                if abs(x) == HALF or abs(z) == HALF:
+                    Entity(model='cube', texture='white_cube', scale=CELL,
+                           position=cell_pos(x, z), color=WALL_COLOR, collider='box')
+
+    def spawn_food(self):
+        if self.won:
+            self.food_pos = None
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            return
+        free = [(x, z) for x in range(-HALF, HALF + 1) for z in range(-HALF, HALF + 1)
+                if (x, z) not in self.snake and abs(x) < HALF and abs(z) < HALF]
+        if not free:
+            self.won = True
+            self.food_pos = None
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            return
+        self.food_pos = random.choice(free)
+        self.build_food()
+
+    def build_food(self):
+        if self.food:
+            self.food.destroy()
+        if self.won or self.food_pos is None:
+            self.food = None
+            return
+        self.food = Entity(model='sphere', texture='white_cube', scale=CELL * 0.9,
+                           position=cell_pos(self.food_pos[0], self.food_pos[1]),
+                           color=FOOD_COLOR, collider='sphere')
+
+    def build_snake(self):
+        for e in self.snake_entities:
+            e.destroy()
+        self.snake_entities = []
+        for i, (x, z) in enumerate(self.snake):
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(x, z),
+                       color=HEAD_COLOR if i == 0 else BODY_COLOR,
+                       collider='box')
+            self.snake_entities.append(e)
+
+    def update_snake_positions(self):
+        for i, e in enumerate(self.snake_entities):
+            x, z = self.snake[i]
+            e.position = cell_pos(x, z)
+
+    def step(self):
+        if self.game_over or self.won:
+            return
+        head = self.snake[0]
+        nhead = (head[0] + self.direction[0], head[1] + self.direction[1])
+        if abs(nhead[0]) > HALF or abs(nhead[1]) > HALF:
+            self.game_over = True
+            self.over_text.visible = True
+            return
+        if nhead in self.snake[:-1]:
+            self.game_over = True
+            self.over_text.visible = True
+            return
+        self.snake.insert(0, nhead)
+        e = Entity(model='cube', texture='white_cube', scale=CELL,
+                   position=cell_pos(nhead[0], nhead[1]),
+                   color=HEAD_COLOR, collider='box')
+        self.snake_entities.insert(0, e)
+        self.update_snake_positions()
+        if nhead == self.food_pos:
+            self.score += 1
+            self.speed = max(0.015, self.speed - 0.0012)
+            self.update_text()
+            self.spawn_food()
+            self.build_food()
+        else:
+            self.snake.pop()
+            self.snake_entities.pop()
+            self.update_snake_positions()
+
+    def update_text(self):
+        score_text.text = f'Score: {self.score}'
+
+game = SnakeGame()
+
+score_text = Text(text='Score: 0', position=(-0.6, 0.45), scale=1.5, color=color.black, origin=('left', 'top'))
+over_text = Text(text='GAME OVER\nPress R to restart', position=(0, 0), scale=2, color=color.red, origin=('center', 'center'), visible=False)
+
+def update():
+    if game.game_over or game.won:
+        if held_keys['r']:
+            game.reset()
+        return
+    dx = dz = 0
+    if keys['left'] or keys['a']: dx = -1
+    if keys['right'] or keys['d']: dx = 1
+    if keys['up'] or keys['w']: dz = 1
+    if keys['down'] or keys['s']: dz = -1
+    if dx or dz:
+        if not (dx == -game.direction[0] and dz == -game.direction[1]):
+            game.direction = (dx, dz)
+    game.step()
+    invoke(game.step, delay=game.speed)
+
+camera.position = Vec3(18, 12, 18)
+camera.look_at(Vec3(0, 1.5, 0))
+
+app.run()
+```
+
+Wait, there's an issue with `over_text` visibility. I set `self.over_text.visible = True` in step. But I reference self.over_text before it's defined. In reset, over_text doesn't exist. Let me set it before reset, or set it as an attribute in __init__ before reset.
+
+Let me restructure: define over_text and score_text before creating game? Or set game.over_text after defining Text. Let's do:
+
+```python
+over_text = Text(...)
+score_text = Text(...)
+game = SnakeGame()
+```
+
+And in SnakeGame.__init__, set self.over_text = over_text. But over_text is defined after. Let's define Text first, then game.
+
+```python
+score_text = Text(text='Score: 0', ...)
+over_text = Text(text='GAME OVER\nPress R to restart', ...)
+game = SnakeGame()
+```
+
+And in SnakeGame.__init__: `self.over_text = over_text`. But over_text is a global defined later... Actually Python resolves at runtime, so as long as over_text exists when reset is called (which happens during __init__), it's fine if over_text is defined before __init__ finishes. Let's define over_text before creating game.
+
+But over_text is defined in global scope at module level, and game.__init__ references it. As long as the name exists when __init__ runs, it works. So:
+
+```python
+score_text = Text(...)
+over_text = Text(...)
+game = SnakeGame()
+```
+
+Yes.
+
+Also, in reset, over_text.visible is set. Initially visible=False. Good.
+
+One more thing: the initial snake direction is (1,0), meaning head moves right. Initial snake: [(0,0),(0,1),(0,2),(0,3)]. So head at (0,0), body extends to (0,3). Wait, head at (0,0) and body at (0,1), (0,2), (0,3). So it's a vertical snake. Direction (1,0) moves right. That's fine.
+
+Hmm, actually the head is at (0,0) and the body goes to (0,3) which is behind. That means the snake's body extends in the -z direction from head. When moving right, the tail follows, so it'll move right. Good.
+
+Let me double check the wall collision: `abs(nhead[0]) > HALF`. HALF=10. So nhead x or z must be in [-10, 10]. Good.
+
+Now, the food spawn uses `abs(x) < HALF` to exclude wall cells. Good.
+
+Speed: starts at 0.06 sec per step. At 20x20 board, that's reasonable. Decreases by 0.0012 per food, min 0.015.
+
+Now the camera: default camera has perspective. Let's set orthographic for a cleaner top-down view. Actually let's keep perspective with a nice angle. Let's set:
+
+```python
+camera.position = Vec3(20, 12, 20)
+camera.look_at(Vec3(0, 1.5, 0))
+```
+
+That gives a 45-degree-ish angle. Good.
+
+Also, we might want to disable the default UI or something. Not needed.
+
+Let me also add a subtle grid floor for visual reference. We can use `Entity(model='grid', scale=(SIZE, SIZE), position=(0,-0.5,0), color=color.Color(0.9,0.9,0.9))`. But grid model might have its own color. Let's skip for simplicity, or add it. I'll add it.
+
+Actually, `model='grid'` creates a quad. Let's add:
+
+```python
+floor = Entity(model='grid', scale=(SIZE, SIZE), position=(0, -0.6, 0), color=color.Color(0.95,0.95,0.95))
+```
+
+Hmm, color on grid might not work as expected. Let's skip.
+
+Let me finalize and write the code.
+
+One concern: ` collider='box'` on each cube. That's fine.
+
+Also, `texture='white_cube'` is a default texture in Ursina. Good.
+
+Let me write the final code now.
+
+Actually, I realize `invoke(game.step, delay=game.speed)` is called every frame. That's fine.
+
+But there's a subtle bug: if the game is over, we return early in update, so step isn't called. Good.
+
+Also, the speed updates after eating. Good.
+
+Let me also handle the case where the snake wins (fills the board). In that case, game.won = True, and over_text might not be shown. Let's show a win text or just let score stay. The requirement says game over when hits wall or itself. Winning isn't required but nice. Let's show "YOU WIN" text. I'll add a win_text.
+
+Let me add:
+
+```python
+win_text = Text(text='YOU WIN\nPress R to restart', position=(0,0), scale=2, color=color.green, origin=('center','center'), visible=False)
+```
+
+And in reset, set self.win_text = win_text.
+
+In step, when won, set win_text.visible = True.
+
+Let's do that.
+
+Final code:
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+
+CELL = 1.0
+SIZE = 20
+HALF = SIZE // 2
+
+HEAD_COLOR = color.rgb(80, 230, 130)
+BODY_COLOR = color.rgb(50, 190, 90)
+FOOD_COLOR = color.rgb(255, 90, 90)
+WALL_COLOR = color.rgb(235, 235, 235)
+
+def cell_pos(x, z):
+    return (x * CELL, 0, z * CELL)
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.snake = [(0, 0), (0, 1), (0, 2), (0, 3)]
+        self.direction = (1, 0)
+        self.score = 0
+        self.speed = 0.06
+        self.game_over = False
+        self.won = False
+        self.build_board()
+        self.spawn_food()
+        self.build_snake()
+        self.update_text()
+
+    def build_board(self):
+        for x in range(-HALF, HALF + 1):
+            for z in range(-HALF, HALF + 1):
+                if abs(x) == HALF or abs(z) == HALF:
+                    Entity(model='cube', texture='white_cube', scale=CELL,
+                           position=cell_pos(x, z), color=WALL_COLOR, collider='box')
+
+    def spawn_food(self):
+        if self.won:
+            self.food_pos = None
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            return
+        free = [(x, z) for x in range(-HALF, HALF + 1) for z in range(-HALF, HALF + 1)
+                if (x, z) not in self.snake and abs(x) < HALF and abs(z) < HALF]
+        if not free:
+            self.won = True
+            self.food_pos = None
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            return
+        self.food_pos = random.choice(free)
+        self.build_food()
+
+    def build_food(self):
+        if self.food:
+            self.food.destroy()
+        if self.won or self.food_pos is None:
+            self.food = None
+            return
+        self.food = Entity(model='sphere', texture='white_cube', scale=CELL * 0.9,
+                           position=cell_pos(self.food_pos[0], self.food_pos[1]),
+                           color=FOOD_COLOR, collider='sphere')
+
+    def build_snake(self):
+        for e in self.snake_entities:
+            e.destroy()
+        self.snake_entities = []
+        for i, (x, z) in enumerate(self.snake):
+            e = Entity(model='cube', texture='white_cube', scale=CELL,
+                       position=cell_pos(x, z),
+                       color=HEAD_COLOR if i == 0 else BODY_COLOR,
+                       collider='box')
+            self.snake_entities.append(e)
+
+    def update_snake_positions(self):
+        for i, e in enumerate(self.snake_entities):
+            x, z = self.snake[i]
+            e.position = cell_pos(x, z)
+
+    def step(self):
+        if self.game_over or self.won:
+            return
+        head = self.snake[0]
+        nhead = (head[0] + self.direction[0], head[1] + self.direction[1])
+        if abs(nhead[0]) > HALF or abs(nhead[1]) > HALF:
+            self.game_over = True
+            self.over_text.visible = True
+            return
+        if nhead in self.snake[:-1]:
+            self.game_over = True
+            self.over_text.visible = True
+            return
+        self.snake.insert(0, nhead)
+        e = Entity(model='cube', texture='white_cube', scale=CELL,
+                   position=cell_pos(nhead[0], nhead[1]),
+                   color=HEAD_COLOR, collider='box')
+        self.snake_entities.insert(0, e)
+        self.update_snake_positions()
+        if nhead == self.food_pos:
+            self.score += 1
+            self.speed = max(0.015, self.speed - 0.0012)
+            self.update_text()
+            self.spawn_food()
+            self.build_food()
+        else:
+            self.snake.pop()
+            self.snake_entities.pop()
+            self.update_snake_positions()
+
+    def update_text(self):
+        score_text.text = f'Score: {self.score}'
+
+score_text = Text(text='Score: 0', position=(-0.6, 0.45), scale=1.5, color=color.black, origin=('left', 'top'))
+over_text = Text(text='GAME OVER\nPress R to restart', position=(0, 0), scale=2, color=color.red, origin=('center', 'center'), visible=False)
+win_text = Text(text='YOU WIN\nPress R to restart', position=(0, 0), scale=2, color=color.green, origin=('center', 'center'), visible=False)
+
+game = SnakeGame()
+game.over_text = over_text
+game.win_text = win_text
+
+def update():
+    if game.game_over or game.won:
+        if held_keys['r']:
+            game.reset()
+        return
+    dx = dz = 0
+    if keys['left'] or keys['a']: dx = -1
+    if keys['right'] or keys['d']: dx = 1
+    if keys['up'] or keys['w']: dz = 1
+    if keys['down'] or keys['s']: dz = -1
+    if dx or dz:
+        if not (dx == -game.direction[0] and dz == -game.direction[1]):
+            game.direction = (dx, dz)
+    game.step()
+    invoke(game.step, delay=game.speed)
+
+camera.position = Vec3(18, 12, 18)
+camera.look_at(Vec3(0, 1.5, 0))
+
+app.run()
+```
+
+Wait, `game.over_text = over_text` is set after game creation. But reset is called in __init__ before over_text is set. In reset, we don't reference over_text initially. We only set over_text.visible in step. So it's fine as long as over_text exists when step is called. It will, since we set it after game creation but before the game starts running. Actually, step is first called in update(), which runs after app.run(). By then over_text is set. Good.
+
+But to be safe, let's set game.over_text and game.win_text inside __init__ before reset. But they're defined after. Let's just move the Text definitions before creating game.
+
+```python
+score_text = Text(...)
+over_text = Text(...)
+win_text = Text(...)
+
+game = SnakeGame()
+game.over_text = over_text
+game.win_text = win_text
+```
+
+That's clean.
+
+One more thing: in reset, we call build_board which creates wall entities. These persist. Good.
+
+Also, the initial over_text and win_text are visible=False. Good.
+
+Let me double-check the `keys` and `held_keys` dictionaries. In Ursina, `keys` is a dict of key states. `keys['left']` is True if left arrow is held. `held_keys['r']` is True if r is held. Good.
+
+I think this is complete. Let me output.
+
+Actually, let me reconsider the camera. With camera at (18,12,18) looking at (0,1.5,0), we get a nice 3/4 top-down view. Good.
+
+Also, default Ursina scene has a ground? Actually Ursina's default scene has no ground unless you add it. The cubes will float. That's fine for a 3D view.
+
+Let me also add a subtle grid floor for reference. I'll add:
+
+```python
+floor = Entity(model='grid', scale=(SIZE, SIZE), position=(0, -0.5, 0), color=color.Color(0.9,0.9,0.9))
+```
+
+But `color.Color` might not be needed. Let's just use `color.rgb(0.9,0.9,0.9)`. Actually, `model='grid'` uses the default grid texture. Setting color should work.
+
+Hmm, but the grid is at z=-0.5, and the snake is at z=0. So the floor is slightly below. That's fine.
+
+Actually, I'll skip the floor to avoid potential issues.
+
+Let me also make sure the text is visible. Default Text is visible. Good.
+
+Final check on the update function: `invoke(game.step, delay=game.speed)` is called every frame. But if the game is over, we return early. Good.
+
+I'm satisfied. Let me write the final output.

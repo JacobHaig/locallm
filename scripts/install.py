@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as c  # noqa: E402
 
+import serve  # noqa: E402
 import start  # noqa: E402
 
 ENGINES = {k: v for k, v in c.PINS["engines"].items() if not k.startswith("_")}
@@ -167,7 +168,7 @@ def main():
         c.step("CUDA 13 runtime libraries")  # a system-wide CUDA toolkit is not used
         c.install_archive("cuda13", c.CUDA13)
     globals()[stack](pin)
-    for m in [] if a.skip_model else [a.model] if a.model else ENGINES[stack]["models"]:
+    for m in [] if a.skip_model else [a.model, *(serve.GGUF_DRAFTER.get(a.model) or ())[:1]] if a.model else ENGINES[stack]["models"]:
         c.ok(f"model ready: {c.install_model(m)}")
     print(f"\nNext: {next_step(stack, pin, a.model, a.preset)}")
 
