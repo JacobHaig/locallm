@@ -1,0 +1,193 @@
+ rows]
+
+    def save(self, item: AuditEntry) -> AuditEntry:
+        self.db.upsert(self.table, asdict(item))
+        return item
+
+    def delete(self, item_id: int) -> None:
+        self.db.execute(f"DELETE FROM {self.table} WHERE id = ?", (item_id,))
+
+    def history(self, entity: str, entity_id: int) -> list[AuditEntry]:
+        rows = self.db.fetch_all(
+            f"SELECT * FROM {self.table} WHERE entity = ? AND entity_id = ? ORDER BY id",
+            (entity, entity_id),
+        )
+        return [AuditEntry(**r) for r in rows]
+
+
+class AuditService:
+    def __init__(self, repo: AuditRepository, bus: EventBus):
+        self.repo = repo
+        self.bus = bus
+        self._next_id = 1
+        self._subscribe()
+
+    def _subscribe(self) -> None:
+        for entity in ("order", "invoice", "supplier"):
+            for action in ("created", "updated", "deleted"):
+                self.bus.subscribe(f"{entity}.{action}", self._handler(entity, action))
+
+    def _handler(self, entity: str, action: str):
+        def handler(payload: dict) -> None:
+            self._record(
+                entity,
+                payload["id"],
+                action,
+                payload.get("fields", []),
+                payload.get("at", clock()),
+            )
+        return handler
+
+    def _record(self, entity: str, entity_id: int, action: str, fields, at: float) -> None:
+        entry = AuditEntry(
+            id=self._next_id,
+            entity=entity,
+            entity_id=entity_id,
+            action=action,
+            fields=list(fields),
+            at=at,
+        )
+        self._next_id += 1
+        self.repo.save(entry)
+
+    def history(self, entity: str, entity_id: int) -> list[AuditEntry]:
+        return self.repo.history(entity, entity_id)
+```
+
+Now the test file. Let me write it carefully.
+
+```python
+import re
+
+import pytest
+
+from app.audit import AuditEntry, AuditRepository, AuditService
+from app.core import NotFound
+
+
+class FakeDb:
+    """A minimal in-memory stand-in for the repository database."""
+
+    def __init__(self):
+        self.tables = {}
+        self._next_id = 0
+
+    def _table(self, name):
+        return self.tables.setdefault(name, [])
+
+    def fetch_one(self, sql, params=()):
+        rows = self._query(sql, params)
+        return dict(rows[0]) if rows else None
+
+    def fetch_all(self, sql, params=()):
+        return self._query(sql, params)
+
+    def _query(self, sql, params=()):
+        m = re.match(r"\s*SELECT \* FROM (\w+)(.*)$", sql)
+        assert m, f"unsupported SQL: {sql}"
+        table = self._table(m.group(1))
+        rows = list(table)
+
+        cond = {}
+        if " WHERE " in sql:
+            where = sql.split(" WHERE ", 1)[1]
+            where = re.sub(r"\s*ORDER BY.*", "", where)
+            where = re.sub(r"\s*LIMIT.*", "", where)
+            where = re.sub(r"\s*OFFSET.*", "", where)
+            for part in where.split(" AND "):
+                part = part.strip()
+                cm = re.match(r"^(\w+)\s*=\s*\??$", part)
+                assert cm, f"unsupported condition: {part}"
+                cond[cm.group(1)] = part.endswith("?")
+
+        values = list(params)
+        idx = 0
+        for col, is_param in cond.items():
+            if is_param:
+                cond[col] = values[idx]
+                idx += 1
+        rows = [r for r in rows if all(r.get(c) == v for c, v in cond.items())]
+
+        om = re.search(r"\s*ORDER BY\s+(\w+)", sql)
+        if om:
+            rows.sort(key=lambda r: r[om.group(1)])
+
+        lm = re.search(r"\s*LIMIT\s+(\d+|\?)", sql)
+        omoff = re.search(r"\s*OFFSET\s+(\d+|\?)", sql)
+        if lm or omoff:
+            lim = lm.group(1) if lm else None
+            off = omoff.group(1) if omoff else None
+            if lim == "?":
+                lim = values[idx]
+                idx += 1
+            if off == "?":
+                off = values[idx]
+                idx += 1
+            off = int(off) if off is not None else 0
+            if lim is not None:
+                rows = rows[off : off + int(lim)]
+            else:
+                rows = rows[off:]
+        return [dict(r) for r in rows]
+
+    def upsert(self, table, data):
+        rows = self._table(table)
+        data = dict(data)
+        if data.get("id"):
+            existing = next((r for r in rows if r.get("id") == data.get("id")), None)
+            if existing is not None:
+                for k, v in data.items():
+                    existing[k] = v
+                return dict(existing)
+        else:
+            self._next_id += 1
+            data["id"] = self._next_id
+        rows.append(dict(data))
+        return dict(rows[-1])
+
+    def execute(self, sql, params=()):
+        m = re.match(r"\s*DELETE FROM (\w+) WHERE id = \?", sql)
+        assert m, f"unsupported SQL: {sql}"
+        name = m.group(1)
+        self.tables[name] = [r for r in self.tables[name] if r.get("id") != params[0]]
+
+
+class FakeBus:
+    """A minimal in-memory stand-in for the EventBus."""
+
+    def __init__(self):
+        self.subscribers = {}
+        self.published = []
+
+    def subscribe(self, event, handler):
+        self.subscribers.setdefault(event, []).append(handler)
+
+    def publish(self, event, payload):
+        self.published.append((event, dict(payload)))
+        for handler in self.subscribers.get(event, []):
+            handler(payload)
+
+
+def make_env():
+    db = FakeDb()
+    bus = FakeBus()
+    repo = AuditRepository(db)
+    service = AuditService(repo, bus)
+    return db, bus, repo, service
+
+
+def test_repository_save_and_get():
+    db, bus, repo, service = make_env()
+    entry = AuditEntry(id=1, entity="order", entity_id=1, action="created", at=1.0)
+    repo.save(entry)
+    got = repo.get(1)
+    assert got.entity == "order"
+    assert got.entity_id == 1
+    assert got.action == "created"
+    assert got.at == 1.0
+
+
+def test_repository_save_with_default_id():
+    db, bus, repo, service = make_env()
+    entry = AuditEntry(entity="order", entity_id=1, action="created", at=1.0)
+    repo

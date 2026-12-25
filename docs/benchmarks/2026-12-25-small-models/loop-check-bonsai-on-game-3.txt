@@ -1,0 +1,142 @@
+ 0.8, 0.8),
+        color=FOOD_COLOR,
+        render_order=1,
+    )
+
+def game_over(title='Game Over!'):
+    global game_over
+    game_over = True
+    game_over_text.text = f'{title}  -  Score: {score}  -  Press R to restart'
+    game_over_text.visible = True
+
+def step():
+    global direction, score, tick_interval
+    if dir_queue:
+        direction = dir_queue.pop(0)
+    hx, hy = snake[0]
+    nx, ny = hx + direction[0], hy + direction[1]
+    if not (0 <= nx < GRID and 0 <= ny < GRID):
+        game_over()
+        return
+    will_eat = food is not None and (nx, ny) == food
+    body = snake if will_eat else snake[:-1]
+    if (nx, ny) in body:
+        game_over()
+        return
+    snake.insert(0, (nx, ny))
+    snake_cubes.insert(0, make_snake_cube((nx, ny), is_head=True))
+    if not will_eat:
+        snake.pop()
+        snake_cubes.pop().destroy()
+    else:
+        if len(snake_cubes) > 1:
+            snake_cubes[1].color = BODY_COLOR
+    if will_eat:
+        score += POINTS_PER_FOOD
+        score_text.text = f'Score: {score}'
+        tick_interval = max(MIN_TICK, tick_interval - SPEED_STEP)
+        spawn_food()
+        if food is None:
+            game_over('You Win!')
+
+def start_game():
+    global snake, snake_cubes, direction, dir_queue, food, food_cube, score, tick_interval, tick_timer, game_over
+    for cube in snake_cubes:
+        cube.destroy()
+    if food_cube is not None:
+        food_cube.destroy()
+    snake = [(10, 10), (9, 10), (8, 10)]
+    direction = (1, 0)
+    dir_queue = []
+    score = 0
+    tick_interval = BASE_TICK
+    tick_timer = 0.0
+    game_over = False
+    score_text.text = 'Score: 0'
+    game_over_text.visible = False
+    snake_cubes = [make_snake_cube(cell, is_head=(i == 0)) for i, cell in enumerate(snake)]
+    spawn_food()
+
+def queue_direction(d):
+    last = dir_queue[-1] if dir_queue else direction
+    if d == last or d == (-last[0], -last[1]):
+        return
+    if len(dir_queue) < 3:
+        dir_queue.append(d)
+
+def on_key_press(key):
+    if key == KEY.R:
+        start_game()
+        return
+    if game_over:
+        return
+    if key in (KEY.UP, KEY.W):
+        queue_direction((0, -1))
+    elif key in (KEY.DOWN, KEY.S):
+        queue_direction((0, 1))
+    elif key in (KEY.LEFT, KEY.A):
+        queue_direction((-1, 0))
+    elif key in (KEY.RIGHT, KEY.D):
+        queue_direction((1, 0))
+
+def update():
+    global tick_timer
+    if food_cube is not None:
+        food_cube.position.y = 0.4 + 0.15 * math.sin(time * 5)
+    if game_over:
+        return
+    tick_timer += dt
+    if tick_timer > tick_interval:
+        tick_timer = tick_interval
+    if tick_timer >= tick_interval:
+        tick_timer = 0.0
+        step()
+
+# ---------------- Scene setup ----------------
+scene.background = '#141826'
+sun = DirectionalLight(position=(8, 12, 5), shadow=True)
+ambient = AmbientLight(color='#5566aa', intensity=0.5)
+
+camera.position = (0, 18, 16)
+camera.look_at((0, 0, 0))
+
+build_board()
+
+score_text = Text(text='Score: 0', position=(0, 1.8, -12), color='#ffffff', fontsize=2)
+game_over_text = Text(text='', position=(0, 1.0, 0), color='#ff6666', fontsize=3, visible=False)
+
+on_key_press(on_key_press)
+start_game()
+```
+
+Wait, one bug: in `start_game`, after destroying food_cube, I don't reset `food_cube = None` or `food = None` — but `spawn_food()` at the end handles it (it destroys if not None, and sets a new one). And the `food` global is set in spawn_food. But if the board is full, food remains None — fine.
+
+But note: `start_game` sets `food` in the global declaration but doesn't reset it — spawn_food sets it. OK.
+
+Another check: in `spawn_food`, when a food cube exists, `food_cube.destroy()` — but when the snake eats, the food cube is destroyed and a new one is spawned. Good.
+
+Now, the `update` function: when game_over is True, we return before the tick. But the food bob continues (fine, the food is gone anyway).
+
+Hmm — one issue: the food bob animation uses `time` — in Ursina's update, `time` is available. Yes.
+
+Another subtle issue: the `Text` at (0, 1.8, -12) — but wait, I set the score text to world space; but what if the user resizes the window? It stays in world space. Fine.
+
+Now, let me double-check the `Text` parameter `fontsize` — hmm, actually I want to double-check the parameter name once more. Let me recall the Ursina Text docs… I recall the parameters: `text`, `position`, `scale`, `color`, `font`, `fontsize`, `outline`, `outline_size`, `bold`, `italic`, `align`, `wrap`, `screen_space`, `background`, `background_color`, `background_scale`, `opacity`, `render_order`, `render_mode`…
+
+Yes, I'm confident `fontsize` is correct.
+
+Also `Text`'s default `position=(0,0,10)` — I'm overriding it.
+
+Now, another potential pitfall: `camera.look_at((0, 0, 0))` — after setting camera.position. The order in my code: set position, then look_at. Good.
+
+Now, `sun = DirectionalLight(position=(8, 12, 5), shadow=True)` — hmm, in the latest Ursina, is the DirectionalLight parameter `shadow=True`? Yes.
+
+Also `AmbientLight(color='#5566aa', intensity=0.5)` — the color parameter is valid.
+
+Wait, actually, does `AmbientLight` accept `intensity`? Yes, lights have intensity.
+
+Now — one concern: in the latest Ursina (0.16.3x), the default of `DirectionalLight` is… fine.
+
+Let me also double-check the wall geometry: the board cells span x from -9.5 to 9.5 (each cell is 1 wide, centered at col-9.5). The wall at x=-10, scale 1, spans -10.5 to -9.5 — flush with the board edge. The z walls at z=±10 span ±9.5..±10.5. The wall corners: the side walls have z scale 21 → z -10.5..10.5, and the front/back walls have x scale 21 → x -10.5..10.5. They overlap at the corners — z-fighting? The overlapping wall cubes: the side wall (x -10.5..-9.5) and the front wall (z -10.5..-9.5) intersect in the corner region x -10.5..-9.5, z -10.5..-9.5. Both are opaque, same color; the intersecting volume is inside both; visible surfaces: no coplanar faces (perpendicular), so no z-fighting. Fine.
+
+The score text at z=-12 is behind the

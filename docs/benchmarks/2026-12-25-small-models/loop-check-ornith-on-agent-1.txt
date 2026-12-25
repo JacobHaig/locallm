@@ -1,0 +1,148 @@
+rity=1),
+    "supplier": lambda id_: Supplier(id=id_, currency="USD"),
+}
+```
+
+Tests:
+
+```python
+def test_audit_entry_defaults():
+    entry = AuditEntry(id=1)
+    assert entry.id == 1
+    assert entry.entity == ""
+    assert entry.entity_id == 0
+    assert entry.action == ""
+    assert entry.fields == []
+    assert entry.at == 0.0
+
+
+def test_audit_repository_roundtrip():
+    db = make_db()
+    repo = AuditRepository(db=db)
+    entry = AuditEntry(
+        id=1,
+        entity="order",
+        entity_id=7,
+        action="created",
+        fields=["a", "b"],
+        at=clock(),
+    )
+    repo.save(entry)
+    got = repo.get(1)
+    assert got.id == entry.id
+    assert got.entity == entry.entity
+    assert got.entity_id == entry.entity_id
+    assert got.action == entry.action
+    assert got.fields == entry.fields
+    assert got.at == entry.at
+    assert len(repo.list()) == 1
+    assert len(repo.list(limit=10, offset=0)) == 1
+
+    repo.delete(1)
+    with pytest.raises(NotFound):
+        repo.get(1)
+
+
+def test_audit_repository_assigns_id():
+    db = make_db()
+    repo = AuditRepository(db=db)
+    saved = repo.save(AuditEntry(entity="order", entity_id=1, action="created", at=clock()))
+    assert saved.id > 0
+    assert repo.get(saved.id).id == saved.id
+
+
+def test_service_subscribes_to_expected_topics():
+    bus = make_bus()
+    AuditService(AuditRepository(make_db()), bus)
+    assert set(bus._handlers) == set(AuditService.TOPICS)
+
+
+def test_lifecycle_records_created_updated_deleted():
+    for kind in ["order", "invoice", "supplier"]:
+        svc, audit = build(kind)
+        item = svc.create(_CREATORS[kind](0))
+        entity_id = item.id
+
+        assert audit.history(kind, entity_id) == []
+        assert audit.history("order", entity_id) == []
+
+        created = audit.history(kind, entity_id)
+        assert len(created) == 1
+        assert created[0].entity == kind
+        assert created[0].entity_id == entity_id
+        assert created[0].action == "created"
+        assert created[0].fields == []
+        assert created[0].at > 0
+
+        svc.update(entity_id, priority=9)
+        svc.remove(entity_id)
+
+        hist = audit.history(kind, entity_id)
+        assert len(hist) == 3
+        by_action = {e.action: e for e in hist}
+        assert set(by_action) == {"created", "updated", "deleted"}
+        assert by_action["updated"].entity_id == entity_id
+        assert by_action["updated"].fields == ["priority"]
+        assert by_action["updated"].at > 0
+        assert by_action["deleted"].fields == []
+        assert by_action["deleted"].at > 0
+
+
+def test_history_filters_by_entity_and_id():
+    db = make_db()
+    bus = make_bus()
+    svc = OrderService(OrderRepository(db), bus)
+    audit = AuditService(AuditRepository(db), bus)
+
+    a = svc.create(Order(id=0, name="A")).id
+    b = svc.create(Order(id=0, name="B")).id
+
+    assert audit.history("order", a) and audit.history("order", a)[0].entity_id == a
+    assert audit.history("order", b) and audit.history("order", b)[0].entity_id == b
+    assert audit.history("order", a + b) == []
+    assert audit.history("invoice", a) == []
+
+
+def test_unsubscribed_domains_have_no_audit():
+    db = make_db()
+    bus = make_bus()
+    svc = CustomerService(CustomerRepository(db), bus)
+    customer = svc.create(Customer(id=0, name="Acme"))
+    audit = AuditService(AuditRepository(db), bus)
+
+    assert audit.history("customer", customer.id) == []
+    assert audit.history("order", customer.id) == []
+
+
+def test_history_empty_before_any_events():
+    db = make_db()
+    bus = make_bus()
+    audit = AuditService(AuditRepository(db), bus)
+    assert audit.history("order", 1) == []
+```
+
+This is comprehensive. Let me double check each test.
+
+test_audit_entry_defaults: AuditEntry(id=1) → defaults for rest. entity="", entity_id=0, action="", fields=[], at=0.0. Good.
+
+test_audit_repository_roundtrip: save entry, get, assert fields match, list count. delete, get raises NotFound. Good.
+
+test_audit_repository_assigns_id: save with no id → assigned positive id. get returns same. Good.
+
+test_service_subscribes_to_expected_topics: after constructing audit service, bus._handlers has exactly the 9 TOPICS. Good.
+
+test_lifecycle_records_created_updated_deleted: parametrize-like loop over kinds. For each: build, create, assert no history before, assert created entry, update priority, remove, assert 3 entries with correct actions/fields. Good.
+
+Wait, `created = audit.history(kind, entity_id)` before create returns []. Then after create, it returns 1. Let me re-check: I assert `audit.history(kind, entity_id) == []` right after build() (before create). Good. Then create. Then `created = audit.history(...)`. len 1. Good.
+
+test_history_filters_by_entity_and_id: create two orders, filter by id, cross-entity empty. `a + b` for a non-existent id → []. Good. But a+b could be a valid id if only 2 items... no, a and b are ids 1 and 2, a+b=3, no item with id 3. So history empty. Good. But to be safe, let me use a clearly-nonexistent id like `a + 1000`. Actually a+b=3 won't exist since only ids 1,2 created. But let me be safe: `audit.history("order", 999999) == []`. Let me change `a + b` to a large number. Actually a+b=3 is fine (no item id 3). But let me use 999999 for clarity.
+
+Hmm, wait: create two orders → ids 1 and 2. So history("order", 3) would be empty. But let me use a large sentinel to avoid confusion. `assert audit.history("order", 999999) == []`. Good.
+
+test_unsubscribed_domains_have_no_audit: create customer, audit not subscribed to customer. history returns []. Good.
+
+test_history_empty_before_any_events: fresh audit service, history empty. Good.
+
+Now, let me reconsider the `test_history_filters_by_entity_and_id` — `svc.create(Order(id=0, name="A"))`. OrderService validates: name "A" str ✓, amount_cents 0 int ✓, notes "" str ✓, priority 3 int ✓. Good. Returns Order with id=1. Then second create id=2. Good.
+
+Now, let me reconsider whether `svc.create` might fail because the OrderService requires

@@ -1,0 +1,101 @@
+ult action to the entity if event is None. Actually, let me keep event_name as the primary and entity as captured. If event_name is None, I'll still record with action maybe derived. Eh, let me just keep it clean.
+
+Actually, let me reconsider. To be safe and correct for BOTH conventions, I can make the audit service subscribe with a closure that passes the entity, and have _record accept entity and optionally event. And the handler can be called as handler(event, payload) or handler(payload). I'll default action to entity when event not provided. Let me write:
+
+```python
+def _make_handler(self, event):
+    entity = event.split(".")[0]
+    def handler(*args):
+        if len(args) >= 2:
+            event_name, payload = args
+        elif len(args) == 1:
+            event_name, payload = None, args[0]
+        else:
+            event_name, payload = None, {}
+        self._record(entity, event_name, payload)
+    return handler
+```
+
+And:
+```python
+def _record(self, entity, event_name, payload):
+    entry = AuditEntry(
+        id=0,
+        entity=entity,
+        entity_id=payload.get("id"),
+        action=event_name if event_name is not None else entity,
+        fields=payload.get("fields", []),
+        at=payload.get("at", 0.0),
+    )
+    self.repo.save(entry)
+```
+
+This is robust. Good. entity is from closure. action defaults to entity if event_name missing. fields/at from payload with defaults.
+
+Alright, this is clean enough and robust. Let me finalize.
+
+Actually, let me reconsider `at=payload.get("at", 0.0)`. If payload has "at" as a float, good. If clock returns 0.0, at=0.0. Fine.
+
+Now let me write everything out.
+
+Wait, I realize there might be an issue with importing the service modules in the test if `app/__init__.py` does heavy imports. Let me check if there's an app/__init__.py. Not shown. Let me assume app is a package with __init__.py that might or might not import submodules. If importing app.orders triggers app/__init__.py which imports all services including possibly creating things... Let me be safe and import the service modules lazily inside the test or fixture, and catch ImportError.
+
+Actually, the tests need the service classes. Let me import them at top. If there's a problem, the whole test file fails to import. To be safe, let me import them at the top and trust it works. Given the existing code structure (each service in its own module importing only app.core), importing them should be safe and side-effect-light.
+
+Let me also double check: `from app.audit import AuditService, AuditEntry, AuditRepository`. app.audit imports `from app.core import Repository, ValidationError, NotFound, EventBus, clock`. So importing app.audit imports app.core. Fine.
+
+Now, the test needs OrderService, InvoiceService, SupplierService. Let me import them.
+
+Let me also reconsider: do I need `ValidationError` in the test? Not really, unless I test invalid creation. I could add a test that creating an invalid order doesn't record audit (because validation fails before publish). That's a nice test! Let me add it.
+
+Test 8: invalid order (wrong type) doesn't record audit.
+```python
+def test_invalid_order_not_recorded(ctx):
+    order_service = ctx["order_service"]
+    audit = ctx["audit"]
+    order = Order(id=1, name=123)  # name should be str
+    with pytest.raises(ValidationError):
+        order_service.create(order)
+    assert audit.history("order", 1) == []
+```
+
+Wait, but name=123 fails `isinstance(item.name, str)`. create calls validate first, which raises ValidationError. So no publish, no audit. history empty. Good. This tests that audit only records on successful events.
+
+But wait, id=1 with name=123: validation raises before save. So DB not touched, no event. Good. But hold on—what if id=1 was already used? In this test, fresh db, so id=1 unused. Fine.
+
+Also, I need ValidationError imported from app.core in the test. Let me import it.
+
+Now, also a test for unknown field update:
+Test 9: update with unknown field raises and doesn't record.
+```python
+def test_update_unknown_field_not_recorded(ctx):
+    order_service = ctx["order_service"]
+    audit = ctx["audit"]
+    order_service.create(Order(id=1, name="Widget"))
+    with pytest.raises(ValidationError):
+        order_service.update(1, nonexistent="x")
+    entries = audit.history("order", 1)
+    # only the create entry, no update entry
+    assert len(entries) == 1
+    assert entries[0].action == "order.created"
+```
+
+Wait, update checks `if not hasattr(item, key): raise ValidationError`. "nonexistent" is not a field -> raises. But this check happens BEFORE publish? Let me check the update flow:
+```python
+def update(self, item_id, **changes):
+    item = self.repo.get(item_id)
+    for key, value in changes.items():
+        if not hasattr(item, key):
+            raise ValidationError(f"unknown field {key}")
+        setattr(item, key, value)
+    self.validate(item)
+    self.bus.publish("order.updated", ...)
+    return self.repo.save(item)
+```
+So for unknown field, it raises before publish. So no audit record. Good. entries only has the create. 
+
+But wait, there's also validate after setattr. If I update a valid field with wrong type, validate raises, before publish. Let me not test that to keep it focused, or I could. The unknown field test is clean. Let me keep it.
+
+Now, let me reconsider: does `hasattr(item, "nonexistent")` correctly return False? item is an Order dataclass. hasattr checks if "nonexistent" is a field. Dataclasses with __slots__? By default dataclasses without slots create a class with attributes. hasattr(item, "nonexistent") returns False for a non-field. Good. Actually, dataclass instances: `hasattr(Order(id=1), "nonexistent")` — this checks if the attribute exists. Dataclasses define __init__ but not the attribute until set. hasattr returns False for non-existent attributes. Good.
+
+Hmm wait, actually there's a subtlety. `hasattr` calls getattr and catches AttributeError. For a dataclass instance, accessing an undefined attribute

@@ -1,0 +1,74 @@
+efault. Fine.
+
+Let me also reconsider: the `list` reconstruction `AuditEntry(**r)`. For audit entries with auto-assigned ids, r["id"] is the assigned id (e.g., 1). `AuditEntry(**r)` → id=1. Good. And `entity_id` etc. preserved. Good.
+
+Now, let me write the final output.
+
+Actually, let me reconsider the test for `test_repository_save_get_list_delete`. After saving and getting, I check fields == ["a"]. Good. Then delete and check get raises NotFound. Good.
+
+Wait, I realize there might be an issue with how I check `hist[0].fields == []`. For the created event, I publish `{"id": 1, "at": 1.0}` (no fields). So `payload.get("fields") or []` → `None or []` → `[]`. So hist[0].fields == []. Good.
+
+For updated, `{"id": 1, "fields": ["name"], "at": 2.0}`. `payload.get("fields")` → `["name"]`. So hist[1].fields == ["name"]. Good.
+
+For deleted, `{"id": 1, "at": 3.0}`. → []. So hist[2].fields == []. Good.
+
+Alright. Let me also reconsider `test_real_services_trigger_audit`. When `order_service.create(Order(id=10, name="Widget"))` runs, it publishes "order.created" with `{"id": saved.id, "at": clock()}`. `saved.id` is 10 (Order was created with id=10, and repo.save returns item which has id=10). So entity_id=10. Good.
+
+Wait, but hold on. Let me re-examine. `order_service.create(order)`:
+```python
+self.validate(item)
+saved = self.repo.save(item)
+self.bus.publish("order.created", {"id": saved.id, "at": clock()})
+return saved
+```
+`saved` is the same object as `item` (repo.save returns item). `saved.id` is 10. Good. Publishes "order.created" with id=10. Audit records entity_id=10. history("order", 10) → ["order.created"]. And `order.id` is also 10 (same object). Good.
+
+Alright. Everything checks out.
+
+Let me reconsider one more time the FakeBus and how `_on_event` is called. `subscribe("order.created", self._on_event)`. So `self.handlers["order.created"] = [self._on_event]`. When `publish("order.created", payload)`, it calls `self._on_event("order.created", payload)`. Inside `_on_event(topic, payload)`: `topic.split(".", 1)` → `["order", "created"]` → `("order", "created")`. `self.record("order", payload["id"], "created", ...)`. Good.
+
+Now, since `self._on_event` is bound, when the bus calls `handler("order.created", payload)`, it calls `self._on_event("order.created", payload)`. Python binds `self` already. So `_on_event` receives (topic, payload). Good.
+
+Alright, finalizing.
+
+One more: I should double-check that I'm not missing the `at` in the recorded audit entry for created/deleted. In `_on_event`, I call `self.record(entity, entity_id, action, fields)`. In `record`, `at=clock()`. So the audit entry gets the current clock. Good. Not asserting on it, but it's there.
+
+Now, let me also reconsider whether the task wants me to NOT include the integration test. The task says "records an AuditEntry for every created/updated/deleted event". The integration test with real services is the strongest proof. I'll include it. But I'll make sure it's correct.
+
+Actually, let me reconsider a subtle issue: in the integration test, `ctx["supplier"].remove(30)`. The supplier was created with id=30. `remove` does get(30), delete(30), publish "supplier.deleted" {id: 30}. Audit records entity_id=30, action="deleted". Good.
+
+But wait, there's a subtlety: after `remove`, the supplier is deleted from the suppliers table. But that doesn't affect the audit. And I check `history("supplier", 30)` → ["supplier.created", "supplier.deleted"]. Good.
+
+Alright, let me also make sure the imports in the test are correct. `from app.suppliers import Supplier, SupplierRepository, SupplierService`. Yes, those exist. `from app.invoices import Invoice, InvoiceRepository, InvoiceService`. Yes. `from app.orders import Order, OrderRepository, OrderService`. Yes.
+
+Let me write the final code blocks.
+
+Actually, let me reconsider whether to remove the `build_shared` helper or inline it. I'll keep it as a helper for the integration test.
+
+Let me also reconsider: should the tests be strict about `at` being a float? No. Skip.
+
+Let me finalize.
+
+Let me reconsider the `FakeDB._table` regex `FROM (\w+)`. For `SELECT * FROM audit WHERE id = ?`, it matches `audit`. For `DELETE FROM audit WHERE id = ?`, matches `audit`. Good. For `SELECT * FROM audit ORDER BY id LIMIT ? OFFSET ?`, matches `audit`. Good.
+
+Alright, I'm confident. Let me write it out.
+
+Actually, wait. Let me reconsider the case in fetch_all where ids might not start from 0. If the audit table has ids {1, 2, 3}, sorted gives [1,2,3], sliced [0:100] = all. Good. If ids are {5, 10}, sorted [5,10]. Good.
+
+And `sorted(rows)` where rows is `{1: ..., 2: ...}` → [1, 2]. Good.
+
+Let me finalize.
+
+Let me reconsider whether there are any issues with the `record` method returning the entry. In `_on_event`, I call `self.record(...)` but don't use the return. That's fine—I just need the side effect of saving. The return is useful for direct testing (test_record_is_available_directly). Good.
+
+Now let me write out the final answer with two code blocks.
+
+Let me reconsider: should I keep the `TOPICS` class attribute? It makes the code cleaner and easy to maintain. Yes, keep it.
+
+Also, let me reconsider: the task says "an AuditService that subscribes to the EventBus events of OrderService, InvoiceService and SupplierService". So the AuditService needs references to those services? No—it subscribes to the events (topics) those services publish. It uses the shared bus. So it doesn't need references to the services themselves, just the bus. Good.
+
+But wait, should the AuditService take the bus, or should it be constructed with the services? Let me re-read: "an AuditService that subscribes to the EventBus events". So it subscribes to the bus. It needs the bus. I'll construct it with `(repo, bus)`. Good.
+
+Alright, final answer.
+
+Let me reconsider if I should make `AuditService.__init__` accept just the repo and subscribe to a shared bus passed separately. No, passing the bus to __init__ is the natural approach, consistent

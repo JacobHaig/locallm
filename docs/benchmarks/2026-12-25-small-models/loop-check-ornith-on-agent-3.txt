@@ -1,0 +1,151 @@
+t annotate as a generic or use the fake without strict typing. Actually, to avoid import errors, I won't import EventBus in tests. I'll just use FakeBus.
+
+Hmm, but should I? The real EventBus is imported in app/core. If I import EventBus in the test and it exists, fine. But if FakeBus is not a subclass, type annotations might be fine at runtime (annotations aren't checked unless the annotation is subscripted/evaluated... actually `bus: EventBus` as a type annotation is evaluated at function definition time, so `EventBus` must be importable). But in the fake, I define my own subscribe/publish. If I annotate FakeBus methods with EventBus params, I'd import EventBus. To keep it simple, I'll not annotate strictly. I'll just use the fake.
+
+Actually, let me import EventBus and use it in a type hint for cleanliness, but ensure it's importable. Since core imports EventBus, it exists. Let me annotate `subscribe(self, event: str, handler)` without strict typing. Let me not over-annotate.
+
+Let me finalize.
+
+Let me write app/audit.py:
+
+```python
+from dataclasses import dataclass, field, asdict
+
+from app.core import Repository, NotFound, EventBus
+
+
+@dataclass
+class AuditEntry:
+    id: int
+    entity: str = "audit"
+    entity_id: int = 0
+    action: str = ""
+    fields: list[str] = field(default_factory=list)
+    at: float = 0.0
+
+
+class AuditRepository(Repository):
+    table = "audits"
+
+    def get(self, item_id: int) -> AuditEntry:
+        row = self.db.fetch_one(f"SELECT * FROM {self.table} WHERE id = ?", (item_id,))
+        if row is None:
+            raise NotFound(f"audit {item_id}")
+        return AuditEntry(**row)
+
+    def list(self, limit: int = 100, offset: int = 0) -> list[AuditEntry]:
+        rows = self.db.fetch_all(
+            f"SELECT * FROM {self.table} ORDER BY id LIMIT ? OFFSET ?", (limit, offset)
+        )
+        return [AuditEntry(**r) for r in rows]
+
+    def save(self, item: AuditEntry) -> AuditEntry:
+        self.db.upsert(self.table, asdict(item))
+        return item
+
+    def delete(self, item_id: int) -> None:
+        self.db.execute(f"DELETE FROM {self.table} WHERE id = ?", (item_id,))
+
+    def history(self, entity: str, entity_id: int) -> list[AuditEntry]:
+        rows = self.db.fetch_all(
+            f"SELECT * FROM {self.table} WHERE entity = ? AND entity_id = ?", (entity, entity_id)
+        )
+        return [AuditEntry(**r) for r in rows]
+
+
+class AuditService:
+    ENTITIES = ("order", "invoice", "supplier")
+    ACTIONS = ("created", "updated", "deleted")
+
+    def __init__(self, repo: AuditRepository, bus: EventBus):
+        self.repo = repo
+        self.bus = bus
+        for entity in self.ENTITIES:
+            for action in self.ACTIONS:
+                event = f"{entity}.{action}"
+                self.bus.subscribe(event, self._make_handler(entity, action))
+
+    def _make_handler(self, entity, action):
+        def handler(payload):
+            self.repo.save(
+                AuditEntry(
+                    entity=entity,
+                    entity_id=payload["id"],
+                    action=action,
+                    fields=sorted(payload.get("fields", [])),
+                    at=payload.get("at", 0.0),
+                )
+            )
+        return handler
+
+    def history(self, entity: str, entity_id: int) -> list[AuditEntry]:
+        return self.repo.history(entity, entity_id)
+```
+
+Wait, I import EventBus but use it only as type hint. That's fine (used in annotations). Actually, is it "used"? Importing for annotation counts as usage. But to be safe, let me keep it since the __init__ annotates `bus: EventBus`. Yes, used.
+
+Now, there's a subtle concern: `self._make_handler(entity, action)` returns a closure that captures `entity`, `action`, `self`. When subscribed and later called, it works. But `_make_handler` references `self` — it's an instance method. When called as `self._make_handler(...)`, self is bound. Good.
+
+Now the test file:
+
+```python
+import re
+import pytest
+
+from app.core import NotFound
+from app.audit import AuditEntry, AuditRepository, AuditService
+
+from app.orders import Order, OrderService
+from app.invoices import Invoice, InvoiceService
+from app.suppliers import Supplier, SupplierService
+
+
+class FakeDb:
+    def __init__(self):
+        self.store: dict[str, list[dict]] = {}
+        self._seq: dict[str, int] = {}
+        self.queries: list[tuple[str, tuple]] = []
+
+    @staticmethod
+    def _table(sql):
+        m = re.search(r"\bFROM (\w+)\b", sql)
+        return m.group(1) if m else None
+
+    @staticmethod
+    def _conditions(sql, params):
+        m = re.search(r"WHERE\s+(.*?)(?:\bLIMIT\b|\bORDER\b|;|$)", sql, re.IGNORECASE)
+        if not m:
+            return {}
+        keys = re.findall(r"(\w+)\s*=\s*\?", m.group(1), re.IGNORECASE)
+        return {k.lower(): v for k, v in zip(keys, params or ())}
+
+    def record(self, sql, params=None):
+        self.queries.append((sql, tuple(params) if params else ()))
+
+    def upsert(self, table, data):
+        data = dict(data)
+        seq = self._seq.setdefault(table, 1)
+        data.setdefault("id", seq)
+        seq += 1
+        self.store.setdefault(table, []).append(data)
+
+    def fetch_one(self, sql, params=None):
+        self.record(sql, params)
+        table = self._table(sql)
+        conds = self._conditions(sql, params)
+        for row in self.store.get(table, []):
+            if all(row.get(k) == v for k, v in conds.items()):
+                return tuple(row.values())
+        return None
+
+    def fetch_all(self, sql, params=None):
+        self.record(sql, params)
+        table = self._table(sql)
+        conds = self._conditions(sql, params)
+        rows = self.store.get(table, [])
+        order_m = re.search(r"\bORDER BY (\w+)\b", sql, re.IGNORECASE)
+        order_key = order_m.group(1).lower() if order_m else None
+        if order_key:
+            rows = sorted(rows, key=lambda r: (r.get(order_key) is None, r.get(order_key) or 0))
+        limit_m = re.search(r"\bLIMIT (\d+)", sql)
+        offset_m =

@@ -1,0 +1,143 @@
+he plane at y=0: to avoid Z-fighting, the plane is at y=0 and the lines are at y=0.01 — OK.
+
+Should I also add a border/wall around the board? Not required; I'll skip for simplicity, or add a thin edge frame. Skip.
+
+Food: red cube at food cell, size 0.8, y=0.45.
+
+Snake segments: green boxes, size 0.85, y=0.45. Head maybe a different color.
+
+Movement logic:
+
+```python
+def move():
+    head = snake[0]
+    dx, dz = direction
+    new_head = (head[0]+dx, head[1]+dz)
+    # Check wall
+    if not (0 <= new_head[0] < 20 and 0 <= new_head[1] < 20):
+        game_over()
+        return
+    # Check self collision: body (excluding tail if not eating, but simpler: check the entire snake; tail is about to move, so exclude tail when not eating)
+    eats = new_head == food_cell
+    body = snake[1:] if not eats else snake
+    if new_head in body:
+        game_over()
+        return
+    snake.insert(0, new_head)
+    if eats:
+        score += 1
+        spawn_food()
+    else:
+        snake.pop()
+    update_visuals()
+```
+
+Wait — the self-collision check: when not eating, the tail moves, so the cell the tail currently occupies is free. Standard check: the new head must not be in the snake body excluding the tail (when not eating). When eating, the tail stays, so the new head must not be in the entire body including the tail. My code above handles this.
+
+Direction input:
+
+```python
+def on_key_press(key):
+    if key in ("up", "w"):
+        set_direction(0, -1)
+    elif key in ("down", "s"):
+        set_direction(0, 1)
+    elif key in ("left", "a"):
+        set_direction(-1, 0)
+    elif key in ("right", "d"):
+        set_direction(1, 0)
+    elif key == "r":
+        if not playing:
+            restart()
+```
+
+set_direction:
+
+```python
+def set_direction(dx, dz):
+    global direction
+    if not playing:
+        return
+    if (dx, dz) == (-direction[0], -direction[1]):
+        return  # no reversal
+    direction = (dx, dz)
+```
+
+Hmm, one nuance: if the player presses two keys quickly within one step interval, they might be able to reverse. E.g., moving right, press up, then left — the direction is up, then left is allowed (perpendicular). No problem. Reversal only matters if the opposite of the current direction is pressed. Since direction is updated instantly on key press, the reversal guard against the current direction works. Edge case: at 0.3s/step, press up then left — that's a turn, no problem.
+
+Timing:
+
+```python
+def update():
+    global move_timer
+    if playing:
+        move_timer += delta
+        interval = max(0.08, 0.30 - score * 0.01)  # speed up with score
+        if move_timer >= interval:
+            move_timer = 0
+            move()
+```
+
+Restart with R: rebuild the snake, food, score, etc.
+
+Game over: show "GAME OVER" text, pause movement, and keep the score displayed.
+
+Score display: Text billboard at the top, e.g., position (0, 12, 0) — but billboard text is placed in world space and scaled by distance. Might be better to use screen_text. Let me check Ursina's API: in Ursina 2.x, `screen_text` is:
+
+```python
+score_text = screen_text("Score: 0", ...)
+```
+
+Hmm, in modern Ursina (2.x), `screen_text` exists as a screen text entity. Yes, Ursina has `screen_text` for UI text. Usage:
+
+```python
+screen_text(text="Hello", font_size=32, color=litre("#ff0"), position=(0, 0.5), align=2)
+```
+
+I think the position in screen_text is in screen coordinates (percent?) — the position is a (x, y) relative to the screen center in a unit space, like (0, 0.5). Align: 0=left, 1=top, 2=right, 3=bottom. Actually the align options are: 0: left, 1: top, 2: right, 3: bottom.
+
+Alternatively, to be safe across versions, use a `Text` entity with `billboard=True`:
+
+```python
+score_text = Text(text="Score: 0", billboard=True, position=(0, 8, 0))
+```
+
+This is more robust and version-independent. I'll use a billboard Text entity. Font size and scale: set `font_size=36`, `scale=0.5` or so. Actually Text has a `font_size` parameter. With billboard=True it stays upright.
+
+Actually, the simplest and most robust approach: use a billboard Text entity. Let me think about placement:
+
+Camera at (0, 20, 20), look_at (0, 0, 0). The board spans x,z in [-10,10]. A billboard text at (0, 10, -12) would appear in the upper area of the board. Hmm, but with a billboard at a fixed position it will always face the camera — that's fine.
+
+Actually, the most robust approach: use screen_text. Let me go with screen_text because it's cleaner for UI, and Ursina 2.x is what `pip install ursina` gives now (latest is 2.1.x as of 2025). Actually, let me recall the current Ursina version: 2.1.3 (late 2024?). screen_text has been available since 2.0.0, released August 2023. So `pip install ursina` will definitely get 2.x. I'll use screen_text.
+
+Wait, but I should double-check the screen_text API details:
+
+From the Ursina docs (2.0):
+```python
+screen_text = screen_text(
+    text="Hello, world!",
+    font_size=30,
+    color=litre("#fff"),
+    align=1,
+    position=(0, 0.5),
+    scale=1,
+    ...
+)
+```
+
+Position: I recall that screen_text's position is in screen coordinates: (x, y) with (0,0) at screen center and (1,1) at top right? Let me think... in the Ursina source (2.0), `screen_text` creates a Text with billboard=True and updates its position each frame based on the camera:
+
+```python
+def screen_text(text=..., font_size=30, color=white, align=0, position=(0, 0), scale=1, billboard=True, font=None, ...):
+    ...
+    screen_text = Text(...)
+    def update_screen_text():
+        ...
+    screen_text.on_update = ...
+```
+
+I think the implementation computes the screen position: `pos = (position[0] * screen_width / 2, position[1] * screen_height / 2, ...)` hmm, not exactly. Actually I recall the docs said: "position – position on screen. (0, 0) is center of screen. (1, 1) is top right corner." Something like that.
+
+To be safe, I'll use position=(0, 0.5) for the top-center score — even if the coordinate interpretation differs slightly, it'll be visible on screen.
+
+Hmm, risk: if

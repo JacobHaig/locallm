@@ -1,0 +1,192 @@
+fy: `random.choice(free)` — free is a list of tuples. Good.
+
+Potential performance: the free list is 400 cells, fine.
+
+Now, formatting: the user wants only the Python code in one ```python block, no explanations.
+
+Let me write the final code carefully.
+
+Actually, one more consideration about `camera.look_at`: after setting the position and calling look_at, does the camera stay in that orientation on subsequent frames? Yes, the camera doesn't move.
+
+Also, in Ursina, `camera.fov = 60` is valid.
+
+Let me reconsider the HUD scale: scale=1 world-space text at distance 10: the text's "size" — the text's height in world units is about 1 unit * scale. At distance 10, the visible height is 11.55, so 1 unit = 8.7% of screen height. That's about 17px if the screen is 752 high? Hmm, 8.7% of 752 = 65px. Actually that's pretty good for a score. Game over scale=2 → 130px. Good.
+
+Hmm wait, but actually, the text's "scale" in Ursina — for world text, the scale is applied to the rendered plane. The base text size at scale=1 is... 1 unit? I think the text's default size parameter=1 and scale multiplies that. The rendered text height is about 1 unit * scale. OK.
+
+One risk: with parent=camera and world=True, when the game over text has scale=2 — that's fine.
+
+Now let me also verify: does text as a child of the camera inherit the camera's scale? The camera's scale is 1. Fine.
+
+Let me also confirm that the `text` content parameter is the first positional argument — yes.
+
+Final check on the update loop's dt: on the first frame, dt could be large — the while loop catches up. If dt=0.5 and interval=0.15 → ~3 steps. Fine.
+
+One subtle bug: in update, after `step()` causes game over, we break. But `time_since_move` remains; on restart, we reset it. Fine.
+
+Also, when not playing, the lerp still runs (segments freeze at the target, which is the last position). The head is not updated on death. Good.
+
+Now, should the food hide on game over? Leave it visible, that's fine.
+
+I think we're ready. Let me write the final version.
+
+Actually, let me reconsider the ordering of `app = Urness()` once more, and whether `scene`/`camera` can be set after. The standard Ursina doc example:
+
+```python
+from ursina import *
+
+app = Urness()
+
+scene.background = (0.1, 0.2, 0.3)
+camera.position = (0, 3, -7)
+```
+
+Yes, that's the documented pattern.
+
+And update must be defined before app = Urness(). My code defines update before.
+
+Let me also add `def on_input` before app. Yes.
+
+Let me finalize the code. A few small tweaks:
+
+- Use `GRID // 2` = 10 for ORIGIN.
+- Cell (col, row) → x = col - 10, z = row - 10.
+
+Initial snake: head (10,10) center, direction (1,0) right. Body (9,10), (8,10).
+
+Wait, if the head is at (10,10) and moving right, the body is behind at (9,10), (8,10) — yes, the body is in the -x direction. Good.
+
+I'll write it out.
+
+```python
+import math
+import random
+
+from ursina import *
+
+# ---------------- constants ----------------
+GRID = 20
+ORIGIN = GRID // 2
+SEG_Y = 0.4
+SEG_SCALE = (0.8, 0.8, 0.8)
+FOOD_SCALE = (0.7, 0.7, 0.7)
+
+HEAD_COLOR = (0.25, 0.95, 0.30)
+BODY_COLOR = (0.15, 0.75, 0.25)
+FOOD_COLOR = (1.0, 0.25, 0.25)
+GROUND_COLOR = (0.14, 0.18, 0.26)
+GRID_LINE_COLOR = (0.30, 0.36, 0.46)
+
+START_INTERVAL = 0.15
+MIN_INTERVAL = 0.05
+SPEEDUP = 0.01
+
+# ---------------- game state ----------------
+snake = []
+segments = []
+direction = (1, 0)
+food = None
+food_pos = None
+score = 0
+move_interval = START_INTERVAL
+time_since_move = 0.0
+playing = False
+
+# ---------------- helpers ----------------
+def cell_to_vec(col, row):
+    return vec3(col - ORIGIN, SEG_Y, row - ORIGIN)
+
+
+def make_segment(color, pos=None):
+    seg = Box(scale=SEG_SCALE, color=color, position=pos or vec3(0, SEG_Y, 0))
+    seg.target = seg.position
+    return seg
+
+
+def spawn_food():
+    global food_pos
+    free = [(c, r) for c in range(GRID) for r in range(GRID) if (c, r) not in snake]
+    if not free:
+        return
+    food_pos = random.choice(free)
+    food.position = cell_to_vec(food_pos[0], food_pos[1])
+
+
+def game_over():
+    global playing
+    playing = False
+    over_text.visible = True
+    restart_text.visible = True
+
+
+def step():
+    global score, move_interval
+    dx, dz = direction
+    hx, hz = snake[0]
+    nx, nz = hx + dx, hz + dz
+
+    if not (0 <= nx < GRID and 0 <= nz < GRID):
+        game_over()
+        return
+
+    will_eat = (nx, nz) == food_pos
+    body = snake if will_eat else snake[:-1]
+    if (nx, nz) in body:
+        game_over()
+        return
+
+    snake.insert(0, (nx, nz))
+    if not will_eat:
+        snake.pop()
+    if will_eat:
+        segments.append(make_segment(BODY_COLOR, cell_to_vec(snake[-1][0], snake[-1][1])))
+
+    for seg, cell in zip(segments, snake):
+        seg.target = cell_to_vec(cell[0], cell[1])
+
+    if will_eat:
+        score += 1
+        score_text.text = f"Score: {score}"
+        move_interval = max(MIN_INTERVAL, move_interval - SPEEDUP)
+        spawn_food()
+
+
+def restart():
+    global snake, segments, direction, score, move_interval, time_since_move, playing
+    for seg in segments:
+        seg.destroy()
+    snake = [(10, 10), (9, 10), (8, 10)]
+    direction = (1, 0)
+    score = 0
+    move_interval = START_INTERVAL
+    time_since_move = 0.0
+    playing = True
+    score_text.text = "Score: 0"
+    over_text.visible = False
+    restart_text.visible = False
+    segments = [make_segment(HEAD_COLOR)]
+    for cell in snake[1:]:
+        segments.append(make_segment(BODY_COLOR))
+    for seg, cell in zip(segments, snake):
+        pos = cell_to_vec(cell[0], cell[1])
+        seg.position = pos
+        seg.target = pos
+    spawn_food()
+
+
+def set_direction(dx, dz):
+    global direction
+    if (dx, dz) == (-direction[0], -direction[1]):
+        return
+    direction = (dx, dz)
+
+
+# ---------------- events ----------------
+def on_input():
+    if not playing:
+        if input.is_held_down("r"):
+            restart()
+        return
+    if input.is_held_down("up") or input.is_held_down("w"):
+        set_direction(0, 1)
+    elif input.is_held_down("down")

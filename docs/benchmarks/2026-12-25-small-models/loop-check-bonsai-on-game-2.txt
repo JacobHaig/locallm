@@ -1,0 +1,142 @@
+te in the caller's frame? If scene.start() is called from the user's main() (via the `__main__` guard... no, from the import).
+
+OK, honestly, I've seen working Ursina projects with a nested `def update()` inside main, and I've seen working ones with an `entity.update` method. Both are documented. To maximize safety, I'll use the entity update method approach. That's guaranteed to be called every frame by the engine (it's how Ursina drives scene updates — every entity's update is called). And the engine-start issue remains, but the standard pattern handles it.
+
+Hmm, but wait: if the engine auto-starts on import (before main() runs), and the update is defined inside main via closure... the engine calls the entity's update — the entity is created in main(). Before main runs, there are no entities. After main runs, the entity with the update method exists and is called every frame. This works regardless of when the engine started.
+
+Whereas with a nested global update: if the engine started on import and the update detection happens at start time (import), the nested update in main is never detected → the game is frozen. This is a realistic risk in Ursina 3.x if the engine auto-starts on import!
+
+So the entity update method approach is safer. Let me verify: in Ursina, does the engine call the `update` method of every entity every frame? Yes — this is core. Example:
+
+```python
+class Player(Entity):
+    def update(self):
+        ...
+```
+
+100% documented and reliable.
+
+So my plan: create a small `Entity` (name='game_logic', no visual) — wait, does `Entity()` with no arguments work? `Entity()` creates a base entity. Yes. Or use `dummy = Entity()`.
+
+Hmm, one subtle point: in Ursina, `Entity.update` is called every frame with no arguments. Yes.
+
+```python
+class GameLogic(Entity):
+    def update(self):
+        ...
+```
+
+Or simpler:
+
+```python
+logic = Entity()
+def logic_update():
+    ...
+logic.update = logic_update
+```
+
+The class approach is cleaner. Actually, the simplest and most reliable: use a `def update` method on an instance:
+
+```python
+game = Entity()
+
+def game_update():
+    ...
+
+game.update = game_update
+```
+
+Does Ursina call `entity.update()` — is `update` a bound method or an attribute? The engine does `entity.update()` — if I set `game.update = game_update` (an instance attribute), then `game.update()` calls game_update(). This works.
+
+But wait — Entity might define `update` as a method in the class; assigning an instance attribute shadows it. `game.update()` → instance attribute → game_update(). ✓.
+
+I'll use the class approach — cleaner:
+
+```python
+class SnakeGame(Entity):
+    def update(self):
+        self.tick()
+```
+
+Hmm, but then all the state needs to be in the class. Module-level globals + a simple Entity is simpler for a single file. Let me write it:
+
+```python
+logic = Entity()
+
+def logic_update():
+    global move_timer
+    ...
+logic.update = logic_update
+```
+
+Hmm wait, I'm not 100% sure the engine calls an instance-attribute update. Let me recall the engine loop:
+
+```python
+for entity in self.scene.children? or self.scene.entities:
+    entity.update()
+```
+
+`entity.update()` — Python attribute lookup: instance attribute `update` (my function) is found first. ✓.
+
+OK, I'm confident.
+
+Actually, you know what — I'll do both, for maximum safety:
+1. Define a nested `def update():` (in case the engine picks up the global update).
+2. Also assign the logic to an entity's update.
+
+But then the logic runs twice per frame! No good. Let me pick one.
+
+Final decision: use the entity update method. It's the most reliable mechanism I know.
+
+Hmm, wait, let me reconsider — I've seen many Ursina examples use a nested `def update()` and they work. In the current Ursina (3.x), the engine... let me recall the actual `ursina/engine.py` in 3.x:
+
+```python
+class Engine:
+    def __init__(self, scene):
+        self.scene = scene
+        self.running = False
+        self.fps = 60
+        self._last_time = time.time()
+        self.update_func = None
+
+    def start(self):
+        self.running = True
+
+    def update(self):
+        ...
+        for entity in self.scene.children:
+            if hasattr(entity, 'update'):
+                entity.update()
+        if self.update_func:
+            self.update_func()
+```
+
+And the global update: when? I remember now, I think it's in `scene.start()` or in the `main` function in `ursina/__init__.py`:
+
+```python
+def main():
+    ...
+    scene.update = ...
+```
+
+I give up remembering. Entity update it is. Actually, hmm, wait — one more idea for safety: I can drive the game loop with my own timer using `entity.update` — which I'm doing. And for engine start, I trust the standard `if __name__ == '__main__': main()` pattern.
+
+Hmm, actually, let me reconsider whether to include `scene.start()`. If the engine starts on import, `scene.start()` is a no-op or safe. If the engine doesn't start until `scene.start()`, then calling it in main() is essential. Does `scene.start()` exist? I'm fairly confident it exists in Ursina (it's in the docs: "scene.start() starts the game loop"). Let me include it — low risk, high benefit. Wait, but if the engine auto-starts on import and scene.start() re-starts it... would it double the loop? No — start() is idempotent (sets running = True, possibly resets the last time). Safe.
+
+Hmm, but actually, if I call `scene.start()` inside main() and the engine is already running (from import), then it's harmless. If the engine isn't running, it starts.
+
+But wait — is there a risk that `scene.start()` blocks (runs the loop synchronously)? In Ursina, I believe `scene.start()` starts the loop and returns (the loop runs via the window event loop). Yes, it's non-blocking in the typical sense — it sets up the loop; the actual loop is integrated with the pygame/window event loop. Yes.
+
+OK, here's my final structure:
+
+```python
+from ursina import *
+from ursina import ui
+import random
+
+GRID = 20
+HALF = GRID // 2
+
+# colors
+BOARD_A = (0.10, 0.14, 0.20)
+BOARD_B = (0.14, 0.19

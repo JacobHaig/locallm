@@ -1,0 +1,112 @@
+ too convoluted. Let me just special-case: if the LIMIT clause contains a `?`, it's the list-style query, and the offset `?` follows. Let me parse by scanning the LIMIT/OFFSET clause for the first number or `?`.
+
+Simplest robust: 
+```python
+    def _limit_offset(self, query):
+        lm = re.search(r"\bLIMIT\b(.*)$", query, re.IGNORECASE | re.DOTALL)
+        if not lm:
+            return None, 0
+        clause = lm.group(1)
+        # split into tokens
+        parts = re.split(r"\s+", clause.strip())
+        # parts like ['?', 'OFFSET', '?'] or ['1'] or ['LIMIT','?','OFFSET','?']
+        # find LIMIT index
+        try:
+            lim_i = parts.index("LIMIT")
+        except ValueError:
+            # maybe "LIMIT" not tokenized if no space; but query has "LIMIT ?" so there is space
+            lim_i = 0
+        # first ? after LIMIT -> limit value
+        limit_val = None
+        for p in parts[lim_i:]:
+            if p == "?":
+                limit_val = "?"  # placeholder
+                break
+            elif p.lstrip("-").isdigit():
+                limit_val = int(p)
+            elif p == "OFFSET":
+                break
+        ...
+```
+
+Hmm the "LIMIT 1" case: parts = ["LIMIT","1"]. limit_val = int("1") = 1. But next_id query has LIMIT 1 with no offset → offset 0. Good. And I return (1, 0). But then in _query, I'd apply limit=1, offset=0 → ordered[0:1]. For next_id, that gives first row. Good.
+
+Wait, but next_id's query is "SELECT id FROM audit ORDER BY id DESC LIMIT 1". So _query sorts descending and applies LIMIT 1 → returns top row. Good.
+
+For list query "SELECT * FROM orders ORDER BY id LIMIT ? OFFSET ?": parts = ["SELECT","*","FROM","orders","ORDER","BY","id","LIMIT","?","OFFSET","?"]. lim_i = index of "LIMIT" = 7. Scan parts[7:]: "?","OFFSET","?". First "?" → limit_val="?" (placeholder). Then "OFFSET" → break. So limit_val is placeholder. I need to map to params. 
+
+This is getting messy because of the placeholder. Let me handle: if I encounter a `?` as the limit, then I need the offset value from the same clause (the `?` after OFFSET), which also needs param mapping.
+
+Let me refactor to extract the two `?` positions and map via global placeholder index.
+
+I think the cleanest is: precompute the global placeholder→param mapping, then in the LIMIT clause, find the `?` tokens and replace with their params, then eval.
+
+Let me do:
+```python
+    def _resolve(self, query, params):
+        # replace ? placeholders with params
+        def repl(m):
+            idx = int(m.group(1))
+            return str(params[idx]) if idx < len(params) else "NULL"
+        resolved = re.sub(r"\?(\d+)", repl, query)
+        return resolved
+```
+
+Then I can parse the resolved query with literal values. But I need placeholder indices — the repository doesn't include indices in its f-strings; the `?` are literal `?`. So I can't know their index without counting. Let me count `?` occurrences: the Nth `?` (0-based) maps to params[N]. But this only works if the query assigns params in order and all params are used. For list: "LIMIT ? OFFSET ?" — but WHERE clause has no `?`. So the first `?` in the query (position 0) = params[0], second `?` (position 1) = params[1]. But if there were a WHERE with `?` before, those would shift indices. For the list query there's no WHERE. For next_id, no placeholders. For get/delete, no LIMIT/OFFSET. So for queries with LIMIT/OFFSET, the placeholders are the last ones and their index = count of `?` before them.
+
+But to be safe for any query, mapping the Nth `?` to params[N] is only correct if params are consumed left-to-right in order, which they are (SQL params in order). So the Nth `?` overall maps to params[N]. For list query, placeholders are the first (and only) two → params[0], params[1]. Good.
+
+So global placeholder mapping works: replace each `?` (in order) with params[i]. Then parse the resolved query.
+
+Let me implement:
+```python
+    def _resolve(self, query, params):
+        # Replace the Nth '?' with params[N] (params consumed left-to-right)
+        parts = query.split("?")
+        resolved = parts[0]
+        for i in range(1, len(parts)):
+            if i - 1 < len(params):
+                resolved += str(params[i - 1])
+            elif i - 1 < len(params):
+                resolved += str(params[i - 1])
+            else:
+                resolved += "?"  # no param; leave as is
+        return resolved
+```
+
+Wait, splitting on "?" — for "id = ? AND x = ?", parts = ["id = ", " AND x = ", ""]. Index of placeholder = position in parts - 1 = 0, 1. So parts[i-1] for i in 1..: i=1 → parts[0]="id = ", append params[0] → "id = 5". i=2 → parts[1]=" AND x = ", append params[1] → " AND x = 5". i=3 → parts[2]="", no param → leave. Good.
+
+For list "LIMIT ? OFFSET ?": the placeholders are the first two `?` in the query (since no WHERE). So resolved: "LIMIT 5 OFFSET 10". Good.
+
+For get "WHERE id = ?": parts=["...WHERE id = ",""] → placeholder 0 = params[0]. Good.
+
+For next_id "LIMIT 1": no `?`, parts=["SELECT id FROM audit ORDER BY id DESC LIMIT 1"]. No change. Good.
+
+Great, this works generally (assuming params are passed left-to-right, which they always are).
+
+Now I can parse the resolved query:
+```python
+    def _query(self, query, params):
+        resolved = self._resolve(query, params)
+        table = self._table(resolved)
+        rows = self.tables.get(table, {})
+        # WHERE
+        where = self._where(resolved)
+        filtered = [dict(r) for r in rows.items() if r and where.match(r)]
+        # ORDER BY
+        order = self._order(resolved)
+        if order:
+            col, desc = order
+            filtered.sort(key=lambda r: (r.get(col) is None, r.get(col)), reverse=desc)
+        # LIMIT/OFFSET
+        lim, off = self._limit_offset(resolved)
+        if lim is not None:
+            filtered = filtered[off:off+lim]
+        return filtered
+```
+
+`_table`:
+```python
+    def _table(self, query):
+        m = re.search(r"\bFROM\s+(\w+)", query, re.IGNORECASE)
+        return m.group(

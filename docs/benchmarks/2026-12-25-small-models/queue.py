@@ -13,6 +13,7 @@ coding   The same ten prompts for every model, reasoning off and on, two runs ea
          itself. Muse and Inkling first (the user). No accuracy sets: the user takes quality from the public leaderboards.
 rest     The same for `daily`, two larger Inkling setups and the second Bonsai file; the first three need ~18 GiB of RAM.
 loops    24 long answers each: does it get stuck (scripts/loopcheck.py)?
+budget   Bonsai and Ornith think past every limit with reasoning on (no code in 8 and 7 of 12 answers): does llama.cpp's --reasoning-budget make them answer?
 
 The user allowed closing T3 Code, Steam, Brave and Discord for this night's tests (2026-12-25 00:20). make_room() does it when a job lacks memory and
 nobody has used the PC for 15 minutes, asks each to close before ending it, and refuses after 12:00. Orca and everything else stay.
@@ -63,6 +64,12 @@ def loops(model):
     return job("loops", f"loops-{model}", ram, vram, "loopcheck.py", "--config", config, "--runtime", runtime, f"--engine-args={flags}", "--name", model)
 
 
+def budget(model, tokens=8192):
+    config, runtime, flags, ram, vram, _ = MODELS[model]
+    return job("budget", f"budget-{model}", ram, vram, "loopcheck.py", "--config", config, "--runtime", runtime,
+               f"--engine-args={(flags + f' --reasoning-budget {tokens}').strip()}", "--name", f"{model}-budget", "--modes", "on")
+
+
 def make_room():
     if datetime.datetime.now() > datetime.datetime(2026, 12, 25, 12):
         return "closing apps: the user's permission was for this night"
@@ -91,6 +98,7 @@ JOBS = [
     # the second turn, what matters most first (the user may be back any time): `daily`, then what has a preset, then the rest
     coding("rest", "daily"),
     *(loops(m) for m in ("muse", "minicpm", "inkling-card", "bonsai", "ornith")),
+    *(budget(m) for m in ("bonsai", "ornith")),
     *(coding("rest", m) for m in REST[1:]),
     *(loops(m) for m in ("nanbeige", "inkling-half")),
 ]

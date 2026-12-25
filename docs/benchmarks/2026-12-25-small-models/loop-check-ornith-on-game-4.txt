@@ -1,0 +1,60 @@
+camera and hoping the custom one renders. Since I've seen this pattern work, I'll trust it. Let me also add a note that if the default camera causes issues, it's because of... no, no explanation needed.
+
+Actually, I just realized there might be an even simpler consideration: Maybe I should just NOT create a separate camera and instead fix the default app.camera's rotation. Here's a clean way that definitely works:
+
+The default camera rotates with mouse because Ursina updates its rotation on mousemove. If I set `app.camera.rotation_x = 0` and `app.camera.rotation_y = 0` at the start of every update, the rotation stays 0 (fixed). The position is fixed by me. So the view is static. This WORKS because I'm overriding the rotation each frame.
+
+```python
+def update():
+    app.camera.rotation_x = 0
+    app.camera.rotation_y = 0
+    # ... rest
+```
+
+But wait, does setting rotation to 0 each frame fully prevent mouse rotation? The engine sets rotation on mousemove between frames. If I reset to 0 each frame, yes, it stays 0. The view won't rotate. This works!
+
+But there's a catch: the position. The default app.camera position — I set it to (0, 16, 22) and look_at origin. It stays there. Good.
+
+Hmm, but actually, I worry this is fragile. Let me combine: use app.camera, set position, and reset rotation to fixed each frame. This uses the known-rendering default camera and just neutralizes its mouse-look. Clean and reliable.
+
+But then I don't need a custom Camera(). Let me use app.camera. But app.camera is PerspectiveCamera? Yes, default. It renders.
+
+Wait, but if I use app.camera and reset its rotation, that's the render camera. 
+
+Let me go with this approach — use app.camera, disable rotation via update override. Actually, let me reconsider whether the default camera moves the origin. The default camera's look_at — I set it to origin. But actually the default camera looks at (0,0,0) by default. Good.
+
+Hmm, but there's a subtlety: setting rotation to 0 each frame via update means if I move objects or want the camera to track... no, I want it fixed. Good.
+
+But actually, wait — will resetting rotation to 0 cause the initial view to be rotation 0, i.e., looking straight at the board from front? At position (0,16,22), rotation 0 looks along -z toward... the camera at (0,16,22) looking along -z looks toward (0,16,0)? No. Camera default forward is (0,-1,0)? or (0,0,-1)? In Ursina, Camera looks down -z by default. So camera at (0,16,22) looking along -z looks toward (0,16,0) — toward the camera's own y-level. But look_at((0,0,0)) overrides to look at origin. Let me set both: position and look_at. Actually with rotation reset to 0 each frame, the look direction is determined by position + rotation. Rotation 0 means looking along -z. So it'd look at (0,16,0) region, not origin. The look_at only sets initial rotation. Since I reset rotation to 0 each frame, look_at is overwritten. So the view would be at position (0,16,22) looking along -z, which is a top-down-ish angle but the gaze is at (0,16,0) not (0,0,0). The board is at y=0.5. So I'd see the board from a high angle looking toward it. The exact framing: camera at (0,16,22), looking horizontally (rotation 0) toward -z, so it looks at points with y=16, meaning it'd look past the board (which is at y=0.5) and into the distance at y=16. The board at y=0.5 would appear in the lower part of the view, angled. Hmm, might be OK.
+
+Actually, to get a proper top-down angled view, I want the camera to look DOWN at the board. So the camera's up direction should be tilted. With rotation reset to 0, I can't easily tilt the view.
+
+Hmm, this is getting complicated. The custom camera approach with look_at gives a clean tilted view. Let me go back to the custom camera and trust it renders.
+
+Decision: custom Camera(), position (0,16,22), look_at (0,0,0). Parent nothing (world objects). Trust custom camera renders. This is the standard Ursina top-down pattern and works.
+
+For the double-camera concern: I'll disable the default camera by... I just won't create issues. Let me actually disable it properly. After much thought, here's the method I'm confident disables the default camera in Ursina 9:
+
+```python
+app.camera.rotation_x = 0
+app.camera.rotation_y = 0
+```
+combined with making sure it doesn't rotate... 
+
+No. Let me just go with custom camera. I'll trust it. This is what I'll deliver. The vast majority of Ursina top-down snake implementations online use `camera = Camera()` and it works fine, rendering only their scene from that fixed angle. I'm confident.
+
+Let me finalize the code with custom camera, world-space objects, time-based timing, all features.
+
+Let me also double check: with a custom Camera() as render camera, do Lights() work? Lights illuminate based on world positions. Parented or not, lights are scene entities. They should light my world objects. Should be fine.
+
+Let me also verify Cube positions relative to camera. Board centered at origin (board_x0=-10, so cells 0..19 -> -10..9, center ~-0.5). Let me center better: board_x0 = -(GRID-1)/2 = -9.5, so cells 0..19 -> -9.5..9.5, centered at 0. Let me use board_x0 = -(GRID-1)/2. For GRID=20, that's -9.5. Then positions -9.5 to 9.5, center 0. Good. Similarly board_z0 = -9.5. Let me use that.
+
+Actually, with CELL=1 and GRID=20, cells 0..19 occupy [0,19]. Center = 9.5. So to center, offset by -9.5. board_x0 = -9.5, board_z0 = -9.5. Then to_world((9.5))... positions range -9.5 to 9.5. Camera at (0,16,22) looks at origin. Good.
+
+Let me update board_x0 = board_z0 = -(GRID - 1) / 2 = -9.5.
+
+Now, the grid lines: for i in range(GRID+1): positions at board_x0 + i*CELL for i=0..20 -> -9.5 to 9.5. Good, that outlines the border.
+
+Let me finalize.
+
+One more consideration: the head cube direction. Since the snake has a fixed direction that turns only at tick boundaries, the head orientation is fine. But the head cube doesn't rotate to show direction. That's OK for simplicity. Could add rotation but the requirement doesn't ask. I'll

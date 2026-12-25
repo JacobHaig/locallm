@@ -1,0 +1,171 @@
+oiceService
+from app.orders import Order, OrderRepository, OrderService
+from app.suppliers import Supplier, SupplierRepository, SupplierService
+
+
+class FakeDB:
+    """In-memory stand-in for the repository database."""
+
+    def __init__(self):
+        self.tables = {}
+
+    def _table(self, name):
+        self.tables.setdefault(name, [])
+        return self.tables[name]
+
+    def upsert(self, table, row):
+        rows = self._table(table)
+        row = dict(row)
+        if row.get("id"):
+            for existing in rows:
+                if existing.get("id") == row["id"]:
+                    existing.clear()
+                    existing.update(row)
+                    return
+        row["id"] = max((r.get("id", 0) for r in rows), default=0) + 1
+        rows.append(row)
+
+    def execute(self, sql, params=()):
+        match = re.fullmatch(r"\s*DELETE FROM (\w+) WHERE id = \?\s*", sql)
+        if match is None:
+            raise NotImplementedError(f"unsupported SQL: {sql}")
+        table, item_id = match.group(1), params[0]
+        self.tables[table] = [r for r in self.tables.get(table, []) if r.get("id") != item_id]
+
+    def fetch_one(self, sql, params=()):
+        match = re.fullmatch(r"\s*SELECT \* FROM (\w+) WHERE id = \?\s*", sql)
+        if match is not None:
+            table, item_id = match.group(1), params[0]
+            for row in self.tables.get(table, []):
+                if row.get("id") == item_id:
+                    return dict(row)
+            return None
+        match = re.fullmatch(r"\s*SELECT MAX\(id\) AS max_id FROM (\w+)\s*", sql)
+        if match is not None:
+            table = match.group(1)
+            rows = self.tables.get(table, [])
+            return {"max_id": max((r.get("id", 0) for r in rows), default=0)}
+        raise NotImplementedError(f"unsupported SQL: {sql}")
+
+    def fetch_all(self, sql, params=()):
+        match = re.fullmatch(r"\s*SELECT \* FROM (\w+) ORDER BY id LIMIT \? OFFSET \?\s*", sql)
+        if match is not None:
+            table, limit, offset = match.group(1), params[0], params[1]
+            rows = sorted(self.tables.get(table, []), key=lambda r: r.get("id", 0))
+            return [dict(r) for r in rows[offset:offset + limit]]
+        match = re.fullmatch(
+            r"\s*SELECT \* FROM (\w+) WHERE entity = ? AND entity_id = ? ORDER BY id\s*", sql
+        )
+        if match is not None:
+            table, entity, entity_id = match.group(1), params[0], params[1]
+            rows = [
+                r
+                for r in self.tables.get(table, [])
+                if r.get("entity") == entity and r.get("entity_id") == entity_id
+            ]
+            rows.sort(key=lambda r: r.get("id", 0))
+            return [dict(r) for r in rows]
+        raise NotImplementedError(f"unsupported SQL: {sql}")
+
+
+class FakeBus:
+    """In-memory stand-in for the EventBus."""
+
+    def __init__(self):
+        self.subscribers = {}
+
+    def subscribe(self, event, handler):
+        self.subscribers.setdefault(event, []).append(handler)
+
+    def publish(self, event, payload):
+        for handler in self.subscribers.get(event, []):
+            handler(payload)
+
+
+@pytest.fixture
+def stack():
+    db = FakeDB()
+    bus = FakeBus()
+    audit = AuditService(AuditRepository(db), bus)
+    order = OrderService(OrderRepository(db), bus)
+    invoice = InvoiceService(InvoiceRepository(db), bus)
+    supplier = SupplierService(SupplierRepository(db), bus)
+    return db, bus, audit, order, invoice, supplier
+
+
+def test_audit_entry_defaults():
+    entry = AuditEntry(id=1)
+    assert entry.entity == ""
+    assert entry.entity_id == 0
+    assert entry.action == ""
+    assert entry.fields == []
+    assert entry.at == 0.0
+
+
+def test_audit_repository_save_get_delete(stack):
+    db, _, audit, _, _, _ = stack
+    repo = audit.repo
+    entry = AuditEntry(id=1, entity="order", entity_id=7, action="created", fields=[], at=1.5)
+    assert repo.save(entry) is entry
+    assert repo.get(1) == entry
+    with pytest.raises(NotFound):
+        repo.get(999)
+    repo.delete(1)
+    with pytest.raises(NotFound):
+        repo.get(1)
+
+
+def test_audit_repository_list_and_history(stack):
+    db, _, audit, _, _, _ = stack
+    repo = audit.repo
+    repo.save(AuditEntry(id=1, entity="order", entity_id=1, action="created", at=1.0))
+    repo.save(AuditEntry(id=2, entity="order", entity_id=1, action="updated", fields=["name"], at=2.0))
+    repo.save(AuditEntry(id=3, entity="invoice", entity_id=5, action="deleted", at=3.0))
+
+    assert [e.id for e in repo.list()] == [1, 2, 3]
+    assert [e.id for e in repo.list(limit=2)] == [1, 2]
+    assert [e.id for e in repo.list(limit=2, offset=1)] == [2, 3]
+
+    history = repo.history("order", 1)
+    assert [e.id for e in history] == [1, 2]
+    assert history[1].fields == ["name"]
+    assert repo.history("order", 2) == []
+    assert repo.history("no-such-entity", 1) == []
+
+
+def test_service_subscribes_to_all_tracked_events(stack):
+    db, bus, audit, _, _, _ = stack
+    expected = {
+        f"{entity}.{action}"
+        for entity in ("order", "invoice", "supplier")
+        for action in ("created", "updated", "deleted")
+    }
+    assert set(bus.subscribers) == expected
+    for event in expected:
+        assert len(bus.subscribers[event]) == 1
+
+
+def test_order_lifecycle_is_audit_tracked(stack):
+    db, bus, audit, order, _, _ = stack
+    order.create(Order(id=1, name="first"))
+
+    history = audit.history("order", 1)
+    assert len(history) == 1
+    assert history[0].entity == "order"
+    assert history[0].entity_id == 1
+    assert history[0].action == "created"
+    assert history[0].fields == []
+    assert history[0].at is not None
+
+    order.update(1, name="second", amount_cents=999)
+
+    history = audit.history("order", 1)
+    assert len(history) == 2
+    assert history[1].action == "updated"
+    assert history[1].fields == ["amount_cents", "name"]
+
+    order.remove(1)
+
+    history = audit.history("order", 1)
+    assert len(history) == 3
+    assert history[2].action
