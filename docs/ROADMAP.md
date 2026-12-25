@@ -93,7 +93,7 @@ gmake queue                  # all of it; gmake queue ONLY=speed runs one part (
 | `coding`: Muse Glimmer 1.5, Inkling 2 Mini (three files), Ternary Bonsai 2.5 27B (two files), Ornith 1.5 9B, MiniCPM5-15B, Nanbeige4.3-3B, and `daily` to compare | the same ten prompts for every model (four of them whole programs), reasoning off and on, reads to ~120K tokens, peak RAM and video memory (the user, 00:20) | 9.0 to 14.0 / 5 to 18.2 GiB | **done for the small ones** (B-398); `rest` (Qwen4, two larger Inkling setups, Bonsai's other file) waits for its turn |
 | `loops`: 24 long answers each | a small pack can score well and still get stuck (B-388) | the same | queued |
 | ~~Accuracy sets~~ | the user takes quality from the public leaderboards, not from tests here: [read 2026-12-25](benchmarks/2026-12-25-small-models/leaderboards.md) (B-394) | – | dropped |
-| A preset per model that passes | the choice the user asked for. `gmake models`, five presets, swapping and idle unload are in (B-395, B-398); a real unload and wake is still to test | – | next |
+| A preset per model that passes | the choice the user asked for. `gmake models`, five presets, swapping and idle unload are in (B-395, B-398) and tested with real servers (B-401) | – | **done** |
 | Qwen4 on llama.cpp's newest build, `card10-ram` | left over from 2026-12-23 | 21.5 and 15 GiB of RAM | after the above |
 
 Every step runs under the no-SSD rule, on the newest versions. Each run waits by itself until the PC has had no keyboard or mouse input for 5 minutes and other

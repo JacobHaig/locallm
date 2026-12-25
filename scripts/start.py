@@ -117,15 +117,26 @@ def chunks_for(avail):
     return [f" --prefill {chunk} --ram-reserve-mib {reserve}" for _, chunk, reserve in CHUNKS[first:]]
 
 
-def running():
-    """The preset that runs now, or None."""
+def last_started():
+    """{preset, pid} of the preset that was started last, running or not."""
     try:
         with open(RUNNING, encoding="utf-8") as f:
             r = json.load(f)
-        alive = "python" in os.path.basename(common.processes().get(r["pid"], "")).lower()
-        return r["preset"] if alive and common.server_pids() else None
-    except (OSError, ValueError, KeyError):
-        return None
+        return {"preset": r["preset"], "pid": r["pid"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"preset": None, "pid": None}
+
+
+def claim(preset):
+    with open(RUNNING, "w", encoding="utf-8") as f:
+        json.dump({"preset": preset, "pid": os.getpid()}, f)
+
+
+def running():
+    """The preset that runs now, or None."""
+    last = last_started()
+    alive = "python" in os.path.basename(common.processes().get(last["pid"], "")).lower()
+    return last["preset"] if alive and common.server_pids() else None
 
 
 def list_presets():
@@ -153,6 +164,7 @@ def make_way(name):
     if not (old := running()):
         common.die("port 8090 is in use by a server that no preset started (a benchmark?). Stop it first: Ctrl+C in its window, or make stop")
     print(f"Stopping {old}; {name} takes its place.")
+    claim(name)  # before the stop: the old preset's script sees that it was replaced and ends without an error
     common.stop_servers()
     end = time.time() + 30
     while (taken() or common.server_pids()) and time.time() < end:
@@ -227,14 +239,13 @@ def main():
     if a.preset.endswith("-ssd"):
         options = [*options, "--allow-ssd"]
     if not a.dry_run:
-        with open(RUNNING, "w", encoding="utf-8") as f:
-            json.dump({"preset": a.preset, "pid": os.getpid()}, f)
+        claim(a.preset)
     for i, chunk in enumerate(chunks):
         once = flags if i == 0 else flags.replace(" --open", "")  # the web page is open from the first start
         rc = serve.main([*options, "--listen", a.listen, f"--engine-args={once}{chunk} {a.engine_args}".strip(),
                          *(["--dry-run"] if a.dry_run else [])])
         if rc != serve.GUARD_RC["chunk"] or i + 1 == len(chunks):
-            return 0 if rc and running() not in (None, a.preset) else rc  # another preset took its place
+            return 0 if last_started()["pid"] != os.getpid() and not a.dry_run else rc  # another start took its place
         print(f"SSD guard: starting again with{chunks[i + 1]}.", flush=True)
 
 

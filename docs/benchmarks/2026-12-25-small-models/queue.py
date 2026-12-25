@@ -43,7 +43,7 @@ MODELS = {  # name: (matrix.py config, runtime, engine flags, GiB of RAM and of 
     "inkling-basalt": ("inkling:long", "", "", 17.5, 13.7, "32768,120000"),
     "bonsai-q2": ("bonsai-q2:long", B, "", 5, 13.2, "32768,120000"),
 }
-REST = ("daily", "inkling-q4", "inkling-basalt", "bonsai-q2")
+REST = ("daily", "inkling-basalt", "bonsai-q2", "inkling-q4")
 TASKS = "prose,code,struct,edit,game,agent,tetris,kanban,api,bugfix"
 NO_GRAPHS = {"GGML_CUDA_DISABLE_GRAPHS": "1"}
 MAY_CLOSE = ("steam.exe", "Discord.exe", "brave.exe", "T3 Code (Nightly).exe")
@@ -52,6 +52,10 @@ MAY_CLOSE = ("steam.exe", "Discord.exe", "brave.exe", "T3 Code (Nightly).exe")
 def matrix(group, name, model, *args, env=None):
     config, runtime, flags, ram, vram, _ = MODELS[model]
     return job(group, name, ram, vram, "matrix.py", "--configs", config, "--runtime", runtime, "--tag", f"@{name}", f"--engine-args={flags}", "--merge", *args, env=env)
+
+
+def coding(group, model):
+    return matrix(group, model, model, "--workloads", TASKS, "--runs", "2", "--prefill", MODELS[model][5])
 
 
 def loops(model):
@@ -83,8 +87,12 @@ def make_room():
 JOBS = [
     *(matrix("graphs", f"{m}-graphs-{state}", m, "--workloads", "prose,code,edit", "--reasoning", "off", "--runs", "2", "--no-prefill", env=env)
       for m in ("nanbeige", "bonsai") for state, env in (("on", None), ("off", NO_GRAPHS))),
-    *(matrix("rest" if m in REST else "coding", m, m, "--workloads", TASKS, "--runs", "2", "--prefill", MODELS[m][5]) for m in MODELS),
-    *(loops(m) for m in ("muse", "inkling-card", "inkling-half", "bonsai", "ornith", "minicpm", "nanbeige")),
+    *(coding("coding", m) for m in MODELS if m not in REST),
+    # the second turn, what matters most first (the user may be back any time): `daily`, then what has a preset, then the rest
+    coding("rest", "daily"),
+    *(loops(m) for m in ("muse", "minicpm", "inkling-card", "bonsai", "ornith")),
+    *(coding("rest", m) for m in REST[1:]),
+    *(loops(m) for m in ("nanbeige", "inkling-half")),
 ]
 
 if __name__ == "__main__":
