@@ -34,10 +34,10 @@ MODELS = {  # name: (matrix.py config, runtime, engine flags, GiB of RAM and of 
     "muse": ("muse25:long", "", "", 7.5, 14.0, "32768,120000"),
     "inkling-card": ("inkling-gguf3x:long", B, "-c 65536 -fitt 1024 --moe-cache-mib 0", 7, 13.0, "32768,60000"),  # as much of it on the card as fits
     "inkling-half": ("inkling-gguf3x:long", B, "-fitt 6144 --moe-cache-mib 0", 10, 13.0, "32768,120000"),  # 6 GiB of the card left to the desktop
-    "bonsai": ("bonsai:long", "", "", 5, 11.6, "32768,120000"),
+    "bonsai": ("bonsai:long", "", "", 5, 14.5, "32768,120000"),  # holds 11.8, and the card had 14.2 more in use during `edit`
     "ornith": ("ornith:long", B, "", 5, 10.6, "32768,120000"),
     "minicpm": ("minicpm:long", B, "", 5, 12.8, "32768,120000"),
-    "nanbeige": ("nanbeige:long", B, "", 5, 9.0, "32768,120000"),
+    "nanbeige": ("nanbeige:long", B, "-c 65536", 5, 10.5, "32768,60000"),  # 128K took 15.1 GiB of the card and left 82 MiB (01:38, stopped)
     "daily": ("stq25:long", "", "--vision off --ram-reserve-mib 1024 --prefill 2048", 18.2, 13.7, "32768,120000"),
     "inkling-q4": ("inkling-gguf:64k", B, "-fitt 7270", 17.7, 13.0, "32768,60000"),
     "inkling-basalt": ("inkling:long", "", "", 17.5, 13.7, "32768,120000"),
