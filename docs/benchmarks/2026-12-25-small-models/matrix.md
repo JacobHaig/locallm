@@ -10,6 +10,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | inkling-gguf3x:long@inkling-half | on | 42 | 35 | 6/6 | yes (0 KiB/token) |
 | bonsai:long@bonsai | off | 229 | 206 | 6/6 | yes (0 KiB/token) |
 | bonsai:long@bonsai | on | 166 | 160 | 6/6 | yes (0 KiB/token) |
+| ornith:long@ornith | off | 113 | 109 | 6/6 | yes (0 KiB/token) |
+| ornith:long@ornith | on | 113 | 112 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -21,6 +23,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | inkling-gguf3x:long@inkling-half | on | 29 | 40 | 37 | 41 | 43 | 10102 (-) | 238s | 2/2 | 17 / 79 |
 | bonsai:long@bonsai | off | 153 | 221 | 255 | 276 | 238 | 1893 (-) | 8s | 2/2 | 89 / 276 |
 | bonsai:long@bonsai | on | 140 | 165 | 179 | 161 | 183 | 23087 (-) | 129s | 2/2 | 91 / 299 |
+| ornith:long@ornith | off | 113 | 113 | 115 | 115 | 115 | 1790 (-) | 16s | 2/2 | 93 / 276 |
+| ornith:long@ornith | on | 115 | 115 | 115 | 115 | 112 | 15350 (-) | 137s | 2/2 | 94 / 287 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -34,6 +38,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | inkling-gguf3x:long@inkling-half | on | 30,204 | 1,248 | 61 | 24 | 24 | 24.2s | 192s | 8025 (-) | 1/2 |
 | bonsai:long@bonsai | off | 23,387 | 2,497 | 231 | 142 | 142 | 9.4s | 24s | 3437 (-) | 2/2 |
 | bonsai:long@bonsai | on | 23,430 | 2,473 | 169 | 158 | 158 | 9.5s | 152s | 24000 (-) | 0/2 |
+| ornith:long@ornith | off | 23,388 | 6,119 | 106 | 85 | 85 | 3.8s | 19s | 1592 (-) | 2/2 |
+| ornith:long@ornith | on | 23,387 | 6,150 | 102 | 101 | 101 | 3.8s | 214s | 21567 (-) | 1/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -45,3 +51,5 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | inkling-gguf3x:long@inkling-half | 97,396 | 1,284 | 1,287 | 75.8s |
 | bonsai:long@bonsai | 32,960 | 2,372 | 2,378 | 13.9s |
 | bonsai:long@bonsai | 123,687 | 1,604 | 1,606 | 77.1s |
+| ornith:long@ornith | 32,959 | 5,947 | 5,978 | 5.5s |
+| ornith:long@ornith | 123,687 | 4,520 | 4,527 | 27.4s |

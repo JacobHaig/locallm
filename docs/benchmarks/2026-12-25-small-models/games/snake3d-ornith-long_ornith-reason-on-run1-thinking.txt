@@ -1,0 +1,724 @@
+The user wants a complete, playable 3D Snake game using Ursina engine. Let me write it as a single Python file.
+
+Requirements:
+- 3D Snake game
+- Python, single file
+- Ursina engine
+- Snake moves step by step on 20x20 grid board
+- Camera looks down at an angle
+- Arrow keys and WASD steer
+- Food cube spawns at random free cell
+- Snake grows when it eats
+- Game over when hitting wall or itself
+- R to restart
+- Score shown on screen
+- Speed increases gradually
+- Output only the Python code in one ```python block, no explanation
+
+Let me write this.
+
+```python
+from ursina import *
+import random
+
+app = Ursina()
+
+grid_size = 20
+cell_size = 1
+board_size = grid_size * cell_size
+
+snake = [Entity(model='cube', color=color.green, scale=(cell_size, cell_size, cell_size), position=(0, cell_size/2, 0))]
+
+# direction: dx, dz
+direction = Vector3(1, 0, 0)
+next_direction = Vector3(1, 0, 0)
+
+food = Entity(model='cube', color=color.red, scale=(cell_size, cell_size, cell_size), position=(0, cell_size/2, 0))
+
+score = 0
+score_label = Text(text='Score: 0', position=(0.5, 0.9, -1), origin_mode='center')
+speed = 0.2  # time per step
+
+game_over = False
+
+def random_free_cell():
+    while True:
+        x = random.randint(0, grid_size - 1)
+        z = random.randint(0, grid_size - 1)
+        pos = (x - grid_size/2, 0, z - grid_size/2)
+        if pos not in [e.position for e in snake] and pos != food.position:
+            return pos
+
+def spawn_food():
+    food.position = random_free_cell()
+
+def move_snake():
+    global score, direction, game_over
+    if game_over:
+        return
+    direction = next_direction
+    for i, segment in enumerate(snake):
+        if i == 0:
+            continue
+        snake[i].position = snake[i-1].position
+    # new head position
+    head = snake[0]
+    new_pos = (
+        head.position.x + direction.x * cell_size,
+        head.position.y,
+        head.position.z + direction.z * cell_size
+    )
+    
+    # wall collision
+    if not (0 <= new_pos.x < grid_size and 0 <= new_pos.z < grid_size):
+        trigger_game_over()
+        return
+    
+    # self collision (check against all segments except the last one which will move)
+    if new_pos in [e.position for e in snake[:-1]]:
+        trigger_game_over()
+        return
+    
+    # eat food?
+    ate = False
+    if new_pos == food.position:
+        ate = True
+        score += 1
+        spawn_food()
+    
+    # move head
+    new_head = Entity(model='cube', color=color.green, scale=(cell_size, cell_size, cell_size), position=new_pos)
+    snake.insert(0, new_head)
+    
+    if not ate:
+        snake.pop()
+    else:
+        # grow
+        new_head.color = lerp(color.green, color.lime, min(score/50, 1))
+    
+def trigger_game_over():
+    global game_over
+    game_over = True
+    food.visible = False
+    game_over_text = Text('Game Over!\nPress R to Restart', position=(0, -0.3, -1), origin_mode='center', scale=2)
+
+def check_input():
+    global next_direction, game_over
+    if key['up'] or key['w']:
+        if direction.z == 0:
+            next_direction = Vector3(0, 0, -1)
+    elif key['down'] or key['s']:
+        if direction.z != 0:
+            next_direction = Vector3(0, 0, 1)
+    elif key['left'] or key['a']:
+        if direction.x == 0:
+            next_direction = Vector3(-1, 0, 0)
+    elif key['right'] or key['d']:
+        if direction.x != 0:
+            next_direction = Vector3(1, 0, 0)
+
+def restart():
+    global snake, food, score, direction, next_direction, speed, game_over
+    snake.clear()
+    for _ in range(3):
+        snake.append(Entity(model='cube', color=color.green, scale=(cell_size, cell_size, cell_size), position=(1, cell_size/2, 1)))
+    direction = Vector3(1, 0, 0)
+    next_direction = Vector3(1, 0, 0)
+    score = 0
+    score_label.text = 'Score: 0'
+    speed = 0.15
+    food.visible = True
+    food.position = random_free_cell()
+    game_over = False
+    if game_over_text:
+        destroy(game_over_text)
+
+def update(time, dt):
+    check_input()
+    if not game_over and time % speed < 0.001:  # this doesn't work well
+        move_snake()
+    ...
+```
+
+Wait, the timing logic for step movement is tricky. Let me use a fixed timestep accumulator or simpler approach.
+
+Actually, a cleaner approach for the step-based movement is to track the last move time and move when enough time has passed.
+
+```python
+last_move_time = 0
+
+def update(time, dt):
+    check_input()
+    
+    if game_over:
+        if key['r']:
+            restart()
+        return
+    
+    if time - last_move_time >= speed:
+        last_move_time = time
+        move_snake()
+    
+    if score >= 5:
+        speed = max(0.05, speed - 0.002)
+```
+
+This gradually increases speed as the snake grows longer (score increases). Actually the requirement says "speed increases gradually". Let me tie it to score so it speeds up as you eat more.
+
+Let me reconsider. When speed decreases, the interval between moves decreases, so it moves faster. Good.
+
+Let me refine the whole thing.
+
+For camera: `Camera()` default, and position it to look down at angle. We can use `Camera().position = Vector3(0, 20, 20)` and it looks down by default toward origin. Actually the default camera in Ursina looks down at an angle. Let me set it explicitly.
+
+Let me also handle the initial state.
+
+Let me reconsider the direction. The snake starts moving in +x direction. In the grid, x increases to the right. Arrow keys: right = +x, left = -x, up/down = -z/+z (since Ursina z increases toward camera/back). Let me be consistent.
+
+Actually in Ursina, the camera looks down the -z axis. So +z is behind the camera. Arrow up typically moves +z, down moves -z. Left moves -x, right moves +x.
+
+Let me set:
+- Right (d): +x
+- Left (a): -x
+- Up (w): +z
+- Down (s): -z
+
+Let me code the input accordingly.
+
+Let me finalize:
+
+```python
+from ursina import *
+import random
+import math
+
+app = Ursina()
+
+grid_size = 20
+cell_size = 1.0
+center = grid_size / 2
+
+snake = []
+direction = Vector3(1, 0, 0)
+next_direction = Vector3(1, 0, 0)
+food = Entity(model='cube', color=color.red, scale=(cell_size, cell_size, cell_size),
+              position=(0, cell_size/2, 0))
+score = 0
+score_label = Text(text='Score: 0', position=(-0.375, 0.9, -1), origin_mode='center', scale=1.5)
+speed = 0.15
+step_time = 0.15
+last_move_time = 0
+game_over = False
+
+def random_free_cell():
+    while True:
+        x = random.randint(0, grid_size - 1)
+        z = random.randint(0, grid_size - 1)
+        pos = (x - center, 0, z - center)
+        if pos not in [e.position for e in snake] and pos != food.position:
+            return pos
+
+def spawn_food():
+    food.position = random_free_cell()
+
+def move_snake():
+    global snake, direction, score, food, step_time, game_over
+    for i in range(len(snake) - 1, 0, -1):
+        snake[i].position = snake[i - 1].position
+    head = snake[0]
+    new_pos = (
+        head.position.x + direction.x * cell_size,
+        head.position.y,
+        head.position.z + direction.z * cell_size,
+    )
+    if not (0 <= new_pos.x < grid_size and 0 <= new_pos.z < grid_size):
+        trigger_game_over()
+        return
+    if new_pos in [e.position for e in snake[:-1]]:
+        trigger_game_over()
+        return
+    if new_pos == food.position:
+        score += 1
+        score_label.text = f'Score: {score}'
+        spawn_food()
+        step_time = max(0.05, step_time - 0.003)
+    new_head = Entity(model='cube', color=color.lerp(color.green, color.lime, min(score / 40, 1)),
+                      scale=(cell_size, cell_size, cell_size), position=new_pos)
+    snake.insert(0, new_head)
+
+def trigger_game_over():
+    global game_over
+    game_over = True
+    food.visible = False
+    if 'game_over_label' not in globals():
+        game_over_label = Text('Game Over!\nPress R to restart',
+                               position=(0, -0.4, -1), origin_mode='center', scale=2.5, color=color.yellow)
+
+def restart():
+    global snake, direction, next_direction, score, step_time, game_over, food
+    snake.clear()
+    for i in range(3):
+        x = 2 + i * cell_size
+        snake.append(Entity(model='cube', color=color.green, scale=(cell_size, cell_size, cell_size),
+                            position=(x, cell_size/2, 2)))
+    direction = Vector3(1, 0, 0)
+    next_direction = Vector3(1, 0, 0)
+    score = 0
+    score_label.text = 'Score: 0'
+    step_time = 0.15
+    food.visible = True
+    food.position = random_free_cell()
+    game_over = False
+    if 'game_over_label' in globals():
+        destroy(game_over_label)
+
+def check_input():
+    global next_direction
+    key_map = {
+        'up': Vector3(0, 0, 1), 'down': Vector3(0, 0, -1),
+        'left': Vector3(-1, 0, 0), 'right': Vector3(1, 0, 0),
+        'w': Vector3(0, 0, 1), 's': Vector3(0, 0, -1),
+        'a': Vector3(-1, 0, 0), 'd': Vector3(1, 0, 0),
+    }
+    # prevent reversing
+    for k, v in key_map.items():
+        if key[k] and v.x != direction.x or v.z != direction.z or (v.x == 0 and v.z == 0):
+            next_direction = v
+        if key[k]:
+            break
+```
+
+Hmm the reverse prevention logic is a bit off. Let me simplify: check if the new direction is the exact opposite of current direction; if so, ignore.
+
+```python
+def check_input():
+    global next_direction
+    key_map = {
+        'up': Vector3(0, 0, 1), 'down': Vector3(0, 0, -1),
+        'left': Vector3(-1, 0, 0), 'right': Vector3(1, 0, 0),
+        'w': Vector3(0, 0, 1), 's': Vector3(0, 0, -1),
+        'a': Vector3(-1, 0, 0), 'd': Vector3(1, 0, 0),
+    }
+    for k, v in key_map.items():
+        if key[k]:
+            if direction.x + v.x == 0 and direction.z + v.z == 0 and (direction.x != 0 or direction.z != 0):
+                continue  # reversing, ignore
+            next_direction = v
+            break
+```
+
+Wait, the reversal check: if new direction v is opposite of current direction, then v.x == -direction.x and v.z == -direction.z, i.e., v.x + direction.x == 0. Also need to ensure not both zero. Let me write:
+
+```python
+if v.x == -direction.x and v.z == -direction.z:
+    continue
+```
+
+But if direction is (0,0,0) initially that won't happen. Let me just add the reverse check.
+
+Let me restructure:
+
+```python
+def check_input():
+    global next_direction
+    key_map = {
+        'up': Vector3(0, 0, 1), 'down': Vector3(0, 0, -1),
+        'left': Vector3(-1, 0, 0), 'right': Vector3(1, 0, 0),
+        'w': Vector3(0, 0, 1), 's': Vector3(0, 0, -1),
+        'a': Vector3(-1, 0, 0), 'd': Vector3(1, 0, 0),
+    }
+    for k, v in key_map.items():
+        if key[k]:
+            if v.x == -direction.x and v.z == -direction.z:
+                continue
+            next_direction = v
+            break
+```
+
+This is cleaner. When direction is (1,0,0) and we press left, v=(-1,0,0), and v.x == -direction.x (-1 == -1) and v.z == -direction.z (0 == 0), so we skip. Good.
+
+But what if direction is (0,0,0)? Not the case here.
+
+Now update:
+
+```python
+def update(time, dt):
+    check_input()
+    if game_over:
+        if key['r']:
+            restart()
+        return
+    if time - last_move_time >= step_time:
+        last_move_time = time
+        move_snake()
+    # gradual speed increase: step_time decreases each food eaten (handled in move)
+```
+
+Actually step_time is decreased on eat. But we also want overall gradual increase perhaps regardless. The requirement "speed increases gradually" — decreasing step_time as score increases is good enough.
+
+Camera:
+```python
+Camera().position = Vector3(0, 18, 18)
+```
+
+Default rotation looks down. Let me set the Camera rotation. Actually the default camera looks toward -z. With position (0, 18, 18), it will look down toward origin. Let me also set some rotation to get a nice diagonal view. Actually the default has a slight angle. Let me just keep it simple and maybe set position and a downward look.
+
+Actually, let me set the camera to look at center of board. We can use `Camera.look_at` but that's not standard API. Ursina Camera has `position`, `rotation`, and there's `Camera()` default. To make it look at a point, we could set position and rotation appropriately. The default camera in Ursina already looks down at an angle (pitched down). So position (0, 20, 20) with default rotation gives a nice top-down diagonal view. Good.
+
+Let me also add ground for the board.
+
+Board ground:
+```python
+ground = Entity(model='plane', scale=(grid_size + 1, 0.1, grid_size + 1),
+                position=(0, -0.1, 0), color=color.gray, texture='checker')
+```
+
+Actually texture 'checker' might not work. Let me use a color or a simple plane.
+
+Let me also add border lines or not. Keep simple.
+
+Let me also add the walls visually maybe. Optional. Let me add a border.
+
+Let me put walls as cubes around. Actually, keep it clean but functional.
+
+Let me also add lights:
+```python
+Lights()
+directional_light = DirectionalLight(intensity=1, position=(10, 20, 10), rotation=(30, -30, 0))
+```
+
+Actually default has a directional light. Let me add ambient.
+
+Let me finalize the code and make sure it runs.
+
+One concern: In `move_snake`, I compute new positions for all segments by copying previous. That's fine. Then compute new head. But note I should check collisions against the body excluding the tail (since tail will move out of the way). I use `snake[:-1]` which is correct—excludes the last segment. Good.
+
+But there's a subtle bug: when I copy positions first (moving tail segments forward), and then check self collision against `snake[:-1]` positions (which are the new positions after copy), the last segment position is still the old one but we exclude it anyway. Good.
+
+Actually wait, there's a subtle issue with self-collision when the snake is exactly full length filling the grid. But that's an edge case, ignore.
+
+Let me also make sure that when we eat and grow, the snake doesn't collide with its own new head position incorrectly. Standard snake: if new head equals any body segment (except tail), it's a collision. We exclude tail. Good.
+
+Let me double check the "grow" logic: when ate, we don't pop, so snake grows by one. Good.
+
+Let me reconsider initial step_time. With step_time = 0.15, that's 6.67 moves per second, reasonable.
+
+Now, the `time % speed` approach I abandoned. Let me use the accumulator approach.
+
+Let me also handle: what if the board is too full for random_free_cell to find a spot. In normal play this is fine. I'll leave it.
+
+Let me also make sure that after game over, the snake doesn't keep moving. We return early. Good. But the entities still exist (fine for restart).
+
+Let me also destroy game_over_label on restart. Done.
+
+Now let me also consider pressing R during gameplay should not restart. Only when game_over. Good.
+
+Let me write the final clean code.
+
+Also need to handle the camera angle. Let me set:
+```python
+Camera().position = Vector3(0, 16, 16)
+Camera().rotation = (30, 0, 0)
+```
+Rotation (30,0,0) pitches down, making it look down at angle. Good.
+
+Hmm, but the default camera already pitches down. Setting rotation (30, 0, 0) might be too much or fine. Let me keep it.
+
+Actually, let me reconsider. Default Ursina camera rotation is (0, 0, 0) and it looks down -z. Position (0,20,20) already gives a diagonal top-down view. If I add rotation (30,0,0), the camera pitches downward which gives a flatter view. Let me keep position only and maybe a small rotation. I'll set position = (0, 20, 20) and leave default. That already looks down at an angle. Good enough to satisfy "camera looking down at an angle".
+
+Let me finalize.
+
+Let me also add the score label and instructions. And a title.
+
+Let me write final:
+
+```python
+from ursina import *
+import random
+
+app = Ursina()
+
+grid_size = 20
+cell_size = 1.0
+center = grid_size / 2.0
+
+# --- Camera & lighting ---
+Camera().position = Vector3(0, 22, 22)
+Camera().rotation = (25, 0, 0)
+Lights()
+directional_light = DirectionalLight(color=color.white, intensity=0.8,
+                                     position=(10, 25, 10), rotation=(35, -20, 0))
+
+# --- Ground ---
+ground = Entity(model='box', scale=(grid_size + 2, 0.2, grid_size + 2),
+                position=(0, -0.2, 0), color=color(0.3, 0.3, 0.35))
+# board border
+border_color = color(0.1, 0.1, 0.15)
+for i in range(grid_size):
+    wall = Entity(model='box', scale=(1, 0.2, grid_size + 2), position=(i - center, 0.1, 0), color=border_color)
+    wall = Entity(model='box', scale=(grid_size + 2, 0.2, 1), position=(0, 0.1, i - center), color=border_color)
+
+# --- Game state ---
+snake = []
+direction = Vector3(1, 0, 0)
+next_direction = Vector3(1, 0, 0)
+food = Entity(model='cube', color=color.red, scale=(cell_size, cell_size, cell_size),
+              position=(0, cell_size / 2, 0))
+score = 0
+step_time = 0.15
+last_move_time = 0
+game_over = False
+game_over_label = None
+
+score_label = Text(text='Score: 0', position=(-0.375, 0.9, -1), origin_mode='center',
+                   scale=1.5, color=color.white)
+
+def random_free_cell():
+    while True:
+        x = random.randint(0, grid_size - 1)
+        z = random.randint(0, grid_size - 1)
+        pos = (x - center, 0, z - center)
+        if pos not in [e.position for e in snake] and pos != food.position:
+            return pos
+
+def spawn_food():
+    food.position = random_free_cell()
+
+def trigger_game_over():
+    global game_over
+    game_over = True
+    food.visible = False
+    if game_over_label is None:
+        game_over_label = Text('Game Over!\nPress R to restart',
+                               position=(0, -0.45, -1), origin_mode='center',
+                               scale=2.5, color=color.yellow)
+
+def move_snake():
+    global snake, direction, score, step_time
+    # shift body segments to follow the previous one
+    for i in range(len(snake) - 1, 0, -1):
+        snake[i].position = snake[i - 1].position
+    head = snake[0]
+    new_pos = (
+        head.position.x + direction.x * cell_size,
+        head.position.y,
+        head.position.z + direction.z * cell_size,
+    )
+    # wall collision
+    if not (0 <= new_pos.x < grid_size and 0 <= new_pos.z < grid_size):
+        trigger_game_over()
+        return
+    # self collision (exclude the tail that is about to move)
+    if new_pos in [e.position for e in snake[:-1]]:
+        trigger_game_over()
+        return
+    # food
+    if new_pos == food.position:
+        score += 1
+        score_label.text = f'Score: {score}'
+        step_time = max(0.05, step_time - 0.003)
+        spawn_food()
+    new_head = Entity(model='cube',
+                      color=color.lerp(color.green, color.lime, min(score / 40, 1)),
+                      scale=(cell_size, cell_size, cell_size), position=new_pos)
+    snake.insert(0, new_head)
+
+def check_input():
+    global next_direction
+    key_map = {
+        'up': Vector3(0, 0, 1), 'down': Vector3(0, 0, -1),
+        'left': Vector3(-1, 0, 0), 'right': Vector3(1, 0, 0),
+        'w': Vector3(0, 0, 1), 's': Vector3(0, 0, -1),
+        'a': Vector3(-1, 0, 0), 'd': Vector3(1, 0, 0),
+    }
+    for k, v in key_map.items():
+        if key[k]:
+            if v.x == -direction.x and v.z == -direction.z:
+                continue
+            next_direction = v
+            break
+
+def restart():
+    global snake, direction, next_direction, score, step_time, game_over, food
+    snake.clear()
+    for i in range(3):
+        snake.append(Entity(model='cube', color=color.green,
+                            scale=(cell_size, cell_size, cell_size),
+                            position=(1 + i * cell_size, cell_size / 2, 1)))
+    direction = Vector3(1, 0, 0)
+    next_direction = Vector3(1, 0, 0)
+    score = 0
+    score_label.text = 'Score: 0'
+    step_time = 0.15
+    food.visible = True
+    food.position = random_free_cell()
+    game_over = False
+    if game_over_label is not None:
+        destroy(game_over_label)
+        game_over_label = None
+
+def update(time, dt):
+    check_input()
+    if game_over:
+        if key['r']:
+            restart()
+        return
+    if time - last_move_time >= step_time:
+        last_move_time = time
+        move_snake()
+
+snake.append(Entity(model='cube', color=color.green,
+                    scale=(cell_size, cell_size, cell_size), position=(1, cell_size / 2, 1)))
+snake.append(Entity(model='cube', color=color.green,
+                    scale=(cell_size, cell_size, cell_size), position=(2, cell_size / 2, 2)))
+snake.append(Entity(model='cube', color=color.green,
+                    scale=(cell_size, cell_size, cell_size), position=(2, cell_size / 2, 1)))
+spawn_food()
+
+app.run()
+```
+
+Wait, I defined restart to build initial snake, but I also manually build initial snake at the bottom. That's inconsistent. Let me just build the initial snake at the bottom directly (as I did), and not call restart initially. That's fine.
+
+But there's duplication. Let me keep the manual init at bottom (which is the initial 3-segment snake). Good.
+
+Let me double-check the reversal: initial direction is (1,0,0). If user presses left, v=(-1,0,0), v.x == -direction.x = -1, v.z == -direction.z = 0, so skip. Good. If user presses up, v=(0,0,1), v.x==0 not equal -1, so allowed. Good.
+
+Now the step_time: I decrease on eating. That speeds it up. But we also might want it to continuously speed up. Decreasing on each food is "gradual" enough. Let me also perhaps tie to snake length, but current approach is fine.
+
+Let me verify the camera. position (0,22,22), rotation (25,0,0). The camera looks down -z by default. With rotation pitch 25 down and position (0,22,22), we see the board from an angle above. Good.
+
+Hmm, one issue: The default Ursina camera has a field of view and might clip. But should be fine for a 20x20 board at that distance.
+
+Let me reconsider the board border drawing. I create walls for each grid line. That's 20*2 = 40 boxes, a bit heavy but fine. Actually it might look cluttered. Let me reduce or just draw 4 borders (the outer). But the requirement doesn't mention borders. Let me draw a nice border instead of all grid lines to keep it clean and performant.
+
+Let me draw just the 4 outer walls:
+
+```python
+for i in range(-1):  # no
+```
+
+Simpler: 4 edge boxes.
+```python
+edge = color(0.15, 0.15, 0.2)
+border_bottom = Entity(model='box', scale=(grid_size, 0.2, 1), position=(0, 0.1, -center - 0.5), color=edge)
+border_top = Entity(model='box', scale=(grid_size, 0.2, 1), position=(0, 0.1, center + 0.5), color=edge)
+border_left = Entity(model='box', scale=(1, 0.2, grid_size), position=(-center - 0.5, 0.1, 0), color=edge)
+border_right = Entity(model='box', scale=(1, 0.2, grid_size), position=(center + 0.5, 0.1, 0), color=edge)
+```
+
+That's cleaner. Let me use that.
+
+Actually, let me keep a subtle grid to look nice but it's optional. I'll go with just the border to keep it clean.
+
+Let me also add a subtle texture/color for ground. I'll use a slightly lighter color.
+
+Now let me finalize. Let me also make the food blink or pulse? Not necessary.
+
+Let me also add 'grid' lines as texture? Skip.
+
+Let me reconsider: the requirement says "the snake moves step by step". The accumulator gives step movement. Good.
+
+Let me also ensure `import random` is there. Yes.
+
+Let me write the final version cleanly.
+
+One more thing: I should make sure the initial snake is horizontal moving right for nice camera view, or diagonal. From the top-down angle, moving right is fine. Actually moving toward +x and +z diagonal might look more "into" the board. Let me make initial direction diagonal? But diagonal movement would move by partial cell, which is weird on a grid. Keep axis-aligned. Move right (+x) from near one side. Let me place initial snake at (1,1),(2,1),(3,1) moving toward +x. Food spawns somewhere.
+
+Actually from the camera at (0,22,22) looking at (0,0,0), +x is toward the right and +z is toward... the camera is at +z looking toward -z, so +z is away from camera (into screen / behind). So the near edge is -z, far edge is +z. The snake starts at z=1 (near). Moving right means +x (to the right on screen). Good.
+
+Let me finalize with initial snake at z=1 moving +x.
+
+Let me also add a title text and controls hint. Optional. Let me add a small text at bottom.
+
+Let me write the final code.
+
+Actually, I realize there might be an issue with `time - last_move_time >= step_time` combined with the first call. On first update, last_move_time = 0, time ~ 0.016, so time - 0 < step_time, wait 0.15s then first move. Fine.
+
+Let me also double check the game over detection returns before inserting head. In move_snake, if wall collision, we call trigger_game_over and return (head not inserted, so snake length stays same, good). Self collision similar. Good.
+
+Now, potential issue: after game over, food.visible = False, so snake never eats. Good, game stays frozen. Good.
+
+Let me also consider: when restarting, we call random_free_cell which checks snake positions and food position. Food not visible but still exists; spawn uses food.position. After restart we set food.visible=True and food.position = random_free_cell(). Good.
+
+But wait, in random_free_cell, we check `pos != food.position`. After restart, food.position was the old position from before game over (which is off-board since off-screen). Actually food stays at last position (off board). random_free_cell will avoid that position. Fine.
+
+Alright. Let me also make sure the `global` declarations in move_snake are correct. I use global snake, direction, score, step_time. I modify score and step_time. Good. I also reference food.position via spawn_food which is fine.
+
+I think the code is solid. Let me also add handling so that the game_over_label is destroyed properly. Using destroy on the Text. Good.
+
+Let me also consider adding the ability to see the score label not overlap. It's at top left. Fine.
+
+Final code below. Let me clean up comments.
+
+Also, I want to double-check `color.lerp`. Ursina's color supports lerp? I believe color.lerp exists. Actually, `lerp` is a global function in Ursina too: `lerp(a, b, t)`. Let me use `lerp(color.green, color.lime, min(score/40, 1))`. Actually I'm not 100% sure `color.lerp` exists. Let me use the module-level `lerp` function to be safe.
+
+Actually, in Ursina, `from ursina import lerp` and `lerp(a, b, t)` works with colors? I think lerp works with Color objects. Let me use it. But to be safe, I could just color by score using a lookup. Let me use a simple approach: base green. The requirement doesn't ask for color gradient. Let me just keep it green, or shade slightly. Let me keep it simple: all green. Actually a subtle color change is nice but optional. Let me keep it green to avoid lerp uncertainty.
+
+Hmm, but I want it robust. Let me keep the snake green. I'll remove the lerp.
+
+Final decision: keep snake green.
+
+Let me also reconsider ground: `Entity(model='box', scale=(grid_size+2, 0.2, grid_size+2), position=(0,-0.2,0), color=color(0.3,0.3,0.35))`. Good.
+
+Let me finalize.
+
+Actually, let me reconsider whether to show grid lines for a nicer look. A grid texture would be nice. But I'll keep the border only to be safe with performance and simplicity.
+
+Let me write final answer.
+
+Let me reconsider camera rotation (25,0,0). Ursina rotation order? The Camera default pitch. Adding 25 degrees pitch down. Position (0,22,22) gives diagonal. Combined rotation (25,0,0) pitches forward/down. This gives a nice angled top-down view. I'll keep it but maybe reduce to avoid clipping the board too much. (25 degrees) should be fine.
+
+Let me also ensure the camera looks at the board. The default camera looks toward (0,0,0). Good.
+
+Let me finalize the code.
+
+Also I want to double check: `key['up']`, `key['w']` etc. work in Ursina. Yes, the `key` dictionary maps to pressed state. Good.
+
+Let me produce the final single-file code.
+
+I'll also add a small control hint text.
+
+Final:
+
+```python
+from ursina import *
+import random
+
+app = Ursina()
+
+grid_size = 20
+cell_size = 1.0
+center = grid_size / 2.0
+
+# Camera (angled top-down view) and lighting
+camera = Camera()
+camera.position = Vector3(0, 22, 22)
+camera.rotation = (25, 0, 0)
+Lights()
+light = DirectionalLight(color=color.white, intensity=0.7,
+                         position=(10, 25, 10), rotation=(35, -20, 0))
+ambient = AmbientLight(intensity=0.4)
+
+# Ground and board border
+ground = Entity(model='box', scale=(grid_size + 2, 0.2, grid_size + 2),
+                position=(0, -0.2, 0), color=color(0.3, 0.3, 0.35))
+edge = color(0.15, 0.15, 0.2)
+for name, pos, scale in [
+    ('ground', (0, 0.1, -center - 0.5), (grid_size, 0.2, 1)),
+    ('ground', (0, 0.1, center + 0.5), (grid_size, 0.2, 1)),
+    ('ground', (-center - 0.5, 0.1, 0), (1, 0.2, grid_size)),
+    ('ground', (center + 0.5, 0.1, 0), (1, 0.2, grid_size)),
+]:
+    pass
+border = Entity(model='box', scale=(grid_size, 0.2, 1), position=(0, 0.1, -center - 0.5), color=edge)
+border = Entity(model='box', scale=(grid_size, 0.2, 1), position=(0, 0.1, center + 0.5), color=edge)
+border = Entity(model='box', scale=(1, 0.2, grid_size), position=(-center - 0.5, 0.1, 0), color=edge)
+border = Entity(model='box', scale=(1, 0.2, grid_size), position=(center + 0.5, 0.1, 0), color=edge)
+```
+
+That's messy with the loop doing nothing. Let me just write 4 lines directly.
+
+OK here's the clean final. Let me write it out fully.
+
+I'll write it now.
