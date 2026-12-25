@@ -33,9 +33,9 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 |---|---|---:|---:|---:|---:|---:|---:|
 | **`gmake muse`** | Muse Glimmer 1.5 STQ 2.5, 132K context | 13.2 / 4.4 GiB | 310 / 257 | 215 / 199 | 2,161 (98K) | **12 / 10** | **31** |
 | `gmake minicpm` | MiniCPM5 15B Q4_K_M, 128K | 12.7 / 1.3 | **420 / 388** | **294 / 288** | 3,695 (97K) | 9 / 11 | 11 (2 December) |
-| `gmake bonsai` | Ternary Bonsai 2.5 27B, 128K | 14.2 / 2.1 | 229 / 206 | 166 / 160 | 1,604 (124K) | **12** / 3 | – |
+| `gmake bonsai` | Ternary Bonsai 2.5 27B, 128K; thinks 8,192 tokens at most | 14.2 / 2.1 | 229 / 206 | 169 / 161 | 1,604 (124K) | **12 / 12** | – |
 | `gmake inkling` | Inkling 2 Mini UD-IQ3_XXS, 64K | 13.9 / 1.9 | 166 / 155 (lowest effort) | 162 / 155 | 2,778 (48K) | 8 / 6 | 19 |
-| `gmake ornith` | Ornith 1.5 9B Q6_K, 128K | **9.2 / 1.7** | 113 / 109 | 113 / 112 | **4,520** (124K) | **12** / 5 | – |
+| `gmake ornith` | Ornith 1.5 9B Q6_K, 128K; thinks 8,192 tokens at most | **9.2 / 1.7** | 113 / 109 | 114 / 113 | **4,520** (124K) | **12 / 11** | – |
 | `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K | 13.4 / 17.1 | 664 / 537 | 508 / 443 | 4,326 (124K) | 12 / 12 | 24 |
 
 "Finished" means the code was complete, not that anyone ran it. The index is Artificial Analysis' score for the full-size model at high reasoning effort.

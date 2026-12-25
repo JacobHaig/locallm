@@ -1,0 +1,432 @@
+We need respond to user: wants complete playable 3D Snake game in Python single file using Ursina engine. Requirements: snake moves step by step on 20x20 grid board seen by camera looking down at angle; arrow keys and WASD steer; food cube spawns random free cell; snake grows when eats; game over when hits wall or itself, with R restart; score shown on screen; speed increases gradually. Output only Python code in one ```python block, no explanation.
+
+Need produce final only code block. Need ensure code works with Ursina. Let's think implementation details.
+
+Ursina engine: from ursina import Ursina, load_text, ...? Use engine = Ursina() maybe. Need create scene. Single file. Use time? We can use engine.update? Better game loop: use engine.update(delta, time) with global tick_timer. Or use engine.update. For Snake, move every tick_interval. Use global snake as list of (x,z) grid cells. Direction. next_direction. Score. Food entity cube. Board grid 20x20.
+
+Need camera angle looking down. Place camera at position (0, 12, 12) look_at (0,0,0) maybe. Grid centered at origin. Cells coordinate: from -10 to 9? Or 0..19? For easier, use grid positions 0..19 and world coords (x-10, z-10). Camera position (0,10,12) look_at (0,0,0) angle. Board maybe ground plane 20x20. Snake body cubes size maybe 1. Food cube red.
+
+Movement: every tick interval (starts 0.15s, decreases by 0.002 maybe min 0.05). Direction keys: arrow keys and WASD. In Ursina, engine.input pressed. We need handle key events to set direction without reversing. Could use in engine.update check keyboard. But for step by step, direction change can be immediate. Need prevent 180 reversal. If using pressed event inside update? Ursina keyboard events: if engine.input.pressed('up') etc. But in engine.update, pressed may be True while held? Need handle. Could use keydown event callback. Simpler: use engine.input.pressed in update to set desired_direction, but may allow rapid reversal if pressed? If pressed returns true for held? In Ursina, engine.input.pressed(key) returns whether key is currently pressed? I think it returns if pressed (maybe true while held). Could cause direction changes. We can handle in update: if pressed: if direction != opposite set direction = new. Since if holding, might change once? Need maybe use engine.input.down? In Ursina, engine.input.pressed? Let's recall Ursina API. Ursina input: if engine.input.pressed('up'): maybe checks if key was pressed in current frame? There is also engine.input.down. I think both exist? Let's verify mentally: Ursina docs: engine.input.pressed('a') returns True if key is pressed. engine.input.down('a')? It may be true while held. There are events engine.input.pressed. Maybe in update, if engine.input.pressed('up') works. But to be safe, use keyboard events? Ursina has engine.input.pressed in update. Another approach: in update, check engine.input.pressed and if changed set next_direction. But if held, pressed remains true; but we can still set next_direction each update; if new direction opposite to current, we ignore; if perpendicular, set. Holding a key might not be issue.
+
+But if snake moves every tick, and we update direction in continuous update, OK.
+
+Need game over and restart. Use text for score and game over. In Ursina, text object: text('Score: 0', color=color.white, position=(0,3,0), scale=1). For game over: text('GAME OVER', color=color.red, visible=False). Press R to restart.
+
+Need random free cell: generate all cells in 20x20 excluding snake positions. If none, win? Not required but can handle. Use random.choice.
+
+Need ensure entities: snake body cubes. We can create a list of Entity('cube', scale=1, position=world coord) for body. When moving, move existing head? Simpler create new head cube, remove old tail? For growth keep tail. But with 20x20 and many segments, entity management okay. We can use a pool: maintain snake_entities aligned with snake list. For each move: determine new head. Check collision. If collision game over. Else insert new head at front. If ate: append head (no tail removal). Else pop tail. Need update entity positions. Could create new head entity and remove tail entity if not grow. But if snake grows, need add new entity. Better: maintain snake_entities same length as snake. At each move:
+- if grow: create new head entity at new head, insert at front, keep tail.
+- else: move head entity to new head, move all other entities? That's O(n) but fine. Or move tail? Simpler: create new head entity at new head; append? Actually maintain list. For not grow: new_head entity at new head; then remove last tail entity; but if we just create new head and pop tail, need shift positions of all? We can assign body positions each tick to snake_entities: for i, pos in enumerate(snake): entities[i].position = world(pos). But if length changes, create/remove. This is simple:
+  - snake.insert(0, new_head)
+  - if ate: create entity for new length, append? Wait if snake list now includes new head; if not ate, snake.pop().
+  - then adjust entities: while len(entities) < len(snake): create cube append. while len(entities) > len(snake): remove last entity.
+  - for i, pos in enumerate(snake): entities[i].position = world(pos)
+This moves all segments every tick, but 400 max OK.
+
+Need food entity. When eating, hide food, increment score, speed = max(min_speed, speed - increment), respawn food.
+
+Board: create ground plane maybe Entity('plane', scale=(20,1,20), position=(0,0,0), color=color.dark_gray). Add grid lines? Optional but not required. Could add simple grid using thin planes? Maybe not needed. But playable; board visible. Could create 20x20 checkerboard? More entities but okay. Simpler: plane.
+
+Coordinates: grid 0..19. World position: (x - 10, 0.5, z - 10)? Cube default size? Ursina cube scale=1 gives 1x1x1? In Ursina, cube entity scale? The cube is 1x1x1? I think yes. Position y=0.5 so sits on ground y=0. Food cube y=0.5. Could scale maybe 0.9.
+
+Camera: position (0, 10, 12), look_at (0,0,0) for angle. Need maybe zoom. Use camera.look_at.
+
+Game loop: use global variables. engine.update(delta, time) with tick_timer. But Ursina update signature? engine.update(delta, time) can be set. It passes delta and time. Need use global timer. In engine.update: if game_over: if R restart; else return. Else timer += delta; if timer >= tick_interval: timer -= tick_interval; step.
+
+But if game over, still allow R. Use if engine.input.pressed('r')? Maybe. In game over, if R pressed, reset. Need reset speed, score, snake, entities, food, text visible.
+
+Potential issue with input.pressed in update for R: If R held, multiple? OK.
+
+Need key handling: For direction, use engine.input.pressed in update before step? Could use a function handle_input() in engine.update. Need avoid reverse. Define directions: up=(0,-1), down=(0,1), left=(-1,0), right=(1,0). World coordinate: x = col, z = row. Up should move negative z? If camera looking down at angle with z toward viewer? Need orientation. Usually screen up = -z. So up direction (0,-1). Down (0,1). Left (-1,0), right (1,0). Good.
+
+Input: if engine.input.pressed('up') or engine.input.pressed('w'): new_dir=(0,-1). But in Ursina, arrow keys names? 'up', 'down', 'left', 'right'. WASD 'w','a','s','d'. Use lowercase.
+
+Could use next_direction to avoid multiple changes within same tick? For snake, if you press right then up between ticks, direction should become up maybe. If use direct direction, pressing two keys quickly could reverse? Example moving up, press left then down before tick: direction becomes left then down (which is opposite up) but down ignored because opposite current (up), so final direction down? Actually if moving up, current direction up. Press left: new direction left (perp) allowed. Press down: down opposite current? Current is up, so down ignored. So final left. If instead set direction to down after left, if we check against original direction? We check against current direction which changed to left, down is perpendicular to left, so allowed -> could turn 180? Wait moving up, press left (now left), then down (opposite of up but perpendicular to left). If check against current direction (left), down is allowed, causing snake to go down (original opposite) before any movement? This is a known issue if multiple key presses within same tick. To avoid, use next_direction and compare to intended direction? Better: keep direction (current movement) and desired_direction (next to apply at next tick). When handling keys, compare to direction (current), not desired? But if desired already changed, still compare to current direction. In example moving up, press left: desired=left. Press down: down opposite current (up) ignore. Good. If press right then left? moving up, right desired, left opposite current? left is perpendicular to up, allowed? But left is opposite desired, could cause oscillation. But within same tick, only last allowed relative to current. If current up, left allowed, so desired=left. Not 180. If current left, press up then down? up allowed? down opposite current ignore. Good.
+
+So implement desired_direction initialized direction. In input handling, if pressed up: if direction != (0,1) (opposite of up), desired=(0,-1). For each key, compare to direction (not desired). That prevents immediate 180. But if user rapidly presses left then right while moving up: desired becomes right (last), no movement until tick. Good.
+
+At step: direction = desired_direction. Then compute new_head = head + direction.
+
+Need collision with itself: check if new_head in snake. But careful: when not growing, tail will move, so if moving into current tail cell is allowed? In standard snake, moving into tail cell may be safe if tail moves away, unless eating. For simplicity, many implementations treat self collision with entire snake including tail, causing game over if new_head in snake. But if tail moves, it's not actually collision. Requirement says hits itself. We can use exact: if new_head in snake: game over. But if not eating, tail cell vacates, so new_head == tail should be safe. However, with step-by-step on grid, the head moves into old tail position only if direction toward tail adjacent? Is that possible without overlap? Example snake length 3 in line: head (0,0), body (1,0), tail (2,0). Moving left into tail? head -> (-1,0) not tail. To move into tail, snake must loop. Example head (0,0), body (1,0), tail (1,1)? Need adjacent to tail. If new_head == tail and not eating, after move tail removed; no self collision. But simple check may cause false game over. For robust, if not growing, exclude tail: if new_head in snake[:-1] (or snake if eating). But if eating, tail stays, so include all. Since we know if new_head == food then eat, so if new_head in snake: if new_head == tail and not eating? Could allow. Implement: if new_head in snake: if new_head == snake[-1] and not (new_head == food): continue (safe). else game over. But if eating, tail stays, so new_head in snake includes tail? If new_head == tail and food there impossible because food not on snake. So if new_head in snake and (new_head == snake[-1] and not ate) safe. More straightforward: after determining ate = new_head == food_pos, self_collision = new_head in snake if ate else new_head in snake[:-1].
+
+Need walls: grid 0..19. new_head[0] <0 or >=20 or new_head[1] <0 or >=20.
+
+Restart: reset functions.
+
+Ursina text: Need import color? from ursina import Ursina, Entity, text, color? Actually color is accessible as color in Ursina? Usually from ursina import color? I think yes. Or use color = ursina.color? In Ursina examples: from ursina import Ursina, load_text, color? Let's recall: from ursina import Ursina; engine = Ursina(); text('hello', color=color.white). Need import color? In Ursina, color is a module/class available in namespace? Many examples: from ursina import Ursina, color. Actually I have seen: from ursina import Ursina, Entity, text, color. Or just use (255,0,0). To be safe, import color? If not exported? Ursina exports color? I think yes: from ursina import color. But maybe color is in ursina.utils? Let's use color = ...? Could avoid by using RGB tuples: color=(1,1,1). For text, color=color.white maybe. Safer: from ursina import Ursina, Entity, text, color? If color not exported, fail. Let's check Ursina namespace: It imports many. I recall from docs: from ursina import Ursina, Entity, camera, load_texture, color. So yes.
+
+Need maybe use engine.ursina? No.
+
+Single file:
+```
+from ursina import Ursina, Entity, text, color
+import random
+
+GRID = 20
+...
+def reset():
+   global snake, direction, desired_direction, score, tick_interval, timer, food, food_pos, game_over
+   snake = [(10,10)]
+   direction = (1,0)
+   desired_direction = (1,0)
+   score = 0
+   tick_interval = 0.15
+   timer = 0
+   game_over = False
+   # remove old snake entities
+   for e in snake_entities: e.destroy()
+   snake_entities = [Entity('cube', scale=0.9, position=(10-10,0.5,10-10), color=color.cyan)]
+   # spawn food
+   respawn_food()
+   score_text.text = f'Score: {score}'
+   game_over_text.visible = False
+
+def spawn_food():
+   free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake]
+   food_pos = random.choice(free)
+   food.position = world(food_pos)
+   food.visible = True
+
+But if using food global entity created once.
+
+Need world function:
+def world(pos):
+   x,z = pos
+   return (x-10, 0.5, z-10)
+
+Could define Entity('cube', scale=0.9, position=...). Need y in tuple. Entity position expects (x,y,z). Good.
+
+Game loop:
+def update(delta, time):
+   global timer, direction, desired_direction, game_over, score, tick_interval
+   if game_over:
+       if engine.input.pressed('r'):
+           reset()
+       return
+   # handle input
+   if engine.input.pressed('up') or engine.input.pressed('w'):
+       if direction != (0,1): desired_direction=(0,-1)
+   if engine.input.pressed('down') or engine.input.pressed('s'):
+       if direction != (0,-1): desired_direction=(0,1)
+   if engine.input.pressed('left') or engine.input.pressed('a'):
+       if direction != (1,0): desired_direction=(-1,0)
+   if engine.input.pressed('right') or engine.input.pressed('d'):
+       if direction != (-1,0): desired_direction=(1,0)
+
+   timer += delta
+   if timer >= tick_interval:
+       timer -= tick_interval
+       step()
+
+But engine.update needs be assigned: engine.update = update? In Ursina, engine.update(delta, time) can be set as attribute. Yes.
+
+Potential issue: if game over, input.pressed('r') in update might be true only while held? OK. But if R pressed, reset, then continue? It will return after reset? We can if pressed: reset(); return. But after reset, the same update returns; fine.
+
+Need step function:
+def step():
+    global direction, desired_direction, score, tick_interval, game_over
+    direction = desired_direction
+    head = snake[0]
+    new_head = (head[0] + direction[0], head[1] + direction[1])
+    # wall
+    if not (0 <= new_head[0] < GRID and 0 <= new_head[1] < GRID):
+       game_over = True; game_over_text.visible=True; return
+    ate = (new_head == food_pos)
+    # self
+    if ate:
+       if new_head in snake:
+          game_over=True; game_over_text.visible=True; return
+    else:
+       if new_head in snake[:-1]:
+          game_over=True; game_over_text.visible=True; return
+    snake.insert(0, new_head)
+    if ate:
+       score += 1
+       score_text.text = f'Score: {score}'
+       tick_interval = max(0.05, tick_interval - 0.005)
+       respawn_food()
+    else:
+       snake.pop()
+    # update entities
+    while len(snake_entities) < len(snake):
+        snake_entities.append(Entity('cube', scale=0.9, position=world(snake[-1]), color=color.cyan))
+    while len(snake_entities) > len(snake):
+        snake_entities.pop().destroy()
+    for i, pos in enumerate(snake):
+        snake_entities[i].position = world(pos)
+
+Need global food_pos. In respawn_food, need global food_pos.
+
+But if snake fills board, free list empty. Could handle win: game_over? Not required. Could if not free: food.visible=False; game_over=True? But snake max 400, unlikely. Could set game_over if no free. But not needed. To avoid random.choice error, handle:
+if not free:
+   food.visible=False; game_over=True; game_over_text.text='YOU WIN'? But text global. Not necessary but robust.
+
+Need ensure food not spawn on snake. OK.
+
+Need create UI before reset. In main:
+engine = Ursina()
+board = Entity('plane', scale=(GRID,1,GRID), position=(0,0,0), color=color.dark_gray)
+# Maybe grid lines? Could skip.
+food = Entity('cube', scale=0.9, position=(0,0.5,0), color=color.red)
+score_text = text('Score: 0', color=color.white, position=(0,3,0), scale=1)
+game_over_text = text('GAME OVER', color=color.red, position=(0,0,0), visible=False, scale=2)
+# camera
+camera.position = (0, 10, 12)
+camera.look_at((0,0,0))
+reset()
+engine.update = update
+
+But global variables defined before reset. Need snake_entities global list. In reset, for e in snake_entities: e.destroy() then snake_entities = [] but global declaration needed. If assign to snake_entities in reset, declare global snake_entities. Also food_pos, snake, direction, etc.
+
+Need be careful: In reset, if call respawn_food before food entity exists? We create food before reset. Good.
+
+Need maybe score_text and game_over_text as globals. In reset, assign score_text.text, no global needed unless reassign. But for game_over_text.visible okay.
+
+Potential issue: text position at (0,3,0) with y=3 might be too high? It's 3D text, visible from camera. Could be okay. Maybe position (0, 2, 0). But camera angle? Text is billboard? Ursina text always faces camera? I think yes. Scale maybe 1. Good.
+
+Need maybe board plane scale (GRID,1,GRID) centered at origin gives x/z -10 to 10. Good.
+
+Need maybe grid lines for readability. Could add lines with thin boxes: for i in range(GRID+1): Entity('plane', scale=(1,0.01,0.1)? But too many. Not necessary. But user wants 20x20 grid board. A plane is board; grid maybe visible? Could add simple grid lines using Entity('plane') or box. To ensure grid, add thin lines. But 41 lines, fine. Use planes with scale (0.05, 0.01, 20) and (20,0.01,0.05) at y=0.01. But Entity('plane') is infinite? In Ursina, plane is infinite unless scale set? Actually plane scale sets dimensions? I think plane is infinite but scale can set size? In Ursina, plane is 1x1? It can be scaled. Use Entity('plane', scale=(0.1,0.01,GRID), position=(x-10,0.01,z-10), color=color.white). But scale y maybe 0.01. However, for vertical? Plane default faces up. Good. Could use color=color.gray.
+
+But adding many planes may clutter. Not required but helps. We can include. Need not overcomplicate.
+
+Potential performance: moving all snake entities every tick okay. Creating many entities if snake grows. Good.
+
+Potential issue with Ursina input.pressed: Is it engine.input.pressed or engine.input.down? Need confidence. In Ursina, engine.input.pressed returns whether key was pressed in the current frame? I think yes. There is also engine.input.down for held. If pressed only true on frame of keydown, in update it works. If update is called every frame. Good. But if game loop ticks slower? Input is per frame. OK.
+
+Could use keydown event to set desired direction. Ursina supports engine.input.pressed in update. Another method:
+def on_key(key): ...
+engine.on('keydown', on_key) ? Not sure. Better use input.pressed.
+
+But there is potential: if update only called when engine.update set, input.pressed is still available. Yes.
+
+Need maybe use engine.exit? No.
+
+Let's verify Ursina Entity cube scale: In Ursina, default cube size? The cube primitive is 1x1x1? Actually Ursina cube has scale=(1,1,1) maybe. Good.
+
+Potential issue with y position of text: If text at (0,3,0), camera at (0,10,12) looking at origin, text visible above board. Good.
+
+Need output only Python code in one block. No explanation.
+
+Let's think edge cases:
+- Restart with R while not game over? Requirement R to restart maybe only game over. Could allow R anytime? It says game over ... with R to restart. We can only handle in game_over. Or allow anytime? Better only game over to avoid accidental reset. But if user wants restart any time, not required. Keep only game over.
+- If direction is initially right. Snake at (10,10). Board 20.
+- Food random free cell. If food spawns on snake? We exclude.
+- Speed increases gradually. Decrease tick_interval.
+- Score shown on screen.
+
+Need maybe include main guard? Not necessary but can.
+
+Let's produce final code. But before final, need ensure syntax.
+
+Draft:
+```python
+from ursina import Ursina, Entity, text, color
+import random
+
+GRID = 20
+START_TICK = 0.15
+MIN_TICK = 0.05
+SPEED_UP = 0.005
+
+engine = Ursina()
+
+snake = []
+snake_entities = []
+direction = (1, 0)
+desired_direction = (1, 0)
+score = 0
+tick_interval = START_TICK
+timer = 0.0
+game_over = False
+food = None
+food_pos = None
+
+score_text = text('Score: 0', color=color.white, position=(0, 3, 0), scale=1)
+game_over_text = text('GAME OVER', color=color.red, position=(0, 0, 0), visible=False, scale=2)
+
+board = Entity('plane', scale=(GRID, 1, GRID), position=(0, 0, 0), color=color.dark_gray)
+for i in range(GRID + 1):
+    Entity('plane', scale=(0.05, 0.01, GRID), position=(i - 10, 0.01, 0), color=color.gray)
+    Entity('plane', scale=(GRID, 0.01, 0.05), position=(0, 0.01, i - 10), color=color.gray)
+
+food = Entity('cube', scale=0.9, position=(0, 0.5, 0), color=color.red)
+
+camera.position = (0, 10, 12)
+camera.look_at((0, 0, 0))
+
+def world(pos):
+    x, z = pos
+    return (x - 10, 0.5, z - 10)
+
+def respawn_food():
+    global food_pos
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in snake]
+    if not free:
+        food.visible = False
+        food_pos = None
+        game_over = True
+        game_over_text.visible = True
+        return
+    food_pos = random.choice(free)
+    food.position = world(food_pos)
+    food.visible = True
+
+def reset():
+    global snake, snake_entities, direction, desired_direction, score, tick_interval, timer, game_over, food_pos
+    snake = [(10, 10)]
+    snake_entities = []
+    for e in snake_entities:
+        e.destroy()
+    snake_entities.append(Entity('cube', scale=0.9, position=world(snake[0]), color=color.cyan))
+    direction = (1, 0)
+    desired_direction = (1, 0)
+    score = 0
+    tick_interval = START_TICK
+    timer = 0.0
+    game_over = False
+    score_text.text = f'Score: {score}'
+    game_over_text.visible = False
+    respawn_food()
+
+def step():
+    global direction, desired_direction, score, tick_interval, game_over
+    direction = desired_direction
+    head = snake[0]
+    new_head = (head[0] + direction[0], head[1] + direction[1])
+
+    if not (0 <= new_head[0] < GRID and 0 <= new_head[1] < GRID):
+        game_over = True
+        game_over_text.visible = True
+        return
+
+    ate = (new_head == food_pos)
+    if ate:
+        if new_head in snake:
+            game_over = True
+            game_over_text.visible = True
+            return
+    else:
+        if new_head in snake[:-1]:
+            game_over = True
+            game_over_text.visible = True
+            return
+
+    snake.insert(0, new_head)
+
+    if ate:
+        score += 1
+        score_text.text = f'Score: {score}'
+        tick_interval = max(MIN_TICK, tick_interval - SPEED_UP)
+        respawn_food()
+    else:
+        snake.pop()
+
+    while len(snake_entities) < len(snake):
+        snake_entities.append(Entity('cube', scale=0.9, position=world(snake[-1]), color=color.cyan))
+    while len(snake_entities) > len(snake):
+        snake_entities.pop().destroy()
+
+    for i, pos in enumerate(snake):
+        snake_entities[i].position = world(pos)
+
+def update(delta, time):
+    global timer, desired_direction, game_over
+    if game_over:
+        if engine.input.pressed('r'):
+            reset()
+        return
+
+    if engine.input.pressed('up') or engine.input.pressed('w'):
+        if direction != (0, 1):
+            desired_direction = (0, -1)
+    if engine.input.pressed('down') or engine.input.pressed('s'):
+        if direction != (0, -1):
+            desired_direction = (0, 1)
+    if engine.input.pressed('left') or engine.input.pressed('a'):
+        if direction != (1, 0):
+            desired_direction = (-1, 0)
+    if engine.input.pressed('right') or engine.input.pressed('d'):
+        if direction != (-1, 0):
+            desired_direction = (1, 0)
+
+    timer += delta
+    if timer >= tick_interval:
+        timer -= tick_interval
+        step()
+
+reset()
+engine.update = update
+```
+
+Check issue: In reset, we do snake_entities = [] then for e in snake_entities: e.destroy() => after assignment, empty, so old entities not destroyed. Need destroy old before assignment or store old. Do:
+for e in snake_entities: e.destroy()
+snake_entities = [Entity(...)]
+But if snake_entities global list, can clear. In reset:
+for e in snake_entities:
+    e.destroy()
+snake_entities = [Entity(...)]
+This works. But if assign global, okay. Need not do snake_entities = [] before. In draft above I set snake_entities=[] then for empty no destroy. Fix.
+
+Also in reset, snake_entities global assigned, but for e in snake_entities before assignment uses old. Good.
+
+But in reset, we need global snake_entities. Yes.
+
+Potential issue: If reset called while game over, old snake_entities destroyed. Good.
+
+Potential issue: respawn_food in reset uses snake. Good.
+
+Potential issue: In step, if ate and new_head in snake: if new_head is tail and food at tail? Food cannot be on snake, so no.
+
+Potential issue: In step, after eating, if snake length increases and then respawn_food might set game_over if no free; then we still update entities? It returns? Actually if no free, respawn_food sets game_over True, then step continues updating entities. That's okay. But then in update next frame game over. Could if no free, food_pos None; but if ate true and new_head == food_pos? If no free, food_pos None. But ate false? If food hidden, no eat. If board full, game over. Fine.
+
+Potential issue: game_over_text position (0,0,0) maybe under board. Text may be hidden by board? Ursina 3D text renders as sprite, may be occluded? It may be at y=0, board at y=0, could be hidden. Better position (0,2,0) or (0,3,0). Use (0,2,0). Score text at (0,3,0), game over at (0,2,0). Good.
+
+Potential issue: Board plane scale (GRID,1,GRID) with y=0. The plane may be infinite? In Ursina, plane is 1x1? Actually in Ursina, Entity('plane') creates an infinite plane? I recall plane is infinite by default? Let's check: Ursina primitives: cube, sphere, plane, billboard. Plane is infinite? In Ursina, plane is infinite? Hmm. The plane primitive might be infinite, and scale can set width/height? I think scale can set dimensions. Many examples use Entity('plane', scale=20) to make 20x20. So okay.
+
+Potential issue: Grid line planes with scale y=0.01 maybe not visible? Could be. But not essential. If plane is infinite, scale maybe not cap? Actually if plane infinite, scaling still infinite? In Ursina, plane is not infinite? Let's recall: Ursina's plane is a quad? It has scale. I think it's finite. If not, scale doesn't matter? Maybe. But no harm.
+
+Potential issue: Ursina's input.pressed may not accept 'w' etc? It does.
+
+Potential issue: When engine.input.pressed('r') in game over, if R held from before? fine.
+
+Need maybe use engine.exit? no.
+
+Could there be a problem with global variables and function reset using score_text before defined? We define score_text before reset. Good.
+
+Need maybe use `engine = Ursina()` at top. In Ursina, creating engine starts loop? Yes.
+
+Need maybe include `if __name__ == '__main__':`? Not necessary, but can. If include, need indent. But single file okay.
+
+Let's consider if using `engine.update = update` after `reset()` may override default update. In Ursina, engine.update is a method that expects delta, time. Good.
+
+Alternative: use `engine.on('update', update)`? No.
+
+Need ensure `text` imported. In Ursina, `text` function may be `text` or `text` class? Yes.
+
+Need maybe use `color.cyan`, `color.red`, `color.dark_gray`, `color.gray`, `color.white`. These exist? Ursina color module has cyan, red, dark_gray? It uses color names from pygame? I think yes. If not, could use RGB tuples to be safe. Maybe `color.dark_gray` exists? In Ursina color, there is `darkgray`? Let's check. Ursina color names likely follow CSS? `color.white`, `color.red`, `color.cyan`, `color.gray`, `color.dark_gray`? I'm not 100% on `dark_gray`. It might be `darkgrey` or `dark_gray`. To avoid risk, use RGB tuples for colors. E.g. board color=(0.2,0.2,0.2), grid=(0.4,0.4,0.4), snake=(0,1,1), food=(1,0,0), score_text color=(1,1,1), game_over_text=(1,0,0). Ursina accepts tuples. That avoids color module name issues. But `from ursina import color` still needed? If using tuples, no need color. But `text` may require color parameter can be tuple. Good. We can remove color import. But if we use `color` not needed. Let's use tuples to be safe.
+
+Code:
+from ursina import Ursina, Entity, text
+import random
+...
+board = Entity('plane', scale=(GRID,1,GRID), position=(0,0,0), color=(0.2,0.2,0.2))
+grid lines color=(0.35,0.35,0.35)
+food color=(1,0,0)
+snake color=(0,1,1)
+score_text = text('Score: 0', color=(1,1,1), position=(0,3,0), scale=1)
+game_over_text = text('GAME OVER', color=(1,0,0), position=(0,2,0), visible=False, scale=2)
+
+Need verify `text` accepts color tuple. Yes.
+
+Need maybe use `scale=1` for text; if text scale too small? OK.
+
+Potential issue: If using `Entity('plane', scale=(0.05,0.01,GRID))`, for vertical lines along z, scale x=0.05, z=GRID. For horizontal lines, scale x=GRID, z=0.05. Good. y=0.01.
+
+Could grid lines be below board? Board at y=0, lines at y=0.01 above. Good.
+
+Potential issue: Snake cubes at y=0.5 scale=0.9 => height from 0.05 to 0.95? Actually centered at 0.5, size 0.9, bottom 0.05, top 0.95. Food same. Grid lines at 0.01. Good.
+
+Potential issue: The board plane scale (20,1,20) with y=0 may have thickness? It's plane no thickness. Fine.
+
+Potential issue: Camera look_at with position (0,10,12). The board centered origin. The camera might see

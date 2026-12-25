@@ -1,0 +1,875 @@
+The user wants a complete, playable 3D Snake game using Ursina engine. Let me write this carefully.
+
+Requirements:
+- Single file
+- Ursina engine
+- Snake moves step by step on 20x20 grid
+- Camera looks down at an angle
+- Arrow keys and WASD steer
+- Food cube spawns at random free cell
+- Snake grows when it eats
+- Game over when hitting wall or itself
+- R to restart
+- Score shown on screen
+- Speed increases gradually
+
+Let me write the Python code.
+
+I'll create a Snake model, food, camera setup, and a game loop that ticks at intervals.
+
+Let me think about the mechanics:
+- Grid is 20x20. I'll use integer coordinates for grid cells.
+- Snake has a list of positions.
+- Movement is discrete per tick.
+- Direction controls next position = current head + direction.
+- Game over if new head is out of bounds or in snake body.
+- Eating food adds a segment and increases score.
+- Speed increases as score increases (decrease tick interval).
+
+For controls: arrow keys and WASD. Need to prevent reversing into self.
+
+Let me write this.
+
+```python
+from ursina import *
+import random
+import math
+
+app = Ursina()
+
+grid_size = 20
+tile_size = 1
+origin = (0, 0, 0)
+
+def new_game():
+    global snake, direction, food_pos, score, speed, game_over, tick_interval, clock
+
+    # reset
+    snake = [Vector3(x * tile_size, 0, z * tile_size) for x, z in [(0,0),(-1,0),(2,0)]]
+    # Actually let me use indices for clarity.
+```
+
+Hmm, let me think. I'll store snake as list of Vector3 positions at the center of tiles. Let me set up.
+
+Actually let me keep it clean. Let me use positions on grid.
+
+Let me define:
+- `snake` = list of Vectors (grid cell coords), head first.
+- Render cubes for each segment, positioned at cell * tile_size + offset.
+
+Let me write it carefully.
+
+```python
+from ursina import *
+import random
+
+app = Ursina()
+
+GRID = 20
+TILE = 1.0
+
+# Offsets to convert grid coords to world coords (center of tiles)
+OFFSET_X = 0.0  # will center later
+
+snake_data = {}  # grid coord tuple -> Entity cube
+```
+
+Actually let me use a simpler approach with a global list of cube entities for the snake, storing head position and direction.
+
+Let me write:
+
+```python
+from ursina import *
+import random
+import time
+
+app = Ursina()
+
+grid_size = 20
+tile = 1.0
+
+# Camera positioned above
+camera = Camera()
+render.camera = camera
+camera.position = (0, GRID * 0.5 + 8, GRID * 0.5 + 8)
+camera.look_at((0, 0, 0))
+
+def new_game():
+    global snake_cubes, snake_positions, direction, food_pos, food_cube, score, tick_interval, state
+
+    # clean previous
+    for cube in snake_cubes:
+        cube.destroy()
+    if food_cube:
+        food_cube.destroy()
+
+    snake_positions = [(0, 0)]  # list of (x, z) grid coords, head first
+    direction = Vector3(1, 0, 0)  # move +x
+    state = 'running'
+
+    # create snake cubes
+    snake_cubes = []
+    snake_colors = ['#7cff7c', '#5cd95c', '#43c043', '#2fa82f', '#1d911d']
+    for i, pos in enumerate(snake_positions):
+        color = snake_colors[i % len(snake_colors)]
+        cube = Box(color=color, scale=(0.9, 0.9, 0.9), position=(pos[0]*tile, 0, pos[1]*tile))
+        snake_cubes.append(cube)
+
+    # spawn food
+    food_pos = random_free_cell()
+    food_cube = Box(color='#ff5555', scale=(0.9, 0.9, 0.9), position=(food_pos[0]*tile, 0, food_pos[1]*tile))
+
+    score = 0
+    update_score()
+    tick_interval = 0.2
+    state = 'running'
+
+def random_free_cell():
+    while True:
+        cell = (random.randint(0, grid_size - 1), random.randint(0, grid_size - 1))
+        if cell not in snake_positions:
+            return cell
+
+def update_score():
+    label.text = f'Snake 3D\nScore: {score}\nLength: {len(snake_positions)}'
+
+def move_snake():
+    global direction
+    head_x, head_z = snake_positions[0]
+    dx, dz = int(direction.x), int(direction.z)
+    new_head = (head_x + dx, head_z + dz)
+
+    # wall collision
+    if not (0 <= new_head[0] < grid_size and 0 <= new_head[1] < grid_size):
+        return
+    # self collision
+    if new_head in snake_positions:
+        return
+
+    snake_positions.insert(0, new_head)
+    # update cubes
+    for cube in snake_cubes:
+        cube.position = (cube.position[1] if False else 0, 0, 0)  # placeholder
+    ...
+```
+
+Hmm, the cube positions update. Let me handle it: when we move, we add new head position. If we eat, we keep tail; else remove tail. Then update cube positions.
+
+Let me restructure. I'll keep snake_cubes aligned with snake_positions by index.
+
+```python
+def update_snake_positions():
+    for i, cube in enumerate(snake_cubes):
+        cube.position = (snake_positions[i][0] * tile, 0, snake_positions[i][1] * tile)
+```
+
+But I insert/remove cubes too, so aligning is fine if I add/remove cubes at the head/tail.
+
+Actually simpler: only update positions, and handle list via pop for tail when not eating.
+
+Let me handle in move_snake:
+
+```python
+def tick():
+    global score, tick_interval
+    if state != 'running':
+        return
+    # compute new head
+    ...
+    if collide: return (game over)
+    
+    snake_positions.insert(0, new_head)
+    ate = (new_head == food_pos)
+    if ate:
+        score += 1
+        food_pos = random_free_cell()
+        food_cube.position = (food_pos[0]*tile, 0, food_pos[1]*tile)
+    else:
+        snake_positions.pop()  # remove tail
+    
+    update_snake_positions()
+```
+
+Then update cubes each frame? That's expensive but grid is small. Actually snake_cubes count could grow. I'll rebuild cubes when needed. But updating positions each tick is fine.
+
+Wait, but cubes have fixed positions; when snake grows, we need to add a cube. Let me just update existing cube positions, and when length increases, create new cube and append. When decrease (never happens except we pop), remove. Since we only pop tail when not eating, and grow when eating, the count stays consistent if I add cube when eating.
+
+Let me do:
+
+```python
+def update_snake_positions():
+    if len(snake_cubes) != len(snake_positions):
+        # rebuild
+        ...
+    for i, cube in enumerate(snake_cubes):
+        cube.position = ...
+```
+
+Simpler to rebuild positions only if count matches. Let me just rebuild cubes each new_game and update positions each tick by matching index. To be safe, I'll rebuild if mismatch.
+
+Actually, cleanest: keep snake_cubes list in sync. In tick:
+
+```python
+if ate:
+    # grow: add new cube at head
+    new_cube = Box(...)
+    snake_cubes.insert(0, new_cube)
+else:
+    snake_cubes.pop()  # remove tail cube
+```
+
+Then after inserting/removing, I need to set all positions. The tail that was popped - we set new head position first then pop tail. Let me:
+
+```python
+snake_positions.insert(0, new_head)
+update all positions
+if ate: add cube at index 0
+else: remove cube at index -1 and pop positions
+```
+
+Order matters. Let me do:
+
+```python
+snake_positions.insert(0, new_head)
+if ate:
+    score += 1
+    ...
+    # grow
+    snake_cubes.insert(0, make_new_cube(snake_positions[0]))
+else:
+    snake_positions.pop()
+    snake_cubes.pop()
+
+for cube, pos in zip(snake_cubes, snake_positions):
+    cube.position = ...
+```
+
+That works. Good.
+
+Now for controls:
+
+```python
+def input(key):
+    if key == 'r' or key == 'backspace' or key == 'return':
+        new_game()
+        return
+    if state != 'running':
+        return
+    if key == 'up' or key == 'w':
+        direction = Vector3(0, 0, -1)
+    elif key == 'down' or key == 's':
+        direction = Vector3(0, 0, 1)
+    elif key == 'left' or key == 'a':
+        direction = Vector3(-1, 0, 0)
+    elif key == 'right' or key == 'd':
+        direction = Vector3(1, 0, 0)
+```
+
+Need to prevent 180-degree reversal. I'll check in input:
+
+```python
+if state != 'running':
+    return
+key handling...
+# prevent reverse
+cur = direction
+if key == 'up' or key == 'w':
+    if cur.z != 1: direction = Vector3(0,0,-1)
+```
+
+Let me add reverse prevention.
+
+Game loop:
+
+```python
+def game_loop():
+    update()
+    ...
+```
+
+I'll use a custom clock or schedule interval. Since speed increases, I'll use a manual timer.
+
+```python
+last_time = time.time()
+def update():
+    global last_time
+    update()  # handle score label etc.
+```
+
+Let me use schedule:
+
+```python
+schedule.fixed_ticks(20, tick)
+```
+
+But fixed ticks runs at a fixed rate regardless of speed. I need variable speed. Let me use a manual approach with update() and time.
+
+```python
+def handle():
+    global state
+    if state == 'running':
+        now = time.time()
+        if now - last_time >= tick_interval:
+            last_time = now
+            tick()
+    if state == 'running':
+        update_score()
+```
+
+And call handle in update() and also in the main loop.
+
+Let me set up a fixed FPS. Ursina runs update() in its loop. I'll use a Voxel floor and scene.
+
+Let me also add lights and a floor.
+
+Let me write the complete thing:
+
+```python
+from ursina import *
+import random
+import time
+
+app = Ursina()
+
+grid_size = 20
+tile = 1.0
+
+camera = Camera()
+render.camera = camera
+camera.position = (0, GRID * 0.5 + 8, GRID * 0.5 + 8)
+camera.look_at((0, 0, 0))
+```
+
+Grid lines would be nice but optional. Let me add a checkerboard-ish floor and grid lines to make it look like a board.
+
+Actually let me keep it but add grid lines for clarity:
+
+```python
+for x in range(grid_size):
+    for z in range(grid_size):
+        color = lerp(color(0.2,0.2,0.2), color(0.15,0.15,0.15), (x+z) % 2)
+        Box(color=color, scale=(0.02,0.02,0.02), position=(x*tile, -0.02, z*tile))
+```
+
+That's 400 tiny cubes, maybe fine but could lag. Let me reduce or skip. Actually let me just add a floor.
+
+Let me add grid lines along the edges maybe. I'll keep it simple with just a floor.
+
+Let me finalize.
+
+For score label:
+
+```python
+label = Text(text='Snake 3D\nScore: 0\nLength: 3', origin=(0.5, 0.95), position=(-1.3, 1.6), scale=1, anchor='top-left', color='white')
+```
+
+Wait, need to define score before label uses it. I'll make label text update in update_score.
+
+Let me structure globals properly.
+
+Let me also handle the initial state where game not started—maybe show start screen. But R restarts. I'll allow new_game to be called automatically at start, or on first keypress. Let me start with a snake in center.
+
+Actually, let me auto-start the game.
+
+Let me also add instructions text: "Arrows/WASD: Move  |  R: Restart".
+
+Let me write the final code.
+
+For reversing prevention, I'll do:
+
+```python
+def control(key):
+    d = direction.copy()
+    if (key == 'up' or key == 'w'): d = Vector3(0,0,-1)
+    elif (key == 'down' or key == 's'): d = Vector3(0,0,1)
+    elif (key == 'left' or key == 'a'): d = Vector3(-1,0,0)
+    elif (key == 'right' or key == 'd'): d = Vector3(1,0,0)
+    if d.x != direction.x or d.z != direction.z:
+        if d.x == -direction.x and d.z == -direction.z:
+            return
+        direction = d
+```
+
+Hmm but initial direction Vector3(1,0,0). If user presses left, d=(-1,0,0), check d.x != direction.x true, then d.x == -direction.x True and d.z==-direction.z True -> return. Good, prevented.
+
+But there's an issue: what about pressing the same key repeatedly? d == direction, so the first condition fails, nothing happens. Good.
+
+Now, the initial direction Vector3(1,0,0). But if I insert initial snake as (0,0),(-1,0),(2,0) then head at (0,0) moving +x. Fine.
+
+Wait, I decided snake_positions = [(0,0)]. Let me make it length 3.
+
+Let me finalize the tick function.
+
+```python
+def tick():
+    global score, tick_interval, state
+    if state != 'running':
+        return
+    head_x, head_z = snake_positions[0]
+    dx = direction.x
+    dz = direction.z
+    new_head = (head_x + int(round(dx)), head_z + int(round(dz)))
+    if not (0 <= new_head[0] < grid_size and 0 <= new_head[1] < grid_size):
+        game_over()
+        return
+    if new_head in snake_positions:
+        game_over()
+        return
+    snake_positions.insert(0, new_head)
+    if new_head == food_pos:
+        score += 1
+        tick_interval = max(0.05, tick_interval - 0.005)
+        food_pos = random_free_cell()
+        food_cube.position = (food_pos[0]*tile, 0, food_pos[1]*tile)
+        snake_cubes.insert(0, make_head_cube(snake_positions[0]))
+    else:
+        snake_positions.pop()
+        snake_cubes.pop()
+    update_snake_positions()
+    update_score()
+```
+
+game_over:
+
+```python
+def game_over():
+    global state
+    state = 'over'
+    for cube in snake_cubes:
+        cube.color = color(0.8, 0, 0)
+    label.text = 'GAME OVER\nScore: %d\nPress R' % score
+    label.position = (-1.3, 0.5)
+    label.scale = 1.5
+```
+
+update_snake_positions:
+
+```python
+def update_snake_positions():
+    for cube, pos in zip(snake_cubes, snake_positions):
+        cube.position = (pos[0]*tile, 0, pos[1]*tile)
+```
+
+make_head_cube:
+
+```python
+def make_head_cube(pos):
+    cube = Box(color=color(0.4, 1, 0.4), scale=(0.9, 0.9, 0.9), position=(pos[0]*tile, 0, pos[1]*tile))
+    return cube
+```
+
+main update:
+
+```python
+last_time = time.time()
+def game_update():
+    global last_time, score
+    if state == 'running':
+        now = time.time()
+        if now - last_time >= tick_interval:
+            last_time = now
+            tick()
+    else:
+        # keep score label
+        update_score()
+    check_input()
+    app.update()
+```
+
+Hmm, I'll use app.update() inside.
+
+Actually schedule works too, but let me do manual for variable speed.
+
+Wait, if game_over resets tick_interval, I need new_game to reset it. new_game sets tick_interval = 0.2. Good.
+
+check_input:
+
+```python
+def check_input():
+    if 'r' in mouse.keys or 'backspace' in mouse.keys or 'return' in mouse.keys:
+        new_game()
+        return
+    if state != 'running':
+        return
+    control('up')  # no
+```
+
+Better to use global key from input. Let me handle in input callback:
+
+```python
+def input(action, key):
+    # key is the pressed key when action == 'up'
+    global state
+    if action == 'up':
+        if key == 'r' or key == 'backspace' or key == 'return':
+            new_game()
+            return
+        if state != 'running':
+            return
+        control(key)
+    if action == 'down':
+        if key == 'r' or key == 'backspace' or key == 'return':
+            new_game()
+    # also space to start
+```
+
+Hmm the restart: after game over, user presses R. But when state is 'over', the control(key) won't run. I handle restart at the top regardless of state. Good. But I call new_game() which sets state to 'running'. Good.
+
+But careful: when state=='over' and user presses an arrow, we return early (state != running). Good, only R restarts.
+
+Let me handle both action up and down for restart.
+
+Let me also allow clicking to start maybe. Not needed.
+
+Let me make sure the restart sets everything. new_game does that.
+
+Now, one concern: the food spawn `random_free_cell` uses snake_positions, good.
+
+Let me set the camera to look down at angle. Position (0, 10, 10), look at center. camera looks down at angle. Good, tilt = look at origin.
+
+Also add lights:
+
+```python
+ambient = AmbientLight(color=color.white, intensity=0.8)
+directional = DirectionalLight('dir light', position=(10, 20, 10), color=color.white)
+```
+
+Floor:
+
+```python
+floor = Entity(color=color(0.2, 0.2, 0.22), scale=(grid_size, 1, grid_size), position=(0, -0.5, 0))
+```
+
+Grid lines: maybe skip or add simple ones. Let me add a few.
+
+Actually, let me draw grid lines to make the 20x20 clear. I'll create lines. But 400 cubes is fine performance-wise for Ursina (it should handle). Let me add them but small.
+
+Actually, I worry about performance with 400 cubes + snake. Ursina is okay with a few hundred cubes. Let me include a checkerboard floor and grid lines to look like a board. But to be safe, let me use grid lines only (40 lines) — no, grid lines are the borders of each cell.
+
+Let me draw grid lines: vertical lines and horizontal lines.
+
+```python
+for i in range(grid_size + 1):
+    x = (i - grid_size/2) * tile
+    # vertical line along x
+    for z in range(grid_size):
+        Box(color=color(0.35,0.35,0.35), scale=(0.02,0.1,0.02), position=(x, -0.5, (z - grid_size/2)*tile))
+    # horizontal line along z
+    for z in range(grid_size):
+        Box(color=color(0.35,0.35,0.35), scale=(0.02,0.1,0.02), position=((z - grid_size/2)*tile, -0.5, x))
+```
+
+That's 20*20 = 400 tiny boxes for grid. Combined with 400 floor... total 800 static cubes. Should be okay but let me reduce. Actually let me just do a floor and a grid of ~40 boxes.
+
+Hmm, let me reconsider. To keep it clean and performant, I'll add a floor and a checkerboard pattern using a single grid. Let me just draw grid lines (400 tiny boxes) — Ursina can handle ~1000 cubes fine. Let me include them for nice visuals.
+
+Actually, I'll reduce: draw grid lines only at every cell (400 boxes) is fine. Let me include.
+
+Let me write final code cleanly.
+
+I realize the initial camera setup references GRID before defined. Let me define GRID = grid_size.
+
+Let me write:
+
+```python
+GRID = grid_size
+camera.position = (0, GRID * 0.5 + 6, GRID * 0.5 + 6)
+camera.rotation_x = 45
+camera.rotation_z = 0
+```
+
+Actually setting rotation might override look_at. Let me just set position high and look_at origin.
+
+Let me finalize and write it out.
+
+Let me double check the `input` function signature in Ursina: `def input(action, key)`. Yes.
+
+Also, when R is pressed to restart while 'over', I call new_game(). But new_game destroys old cubes and recreates. Good.
+
+One more: after game over, snake turns red. On restart it becomes green. Good.
+
+Let me also add a border/frame around scene maybe. Not necessary.
+
+Let me write final.
+
+Also need to make sure snake starts with length 3 and the head not immediately eating. Initial snake (0,0),(-1,0),(2,0), food somewhere else.
+
+Let me also consider: the "Length" in score — I'll show number of segments.
+
+Now writing final code. Let me also handle the case where food spawns; fine.
+
+Let me also add `app.run()` at end.
+
+Let me also add a title/instructions Text that fades or stays. I'll keep instructions always visible bottom-left.
+
+Let me finalize.
+
+I'll also add a subtle ground grid to look like a board.
+
+Final code:
+
+```python
+from ursina import *
+import random
+import time
+
+app = Ursina()
+
+GRID = 20
+TILE = 1.0
+
+# ---- Camera (angled top-down view) ----
+camera = Camera()
+render.camera = camera
+camera.position = (0, 7, 7)
+camera.look_at((0, 0, 0))
+
+# ---- Lights ----
+ambient = AmbientLight(color=color.white, intensity=0.6)
+sun = DirectionalLight('sun', position=(15, 25, 15), color=color.white)
+sun.shadow_cast = True
+sun.shadow_distance = 20
+
+# ---- Floor + grid lines ----
+floor = Entity(color=color(0.16, 0.16, 0.17), scale=(GRID, 1, GRID), position=(0, -0.45, 0))
+line_mat = color(0.30, 0.30, 0.31)
+for i in range(GRID + 1):
+    cx = (i - GRID / 2) * TILE
+    for j in range(GRID):
+        cz = (j - GRID / 2) * TILE
+        Box(color=line_mat, scale=(0.02, 0.09, 0.02), position=(cx, -0.44, cz))
+        Box(color=line_mat, scale=(0.02, 0.09, 0.02), position=(cz, -0.44, cx))
+
+# ---- UI ----
+info = Text(text='Arrows / WASD: Move   •   R: Restart',
+            origin=(0.5, 0.02), position=(-1.3, 0.12),
+            scale=0.9, anchor='top-left', color=color.light_gray)
+
+label = Text(text='Snake 3D', origin=(0.5, 0.98), position=(-1.3, 1.75),
+             scale=1.3, anchor='top-left', color='white')
+label.scale = 1.3
+
+
+# ---- Game state ----
+snake_cubes = []
+snake_positions = []   # (x, z) grid coords, head first
+direction = Vector3(1, 0, 0)
+food_pos = (0, 0)
+food_cube = None
+score = 0
+tick_interval = 0.2
+state = 'running'
+last_time = time.time()
+
+SNAKE_COLORS = [
+    color(0.35, 0.95, 0.35),
+    color(0.25, 0.78, 0.25),
+    color(0.15, 0.61, 0.15),
+    color(0.08, 0.45, 0.08),
+    color(0.02, 0.30, 0.02),
+]
+
+
+def new_game():
+    global snake_cubes, snake_positions, direction, food_pos, food_cube, \
+           score, tick_interval, state, last_time
+
+    for c in snake_cubes:
+        c.destroy()
+    snake_cubes = []
+    if food_cube:
+        food_cube.destroy()
+        food_cube = None
+
+    snake_positions = [(0, 0), (-1, 0), (2, 0)]
+    direction = Vector3(1, 0, 0)
+    score = 0
+    tick_interval = 0.2
+    state = 'running'
+    last_time = time.time()
+
+    body_cubes = []
+    for i, pos in enumerate(snake_positions):
+        cube = Box(color=SNAKE_COLORS[i % len(SNAKE_COLORS)],
+                   scale=(0.9, 0.9, 0.9),
+                   position=(pos[0] * TILE, 0, pos[1] * TILE))
+        body_cubes.append(cube)
+
+    for cube, pos in zip(body_cubes, snake_positions):
+        cube.position = (pos[0] * TILE, 0, pos[1] * TILE)
+    snake_cubes = body_cubes
+
+    food_pos = random_free_cell()
+    food_cube = Box(color=color(0.95, 0.2, 0.2),
+                    scale=(0.9, 0.9, 0.9),
+                    position=(food_pos[0] * TILE, 0, food_pos[1] * TILE))
+
+    update_score()
+
+
+def random_free_cell():
+    while True:
+        cell = (random.randint(0, GRID - 1), random.randint(0, GRID - 1))
+        if cell not in snake_positions:
+            return cell
+
+
+def update_score():
+    label.text = f'Snake 3D\nScore: {score}\nLength: {len(snake_positions)}'
+
+
+def make_cube(pos):
+    cube = Box(color=SNAKE_COLORS[0],
+               scale=(0.9, 0.9, 0.9),
+               position=(pos[0] * TILE, 0, pos[1] * TILE))
+    return cube
+
+
+def sync_positions():
+    for cube, pos in zip(snake_cubes, snake_positions):
+        cube.position = (pos[0] * TILE, 0, pos[1] * TILE)
+
+
+def control(key):
+    d = direction.copy()
+    if key in ('up', 'w'):
+        d = Vector3(0, 0, -1)
+    elif key in ('down', 's'):
+        d = Vector3(0, 0, 1)
+    elif key in ('left', 'a'):
+        d = Vector3(-1, 0, 0)
+    elif key in ('right', 'd'):
+        d = Vector3(1, 0, 0)
+    if d.x == -direction.x and d.z == -direction.z:
+        return  # prevent reversing into itself
+    direction = d
+
+
+def game_over():
+    global state
+    state = 'over'
+    for c in snake_cubes:
+        c.color = color(0.8, 0.1, 0.1)
+    label.text = f'GAME OVER\nScore: {score}\nPress R to restart'
+    label.position = (-1.3, 0.45)
+    label.scale = 1.6
+
+
+def tick():
+    global score, tick_interval
+    head_x, head_z = snake_positions[0]
+    nx = head_x + int(round(direction.x))
+    nz = head_z + int(round(direction.z))
+    new_head = (nx, nz)
+
+    if not (0 <= nx < GRID and 0 <= nz < GRID):
+        game_over()
+        return
+    if new_head in snake_positions:
+        game_over()
+        return
+
+    snake_positions.insert(0, new_head)
+    if new_head == food_pos:
+        score += 1
+        tick_interval = max(0.05, tick_interval - 0.005)
+        food_pos = random_free_cell()
+        food_cube.position = (food_pos[0] * TILE, 0, food_pos[1] * TILE)
+        snake_cubes.insert(0, make_cube(new_head))
+    else:
+        snake_positions.pop()
+        snake_cubes.pop()
+
+    sync_positions()
+    update_score()
+
+
+def game_loop():
+    global last_time, state
+    if state == 'running':
+        now = time.time()
+        if now - last_time >= tick_interval:
+            last_time = now
+            tick()
+    else:
+        update_score()
+    check_input()
+    app.update()
+
+
+def check_input():
+    if 'r' in mouse.keys or 'backspace' in mouse.keys or 'return' in mouse.keys:
+        new_game()
+        return
+    if state != 'running':
+        return
+    control('up')
+
+
+def input(action, key):
+    if action == 'up':
+        if key in ('r', 'backspace', 'return'):
+            new_game()
+            return
+        if state == 'running':
+            control(key)
+    elif action == 'down':
+        if key in ('r', 'backspace', 'return'):
+            new_game()
+
+
+new_game()
+
+schedule.fixed_ticks(120, game_loop)
+
+app.run()
+```
+
+Wait, there's an issue with `check_input` being called every frame and it checks mouse.keys each frame — that's fine. But `control('up')` with key 'up' — control function checks key in tuples, fine.
+
+But wait, in game_loop, I call check_input() then app.update(). The schedule.fixed_ticks runs game_loop at fixed intervals. But check_input checks mouse.keys each fixed tick — fine.
+
+However, there's redundancy: both schedule.fixed_ticks(120, game_loop) and the input() handler. The input() handler directly on key press calls new_game() and control(). The game_loop also calls check_input() which checks for 'r' each tick. That's a bit redundant but harmless. Actually if user presses R, input() sets new_game immediately. Good.
+
+But there's a subtle bug: when state == 'over' and user presses an arrow, input() does nothing (no match), and check_input() returns because state != running. Good.
+
+But wait, after game over, we want R to restart. input() handles R -> new_game(). Good.
+
+Let me double check: the restart via check_input uses mouse.keys which includes held keys. Good.
+
+Let me verify the tick interval and speed increase: starts 0.2s, decreases by 0.005 each food. Max speed ~0.05s = 20 ticks/sec. Reasonable.
+
+Now, one concern: `int(round(direction.x))` — direction.x is float like 1.0, round gives 1, int gives 1. Good. For Vector3(-1,0,0), x=-1.0. Good.
+
+Now the initial direction Vector3(1,0,0) — moving +x. Fine.
+
+Let me check potential issue: When snake grows, we insert cube at index 0 for head. Then sync_positions maps cube[i] to snake_positions[i]. Head is at index 0 = new_head. Good. New cube placed at new_head. Good.
+
+When not eating, we pop tail position and pop tail cube. Good.
+
+Edge: at start, snake_cubes has 3 cubes matching 3 positions. When eating, we insert a cube -> 4 cubes, 4 positions. Good.
+
+Let me verify there are no leftover cubes from destroyed game. In new_game I destroy all snake_cubes. Good.
+
+Now, the floor grid: I create 20*20 = 400 boxes per axis? Let me recount: for i in range(GRID+1)=21 values, for j in range(GRID)=20 values -> 21*20 = 420 boxes each, times 2 (x and z) = 840 boxes. Plus floor 1. That's a lot but static, fine for Ursina. Actually 840 tiny boxes is okay.
+
+Hmm, might be heavy. Let me reduce: I could skip the per-cell grid and just draw the outer border grid. But the requirement says "20x20 grid board". A checkerboard floor or grid lines helps visualize. Let me keep grid lines but maybe reduce count. Actually, let me keep it; performance is fine for static objects in Ursina (batches).
+
+Actually, Ursina batches cubes by material/type, so many small cubes are okay.
+
+But 840 + 400 floor... fine.
+
+Let me reconsider: maybe make grid lines optional and fewer. I'll keep it simple: draw grid lines. It's fine.
+
+Actually, let me reduce to only draw the grid once but it's static so fine.
+
+Let me also ensure the food and snake don't go below floor. Floor at y=-0.45, snake at y=0. Camera at (0,7,7). Scale 0.9 cubes. Fine.
+
+Let me also verify camera looks at origin and sees the board from above at angle. Position (0,7,7), looking at (0,0,0). The board spans from -10 to +10 in x and z. Camera at (0,7,7) sees it from a top-down angled view. Good.
+
+Now let me also handle the 'down' action for input to allow pressing R with shift maybe. Fine.
+
+One issue: In input(), if key is 'return' and action=='up', we call new_game. Good. But also need to handle if user just wants to press R while running? No, R should restart. But if running and R pressed, new_game restarts. That might be slightly annoying but acceptable. Actually maybe R should only restart on game over. But requirement says "R to restart". Simplest: R always restarts. I'll keep it.
+
+Hmm, but that means during play, R restarts immediately. That's fine per requirements.
+

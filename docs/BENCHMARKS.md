@@ -168,11 +168,13 @@ UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6
 | Nanbeige | 123 | 123 | 122 | 117 | 93 | 54 | 105 / 104 | 82 | 83 | 82 | 94 | 7 | 5 | none finished |
 | `daily` (Qwen4) | 309 | 429 | 564 | 748 | 481 | 516 | **508 / 443** | 513 | 586 | 707 | 507 | **12 of 12** | 0 | 19 s |
 | Inkling on Basalt | 164 | 234 | 264 | 297 | 279 | 245 | 247 / 224 | 312 | 295 | 324 | 287 | 7 | 4 | 86 s |
+| **Bonsai, thinking limit 8,192** (the preset) | 139 | 171 | 188 | 163 | 178 | 174 | 169 / 161 | 206 | 199 | 226 | 169 | **12** | 0 | 89 s |
+| **Ornith, thinking limit 8,192** (the preset) | 116 | 116 | 116 | 116 | 115 | 105 | 114 / 113 | 114 | 113 | 113 | 115 | **11** | 0 | 131 s |
 | Bonsai, Q2_0 | 117 | 104 | 136 | 117 | 114 | 108 | 116 / 113 | 131 | 122 | 140 | 118 | 3 | 10 | none finished |
 
 Bonsai's two saved game thoughts show long checking ("Potential issue: …"), not repetition. Twenty-four long answers for each preset (09:50–12:06, B-404): Muse and
 MiniCPM5 never got stuck and always wrote code; Inkling left it out 3 times; Bonsai and Ornith, with reasoning on, 8 and 7 times out of 12. **With a limit of 8,192 thinking tokens** (`--reasoning-budget`, now in
-both presets) they wrote code 12 times out of 12 (B-405).
+both presets) they wrote code 12 times out of 12, and on the ten prompts Bonsai finished 12 of 12 programs instead of 3 and Ornith 11 instead of 5 (B-405, B-408).
 
 **Quality, from the leaderboards** (other people's scores for the full-size models, read 2026-12-25, all in [leaderboards.md](benchmarks/2026-12-25-small-models/leaderboards.md)).
 

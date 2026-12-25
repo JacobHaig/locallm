@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tetris</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #10131a;
+    color: #eee;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+  }
+  .wrap {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    padding: 20px;
+  }
+  .board-wrap { position: relative; }
+  canvas {
+    background: #000;
+    border: 2px solid #333;
+    border-radius: 6px;
+    display: block;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 160px;
+  }
+  .panel {
+    background: #1b1f2a;
+    border: 1px solid #2a2f3d;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #8a93a6;
+    margin-bottom: 8px;
+  }
+  .stat {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    margin: 6px 0;
+  }
+  .stat span:last-child { color: #fff; font-weight: bold; }
+  .preview-row {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin: 6px 0;
+  }
+  .preview-box { width: 42px; height: 42px; }
+  .controls {
+    font-size: 12px;
+    color: #8a93a6;
+    line-height: 1.8;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0,0,0,0.75);
+    border-radius: 6px;
+    font-size: 28px;
+    font-weight: bold;
+  }
+  .overlay small {
+    font-size: 14px;
+    font-weight: normal;
+    margin-top: 12px;
+    color: #8a93a6;
+  }
+  .flash {
+    position: absolute;
+    left: 0; right: 0;
+    height: 0;
+    background: #fff;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="board-wrap">
+      <canvas id="board" width="300" height="600"></canvas>
+      <div class="flash" id="flash"></div>
+      <div class="overlay" id="overlay">
+        <div id="overlayText"></div>
+        <small id="overlaySub"></small>
+      </div>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <h2>Hold</h2>
+        <canvas class="preview-box" id="hold" width="84" height="84"></canvas>
+      </div>
+      <div class="panel">
+        <h2>Next</h2>
+        <div class="preview-row" id="next"></div>
+      </div>
+      <div class="panel">
+        <h2>Stats</h2>
+        <div class="stat"><span>Score</span><span id="score">0</span></div>
+        <div class="stat"><span>Lines</span><span id="lines">0</span></div>
+        <div class="stat"><span>Level</span><span id="level">1</span></div>
+      </div>
+      <div class="panel controls">
+        <div>← / → move</div>
+        <div>↓ soft drop</div>
+        <div>↑ / Z rotate CCW</div>
+        <div>X rotate CW</div>
+        <div>Space hard drop</div>
+        <div>C / Shift hold</div>
+        <div>P pause</div>
+        <div>R restart</div>
+      </div>
+    </div>
+  </div>
+<script>
+(function(){
+  "use strict";
+  const COLS = 10, ROWS = 20, CELL = 30;
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const holdCanvas = document.getElementById('hold');
+  const holdCtx = holdCanvas.getContext('2d');
+  const nextEl = document.getElementById('next');
+  const scoreEl = document.getElementById('score');
+  const linesEl = document.getElementById('lines');
+  const levelEl = document.getElementById('level');
+  const overlay = document.getElementById('overlay');
+  const overlayText = document.getElementById('overlayText');
+  const overlaySub = document.getElementById('overlaySub');
+  const flash = document.getElementById('flash');
+
+  const COLORS = {
+    I: '#00f0f0', O: '#f0f000', T: '#a000f0',
+    S: '#00f000', Z: '#f00000', J: '#0000f0', L: '#f0a000'
+  };
+  const DARK = {
+    I: '#009090', O: '#909000', T: '#600090',
+    S: '#009000', Z: '#900000', J: '#000090', L: '#906000'
+  };
+
+  const SHAPES = {
+    I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    O: [[0,1,1],[1,1,1],[0,0,0]],
+    T: [[0,1,0],[1,1,1],[0,0,0]],
+    S: [[0,1,1],[1,1,0],[0,0,0]],
+    Z: [[1,1,0],[0,1,1],[0,0,0]],
+    J: [[1,0,0],[1,1,1],[0,0,0]],
+    L: [[0,0,1],[1,1,1],[0,0,0]]
+  };
+
+  const STATES = {
+    I: [
+      [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+      [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]]
+    ],
+    O: [ [[0,1,1],[1,1,1],[0,0,0]] ],
+    T: [
+      [[0,1,0],[1,1,1],[0,0,0]],
+      [[0,1,0],[0,1,1],[0,1,0]],
+      [[0,1,0],[1,1,1],[0,0,0]],
+      [[0,1,0],[1,1,0],[0,1,0]]
+    ],
+    S: [
+      [[0,1,1],[1,1,0],[0,0,0]],
+      [[0,1,0],[0,1,1],[0,0,1]],
+      [[0,1,1],[1,1,0],[0,0,0]],
+      [[0,0,1],[0,1,1],[0,0,1]]
+    ],
+    Z: [
+      [[1,1,0],[0,1,1],[0,0,0]],
+      [[0,0,1],[0,1,1],[0,0,0]],
+      [[1,1,0],[0,1,1],[0,0,0]],
+      [[1,0,0],[1,1,0],[0,1,0]]
+    ],
+    J: [
+      [[1,0,0],[1,1,1],[0,0,0]],
+      [[0,1,0],[0,1,0],[1,1,0]],
+      [[1,0,0],[1,1,1],[0,0,0]],
+      [[0,1,1],[0,1,0],[0,1,0]]
+    ],
+    L: [
+      [[0,0,1],[1,1,1],[0,0,0]],
+      [[0,1,1],[0,1,0],[0,1,0]],
+      [[1,0,0],[1,1,1],[0,0,0]],
+      [[1,0,1],[0,1,0],[0,1,0]]
+    ]
+  };
+
+  const NUM_STATES = { I:2, O:1, T:4, S:4, Z:4, J:4, L:4 };
+  const TYPES = Object.keys(SHAPES);
+
+  let board, current, hold, canHold, bag, queue;
+  let score, lines, level, dropInterval, dropTimer, gameOver, paused, running;
+  let lastTime;
+
+  function newEmpty() { return Array.from({length: ROWS}, () => Array(COLS).fill(null)); }
+
+  function reset() {
+    board = newEmpty();
+    bag = new Bag();
+    queue = bag.fill();
+    hold = null;
+    canHold = true;
+    score = 0;
+    lines = 0;
+    level = 1;
+    dropInterval = 800;
+    dropTimer = 0;
+    gameOver = false;
+    paused = false;
+    current = spawn();
+    updateStats();
+    hideOverlay();
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  function spawn() {
+    const type = queue.shift();
+    queue.push(bag.next());
+    const startRow = (type === 'I' || type === 'O') ? -1 : 0;
+    const piece = {
+      type: type,
+      mat: STATES[type][0].map(function(r){ return r.slice(); }),
+      row: startRow,
+      col: Math.floor((COLS - STATES[type][0][0].length) / 2),
+      rot: 0
+    };
+    canHold = true;
+    return piece;
+  }
+
+  function isValid(mat, row, col) {
+    for (let r = 0; r < mat.length; r++) {
+      for (let c = 0; c < mat[r].length; c++) {
+        if (!mat[r][c]) continue;
+        const br = row + r, bc = col + c;
+        if (br < 0 || br >= ROWS || bc < 0 || bc >= COLS) return false;
+        if (board[br][bc]) return false;
+      }
+    }
+    return true;
+  }
+
+  class Bag {
+    constructor() { this.arr = shuffle(TYPES.slice()); }
+    next() { return this.arr.pop(); }
+    fill() { return shuffle(TYPES.slice()); }
+  }
+
+  function getKicks(numStates) {
+    if (numStates === 2) return [[0,0],[-2,0],[1,0],[2,0]];
+    if (numStates === 1) return [[0,0]];
+    return [[0,0],[1,0],[-1,0],[0,-2]];
+  }
+
+  function rotate(piece, dir) {
+    if (piece.type === 'O') return;
+    if (piece.type === 'I') {
+      const ns = (piece.rot + dir + 2) % 2;
+      piece.mat = STATES['I'][ns].map(function(r){ return r.slice(); });
+      piece.rot = ns;
+      return;
+    }
+    piece.rot = (piece.rot + dir + NUM_STATES[piece.type]) % NUM_STATES[piece.type];
+    piece.mat = STATES[piece.type][piece.rot].map(function(r){ return r.slice(); });
+  }
+
+  function tryRotate(dir) {
+    if (!canHold) return;
+    const origMat = current.mat, origRow = current.row, origCol = current.col, origRot = current.rot;
+    rotate(current, dir);
+    const kicks = getKicks(NUM_STATES[current.type]);
+    for (let i = 0; i < kicks.length; i++) {
+      if (isValid(current.mat, current.row + kicks[i][1], current.col + kicks[i][0])) {
+        current.row += kicks[i][1];
+        current.col += kicks[i][0];
+        return;
+      }
+    }
+    current.mat = origMat;
+    current.row = origRow;
+    current.col = origCol;
+    current.rot = origRot;
+  }
+
+  function lockCurrent() {
+    for (let r = 0; r < current.mat.length; r++) {
+      for (let c = 0; c < current.mat[r].length; c++) {
+        if (!current.mat[r][c]) continue;
+        const br = current.row + r, bc = current.col + c;
+        if (br >= 0 && br < ROWS && bc >= 0 && bc < COLS) {
+          board[br][bc] = current.type;
+        }
+      }
+    }
+    clearLines();
+    current = spawn();
+    if (isGameOver()) gameOver = true;
+  }
+
+  function clearLines() {
+    let cleared = 0;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (board[r].every(cell => cell)) {
+        board.splice(r, 1);
+        board.unshift(newEmpty());
+        cleared++;
+        r++;
+      }
+    }
+    if (cleared > 0) {
+      const points = [0, 100, 300, 500, 800][cleared] * level;
+      score += points;
+      lines += cleared;
+      const newLevel = Math.floor(lines / 10) + 1;
+      if (newLevel > level) {
+        level = newLevel;
+        dropInterval = Math.max(80, 800 - (level - 1) * 70);
+      }
+      updateStats();
+      flashEffect();
+    }
+  }
+
+  function updateStats() {
+    scoreEl.textContent = score;
+    linesEl.textContent = lines;
+    levelEl.textContent = level;
+  }
+
+  function isGameOver() {
+    return !isValid(current.mat, current.row, current.col);
+  }
+
+  function flashEffect() {
+    flash.style.transition = 'none';
+    flash.style.height = '100%';
+    setTimeout(function(){
+      flash.style.transition = 'height 0.4s ease-out';
+      flash.style.height = '0%';
+    }, 10);
+  }
+
+  function getGhost() {
+    const ghost = { mat: current.mat, row: current.row, col: current.col };
+    while (isValid(ghost.mat, ghost.row + 1, ghost.col)) ghost.row++;
+    return ghost;
+  }
+
+  // Rendering
+  function drawCell(ctx, x, y, color, dark, size) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, size, size);
+    ctx.fillStyle = dark;
+    ctx.fillRect(x + size*0.12, y + size*0.12, size*0.76, size*0.76);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.strokeRect(x+0.5, y+0.5, size-1, size-1);
+  }
+
+  function drawMini(ctx, w, h, type) {
+    ctx.clearRect(0, 0, w, h);
+    if (!type) return;
+    const mat = STATES[type][0];
+    const size = 18;
+    const rows = mat.length, cols = mat[0].length;
+    const offX = (w - cols*size)/2;
+    const offY = (h - rows*size)/2;
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++)
+        if (mat[r][c]) drawCell(ctx, offX + c*size, offY + r*size, COLORS[type], DARK[type], size);
+  }
+
+  function drawPreview(container, count, boxSize, queueArr) {
+    container.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const type = queueArr[i];
+      const box = document.createElement('canvas');
+      box.className = 'preview-box';
+      box.width = 42; box.height = 42;
+      drawMini(box.getContext('2d'), 42, 42, type);
+      container.appendChild(box);
+    }
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    for (let c = 0; c <= COLS; c++) {
+      ctx.beginPath(); ctx.moveTo(c*CELL, 0); ctx.lineTo(c*CELL, ROWS*CELL); ctx.stroke();
+    }
+    for (let r = 0; r <= ROWS; r++) {
+      ctx.beginPath(); ctx.moveTo(0, r*CELL); ctx.lineTo(COLS*CELL, r*CELL); ctx.stroke();
+    }
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (board[r][c]) drawCell(ctx, c*CELL, r*CELL, COLORS[board[r][c]], DARK[board[r][c]], CELL);
+      }
+    }
+    if (current) {
+      const ghost = getGhost();
+      ctx.globalAlpha = 0.30;
+      for (let r = 0; r < ghost.mat.length; r++) {
+        for (let c = 0; c < ghost.mat[r].length; c++) {
+          if (!ghost.mat[r][c]) continue;
+          const gc = ghost.col + c, gr = ghost.row + r;
+          if (gr >= 0) drawCell(ctx, gc*CELL, gr*CELL, COLORS[current.type], DARK[current.type], CELL);
+        }
+      }
+      ctx.globalAlpha = 1;
+      for (let r = 0; r < current.mat.length; r++) {
+        for (let c = 0; c < current.mat[r].length; c++) {
+          if (!current.mat[r][c]) continue;
+          const cc = current.col + c, cr = current.row + r;
+          if (cr >= 0) drawCell(ctx, cc*CELL, cr*CELL, COLORS[current.type], DARK[current.type], CELL);
+        }
+      }
+    }
+    drawMini(holdCtx, holdCanvas.width, holdCanvas.height, hold);
+    drawPreview(nextEl, 4, 42, queue);
+  }
+
+  // Game loop
+  function update(dt) {
+    if (gameOver || paused) return;
+    dropTimer += dt;
+    if (dropTimer >= dropInterval) {
+      dropTimer = 0;
+      moveDown();
+    }
+    render();
+  }
+
+  function moveDown() {
+    if (isValid(current.mat, current.row + 1, current.col)) {
+      current.row++;
+    } else {
+      lockCurrent();
+      if (gameOver) showGameOver();
+    }
+  }
+
+  function moveLeft() {
+    if (isValid(current.mat, current.row, current.col - 1)) { current.col--; return true; }
+    return false;
+  }
+  function moveRight() {
+    if (isValid(current.mat, current.row, current.col + 1)) { current.col++; return true; }
+    return false;
+  }
+  function hardDrop() {
+    let dist = 0;
+    while (isValid(current.mat, current.row + 1, current.col)) { current.row++; dist++; }
+    score += dist * 2;
+    updateStats();
+    lockCurrent();
+    if (gameOver) showGameOver();
+    dropTimer = 0;
+  }
+  function softDrop() {
+    moveDown();
+    dropTimer = 0;
+    score += 1;
+    updateStats();
+  }
+  function doHold() {
+    if (!canHold) return;
+    const cur = current.type;
+    if (hold === null) {
+      hold = cur;
+      current = spawn();
+    } else {
+      const prev = hold;
+      hold = cur;
+      current = spawn();
+      current.type = prev;
+      const startRow = (prev === 'I' || prev === 'O') ? -1 : 0;
+      current.row = startRow;
+      current.col = Math.floor((COLS - STATES[prev][0][0].length) / 2);
+      current.mat = STATES[prev][0].map(function(r){ return r.slice(); });
+      current.rot = 0;
+    }
+    canHold = false;
+    render();
+  }
+
+  function showGameOver() {
+    gameOver = true;
+    overlayText.textContent = 'Game Over';
+    overlaySub.textContent = 'Score: ' + score + ' — Press R to restart';
+    overlay.style.display = 'flex';
+  }
+  function hideOverlay() { overlay.style.display = 'none'; }
+  function togglePause() {
+    if (gameOver) return;
+    paused = !paused;
+    if (paused) {
+      overlayText.textContent = 'Paused';
+      overlaySub.textContent = 'Press P to resume';
+      overlay.style.display = 'flex';
+    } else {
+      hideOverlay();
+      lastTime = performance.now();
+      if (running) requestAnimationFrame(loop);
+    }
+  }
+
+  function loop(now) {
+    if (!running) return;
+    const dt = now - lastTime;
+    lastTime = now;
+    update(dt);
+    requestAnimationFrame(loop);
+  }
+
+  const keyMap = {
+    'ArrowLeft': 'left',
+    'ArrowRight': 'right',
+    'ArrowDown': 'down',
+    'z': 'rotccw', 'Z': 'rotccw',
+    'x': 'rotrw', 'X': 'rotrw',
+    ' ': 'harddrop',
+    'c': 'hold', 'C': 'hold',
+    'Shift': 'hold',
+    'p': 'pause', 'P': 'pause',
+    'r': 'restart', 'R': 'restart'
+  };
+
+  document.addEventListener('keydown', function(e) {
+    if (keyMap[e.key] === undefined) {
+      if (e.key === ' ') e.preventDefault();
+      return;
+    }
+    const action = keyMap[e.key];
+    if (action === 'restart') {
+      if (e.repeat) return;
+      reset();
+      lastTime = performance.now();
+      if (!running) { running = true; requestAnimationFrame(loop); }
+      else { lastTime = performance.now(); }
+      e.preventDefault();
+      return;
+    }
+    if (action === 'pause') {
+      if (e.repeat) return;
+      togglePause();
+      e.preventDefault();
+      return;
+    }
+    if (paused || gameOver) {
+      if (action !== 'restart') e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    switch(action) {
+      case 'left': if (moveLeft()) render(); break;
+      case 'right': if (moveRight()) render(); break;
+      case 'rotccw': tryRotate(-1); render(); break;
+      case 'rotrw': tryRotate(1); render(); break;
+      case 'down': softDrop(); break;
+      case 'harddrop': hardDrop(); render(); break;
+      case 'hold': doHold(); render(); break;
+    }
+  });
+
+  reset();
+  running = true;
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

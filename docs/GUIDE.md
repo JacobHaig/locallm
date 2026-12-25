@@ -38,9 +38,9 @@ never falls back to the SSD. Voice dictation in Orca keeps 4.6 GB of video memor
 enough to stop `daily` from starting.
 
 **When you don't use it, the model leaves memory.** After 15 minutes without a request the engine gives its RAM and video memory back. The
-next request loads the model again: 2 to 5 seconds more for the first answer of the small models (measured 2026-12-25), and the model file is
-read once more, 6 to 12.5 GB. The model also has to read a long conversation again. `gmake daily IDLE=60` waits an hour; `IDLE=0` keeps the
-model loaded. If another program has taken the card's memory meanwhile, the model can't come back until you close it.
+next request loads the model again: 2 to 5 seconds more for the first answer of the small models and 13 for `daily` (measured 2026-12-25), and the
+model file is read once more, 6 to 12.5 GB, or 24 GB for `daily`. The model also has to read a long conversation again. `gmake daily IDLE=60` waits an hour; `IDLE=0` keeps the
+model loaded. If another program has taken the memory meanwhile, the model can't come back until you close it.
 
 ## Presets
 

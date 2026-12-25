@@ -22,6 +22,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | inkling:long@inkling-basalt | on | 247 | 224 | 6/6 | yes (0 KiB/token) |
 | bonsai-q2:long@bonsai-q2 | off | 161 | 148 | 6/6 | yes (0 KiB/token) |
 | bonsai-q2:long@bonsai-q2 | on | 116 | 113 | 6/6 | yes (0 KiB/token) |
+| bonsai:long@bonsai-think8k | on | 169 | 161 | 6/6 | yes (0 KiB/token) |
+| ornith:long@ornith-think8k | on | 114 | 113 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -45,6 +47,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | inkling:long@inkling-basalt | on | 164 | 234 | 264 | 297 | 279 | 15805 (13646) | 57s | 2/2 | 97 / 241 |
 | bonsai-q2:long@bonsai-q2 | off | 109 | 167 | 174 | 194 | 168 | 1806 (-) | 11s | 2/2 | 85 / 292 |
 | bonsai-q2:long@bonsai-q2 | on | 117 | 104 | 136 | 117 | 114 | 28000 (-) | 245s | 0/2 | 89 / 305 |
+| bonsai:long@bonsai-think8k | on | 139 | 171 | 188 | 163 | 178 | 9708 (-) | 55s | 2/2 | 91 / 295 |
+| ornith:long@ornith-think8k | on | 116 | 116 | 116 | 116 | 115 | 10050 (-) | 88s | 1/2 | 94 / 286 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -70,6 +74,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | inkling:long@inkling-basalt | on | 30,206 | 8,051 | 245 | 149 | 31 | 3.8s | 26s | 6771 (5466) | 1/2 |
 | bonsai-q2:long@bonsai-q2 | off | 23,389 | 2,206 | 152 | 103 | 103 | 10.6s | 33s | 3381 (-) | 2/2 |
 | bonsai-q2:long@bonsai-q2 | on | 23,430 | 2,192 | 108 | 103 | 103 | 10.7s | 229s | 23617 (-) | 2/2 |
+| bonsai:long@bonsai-think8k | on | 23,429 | 2,488 | 174 | 151 | 151 | 9.4s | 74s | 11155 (-) | 2/2 |
+| ornith:long@ornith-think8k | on | 23,388 | 6,166 | 105 | 102 | 102 | 3.8s | 109s | 11087 (-) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|

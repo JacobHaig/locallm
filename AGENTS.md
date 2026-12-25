@@ -69,8 +69,6 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   would, `ssd_guard.py` stops a server that does, and **every benchmark runs under both** (`matrix.py` has no switch for it; a stopped start
   has no result). The only exception is a preset whose name ends in **`-ssd`** (`low-ram-ssd`, `million-ssd`): a new one that needs the SSD gets
   that ending and says so in its description. Never make one the default, and don't benchmark them.
-- For the night of 2026-12-25 only, the user allowed closing T3 Code, Steam, Brave and Discord to make room for tests (00:20; `queue.py` make_room(), until 12:00). Orca and the
-  rest stay, and the rule above holds again after it.
 - **`make check` before every test** (the user, 2026-12-23, after the blue screen: "Every time you do these tests, make sure there's always enough memory by using the
   make check command"). `scripts/memcheck.py` does it: `matrix.py` and `loopcheck.py` run `make check` for the RAM and video memory the test needs and don't start
   without them (exit 5), then stop the server when free RAM stays under 1.5 GiB or free video memory under 300 MiB (exit 3). Queues name both figures per job
@@ -202,6 +200,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - llama.cpp passes on only the reasoning efforts a model's template lists: send `"none"`, never `"off"` (it is dropped and the model runs at its
   default). Inkling can't switch reasoning off: its lowest effort still thinks. A server can also go on writing tokens that carry no text; `bench.py` counts
   their time as `silent_s`. Before trusting a new model or pack, run the loop check (`scripts/loopcheck.py`, BIBLE B-388).
+- Idle unload (`start.py --idle`, 15 minutes): ask Basalt's `/health` (`loaded`, `loading`) or llama.cpp's `/props` (`is_sleeping`) whether a model is loaded, never the process list: Basalt's launcher has the
+  engine's file name and stays (BIBLE B-401). Every Basalt model logs "MiB of VRAM free with everything loaded" when its load ends; only Qwen4 logs prompt slots.
+- Bonsai and Ornith need `--reasoning-budget` with reasoning on, or they think past any limit (B-405). `muse` picks its window by the free video memory (`start.window_for`, B-403).
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
   ~12,000 pages/s; 2026-12-15 00:35). llama.cpp-based servers need `--load-mode none` here: with mmap the mapped
