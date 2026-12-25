@@ -1,0 +1,817 @@
+The user wants a complete playable 3D Snake game in Python using Ursina engine. Requirements:
+- single file
+- 20x20 grid board
+- camera looking down at an angle
+- arrow keys and WASD steer
+- food cube spawns at random free cell
+- snake grows when eats
+- game over on wall or self hit
+- R to restart
+- score shown on screen
+- speed increases gradually
+
+Output only Python code in one ```python block, no explanation.
+
+Let me write the code.
+
+Ursina API: from ursina import *
+
+Scene: window.color = color.darkgray or similar. Camera: camera.position = (0, 18, -14), camera.rotation_x = 55 or so, looking at board.
+
+Board: 20x20 grid. Cell size 1. Board centered at origin. Grid cells from -9.5 to 9.5 maybe. Cell coordinates: cell (x, z) where x in 0..19, z in 0..19. World position: wx = x - 9.5, wz = z - 9.5.
+
+Snake body: list of segments (Entity with cube). Head at position. Movement step timer. Direction. Prevent reversing.
+
+Food: cube entity at random free cell.
+
+Score: Text entity at top.
+
+Speed increases: step interval decreases from e.g. 0.18s down to 0.06s as score grows.
+
+Game over: show text "GAME OVER - press R". Freeze movement. R restarts.
+
+Let me write:
+
+```python
+from ursina import *
+from random import choice
+
+app = Ursina()
+
+GRID = 20
+CELL = 1.0
+# board world coordinates: x,z from -GRID/2 + 0.5 to GRID/2 - 0.5
+
+window.title = 'Snake'
+window.borderless = False
+window.color = color.rgb(20, 22, 30)
+
+camera.position = (0, 16, -13)
+camera.rotation_x = 60
+camera.rotation_y = 0
+camera.fov = 55
+
+# Board floor
+board = Entity(model='plane', scale=(GRID, 1, GRID), position=(0, -0.5, 0), color=color.rgb(32, 36, 48))
+```
+
+Wait, ursina plane model: 'plane' is a quad. scale=(x, y, z)? In Ursina, plane faces up? Actually `model='plane'` creates a flat quad facing up (rotation_x?). Hmm. In ursina, the plane model faces up by default? Let me recall: Ursina's plane is a rectangle on the XZ plane? I believe `Entity(model='plane')` creates a flat plane in the XZ plane (like ground). Yes, in ursina, the plane is a horizontal quad. scale x and z stretch it. Good.
+
+Grid lines: could add lines. Simpler: add a subtle grid using a texture? Could add individual cell quads—20x20=400 entities, might be fine but heavy-ish. Alternatively draw lines. Keep simple: floor plane + border walls.
+
+Walls: 4 boxes around edges.
+
+```python
+wall_color = color.rgb(60, 70, 95)
+wall_h = 0.6
+wall_y = wall_h/2
+# North (z = +GRID/2)
+Entity(model='cube', scale=(GRID + 0.6, wall_h, 0.6), position=(0, wall_y, GRID/2 + 0.3), color=wall_color)
+... etc
+```
+
+Snake segment: cube scale 0.9, color green. Head slightly different color.
+
+Game state:
+
+```python
+snake = []
+direction = Vec3? just use tuple (dx, dz)
+```
+
+Use list of (x,z) cell coords, head first.
+
+Entities stored parallel list snake_ents.
+
+Game loop: update(dt): timer -= dt; when timer <= 0: step(); timer = step_time.
+
+step_time = max(0.05, 0.18 - score * 0.005) or something. Speed increases gradually: interval decreases with score: interval = max(0.06, 0.20 - score*0.008).
+
+Movement: new_head = head + direction. Check wall: new x in 0..19 and z in 0..19 else game over. Check self: new_head in body cells → game over (note: if not growing this step, the tail cell will be vacated; but simplest correct: check against body excluding tail if not eating). Standard: if the new head equals tail cell and snake won't grow (food not at new head), it's allowed. To keep simple but correct: compute food at new head? If new head is food, grow. Otherwise new body = [new_head] + body[:-1]; check new_head in (body[:-1])? Actually new body after moving (without eating) = new_head + body[:-1]. Self-collision check: new_head in set(body[:-1]) (excluding tail which will move away) — that's the correct check when not eating. When eating: body stays same length +1, check new_head in set(body) (full body). Simplify: check new_head in set(body) excluding... Let me do:
+
+```python
+eating = (new_head == food_cell)
+body_set = set(body) if eating else set(body[:-1])
+if new_head in body_set: game_over()
+```
+
+But also new_head could equal food cell which is guaranteed free (not in body). Fine.
+
+Then move: if eating: body.insert(0, new_head); grow (create new head entity, keep old tail). Else: body.pop(); remove tail entity; insert head.
+
+Positions: set entity positions to cell world coords.
+
+Score increments on eat; spawn new food at random free cell (free = not in body and not food cell—food cell is free anyway).
+
+Food spawn: 
+
+```python
+def spawn_food():
+    global food_cell
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in set(snake)]
+    food_cell = choice(free)
+    food.position = cell_world(food_cell)
+```
+
+Food entity: cube rotating/bobbing in update.
+
+Score text: Text(text=f'Score: {score}', position=(-? , 0.9, ...), scale=..., color=...). Use ursina Text with anchor_x='left'. Position in world coords near top of screen. With camera looking down at angle, placing text at y=1, z=+? Could be behind. Better use fixed screen UI? Ursina Text has `parent=camera.ui` and position in screen coords. Yes: `Text(parent=camera.ui, text=..., position=(0.45, 0.42), scale=2, color=color.white)`. Position in camera.ui space where (0.5,0.5) is center? In ursina, camera.ui Text position: (x, y) with 0..1? Actually camera.ui positions are in normalized screen coordinates: (-1..1)? Let me recall: In ursina, `parent=camera.ui` positions: position=(0, 0) is center of screen, x and y in range roughly -1..1 (based on window aspect). Common usage: `position=(-0.8, 0.45)` near top-left. Yes, normalized -1..1.
+
+Game over text: big text centered; visible only at game over.
+
+Restart on R: reset everything: remove snake entities, food, score, etc.
+
+Input: keys pressed. Arrow keys: 'left','right','up','down' and 'a','d','w','s'. In ursina, keys: `keys['left']` etc. For key press (not held), use `key_pressed` event. Ursina has `key_pressed(key)` callback. Yes:
+
+```python
+def key_pressed(key):
+    global direction, ...
+    if key in ('left','a'): set_direction((-1,0))
+    ...
+```
+
+Direction change: only change if not reversing (new direction not opposite of current). Also queue direction to avoid multiple reversals within one frame: e.g. pressing left then right quickly should not reverse. Simple approach: maintain pending_direction; apply at step time if not opposite to current. Good enough.
+
+Also prevent same-direction.
+
+Camera: look down at angle: camera.position = (0, 17, -11); camera.rotation_x = 55-60 degrees. In ursina, camera.rotation_x rotates around X axis; looking down means rotation_x positive? Common pattern: `camera.rotation_x = 45` with camera above looking down. Actually in ursina, default camera looks along -z. Rotating x by positive angle pitches down? I think `camera.rotation_x = 50` tilts the view downward when camera is positioned above and behind. Many ursina examples: `camera.rotation_x = 45`. Yes.
+
+Maybe also rotate world or place board slightly. Keep board centered at origin, camera at (0, 16, -12), rotation_x = 55.
+
+Add lighting: ambient_light = color.rgba(0.6,0.6,0.7,1)? In ursina: `ambient_light = color.rgba(0.4,0.4,0.5,1)`? Actually ambient light is set via `ambient_light = color.white`? The ursina way: `ambient_light = color.rgb(120,120,130)`? Hmm. Default scene has light. I can add `DirectionalLight(rotation=(45,-45,0))`. Keep simple, rely on default.
+
+Let me write cell_world:
+
+```python
+def cell_pos(cell):
+    x, z = cell
+    return Vec3(x - GRID/2 + 0.5, 0.5, z - GRID/2 + 0.5)
+```
+
+Board floor: plane scale (GRID,1,GRID) at y=0, color dark. Grid lines: create lines via `Line` between cell edges? 20x20 cells, grid lines: 21 lines each direction, each Line entity... 42 lines, fine. Or use a shader — too much. 42 Line entities OK. Alternatively create a canvas texture with grid drawn: `canvas = Canvas(width=GRID*20?...)`. Simpler: skip grid lines or use simple lines. I'll add grid lines via Line segments with color slightly lighter, thin. Ursina Line: `Line(start=..., end=..., color=...)`. That works.
+
+Actually to keep performance and simplicity, maybe skip grid lines; board plane plus walls is enough. But a grid helps visual. I'll add lines—cheap enough.
+
+Actually, 42 Line entities each with 2 points; fine.
+
+Food: cube, scale 0.7, color red/orange, rotating in update: food.rotation_y += dt*3; food.y bob.
+
+Snake head: color lime green, body slightly darker green. Add slight scale pulse? Keep simple.
+
+Game over overlay text: `game_over_text.enabled = False`, on game over enable with "GAME OVER — press R". Also maybe flash.
+
+Restart: R key: reset game state: remove entities (destroy), re-init.
+
+Implement reset function:
+
+```python
+def reset():
+    global snake, snake_ents, food_cell, score, direction, pending_dir, step_time, timer, game_over_flag
+    for e in snake_ents: destroy(e)
+    snake = [(GRID//2, GRID//2), (GRID//2-1, GRID//2), (GRID//2-2, GRID//2)]
+    direction = (1, 0)
+    pending_dir = None
+    snake_ents = [Entity(model='cube', scale=(0.85,0.6,0.85), position=cell_pos(c), color=...) for c in snake]
+    score = 0
+    step_time = base_time
+    timer = 0
+    spawn_food()
+    game_over_flag = False
+    game_over_text.enabled = False
+    update_score_text()
+```
+
+Head color vs body: index 0 head. When moving, we remove tail entity and add head entity — entity colors need reassign: after each move, set entity colors: head bright, others darker. Since we create new head entity each step, old head becomes body: set its color. Manage:
+
+```python
+def step():
+    global ...
+    if game_over_flag: return
+    if pending_dir and not (pending_dir == (-direction[0], -direction[1])):
+        direction = pending_dir
+    pending_dir = None
+    new_head = (snake[0][0]+direction[0], snake[0][1]+direction[1])
+    # wall check
+    if not (0 <= new_head[0] < GRID and 0 <= new_head[1] < GRID):
+        game_over()
+        return
+    eating = (new_head == food_cell)
+    body_for_check = snake if eating else snake[:-1]
+    if new_head in set(body_for_check):
+        game_over(); return
+    # create new head entity
+    head_ent = Entity(model='cube', scale=(0.85,0.6,0.85), position=cell_pos(new_head), color=head_color)
+    snake.insert(0, new_head)
+    snake_ents.insert(0, head_ent)
+    if eating:
+        score += 1
+        update_score()
+        spawn_food()
+        speed up
+    else:
+        tail_cell = snake.pop()
+        tail_ent = snake_ents.pop()
+        destroy(tail_ent)
+    # recolor: head bright, body darker
+    for i, e in enumerate(snake_ents):
+        e.color = head_color if i == 0 else body_color
+```
+
+Wait, when eating, snake_ents gets new head inserted and no tail removal: length grows. When not eating, we insert head, then pop tail. Good.
+
+Game over: game_over_flag = True; game_over_text.enabled = True.
+
+Update:
+
+```python
+def update():
+    dt = time.dt
+    if not game_over_flag:
+        timer -= dt
+        if timer <= 0:
+            step()
+            timer = step_time
+    food.rotation_y += dt * 4
+    food.y = 0.5 + math.sin(time.time * 4) * 0.12
+```
+
+step_time computed: `step_time = max(0.06, 0.22 - score * 0.008)`.
+
+Spawn food: choose from free cells. If no free cells (board full) → win? Could handle: game over by win. Just pick any? If no free cells, show "You win!" — optional. I'll add a simple win handling: if no free cells, game_over text "YOU WIN! press R". Fine.
+
+Text update: score_text.text = f'Score: {score}'.
+
+Food entity created once at init; reset reuses it.
+
+R key: if key == 'r': reset().
+
+Also allow Enter? Not required.
+
+Keys: ursina keys dict: `keys['w']` etc. key_pressed event:
+
+```python
+def key_pressed(key):
+    global pending_dir
+    k = key.name.lower()  # key_pressed gives key as Key? Actually gives string like 'left'
+```
+
+In ursina, `key_pressed(key)` receives key as a `Key` object? Docs: `def key_pressed(key):` where key is string of key name. I believe it's a string like 'a', 'left'. Yes, ursina's key_pressed(key) gets the key name as a string. Use `if key in ('left','a')`.
+
+Also prevent reversing via pending logic: pending not equal opposite of current direction. Since pending only applied next step, pressing left then right in same frame: pending would become right after left — right is opposite of... current direction is still e.g. right? Suppose direction=(1,0) (right). Press left → pending=(-1,0). Press right → pending=(1,0) = current, fine, no reversal. Press up then left: pending left; direction right; left opposite → rejected at step. But what about pending left then up: pending=up; direction right; up ok. Good.
+
+Also guard: don't set pending to current same.
+
+Score text: parent=camera.ui, position=(-0.85, 0.42)? In ursina camera.ui, positions: center is (0,0), range -1 to 1 horizontally-ish. Common: `position=(0, 0.45)` top center. I'll do top-left: position=(-0.75, 0.4), anchor_x='left'. And game over text centered: position=(0, 0), scale=4? Text scale.
+
+Ursina Text scale: scale parameter, default 1, e.g. scale=2.5.
+
+Font: default.
+
+Wall color and board: 
+
+```python
+wall_h = 0.7
+for pos, scale in [
+    ((0, wall_h/2, GRID/2 + 0.25), (GRID + 1.2, wall_h, 0.5)),
+    ((0, wall_h/2, -GRID/2 - 0.25), (GRID + 1.2, wall_h, 0.5)),
+    ((GRID/2 + 0.25, wall_h/2, 0), (0.5, wall_h, GRID + 1.2)),
+    ((-GRID/2 - 0.25, wall_h/2, 0), (0.5, wall_h, GRID + 1.2)),
+]:
+    Entity(model='cube', position=pos, scale=scale, color=wall_color)
+```
+
+Board plane at y=0? Snake cubes at y=0.5 scale 0.6 → bottom at 0.2? Let's set floor plane y=0, snake cube center y=0.35, scale y=0.5 → bottom at 0.1. Fine. Food center y=0.4.
+
+Actually let's put floor plane at y=0, scale=(GRID, 1, GRID) — plane faces up by default? In ursina, `model='plane'` — I believe default plane is horizontal (XZ). Checking memory: ursina docs: `Entity(model='plane')` makes a flat quad in the XZ plane facing +Y. Yes, commonly used as ground. Good.
+
+Grid lines: 
+
+```python
+for i in range(GRID + 1):
+    pos = i - GRID/2
+    Line(start=(pos, 0.02, -GRID/2), end=(pos, 0.02, GRID/2), color=grid_color)
+    Line(start=(-GRID/2, 0.02, pos), end=(GRID/2, 0.02, pos), color=grid_color)
+```
+
+Line color: color.rgb(45,50,65). Line default thickness 1. Thin lines fine.
+
+Lighting: default ambient. Add `DirectionalLight(rotation=(45, -45, 0))`? Default scene might already have a light. Ursina default scene has light? Ursina includes a default directional light I think. I'll add one anyway — adding an extra is fine.
+
+Shadows: could enable `shadows.enabled = True` — ursina: `shadows.enabled = True`. Adds nice look but may cost. Skip or enable? Keep it simple, maybe enable with light rotation. I'll skip to avoid issues.
+
+Font size: `Text(text='Snake', parent=camera.ui, position=(0, 0.45), scale=2, color=color.rgb(...))`. Maybe add title text small. Keep score + game over.
+
+Also show controls hint: small text bottom: "Arrows / WASD to move | R to restart". Position (0,-0.42), scale=1, color gray. Nice.
+
+Food spawn free cell: exclude current food? Food cell is free (not occupied by snake). Free cells = not in snake. Choose choice(free).
+
+Score display update.
+
+Speed: step_time = max(0.055, 0.22 - score * 0.01).
+
+Now check ursina API details:
+
+- `from ursina import *`
+- `app = Ursina()`
+- `window.title`, `window.borderless`, `window.color`
+- `camera.position`, `camera.rotation_x`, `camera.fov`
+- `Entity(model='cube', scale=..., position=..., color=...)` — position accepts tuple.
+- `Text(text=..., position=..., scale=..., color=..., parent=camera.ui, anchor_x='left')`
+- `Line(start=(x,y,z), end=(x,y,z), color=...)`
+- `time.dt`, `time.time`
+- `destroy(entity)` function exists.
+- key_pressed(key) — in ursina the global function is `key_pressed(key)`. Yes.
+- update() — global function `update()` called each frame.
+- `color.rgb(r,g,b)` or just color.green etc.
+- Vec3 from ursina (via *).
+
+Entity color assignment later: `e.color = color.rgb(...)`.
+
+Food entity: created once in init; in reset, just reposition. Don't recreate.
+
+Edge: after game over, pressing R resets. Also pressing arrows after game over: ignore direction changes (game_over_flag). In key_pressed, if game_over_flag: only handle 'r'. Fine.
+
+Write final code:
+
+```python
+from ursina import *
+from random import choice
+import math
+
+# ---------- Constants ----------
+GRID = 20
+BASE_STEP = 0.22
+MIN_STEP = 0.06
+SPEED_STEP = 0.008
+
+HEAD_COLOR = color.rgb(120, 230, 120)
+BODY_COLOR = color.rgb(60, 180, 90)
+FOOD_COLOR = color.rgb(240, 90, 90)
+WALL_COLOR = color.rgb(70, 80, 110)
+GRID_COLOR = color.rgb(45, 52, 70)
+FLOOR_COLOR = color.rgb(30, 34, 46)
+
+app = Ursina()
+
+window.title = 'Snake — 3D'
+window.color = color.rgb(15, 17, 24)
+window.borderless = False
+
+camera.fov = 55
+camera.position = (0, 17, -13)
+camera.rotation_x = 58
+
+# ---------- Scene ----------
+floor = Entity(model='plane', scale=(GRID, 1, GRID), position=(0, 0, 0), color=FLOOR_COLOR)
+
+for i in range(GRID + 1):
+    p = i - GRID / 2
+    Line(start=(p, 0.02, -GRID/2), end=(p, 0.02, GRID/2), color=GRID_COLOR)
+    Line(start=(-GRID/2, 0.02, p), end=(GRID/2, 0.02, p), color=GRID_COLOR)
+
+wall_h = 0.8
+walls = [
+    ((0, wall_h/2, GRID/2 + 0.3), (GRID + 1.4, wall_h, 0.6)),
+    ((0, wall_h/2, -GRID/2 - 0.3), (GRID + 1.4, wall_h, 0.6)),
+    ((GRID/2 + 0.3, wall_h/2, 0), (0.6, wall_h, GRID + 1.4)),
+    ((-GRID/2 - 0.3, wall_h/2, 0), (0.6, wall_h, GRID + 1.4)),
+]
+for pos, scale in walls:
+    Entity(model='cube', position=pos, scale=scale, color=WALL_COLOR)
+
+DirectionalLight(rotation=(45, -45, 0))
+
+# ---------- UI ----------
+score_text = Text(parent=camera.ui, text='Score: 0', position=(-0.82, 0.40), scale=2, color=color.rgb(230,230,240), anchor_x='left')
+hint_text = Text(parent=camera.ui, text='Arrows / WASD to steer   •   R to restart', position=(0, -0.44), scale=1.1, color=color.rgb(150,155,175))
+game_over_text = Text(parent=camera.ui, text='GAME OVER\nPress R to restart', position=(0, 0.05), scale=4, color=color.rgb(255,110,110), origin=(0,0))
+game_over_text.enabled = False
+```
+
+Hmm, Text with newline: ursina Text supports multi-line? I think yes, it handles '\n'. To be safe, use two text lines or single line "GAME OVER — press R". Use single line to be safe: 'GAME OVER  —  Press R'.
+
+Note: game_over_text with scale=4 might be too big/overflow. scale 3.5 fine.
+
+```python
+# ---------- Game state ----------
+snake = []          # list of (x, z) cells, head first
+snake_ents = []     # parallel Entity list
+food_cell = (0, 0)
+direction = (1, 0)
+pending_dir = None
+score = 0
+step_time = BASE_STEP
+timer = 0.0
+game_over = False
+
+food = Entity(model='cube', scale=(0.7, 0.7, 0.7), color=FOOD_COLOR, position=(0, 0.4, 0))
+
+def cell_pos(cell):
+    x, z = cell
+    return Vec3(x - GRID/2 + 0.5, 0.35, z - GRID/2 + 0.5)
+
+def spawn_food():
+    global food_cell
+    occupied = set(snake)
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in occupied]
+    if not free:
+        food_cell = None
+        food.enabled = False
+        return
+    food_cell = choice(free)
+    food.enabled = True
+    food.position = (food_cell[0] - GRID/2 + 0.5, 0.4, food_cell[1] - GRID/2 + 0.5)
+
+def update_score():
+    score_text.text = f'Score: {score}'
+
+def reset():
+    global snake, snake_ents, direction, pending_dir, score, step_time, timer, game_over
+    for e in snake_ents:
+        destroy(e)
+    snake_ents = []
+    direction = (1, 0)
+    pending_dir = None
+    score = 0
+    step_time = BASE_STEP
+    timer = 0.0
+    game_over = False
+    start = (GRID // 2, GRID // 2)
+    snake = [start, (start[0]-1, start[1]), (start[0]-2, start[1])]
+    for i, c in enumerate(snake):
+        e = Entity(model='cube', scale=(0.85, 0.55, 0.85), position=cell_pos(c), color=(HEAD_COLOR if i == 0 else BODY_COLOR))
+        snake_ents.append(e)
+    update_score()
+    spawn_food()
+    game_over_text.enabled = False
+
+def set_game_over(win=False):
+    global game_over
+    game_over = True
+    game_over_text.text = 'YOU WIN — Press R to restart' if win else 'GAME OVER — Press R to restart'
+    game_over_text.enabled = True
+
+def step():
+    global snake, direction, pending_dir, score, step_time, food_cell, game_over
+    if pending_dir is not None:
+        # ignore reverse directions
+        if not (pending_dir[0] == -direction[0] and pending_dir[1] == -direction[1]):
+            direction = pending_dir
+        pending_dir = None
+    new_head = (snake[0][0] + direction[0], snake[0][1] + direction[1])
+    if not (0 <= new_head[0] < GRID and 0 <= new_head[1] < GRID):
+        set_game_over()
+        return
+    eating = (new_head == food_cell)
+    # check self collision; tail cell is vacated this step (unless eating)
+    check_cells = snake if eating else snake[:-1]
+    if new_head in set(check_cells):
+        set_game_over()
+        return
+    head_ent = Entity(model='cube', scale=(0.85, 0.55, 0.85), position=cell_pos(new_head), color=HEAD_COLOR)
+    snake.insert(0, new_head)
+    snake_ents.insert(0, head_ent)
+    if eating:
+        score += 1
+        update_score()
+        step_time = max(MIN_STEP, BASE_STEP - score * SPEED_STEP)
+        spawn_food()
+        if food_cell is None:
+            set_game_over(win=True)
+            return
+    else:
+        snake.pop()
+        tail = snake_ents.pop()
+        destroy(tail)
+    for i, e in enumerate(snake_ents):
+        e.color = HEAD_COLOR if i == 0 else BODY_COLOR
+
+def key_pressed(key):
+    global pending_dir
+    k = key.lower() if isinstance(key, str) else key
+    ...
+```
+
+Wait key might be a Key enum? In ursina, key_pressed receives the key as a string (e.g. 'a', 'left'). Actually I recall it receives `key` as a string. There's also `keys` dict with enum. To be safe handle both:
+
+```python
+def key_pressed(key):
+    name = str(key).lower()
+    # strip possible prefixes
+    if game_over:
+        if name in ('r', 'r\''): reset()
+        return
+    if name in ('left', 'a'): pending_dir = (-1, 0)
+    elif name in ('right', 'd'): pending_dir = (1, 0)
+    elif name in ('up', 'w'): pending_dir = (0, 1)
+    elif name in ('down', 's'): pending_dir = (0, -1)
+    elif name == 'r': reset()
+```
+
+Hmm "up" in 3D: camera looks from -z toward +z; pressing up should move snake away (toward +z). Yes: up → (0, 1) with z+ = away/north. Good.
+
+key names: 'left','right','up','down','w','a','s','d','r'. str(key) might be "Key.left"? I'm not 100% sure. In Ursina, `key_pressed(key)` — the docs show:
+
+```python
+def key_pressed(key):
+    if key == 'left':
+```
+
+Yes, it's a string like 'left'. Good, just use `key` directly.
+
+Also key release? Not needed.
+
+Update function:
+
+```python
+def update():
+    global timer
+    dt = time.dt
+    if not game_over:
+        timer -= dt
+        while timer <= 0:
+            step()
+            timer += step_time
+            if game_over: break
+    # animate food
+    if food.enabled:
+        food.rotation_y += dt * 3
+        food.y = 0.4 + math.sin(time.time * 4) * 0.12
+
+reset()
+app.run()
+```
+
+Wait: `food.y` — entity position y; set via `food.y = ...` works in ursina (position components). Yes.
+
+Note: `game_over` referenced in key_pressed as global; need `global game_over` in key_pressed if assigning? We only read it there — reading is fine without global. But `reset()` assigns game_over → declares global inside. In key_pressed we don't assign game_over. OK. In update we read game_over — fine. In step we assign? step assigns `food_cell`? Actually spawn_food assigns food_cell globally. In step, we read food_cell; also assign? No, step doesn't assign food_cell. We declare `global snake, direction, pending_dir, score, step_time, food_cell, game_over` — unnecessary but harmless. Actually assigning step_time inside step → yes we assign step_time = max(...) so needs global. score += 1 → needs global. pending_dir = None → global. snake.insert — no assignment to name, but snake_ents.insert no assignment. direction = pending_dir → global. Fine.
+
+The `while timer <= 0` with reset inside... careful: if step sets game_over, break. Also after game over mid-step (e.g. wall hit), timer should not matter.
+
+One subtle bug: when eating and board becomes full (no free cells), spawn_food sets food_cell=None and food.enabled=False, then step calls set_game_over(win=True). But spawn_food when free is empty: sets food_cell = None and returns; eating path then checks food_cell is None → set_game_over(win=True). But wait, eating means snake grew, board full; that's a win. Good. But also: when eating and there are free cells, food_cell set. Good.
+
+Another subtle: on reset, food entity reused — its enabled set True by spawn_food. Good.
+
+Edge: reset destroys entities; old food entity is not destroyed (not in snake_ents) — good.
+
+The `while timer <= 0` loop: with while, could spiral on lag. Use if instead to avoid spiral: `if timer <= 0: step(); timer = step_time`. Simpler.
+
+Timer initialization 0 → first update steps immediately. Good.
+
+Check self-collision when not eating and new_head equals tail cell: snake[:-1] excludes tail → allowed, correct.
+
+Self-collision when eating: check against full snake (snake includes current head? new_head not in snake since it's new). check_cells = snake (full current snake) — new_head could equal an earlier body cell → self hit. Correct. Note tail not vacated when eating, so full set is correct.
+
+But there's an edge: eating and snake length 3 — new_head could be in body including... fine.
+
+Score speed: step_time decreases. Good.
+
+Camera look-at: rotation_x = 58 with position (0,17,-13). Board spans z from -10 to +10. Camera at z=-13, y=17, pitched down 58°. Should view whole board. fov 55. Vertical span of board projected... likely fits; commonly works. Maybe raise camera to (0, 18, -12.5), rotation_x = 60. I'll use (0, 18, -12), rotation_x=58, fov=60. Fine-tuning blind is risky; these are reasonable.
+
+Alternatively compute camera to look at origin: rotation_x = atan2(17, 13) ≈ 52.6°. So rotation_x = 52.6 would look exactly at origin. Use position (0, 16, -13): angle = atan2(16, 13) ≈ 51°. Set rotation_x = 51. Let's do that with fov 55. Distance = sqrt(16²+13²) ≈ 20.6; board half-diagonal = 14.1; fov 55 vertical → visible height at origin distance ≈ 2*20.6*tan(27.5°) ≈ 21.4 — plenty. Good, camera.position=(0,16,-13), rotation_x=51.
+
+Hmm ursina rotation_x for camera: positive rotation_x rotates camera downward? In ursina, positive x rotation tilts view... In ursina, Entity rotation_x positive rotates around X axis counterclockwise looking from +x? For camera pitching down, common examples: `camera.rotation_x = 45` used with camera above looking down. I'm fairly confident. Also `camera.rotation_y`? Not needed.
+
+Actually wait: does positive rotation_x pitch the camera up or down? In Unity (which ursina is based on), positive X rotation pitches the object down (rotation around x-axis: positive rotates +z toward -y? In Unity, camera default looks along -z; rotation_x positive tilts down). Yes, positive X rotation pitches camera downward. Good.
+
+Grid lines: 42 Line entities; lines at y=0.02 slightly above plane (plane y=0). Good.
+
+Food cube at y 0.4: cube scale 0.7 → bottom at 0.05, top 0.75. Snake cubes scale y 0.55 centered 0.35 → top at 0.625. Food sits slightly above snake; fine.
+
+Now the `Line` entity in ursina: `Line(start=..., end=..., color=...)`. Yes.
+
+Text in ursina: `Text(parent=camera.ui, text=..., position=(x,y), scale=..., color=...)`. anchor_x='left' works with camera.ui? anchor_x accepts 'left','right','center'. Should work. For centered game over text, default anchor is center. Good.
+
+Also add a subtle title? Skip.
+
+One more: `DirectionalLight` import via ursina * — yes, `DirectionalLight` is in ursina.
+
+Also `time.dt` and `time.time`: `time.dt` exists. `math.sin(time.time * 4)`.
+
+Score text uses f-string; fine.
+
+Let's also ensure hint text small enough: scale=1.1.
+
+Edge: key_pressed during game over with R → reset. But after game over, also allow other keys to be ignored. Handled.
+
+Also on game over, arrow keys shouldn't set pending_dir (would apply on next reset? reset clears pending_dir anyway). Fine.
+
+Double-check: after reset, food entity position updated via spawn_food; food.rotation stays — fine.
+
+Potential ursina issue: `Text` with `\n` — avoid.
+
+`window.borderless = False` — default; harmless.
+
+Font: default.
+
+Let me also consider `keys` for holding? Not needed.
+
+One more consideration: `timer` initialized 0; step occurs on first update. Good.
+
+Write the final code carefully, no explanation. Only the python block.
+
+Final code:
+
+```python
+from ursina import *
+from random import choice
+import math
+
+GRID = 20
+BASE_STEP = 0.22
+MIN_STEP = 0.06
+SPEED_STEP = 0.008
+
+HEAD_COLOR = color.rgb(130, 235, 130)
+BODY_COLOR = color.rgb(55, 175, 85)
+FOOD_COLOR = color.rgb(245, 95, 95)
+WALL_COLOR = color.rgb(72, 84, 118)
+GRID_COLOR = color.rgb(46, 54, 74)
+FLOOR_COLOR = color.rgb(28, 33, 46)
+
+app = Ursina()
+
+window.title = 'Snake'
+window.color = color.rgb(14, 16, 23)
+
+camera.fov = 55
+camera.position = (0, 16, -13)
+camera.rotation_x = 51
+
+DirectionalLight(rotation=(50, -30, 0))
+
+floor = Entity(model='plane', scale=(GRID, 1, GRID), color=FLOOR_COLOR)
+
+for i in range(GRID + 1):
+    p = i - GRID / 2
+    Line(start=(p, 0.02, -GRID / 2), end=(p, 0.02, GRID / 2), color=GRID_COLOR)
+    Line(start=(-GRID / 2, 0.02, p), end=(GRID / 2, 0.02, p), color=GRID_COLOR)
+
+WALL_H = 0.8
+for pos, scale in (
+    ((0, WALL_H / 2, GRID / 2 + 0.3), (GRID + 1.4, WALL_H, 0.6)),
+    ((0, WALL_H / 2, -GRID / 2 - 0.3), (GRID + 1.4, WALL_H, 0.6)),
+    ((GRID / 2 + 0.3, WALL_H / 2, 0), (0.6, WALL_H, GRID + 1.4)),
+    ((-GRID / 2 - 0.3, WALL_H / 2, 0), (0.6, WALL_H, GRID + 1.4)),
+):
+    Entity(model='cube', position=pos, scale=scale, color=WALL_COLOR)
+
+score_text = Text(parent=camera.ui, text='Score: 0', position=(-0.82, 0.42), scale=2, color=color.rgb(235, 238, 248), anchor_x='left')
+hint_text = Text(parent=camera.ui, text='Arrows / WASD to steer    •    R to restart', position=(0, -0.44), scale=1.1, color=color.rgb(150, 158, 180))
+game_over_text = Text(parent=camera.ui, text='GAME OVER  —  Press R to restart', position=(0, 0.05), scale=3.5, color=color.rgb(255, 115, 115))
+game_over_text.enabled = False
+
+snake = []
+snake_ents = []
+food_cell = None
+direction = (1, 0)
+pending_dir = None
+score = 0
+step_time = BASE_STEP
+timer = 0.0
+game_over = False
+
+food = Entity(model='cube', scale=(0.7, 0.7, 0.7), color=FOOD_COLOR)
+
+def cell_pos(cell):
+    x, z = cell
+    return Vec3(x - GRID / 2 + 0.5, 0.35, z - GRID / 2 + 0.5)
+
+def spawn_food():
+    global food_cell
+    occupied = set(snake)
+    free = [(x, z) for x in range(GRID) for z in range(GRID) if (x, z) not in occupied]
+    if not free:
+        food_cell = None
+        food.enabled = False
+        return
+    food_cell = choice(free)
+    food.enabled = True
+    food.position = (food_cell[0] - GRID / 2 + 0.5, 0.4, food_cell[1] - GRID / 2 + 0.5)
+
+def update_score():
+    score_text.text = f'Score: {score}'
+
+def reset():
+    global snake, snake_ents, direction, pending_dir, score, step_time, timer, game_over
+    for e in snake_ents:
+        destroy(e)
+    snake_ents = []
+    direction = (1, 0)
+    pending_dir = None
+    score = 0
+    step_time = BASE_STEP
+    timer = 0.0
+    game_over = False
+    start = (GRID // 2, GRID // 2)
+    snake = [start, (start[0] - 1, start[1]), (start[0] - 2, start[1])]
+    for i, c in enumerate(snake):
+        e = Entity(model='cube', scale=(0.85, 0.55, 0.85), position=cell_pos(c),
+                   color=HEAD_COLOR if i == 0 else BODY_COLOR)
+        snake_ents.append(e)
+    update_score()
+    spawn_food()
+    game_over_text.enabled = False
+
+def set_game_over(win=False):
+    global game_over
+    game_over = True
+    game_over_text.text = 'YOU WIN — Press R to restart' if win else 'GAME OVER — Press R to restart'
+    game_over_text.color = color.rgb(120, 240, 140) if win else color.rgb(255, 115, 115)
+    game_over_text.enabled = True
+
+def step():
+    global direction, pending_dir, snake, snake_ents, score, step_time
+    if pending_dir is not None:
+        if not (pending_dir[0] == -direction[0] and pending_dir[1] == -direction[1]):
+            direction = pending_dir
+        pending_dir = None
+    new_head = (snake[0][0] + direction[0], snake[0][1] + direction[1])
+    if not (0 <= new_head[0] < GRID and 0 <= new_head[1] < GRID):
+        set_game_over()
+        return
+    eating = (new_head == food_cell)
+    check_cells = snake if eating else snake[:-1]
+    if new_head in set(check_cells):
+        set_game_over()
+        return
+    head_ent = Entity(model='cube', scale=(0.85, 0.55, 0.85), position=cell_pos(new_head), color=HEAD_COLOR)
+    snake.insert(0, new_head)
+    snake_ents.insert(0, head_ent)
+    if eating:
+        score += 1
+        update_score()
+        step_time = max(MIN_STEP, BASE_STEP - score * SPEED_STEP)
+        spawn_food()
+        if food_cell is None:
+            set_game_over(win=True)
+    else:
+        snake.pop()
+        destroy(snake_ents.pop())
+    for i, e in enumerate(snake_ents):
+        e.color = HEAD_COLOR if i == 0 else BODY_COLOR
+
+def key_pressed(key):
+    global pending_dir
+    if game_over:
+        if key == 'r':
+            reset()
+        return
+    if key in ('left', 'a'):
+        pending_dir = (-1, 0)
+    elif key in ('right', 'd'):
+        pending_dir = (1, 0)
+    elif key in ('up', 'w'):
+        pending_dir = (0, 1)
+    elif key in ('down', 's'):
+        pending_dir = (0, -1)
+    elif key == 'r':
+        reset()
+
+def update():
+    global timer
+    dt = time.dt
+    if not game_over:
+        timer -= dt
+        if timer <= 0:
+            step()
+            timer = step_time
+    if food.enabled:
+        food.rotation_y += dt * 3
+        food.y = 0.4 + math.sin(time.time * 4) * 0.12
+
+reset()
+app.run()
+```
+
+Wait — issue in reset(): snake_ents destroyed; the food entity is separate, good. But `snake` variable is reassigned — declared global, fine.
+
+Issue: in step(), after eating and win (food_cell None), snake already grew and we set game over — the recolor loop still runs after; fine. But note after set_game_over(win=True), the code continues to recolor loop — harmless.
+
+Wait, after eating we `return` inside else branch? No — eating path doesn't return except win. Fine.
+
+Another subtle issue: key_pressed during game over: 'r' resets; also arrow keys ignored — good.
+
+Note the pending_dir reversal check: direction is current. Suppose direction=(1,0), press left → pending=(-1,0), then before step press up → pending=(0,1). At step, pending (0,1) not opposite → direction=(0,1). Snake turns up, ignoring left — fine.
+
+One more: `timer = step_time` after step; if step triggered game over, timer reset irrelevant.
+
+`game_over` read in key_pressed: since key_pressed doesn't assign it, no global needed. Good.
+
+Ursina's `key_pressed(key)` — the parameter is the key name as a string. I'll trust that.
+
+`Text` `anchor_x='left'`: valid. Also `anchor_y` not needed.
+
+`DirectionalLight(rotation=(50,-30,0))`: valid.
+
+`floor = Entity(model='plane', ...)` — in ursina, 'plane' default is horizontal XZ plane. Yes.
+
+`Line` default thickness? fine.
+
+One more: `destroy(e)` — function exists as `destroy(*args)`. Yes.
+
+`Vec3` imported via *. Yes.
+
+The hint text with bullet '•' — unicode fine.
+
+Now output only the python block. Done.

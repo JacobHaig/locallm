@@ -4,11 +4,19 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 |---|---|---:|---:|---:|---|
 | muse25:long@muse | off | 310 | 257 | 6/6 | yes (0 KiB/token) |
 | muse25:long@muse | on | 215 | 199 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf3x:long@inkling-card | off | 166 | 155 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf3x:long@inkling-card | on | 162 | 155 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf3x:long@inkling-half | off | 45 | 38 | 6/6 | yes (0 KiB/token) |
+| inkling-gguf3x:long@inkling-half | on | 42 | 35 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | muse25:long@muse | off | 127 | 275 | 349 | 509 | 289 | 2229 (355) | 8s | 2/2 | 94 / 319 |
 | muse25:long@muse | on | 130 | 206 | 252 | 301 | 194 | 13528 (11980) | 70s | 2/2 | 98 / 337 |
+| inkling-gguf3x:long@inkling-card | off | 113 | 149 | 172 | 205 | 177 | 4023 (-) | 23s | 2/2 | 84 / 257 |
+| inkling-gguf3x:long@inkling-card | on | 119 | 180 | 157 | 173 | 178 | 11075 (-) | 62s | 2/2 | 84 / 261 |
+| inkling-gguf3x:long@inkling-half | off | 30 | 39 | 43 | 52 | 46 | 5712 (-) | 125s | 2/2 | 17 / 78 |
+| inkling-gguf3x:long@inkling-half | on | 29 | 40 | 37 | 41 | 43 | 10102 (-) | 238s | 2/2 | 17 / 79 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -16,8 +24,16 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | muse25:long@muse | off | 22,058 | 2,611 | 311 | 150 | 120 | 8.4s | 16s | 2451 (496) | 2/2 |
 | muse25:long@muse | on | 22,059 | 2,610 | 208 | 184 | 47 | 8.5s | 74s | 13588 (10124) | 2/2 |
+| inkling-gguf3x:long@inkling-card | off | 30,203 | 3,051 | 177 | 138 | 138 | 9.9s | 45s | 6144 (-) | 0/2 |
+| inkling-gguf3x:long@inkling-card | on | 30,204 | 3,056 | 163 | 146 | 146 | 9.9s | 110s | 16413 (-) | 2/2 |
+| inkling-gguf3x:long@inkling-half | off | 30,205 | 1,246 | 58 | 24 | 24 | 24.2s | 88s | 3152 (-) | 0/2 |
+| inkling-gguf3x:long@inkling-half | on | 30,204 | 1,248 | 61 | 24 | 24 | 24.2s | 192s | 8025 (-) | 1/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
 | muse25:long@muse | 26,013 | 2,577 | 2,591 | 10.1s |
 | muse25:long@muse | 97,533 | 2,161 | 2,166 | 45.1s |
+| inkling-gguf3x:long@inkling-card | 25,876 | 3,201 | 3,222 | 8.1s |
+| inkling-gguf3x:long@inkling-card | 48,214 | 2,779 | 2,789 | 17.4s |
+| inkling-gguf3x:long@inkling-half | 25,875 | 1,446 | 1,454 | 17.9s |
+| inkling-gguf3x:long@inkling-half | 97,396 | 1,284 | 1,287 | 75.8s |

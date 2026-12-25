@@ -495,9 +495,9 @@ class GpuSampler:
 
 
 def _parses(code):
+    """Whether this is a Python program: it parses and holds a statement. An answer that was all thinking leaves no code, which parses too."""
     try:
-        ast.parse(code)
-        return True
+        return bool(ast.parse(code).body)
     except SyntaxError:
         return False
 
