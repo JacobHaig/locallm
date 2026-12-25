@@ -147,7 +147,7 @@ UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6
 | Ornith | 113 | 113 | 115 | 115 | 115 | 106 | 113 / 109 | 114 | 114 | 114 | 115 | **12** | 64 s |
 | **MiniCPM5** | 201 | 418 | 439 | 678 | 421 | 363 | **420 / 388** | 383 | 437 | 550 | 449 | 9 | 12 s |
 | Nanbeige | 122 | 121 | 120 | 115 | 118 | 61 | 110 / 107 | 110 | 111 | 107 | 117 | 7 | 59 s |
-| `daily` (Qwen4) | 300 | 629 | 675 | 960 | 680 | 742 | **664 / 537** | 760 | 739 | 782 | 664 | **12** | 11 s |
+| `daily` (Qwen4) | 300 | 629 | 675 | 960 | 680 | 742 | **664 / 537** | 759 | 739 | 782 | 664 | **12** | 11 s |
 
 **Writing, reasoning on** (thinking tokens count, since you wait for them).
 
@@ -160,7 +160,7 @@ UD-IQ3_XXS, DSpark drafter, 64K on the card and 128K split with RAM; Nanbeige Q6
 | Ornith | 115 | 115 | 115 | 115 | 112 | 102 | 113 / 112 | 110 | 112 | 110 | 110 | 5 | 7 | none finished |
 | **MiniCPM5** | 192 | 244 | 372 | 278 | 369 | 310 | **294 / 288** | 315 | 369 | 441 | 318 | **11** | 1 | 88 s, 1 of 2 |
 | Nanbeige | 123 | 123 | 122 | 117 | 93 | 54 | 105 / 104 | 82 | 83 | 82 | 94 | 7 | 5 | none finished |
-| `daily` (Qwen4) | 310 | 429 | 564 | 748 | 481 | 516 | **508 / 443** | 513 | 586 | 707 | 507 | **12 of 12** | 0 | 19 s |
+| `daily` (Qwen4) | 309 | 429 | 564 | 748 | 481 | 516 | **508 / 443** | 513 | 586 | 707 | 507 | **12 of 12** | 0 | 19 s |
 
 Bonsai's two saved game thoughts show long checking ("Potential issue: …"), not repetition. Whether any of these gets stuck is the `loops` group's job, still to run.
 
