@@ -96,6 +96,7 @@ def llamacpp(pin):
     c.run([os.path.join(c.RUNTIME, pin, c.exe("llama-server")), "--version"])
 
 
+prism = llamacpp
 rstrata = l0xre = archive
 
 

@@ -9,7 +9,8 @@ sizes, stop the server, move on.
     python scripts/matrix.py --configs nvfp4:long --engine-args "--vram-reserve-mib 512" --tag @r512
 
 --merge adds to the configs already in matrix.json instead of replacing them, and records each session's
-conditions (free VRAM/RAM, time) under "sessions". --tag stores the run under "<config><tag>".
+conditions (free VRAM/RAM, time) under "sessions". Every start runs `make check` first and doesn't happen without
+enough free memory; a run whose memory falls under memcheck.py's floors is stopped. --tag stores the run under "<config><tag>".
 
 Writes <out>/matrix.json, <out>/matrix.md, the game code each run wrote (<out>/games/) and server logs.
 Close GPU-heavy apps and stop training jobs first: the numbers depend on free VRAM.
@@ -31,6 +32,7 @@ import awake  # noqa: E402
 import bench  # noqa: E402
 import common  # noqa: E402
 import evals  # noqa: E402
+import memcheck  # noqa: E402
 import serve  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +69,13 @@ CONFIGS = {
     # Inkling 2 Mini for cards Basalt doesn't run on (RTX 20-40): 3.4B active, no n-gram table, experts split over card and RAM
     "inkling-gguf:64k": {"stack": "llamacpp", "model": "inkling2-mini-gguf-iq4xs", "mode": "fast", "engine_args": "-c 65536", "prefill": [4096, 32768, 60000]},
     "inkling-gguf3:64k": {"stack": "llamacpp", "model": "inkling2-mini-gguf-iq3s", "mode": "fast", "engine_args": "-c 65536", "prefill": [4096, 32768, 60000]},
+    # Models that take about half of what `daily` does, or less (2026-12-25), with a 128K window
+    "bonsai:long": {"stack": "prism", "model": "bonsai25-ptq1", "mode": "long", "prefill": [32768, 120000]},
+    "bonsai-q2:long": {"stack": "llamacpp", "model": "bonsai25-q2", "mode": "long", "prefill": [32768, 120000]},
+    "ornith:long": {"stack": "llamacpp", "model": "ornith15-9b-q6k", "mode": "long", "prefill": [32768, 120000]},
+    "minicpm:long": {"stack": "llamacpp", "model": "minicpm5-15b-q4km", "mode": "long", "prefill": [32768, 120000]},
+    "nanbeige:long": {"stack": "llamacpp", "model": "nanbeige43-3b-q6k", "mode": "long", "prefill": [32768, 120000]},
+    "inkling-gguf3x:long": {"stack": "llamacpp", "model": "inkling2-mini-gguf-iq3xxs", "mode": "long", "prefill": [32768, 120000]},
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "flyx:h2h": {"stack": "flyx", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
@@ -92,28 +101,6 @@ def gpu_used_mib():
 
 
 ram_free_mib = bench.ram_free_mib
-
-
-def wait_for_ram(min_gib, max_wait_min, log):
-    """Hold the next config until enough RAM is free. NVFP4 keeps every expert in RAM from ~16 GiB available at start;
-    at 13.3 GiB, 5.6 GiB went to the SSD and code ran at 0.4x (docs/TUNING.md 1b)."""
-    if not min_gib:
-        return True
-    deadline = time.time() + max_wait_min * 60
-    said = False
-    while True:
-        free = ram_free_mib()["ram_free_mib"] / 1024
-        if free >= min_gib:
-            if said:
-                log(f"RAM free {free:.1f} GiB: starting")
-            return True
-        if time.time() > deadline:
-            log(f"RAM free {free:.1f} GiB after {max_wait_min} min, below {min_gib} GiB: running anyway (recorded)")
-            return False
-        if not said:
-            log(f"waiting for {min_gib} GiB free RAM (now {free:.1f} GiB; other programs hold it)...")
-            said = True
-        time.sleep(30)
 
 
 PLACEMENT = re.compile(r"expert|cuda0|VRAM|resident|offload|model buffer|fit|ram\s+floor|ple-io=|did not start", re.I)
@@ -241,8 +228,11 @@ def main():
     p.add_argument("--runtime", default="", help="Basalt runtime folder under <LOCALLM_HOME>\\runtime (default: the "
                    "release, 'basalt'), e.g. basalt-8a71034 from scripts/build_basalt.py")
     p.add_argument("--agent-context", type=int, default=24000)
-    p.add_argument("--min-free-ram-gib", type=float, default=0, help="wait before each config until this much RAM is free")
-    p.add_argument("--max-wait-min", type=float, default=180)
+    p.add_argument("--min-free-ram-gib", type=float, default=18.2, help="`make check` must find this much RAM available before each "
+                   "start (default: what the default pack needs; give a smaller model's own figure)")
+    p.add_argument("--min-free-vram-gib", type=float, default=None, help="and this much video memory free (default: all but "
+                   f"{memcheck.OTHERS_VRAM_MIB} MiB of the card)")
+    p.add_argument("--max-wait-min", type=float, default=180, help="wait this long for it; then the config is not run")
     p.add_argument("--load-only", action="store_true", help="start, record placement and memory, stop (no benchmark)")
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--prefill-runs", type=int, default=2)
@@ -274,7 +264,8 @@ def main():
     def log(s):
         print(s, flush=True)
 
-    stopped = 0  # the exit code: 3 once the SSD guard stopped a server (no valid result), 4 when only some tests finished
+    # the exit code: 3 once a guard (SSD, memory) stopped a server (no valid result), 4 when only some tests finished, 5 not enough memory to start
+    stopped = 0
     kill_servers()
     workloads = bench.ALL if a.workloads == "all" else [w for w in a.workloads.split(",") if w]
     unknown = [w for w in workloads if w not in bench.WORKLOADS] + [e for e in a.evals.split(",") if e and e not in evals.EVALS]
@@ -288,7 +279,10 @@ def main():
                 f"what it finds; with memory held it would make Windows page (SSD writes, the desktop slowed, and with RAM held "
                 f"the commit limit in reach). --hold-any-engine runs it anyway.")
             continue
-        ram_ok = wait_for_ram(a.min_free_ram_gib, a.max_wait_min, log)
+        need_vram = memcheck.vram_needed_gib() if a.min_free_vram_gib is None else a.min_free_vram_gib
+        if not memcheck.check(a.min_free_ram_gib, need_vram, a.max_wait_min, log):
+            stopped = stopped or 5
+            continue
         # The no-SSD rule (the user, 2026-12-22): no way around it here. serve.py refuses a setup that keeps weights on the SSD, and
         # its guard stops one that reads or pages while it is measured.
         cfg["engine_args"] = common.no_ssd_args(cfg["stack"], f"{cfg.get('engine_args', '')} {a.engine_args}".strip(), cfg["model"])
@@ -312,7 +306,7 @@ def main():
         session = {"at": time.strftime("%Y-%m-%d %H:%M"), "workloads": [] if a.load_only else workloads,
                    "load_only": a.load_only, "vram_used_before_mib": used0, "vram_total_mib": common.gpu_total_mib(),
                    **ram_free_mib(),
-                   "ram_gate_met": ram_ok, "engine_args": cfg.get("engine_args", ""),
+                   "make_check": {"ram_gib": a.min_free_ram_gib, "vram_gib": need_vram}, "engine_args": cfg.get("engine_args", ""),
                    **({"held": held["facts"]} if held["facts"] else {})}
         session["runtime"] = a.runtime or common.default_pin(cfg["stack"])
         if a.runtime:  # a Basalt built from source (scripts/build_basalt.py): which commit, what was reverted
@@ -320,7 +314,7 @@ def main():
             if os.path.exists(built):
                 with open(built, encoding="utf-8-sig") as f:
                     session["runtime_build"] = json.load(f)
-        vb, io0, failed = None, None, []  # failed: tests that didn't finish every run
+        vb, io0, watch, failed = None, None, None, []  # failed: tests that didn't finish every run
         old = data["results"].get(key) if a.merge else None
         entry = data["results"][key] = old or {"vram_used_before_mib": used0, **{k: session[k] for k in ("ram_free_mib", "commit_free_mib")}}
         entry["config"] = cfg
@@ -333,6 +327,7 @@ def main():
             entry["load_s"] = round(time.time() - t, 1)
             entry["vram_used_after_load_mib"] = gpu_used_mib()
             entry["after_load"] = session["after_load"] = ram_free_mib()
+            watch = memcheck.Watch(log)
             logf.flush()
             entry["placement"] = session["placement"] = placement_lines(logpath, 20, logstart)
             session["placed"] = placement_numbers(session["placement"])
@@ -424,7 +419,14 @@ def main():
                     proc.wait(60)
                 except subprocess.TimeoutExpired:
                     pass
-            if proc.poll() in serve.GUARD_RC.values():
+            if watch:
+                session["lowest"] = watch.end()
+                log(f"  least memory free during the run: {session['lowest']['ram_gib']} GiB of RAM, {session['lowest']['vram_mib']} MiB of video memory")
+            if watch and watch.why:
+                session["memory_guard"] = entry["error"] = f"stopped by the memory guard: {watch.why}"
+                log(f"NO RESULT: {entry['error']}")
+                stopped = 3
+            elif proc.poll() in serve.GUARD_RC.values():
                 kind = next(k for k, rc in serve.GUARD_RC.items() if rc == proc.returncode)
                 session["ssd_guard"] = entry["error"] = f"stopped by the SSD guard: {kind} (server log)"
                 log(f"NO RESULT: {entry['error']}")

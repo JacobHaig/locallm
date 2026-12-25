@@ -81,14 +81,26 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 ## Phase 2: now
 
 ```
-gmake queue                  # all of it; gmake queue ONLY=recall runs one part (docs/benchmarks/2026-12-23-basalt-011/queue.py)
+gmake queue                  # all of it; gmake queue ONLY=speed runs one part (docs/benchmarks/2026-12-25-small-models/queue.py)
 ```
+
+**The 2026-12-25 queue: smaller models** (the user, 2026-12-25: `daily` turns the PC into "a dedicated inferencing machine"). `daily` holds 12.8 GiB of the card and
+17.0 of RAM; the target is ~15 GiB in all, most of it on the card, with room left there for the desktop. `make check` passes before every start (B-392).
+
+| Step | Why | Free memory it needs (card / RAM) | State |
+|---|---|---|---|
+| `graphs`: `GGML_CUDA_DISABLE_GRAPHS=1` against without | a workaround for hangs on RTX 50 cards (llama.cpp #27330); kept for every run if it costs little | 9.0 to 11.6 / 5 GiB | queued |
+| `speed`: Nanbeige4.3-3B, Ornith 1.5 9B, Ternary Bonsai 2.5 27B (two files), MiniCPM5-15B, Inkling 2 Mini UD-IQ3_XXS | six tasks, reads to ~120K tokens, HumanEval and MATH-500, what each one takes | 9.0 to 13.5 / 5 to 10 GiB | queued |
+| `loops`: 24 long answers each | a small pack can score well and still get stuck (B-388) | the same | queued |
+| `aime`: AIME 2025 with reasoning on | tells the models apart where the other sets don't | the same | queued |
+| then: a preset per model that passes, and a list of what each one takes | the choice the user asked for | – | next |
+| Qwen4 on llama.cpp's newest build, `card10-ram` | left over from 2026-12-23 | 21.5 and 15 GiB of RAM | after the above |
 
 Every step runs under the no-SSD rule, on the newest versions. Each run waits by itself until the PC has had no keyboard or mouse input for 5 minutes and other
 programs hold no more than 2,000 MiB of VRAM, and no server of this repo is running. The first unfinished job that fits the RAM available runs next.
 A file named `HOLD` in the queue's folder pauses it after the run in progress.
 
-**The 2026-12-23 queue**: Basalt v0.11.0 (released 2026-12-22 22:42 local) replaced main 807657b; llama.cpp b13649 replaces b13638 once it has run Qwen4.
+**The 2026-12-23 queue** (finished but for its llama.cpp jobs): Basalt v0.11.0 (released 2026-12-22 22:42 local) replaced main 807657b; llama.cpp b13649 replaces b13638 once it has run Qwen4.
 
 | Step | Why | RAM it needs available | State |
 |---|---|---:|---|
@@ -191,7 +203,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 | Decision | What it could buy | Cost / risk |
 |---|---|---|
 | ~~What the no-SSD rule forbids~~ **answered 2026-12-22: everything, table included** (asked 2026-12-21): only weights placed on the SSD, or also Basalt's n-gram table read from it (31-74 KiB a generated token, reads only) | allowing the table keeps NVFP4 / STQ 4.0 at full speed on 32 GB; forbidding it leaves STQ 2.5 / 2.0 (KLD 0.166 / 0.262 against 0.072) or slower GGUF engines | reads barely wear an SSD (wear comes from writes); the table reads come to ~15 MB/s at 500 write tok/s (31 KiB a token × 500, inferred) |
-| Run llama.cpp on the GPU again after the blue screen of 2026-12-23 11:09 (`nvlddmkm.sys`, B-391): `card10-ram` and `llamacpp`, ~2 hours | a setup for a 10 GB card with 16 GB of RAM; Qwen4 on the newest llama.cpp, then b13638 can go | one crash in one night, cause not known: it could happen again, so save open work first. A test with `GGML_CUDA_DISABLE_GRAPHS=1` first |
+| ~~Run llama.cpp on the GPU again after the blue screen of 2026-12-23~~ **answered 2026-12-23 ~11:20: yes, with `make check` passing before every test** (my reading of the answer) | the smaller models, a 10 GB card, Qwen4 on the newest llama.cpp | it could happen again: every run now leaves at least 300 MiB of the card free or is stopped (B-392) |
 | Windows Update restarts at night (active hours or a pause) | a queue can run through the night: it restarted the PC at 02:31 on 2026-12-15 and changed the NVIDIA driver and BIOS | a system setting |
 | Delete two models that fail the no-SSD rule here: `strata-balanced-v3` (36.8 GB) and `basalt-stq-4.0` (32.5 GB) | ~69 GB of disk (41.7 GiB free on 2026-12-23 11:13) | a later re-test downloads them again. Recommended. Old engine versions are already deleted (8.4 GiB, B-358) |
 | Delete the old `benchmark-suite` branch | one branch fewer (it is fully merged into `main`) | five links in report 11 and its PR comment point at it and would break |

@@ -1,0 +1,81 @@
+"""Runs a list of benchmark jobs one after another on a PC that is also in daily use. A run's own queue.py names the jobs and calls main().
+
+A job starts only when no server of this repo runs, nobody has touched the keyboard or mouse for IDLE_MIN minutes, no file named HOLD lies in the
+run's folder, and its RAM and video memory are free; matrix.py and loopcheck.py then run `make check` for the same figures themselves and don't
+start without them (the user, 2026-12-23). The first unfinished job that fits runs next, so a small model can go ahead of one that waits for memory.
+Started again, it goes on where it was: a job that exited 0 is done, and so is one a guard stopped (3: that is its result).
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+
+IDLE_MIN, TRIES = 5, 3
+EXIT = {3: "stopped by a guard, no result", 4: "incomplete", 5: "not enough memory, not started"}
+
+
+def job(group, name, ram_gib, vram_gib, script, *args, env=None):
+    """ram_gib and vram_gib: what must be free at its start. args: the script's own, without --out and the memory figures."""
+    return {"group": group, "name": name, "ram_gib": ram_gib, "vram_gib": vram_gib, "script": script, "args": [str(x) for x in args], "env": env or {}}
+
+
+def main(here, jobs, argv):
+    dry, groups = "--dry-run" in argv, [x for x in argv if x != "--dry-run"]
+    state = os.path.join(here, "queue-state.json")
+
+    def say(msg):
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}"
+        print(line, flush=True)
+        with open(os.path.join(here, "queue.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    def done():
+        try:
+            with open(state, encoding="utf-8") as f:
+                return json.load(f)
+        except OSError:
+            return {}
+
+    def free():
+        return common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1)
+
+    todo = [j for j in jobs if (not groups or j["group"] in groups) and done().get(j["name"]) not in (0, 3)]
+    if dry:
+        for j in todo:
+            print(f"{j['name']:<26} from {j['ram_gib']} GiB of RAM, {j['vram_gib']} of video memory  {j['script']} {' '.join(j['args'])} {j['env'] or ''}")
+        return
+    tries, said = {}, None
+    while todo:
+        ram, vram = free()
+        j = next((j for j in todo if j["ram_gib"] <= ram and j["vram_gib"] <= vram), None)
+        why = ("HOLD: the PC is lent out" if os.path.exists(os.path.join(here, "HOLD")) else "a server of this repo is running" if common.server_pids()
+               else "the PC is in use" if common.WIN and common.input_idle_s() < IDLE_MIN * 60 else "" if j else "not enough memory for any job left")
+        if why:
+            if why != said:
+                say(f"waiting: {why}; {ram} GiB of RAM and {vram} GiB of video memory free, {len(todo)} jobs left")
+                said = why
+            time.sleep(15)
+            continue
+        said = None
+        say(f"start {j['name']}: {ram} GiB of RAM and {vram} GiB of video memory free")
+        with open(os.path.join(here, f"console-{j['name']}.log"), "a", encoding="utf-8") as f:
+            code = subprocess.call([sys.executable, "-u", os.path.join("scripts", j["script"]), *j["args"], "--out", here, "--min-free-ram-gib", str(j["ram_gib"]),
+                                    "--min-free-vram-gib", str(j["vram_gib"]), "--max-wait-min", "1"], cwd=common.REPO, stdout=f, stderr=subprocess.STDOUT,
+                                   env={**os.environ, **j["env"]})
+        say(f"exit {code} {j['name']}" + (f": {EXIT[code]}" if code in EXIT else ""))
+        if code == 5:
+            continue
+        now = {**done(), j["name"]: code}
+        with open(state, "w", encoding="utf-8") as f:
+            json.dump(now, f, indent=1)
+        tries[j["name"]] = tries.get(j["name"], 0) + 1
+        if code in (0, 3) or tries[j["name"]] == TRIES:
+            todo.remove(j)
+        elif len(todo) > 1:
+            todo.append(todo.pop(todo.index(j)))  # after the others
+    say("== done")

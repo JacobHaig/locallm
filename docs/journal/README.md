@@ -13,6 +13,7 @@ changed, what was tested, what it measured, what was decided, and what comes nex
 | [2026-12-21](2026-12-21.md) | Research spike: new engine versions (Basalt v0.10.0, llama.cpp b13569, L0xRE, Strata) and smaller models per memory size. `make install-<engine> VERSION=...`, `make versions`, `make pin-*`, DEPENDENCIES.md; an overall speed (average over the six tasks) and a no-SSD check per server start. Found: Basalt's default reads its n-gram table from the SSD on every token (49-74 KiB a token). |
 | [2026-12-22](2026-12-22.md) | The paused queue resumed: `matrix.py` no longer passes a server restart as no SSD reads, and stops a VRAM-held run the engine overflows; the GGUF engines on a 10 GB-card profile with their GPU share set from the file; a live run of `make strict`. In the evening: nothing may read the model from the SSD any more (the user), enforced by the scripts; `daily` moved to the STQ 2.5 v3 pack; old engine versions deleted. |
 | [2026-12-23](2026-12-23.md) | `make daily` with many apps open: it stops for memory, and now says so before loading. Basalt v0.11.0 is the default; `make long` (360K off the SSD); a setup for a 10 GB card; report 15. |
+| [2026-12-25](2026-12-25.md) | Smaller models, so the PC stays usable: candidates picked, pinned and queued. `make check` runs before every test. |
 
 ## How to write an entry
 

@@ -56,7 +56,7 @@ stop: ## stop a server this repo started (nothing else)
 	@$(PY) scripts/start.py --stop
 
 check: ## free VRAM, RAM and disk, which apps hold them, what is installed
-	@$(PY) scripts/doctor.py
+	@$(PY) scripts/doctor.py $(ARGS)
 
 claude: ## Claude Code on the running server: make claude DIR=path
 	@$(PY) scripts/claude_local.py --dir '$(DIR)' $(ARGS)
@@ -78,8 +78,8 @@ evals: ## accuracy, reasoning off: 50 problems each of GSM8K, HumanEval, MATH-50
 averages: ## overall speed of every committed benchmark: mean write and total tok/s over the six tasks
 	@$(PY) scripts/averages.py
 
-queue: ## the benchmarks still to run: starts its own servers, hours, needs the PC to itself
-	@$(PY) docs/benchmarks/2026-12-23-basalt-011/queue.py $(ONLY) $(DRYRUN)
+queue: ## the benchmarks still to run: starts its own servers, hours, only while nobody uses the PC and `make check` passes
+	@$(PY) docs/benchmarks/2026-12-25-small-models/queue.py $(ONLY) $(DRYRUN)
 
 ##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
 
@@ -114,6 +114,7 @@ selftest: ## check the accuracy graders, the no-SSD verdicts and the SSD guard a
 	@$(PY) scripts/evals.py --selftest
 	@$(PY) scripts/matrix.py --selftest
 	@$(PY) scripts/ssd_guard.py --selftest
+	@$(PY) scripts/memcheck.py --selftest
 
 scrub: ## user paths out of a run's logs before committing: make scrub DIR=docs/benchmarks/<run>
 	@$(if $(filter . ./,$(DIR)),$(error make scrub needs DIR=docs/benchmarks/<run>))

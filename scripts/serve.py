@@ -34,7 +34,12 @@ import ssd_guard  # noqa: E402
 
 GUARD_RC = {"load": 71, "reads": 72, "paging": 73, "chunk": 75}  # exit codes when scripts/ssd_guard.py stopped the server
 MODEL = {"basalt": "basalt-stq-2.5-v3", "qwen4fast": "qwen4fast-iq3xxs", "strata": "strata-balanced-v3"}  # others: gguf-iq4xs
-STACKS = ("basalt", "llamacpp", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata", "flyx")
+STACKS = ("basalt", "llamacpp", "prism", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata", "flyx")
+# How llama.cpp drafts for a model whose GGUF has no drafter of its own: (the pin that holds one, its type, tokens per round), or None.
+GGUF_DRAFTER = {"minicpm5-15b-q4km": ("minicpm5-15b-dspark", "draft-dspark", "7"), "ornith15-9b-q6k": None, "nanbeige43-3b-q6k": None}
+# Small models that sit on the card whole (the user, 2026-12-25: half of what `daily` takes): every layer there, one conversation at a time
+# (llama.cpp's automatic four slots take more of the card), and no --fit, which would move layers to the CPU instead of saying no.
+WHOLE_ON_CARD = {"bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k"}
 
 
 def basalt_memory_flags(mode, extra):
@@ -215,16 +220,27 @@ def llamacpp(a, model):
     # with the most used ones cached on the card, and the CPU computes 95% of the misses: with 8 GiB of the card 49 / 68 / 70 write
     # tok/s on prose / code / edits against 27 / 39 / 36 with --fit alone, and a 26K prompt read twice as fast (2026-12-23,
     # card10-probe). One slot: four take 1.9 GiB of the card. A PC short of RAM passes --moe-cache-mib 0 for --fit alone.
-    d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("llamacpp"))
+    d = os.path.join(c.RUNTIME, a.runtime or c.default_pin(a.stack))
     dspark = [f for f in c.PINS["models"][a.model]["files"] if f.startswith("dspark-")]
     draft = ["--spec-type", "draft-dspark", "-md", os.path.join(os.path.dirname(model), dspark[0]), "-np", "1"] if dspark else \
         ["--spec-type", "draft-mtp"]
+    n_max = "3"
     if dspark and "--moe-cache" not in a.engine_args:
         draft += ["--moe-cache-fit", "--moe-cache-cpu-share", "0.95"]
+    if a.model in GGUF_DRAFTER:
+        pin, kind, n_max = GGUF_DRAFTER[a.model] or (None, "none", "0")
+        draft = ["--spec-type", kind] + (["-md", c.model_file(pin)] if pin else [])
+    if a.model.startswith("bonsai"):  # its maker's setting for RTX 50 cards (presets/llama.cpp/mtp-cuda.json in the model's repo)
+        draft += ["--spec-draft-p-min", "0.1"]
+    if a.model in WHOLE_ON_CARD:
+        draft += ["-ngl", "99", "-fit", "off", "-np", "1"]
     return d, [os.path.join(d, c.exe("llama-server")), "-m", model, "--host", a.listen, "--port", str(a.port),
                "-c", "131072" if a.mode == "long" else "32768", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
-               *draft, "--spec-draft-n-max", "3",
-               "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0", "--alias", "qwen4"]
+               *draft, *(["--spec-draft-n-max", n_max] if n_max != "0" else []),
+               "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0", "--alias", "qwen4" if c.has_ngram_table(a.model) else a.model]
+
+
+prism = llamacpp  # PrismML's build of it, for Ternary Bonsai's PTQ1_0 files
 
 
 def main(argv=None):
@@ -257,7 +273,7 @@ def main(argv=None):
                   "here does that unless its name says so: `make low-ram-ssd`, or --allow-ssd")
         if c.last_flag(a.engine_args, "--kv-disk"):  # Basalt v0.11.0: the conversation's memory in a file, written while it answers
             c.die("--kv-disk keeps the conversation's memory on the SSD while the model runs, and nothing here does that")
-    if a.api_key_file and a.stack not in ("basalt", "betelgeuse", "llamacpp"):
+    if a.api_key_file and a.stack not in ("basalt", "betelgeuse", "llamacpp", "prism"):
         c.die(f"an API key is not set up for {a.stack}")
     if a.model not in c.PINS["models"]:
         c.die(f"unknown model '{a.model}'. Known: {', '.join(c.PINS['models'])}")
@@ -268,7 +284,7 @@ def main(argv=None):
         c.add_cuda13_to_path()
 
     free = c.gpu_free_mib()
-    if 0 <= free < 14000:
+    if 0 <= free < 14000 and a.model not in WHOLE_ON_CARD:
         c.warn(f"Only {free} MiB VRAM free. Published 16 GB numbers assume ~15.5 GiB. Fewer experts will stay on the GPU.")
         c.warn("Close GPU-heavy apps (browsers, games, Electron apps), or drive the display from the iGPU. See docs/TUNING.md.")
         if a.stack == "basalt" and free < 12000:

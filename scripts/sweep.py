@@ -8,7 +8,7 @@ fresh, benchmarked with reasoning off (or the sweep's "reasoning": "on" / "off,o
 in <out>/matrix.json. Put a baseline first and
 last ("@base", "@base2"): the spread between them is the noise floor for that session. Optional keys: "prefill"
 (prompt sizes to read after the workloads, e.g. [4096, 32768]), "load_only", "min_free_ram_gib" with
-"max_wait_min" (wait that long for the RAM, then run anyway and record it), "out", and "ballast":
+"max_wait_min" (wait that long for the RAM; the variant isn't run without it), "out", and "ballast":
 {"target_avail_gib": 16.5} (or {"gib": 3}) to hold RAM with scripts/ballast.py while each variant runs, so every
 start sees the same free RAM (a busier desktop, without closing anything). "evals": ["gsm8k"] with "eval_limit": N
 runs accuracy sets (scripts/evals.py) in each start, e.g. a long run of short requests; "workloads" may be "".

@@ -2,8 +2,10 @@
 what is installed. Read-only; changes nothing, closes nothing.
 
   python scripts/doctor.py        (make check)
+  python scripts/doctor.py --need-ram 18.2 --need-vram 13.6     # GiB: fails unless this much is free (every benchmark asks first, memcheck.py)
 """
 
+import argparse
 import collections
 import csv
 import ctypes
@@ -74,6 +76,10 @@ def display_adapters():
 
 
 def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--need-ram", type=float, default=0, metavar="GIB", help="fail unless this much RAM is available")
+    p.add_argument("--need-vram", type=float, default=0, metavar="GIB", help="fail unless this much video memory is free")
+    a = p.parse_args()
     problems = 0
 
     running = sorted({os.path.basename(p) for p in c.processes().values() if ENGINES.search(os.path.basename(p))})
@@ -197,6 +203,13 @@ def main():
     for name in c.PINS["models"]:
         if os.path.exists(c.model_file(name)):
             c.ok(f"model {name}")
+
+    if a.need_ram or a.need_vram:
+        c.step("Memory for this run")
+        for what, have, need in (("RAM available", c.memory_gib()["avail"], a.need_ram), ("video memory free", c.gpu_free_mib() / 1024, a.need_vram)):
+            enough = have >= need
+            (c.ok if enough else c.bad)(f"{have:.1f} GiB of {what}, {need:.1f} needed")
+            problems += not enough
 
     print("\nNo blocking problems." if not problems else f"\n{problems} blocking problem(s).")
     return bool(problems)

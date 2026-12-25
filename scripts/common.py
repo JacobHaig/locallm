@@ -231,7 +231,7 @@ def table_on_ssd(stack, args, model=None):
         return last_flag(args, "--lazy-mode") != "off"  # serve.py passes --lazy-mode on
     if stack == "flyx":
         return last_flag(args, "--ple") in ("disk", "auto")  # serve.py passes --ple host
-    if stack in ("llamacpp", "l0xre"):
+    if stack in ("llamacpp", "prism", "l0xre"):
         # --lazy-mode defaults to auto: tensors over 4 GiB (the table) are mapped and read on demand, --load-mode none
         # or not (BIBLE B-341). llama.cpp's reads go through PrefetchVirtualMemory, which its own counters never see.
         return last_flag(args, "--lazy-mode") != "off"
@@ -243,6 +243,7 @@ def table_on_ssd(stack, args, model=None):
 NO_SSD_FLAGS = {  # engine: the flags that keep the n-gram table and the weights in RAM and on the card
     "basalt": ("--ple-io ram",),
     "llamacpp": ("--load-mode none", "--lazy-mode off", "--cache-ram 0"),  # its prompt cache made Windows page (B-342)
+    "prism": ("--load-mode none", "--lazy-mode off", "--cache-ram 0"),
     "l0xre": ("--lazy-mode off",),
     "betelgeuse": ("--lazy-mode off",),
 }

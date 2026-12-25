@@ -69,6 +69,10 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   would, `ssd_guard.py` stops a server that does, and **every benchmark runs under both** (`matrix.py` has no switch for it; a stopped start
   has no result). The only exception is a preset whose name ends in **`-ssd`** (`low-ram-ssd`, `million-ssd`): a new one that needs the SSD gets
   that ending and says so in its description. Never make one the default, and don't benchmark them.
+- **`make check` before every test** (the user, 2026-12-23, after the blue screen: "Every time you do these tests, make sure there's always enough memory by using the
+  make check command"). `scripts/memcheck.py` does it: `matrix.py` and `loopcheck.py` run `make check` for the RAM and video memory the test needs and don't start
+  without them (exit 5), then stop the server when free RAM stays under 1.5 GiB or free video memory under 300 MiB (exit 3). Queues name both figures per job
+  (`scripts/jobs.py`). A server started by hand for a test gets the same: `gmake check ARGS='--need-ram 5 --need-vram 11'` first.
 - **Keep the newest version of each engine, not the old ones** (the user, 2026-12-22). When a newer one has been tested and works, move the
   default in `config/pins.json`, delete the older runtime folders and downloads, and drop presets and docs that need them. The pins stay, so
   an old result can be repeated. A version that beats the newest here is the one to keep, with the reason in its pin.
@@ -183,7 +187,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   and counts those entries in `sessions[].standby_events`; start queues through `awake.py` so the gaps between runs are
   covered too. Windows Update can still restart the PC at night.
 - 2026-12-23 11:09: a blue screen in `nvlddmkm.sys` (0xD1) 44 minutes into a llama.cpp b13649 run with the whole card (BIBLE B-391); writing had been falling for ~8 minutes.
-  Don't start llama.cpp GPU runs before the user says yes. After a restart, read the System event log (ids 41, 1001) before starting a queue again.
+  That run had the fullest card of 129 (~181 MiB free; `daily` never left under 777), which may be the cause (inferred, B-392). llama.cpp may run again under the memory rule above. After a restart, read the System event log (ids 41, 1001) before starting a queue again.
 - Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
 - A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata's
   counter read 0 while its hard faults came to 20 KiB a generated token, its n-gram table (BIBLE B-344). `common.server_io()` also returns the servers'
@@ -195,7 +199,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   file cache (read a bigger file) and time reads of the GGUF (`docs/benchmarks/2026-12-21-basalt-010/cache_probe.py`).
 - llama.cpp passes on only the reasoning efforts a model's template lists: send `"none"`, never `"off"` (it is dropped and the model runs at its
   default). Inkling can't switch reasoning off: its lowest effort still thinks. A server can also go on writing tokens that carry no text; `bench.py` counts
-  their time as `silent_s`. Before trusting a new model or pack, run the loop check (`docs/benchmarks/2026-12-23-basalt-011/loop_check.py`, BIBLE B-388).
+  their time as `silent_s`. Before trusting a new model or pack, run the loop check (`scripts/loopcheck.py`, BIBLE B-388).
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
   ~12,000 pages/s; 2026-12-15 00:35). llama.cpp-based servers need `--load-mode none` here: with mmap the mapped
