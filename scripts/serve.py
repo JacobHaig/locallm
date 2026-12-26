@@ -234,6 +234,8 @@ def llamacpp(a, model):
         draft = ["--spec-type", kind] + (["-md", c.model_file(pin, "dflash-")] if pin else [])
     if a.model.startswith("bonsai"):  # its maker's setting for RTX 50 cards (presets/llama.cpp/mtp-cuda.json in the model's repo)
         draft += ["--spec-draft-p-min", "0.1"]
+    if re.search(r"--spec-type[ =]none", a.engine_args):  # llama.cpp starts a drafter for its -md file whatever --spec-type says
+        draft, n_max = [], "0"
     if a.model in WHOLE_ON_CARD:
         draft += ["-ngl", "99", "-fit", "off", "-np", "1"]
     return d, [os.path.join(d, c.exe("llama-server")), "-m", model, "--host", a.listen, "--port", str(a.port),

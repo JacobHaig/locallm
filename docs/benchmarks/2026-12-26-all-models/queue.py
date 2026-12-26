@@ -11,6 +11,7 @@ The PC is shared with other sessions' builds on 2026-12-26, so the groups follow
 builds  Ornith again, exactly as measured on a quiet PC on 2026-12-25: do the builds next door change a test that sits on the card?
 card    everything that sits on the card, beside the builds: Muse Glimmer 1.5 as GGUF (two sizes), for any card llama.cpp runs on; Inkling 2 Mini in two smaller
         files; Muse on Basalt main cd8df28. Each leaves 8 GiB of RAM to the others
+fit     Muse IQ2_S took 12.2 GiB of the card with a 64K window, and 11.9 were free beside the user's programs: what makes it smaller, and what that costs
 cpu     needs a quiet PC: the CPU use of the presets, which no earlier run recorded (three tasks, one run), and one card test repeated without the builds
 qwen4   Basalt main cd8df28 against the release v0.11.0 on `daily`, two alternating starts each
 mistral Mistral 5 Nano, a 95B model at 2 bits, split between the card and RAM
@@ -40,14 +41,22 @@ def off(group, name, config, runtime, flags, ram, vram, reads="32768,120000"):
     return run(group, f"{name}-off", config, runtime, flags, ram, vram, "--workloads", TASKS, "--reasoning", "off", "--runs", "2", "--prefill", reads)
 
 
-def on8k(group, name, config, runtime, flags, ram, vram):
-    budget = "" if "--reasoning-budget" in flags else " --reasoning-budget 8192"
-    return run(group, f"{name}-8k", config, runtime, flags + budget, ram, vram, "--workloads", TASKS, "--reasoning", "on", "--runs", "2", "--no-prefill",
-               "--max-tokens", 8192 + 768, env=SENTENCE if budget else None)
+def on8k(group, name, config, runtime, flags, ram, vram, limit=8192):
+    budget = "" if "--reasoning-budget" in flags else f" --reasoning-budget {limit}"
+    return run(group, f"{name}-{limit // 1024}k", config, runtime, flags + budget, ram, vram, "--workloads", TASKS, "--reasoning", "on", "--runs", "2", "--no-prefill",
+               "--max-tokens", limit + 768, env=SENTENCE if budget else None)
 
 
 def cpu(name, config, runtime, flags, ram, vram):
     return run("cpu", f"cpu-{name}", config, runtime, flags, ram, vram, "--workloads", "code,game,agent", "--reasoning", "off", "--runs", "1", "--no-prefill")
+
+
+def fit(name, flags):
+    return run("fit", f"fit-{name}", "muse-gguf2:long", LLAMA, flags, 12, 10.5, "--workloads", "code,game,agent", "--reasoning", "off", "--runs", "1", "--prefill", "32768")
+
+
+def loops(group, name, config, flags, ram, vram):
+    return job(group, f"loops-{name}", ram, vram, "loopcheck.py", "--config", config, "--runtime", LLAMA, f"--engine-args={flags}", "--name", name)
 
 
 def both(group, name, config, flags, ram, vram, reads):
@@ -57,12 +66,23 @@ def both(group, name, config, flags, ram, vram, reads):
 JOBS = [
     run("builds", "ornith-beside-builds", "ornith:long", "llamacpp-b13709", "", 10, 10.0, "--workloads", "code,game,agent", "--reasoning", "off", "--runs", "2", "--no-prefill"),
     *both("card", "muse-iq2s-64k", "muse-gguf2:long", "-c 65536", 12, 11.8, "32768,60000"),  # what fits beside the user's programs: 11.9 GiB were free
-    off("card", "muse", "muse25:long", MAIN, "", 12.5, 14.5),
+    fit("draftkv8", "-c 65536 -ctkd q8_0 -ctvd q8_0"),
+    fit("ub256", "-c 65536 -ctkd q8_0 -ctvd q8_0 -ub 256"),
+    fit("32k", "-c 32768 -ctkd q8_0 -ctvd q8_0 -ub 256"),
+    fit("nodraft-with-it", "-c 65536 --spec-type none"),
+    fit("nodraft", "-c 65536 --spec-type none"),  # the run above still loaded the drafter; serve.py leaves its file out since
+    fit("ngl46", "-c 65536 -ub 256 -ngl 46"),  # 6 of the 52 layers in RAM
     *both("card", "inkling-ora", "inkling-ora:64k", ONE_CARD, 10, 11.8, "32768,60000"),
-    off("card", "muse-iq2s-128k", "muse-gguf2:long", LLAMA, "", 12, 12.3),
+    # Beside the user's programs these two fit: Inkling Ora (10.9 GiB) and Muse without its drafter (9.8 GiB, at a third of the speed)
+    off("card", "muse-iq2s-nodraft", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 12, 10.5, "32768,60000"),
+    loops("card", "inkling-ora", "inkling-ora:64k", "-fitt 1024 --moe-cache-mib 0", 10, 11.8),
+    on8k("card", "muse-iq2s-nodraft", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 12, 10.5, limit=2048),
+    off("card", "muse", "muse25:long", MAIN, "", 12.5, 14.3),
+    on8k("card", "muse", "muse25:long", MAIN, MUSE_8K, 12.5, 14.3),
     *both("card", "muse-iq3xxs", "muse-gguf3:long", "", 12, 13.0, "32768,120000"),
     *both("card", "inkling-q2kxl", "inkling-q2:64k", ONE_CARD, 10, 12.5, "32768,60000"),
-    on8k("card", "muse", "muse25:long", MAIN, MUSE_8K, 12.5, 14.5),
+    off("card", "muse-iq2s-128k", "muse-gguf2:long", LLAMA, "", 12, 12.3),
+    loops("card", "muse-iq2s", "muse-gguf2:long", "-c 65536", 12, 12.3),
     cpu("ornith", "ornith:long", LLAMA, "", 5, 10.0),
     cpu("nanbeige", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
     cpu("minicpm", "minicpm:long", LLAMA, "", 5, 13.0),
