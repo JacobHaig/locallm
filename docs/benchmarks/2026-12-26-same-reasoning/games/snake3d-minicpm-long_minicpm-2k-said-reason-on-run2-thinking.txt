@@ -1,0 +1,203 @@
+The user wants a complete, playable 3D Snake game in Python as a single file using Ursina. Let me write clean, complete code.
+
+Requirements:
+- 20x20 grid board, top-down angle camera
+- arrow keys and WASD steer
+- food cube spawns at random free cell
+- snake grows when eats
+- game over wall or self
+- R to restart
+- score shown on screen
+- speed increases gradually
+
+Let me write it.
+
+Ursina basics: from ursina import *; app = Ursina(); etc.
+
+Board: I'll create 20x20 cells using Entity with Quad (or Sphere? Quad is fine). Or use a grid of cubes. Quads look clean. Let's use Quads with color alternating maybe.
+
+Snake: list of (x,y) positions. Head at end. Use Entity with Box? Let's use Quad for consistency, or Box for the snake body. Use Box for body, head bigger slightly. Simpler: use Entity(geometry=Box(...)) for each segment.
+
+Movement: direction vector. Use keys. Each tick, move head. Speed: time between updates decreases gradually.
+
+Implementation:
+
+```python
+from ursina import *
+import random, math
+
+app = Ursina()
+
+GRID = 20
+CELL_SIZE = 1.0
+
+# board
+for x in range(GRID):
+    for z in range(GRID):
+        c = Entity(
+            model='quad',
+            color=color.light_gray,
+            rotation_y=90,
+            scale_x=CELL_SIZE,
+            scale_z=CELL_SIZE,
+            position=(x - GRID/2 + 0.5, 0.15, z - GRID/2 + 0.5),
+        )
+```
+
+Hmm, Ursina's Quad model has local axes X and Z? In Ursina, the Quad is in the XY plane by default I think. Let's check: Ursina's built-in models include 'quad' which is a quad in the XZ plane? Actually Ursina's quad model is centered at origin with axes X and Y... Let me think. In Ursina, the Quad model geometry is a plane in the XZ plane? Common usage: `Entity(model='quad', scale=(2,2))` places it in the XZ plane by default? Many examples place quads as floors: `Entity(model='quad', texture='white_cube', scale=(2,2), position=(0,0,0))` and then rotate. Hmm.
+
+Actually in Ursina, `Quad` model: local axes X and Y? Let me recall the source: Ursina's models/quad.wgb... The quad has vertices at (-1,-1), (1,-1), (1,1), (-1,1) in local XY. So it's in XY plane. To make a top-down floor, rotate_y(90) makes it lie in XZ plane. I'll just rotate_y(90) and set scale accordingly. That's fine.
+
+For camera: camera.look_at(...) or set position. Use `camera.position = Vec3(-6, 6, 8)`, `camera.rotation_y = -70` maybe. Or use `camera.orthographic = True`? An orthographic camera for top-down looks nice. Let's set `camera.orthographic = True` and `camera.fov = 12` or so. With orthographic, fov controls size. Let's compute: grid is 40 wide. fov of 12 at distance ~? Orthographic fov in Ursina is in units. Let's just use perspective with a nice angle, or orthographic. Orthographic top-down is classic for snake. I'll use orthographic with fov=14 and position (-5, 3, 8) looking at center.
+
+Hmm, camera.orthographic = True makes it orthographic. Let's do:
+
+```python
+camera.orthographic = True
+camera.fov = 12
+camera.position = Vec3(-6, 3, 8)
+camera.look_at(Vec3(0,0,0))
+```
+
+Wait, camera.look_at sets position and rotation to look at target. With orthographic that's fine.
+
+Snake body: list of Entity boxes. Simpler approach: create one Entity with a mesh of quads? That's complex. Let's just use individual boxes.
+
+```python
+snake_segments = []
+```
+
+On start: create head and body. Let's write a function `new_game()`.
+
+```python
+import Ursina
+```
+
+Let me structure:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+CELL = 1.0
+SPAWN = (0, 0)
+
+def build_board():
+    for x in range(GRID):
+        for z in range(GRID):
+            c = color.rgb(random.randint(0,255), random.randint(0,255), random.randint(0,255))
+            Entity(model='quad', color=c, rotation_y=90,
+                   scale_x=CELL, scale_z=CELL,
+                   position=(x - GRID/2 + 0.5, 0.1, z - GRID/2 + 0.5), always_update=True)
+```
+
+Hmm, random colors make it look nice. But always_update not needed.
+
+Snake:
+
+```python
+class Snake:
+    def __init__(self):
+        self.body = [(0,0)]  # list of (x,z)
+        self.direction = (1, 0)
+        self.grow = 0
+        self.head = None
+```
+
+Better: just module-level functions with global state.
+
+Let me write:
+
+```python
+def spawn_food():
+    free = [(x,z) for x in range(GRID) for z in range(GRID) if (x,z) not in snake_body]
+    if not free: ...
+    return random.choice(free)
+```
+
+Game loop with `update()`:
+
+```python
+def update():
+    global snake, food, score, speed, direction, game_over, timer
+    if game_over:
+        if held_key('r') or held_key('R'):
+            new_game()
+        return
+    # input
+    ...
+    # move
+    dx, dz = direction
+    head = snake[-1]
+    new_head = (head[0] + dx, head[1] + dz)
+    snake.insert(0, new_head)
+    # check collisions
+    if new_head[0] < 0 or new_head[0] >= GRID or new_head[1] < 0 or new_head[1] >= GRID:
+        game_over = True; ...
+    if new_head in snake[:-1]:
+        game_over = True
+    if new_head == food_pos:
+        score += 1
+        spawn_food()
+        # don't pop
+    else:
+        snake.pop()
+```
+
+Note: snake grows when eating — by not popping.
+
+Speed: speed increases gradually. Use `interval` based on time. Let's define `tick_interval` decreasing. E.g., initial 0.12s, min 0.02s. Or use a fixed FPS loop with `time.sleep`? Ursina's update runs at ~60fps, so use `time.dt` to accumulate.
+
+Use `delta_time` accumulation:
+
+```python
+global tick
+tick += time.dt
+while tick >= tick_interval:
+    tick -= tick_interval
+    step()
+```
+
+tick_interval decreases over time: `tick_interval = max(0.015, 0.14 - score * 0.003)` or similar.
+
+Actually, speed increases gradually: `tick_interval = max(0.015, base - score*0.0025)`.
+
+Score display: use `Text(text=..., position=(-0.7,0.4), ...)` — screen space text. Or display in world. Screen text is easy: `Text(text=f"Score: {score}", position=(-0.7,0.45), scale=1.5, origin=(-0.5,-0.5), ...)`.
+
+Also show "Game Over" text.
+
+Restart: R key. In update, if game over and R pressed, new_game.
+
+Let me write new_game carefully resetting entities.
+
+```python
+def new_game():
+    global snake, food_pos, score, tick, tick_interval, game_over, direction
+    # remove old entities
+    for e in snake_entities: e.destroy()
+    snake_entities.clear()
+    snake = [(0,0), (-1,0), (-2,0)]  # head at end? Let's define snake[0] as head.
+```
+
+Let's define snake list with head at index 0. Then movement: new_head = (head[0]+dx, head[1]+dz); snake.insert(0, new_head). Collision with body: new_head in snake[1:]. Eating: don't pop.
+
+Initial direction (1,0) i.e. +x.
+
+Snake entities: create at initial positions.
+
+```python
+def spawn_snake():
+    global snake
+    snake = [(0,0), (-1,0), (-2,0)]
+    for (x,z) in snake:
+        create_segment(x, z, head=(x,z)==snake[0])
+```
+
+Entity creation: use Box model.
+
+```python
+def create_segment(x, z, head=False):
+    e
+
+I have thought about this long enough; time to give my answer.

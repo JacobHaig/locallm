@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tetris</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0b0f17;
+    color: #e5e7eb;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1 {
+    margin: 0 0 20px;
+    font-size: 42px;
+    letter-spacing: 6px;
+    color: #00e5ff;
+    text-shadow: 0 0 18px rgba(0,229,255,.6);
+  }
+  .game-container {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  h3 {
+    margin: 0;
+    letter-spacing: 3px;
+    color: #94a3b8;
+    font-size: 16px;
+  }
+  canvas {
+    background: #111827;
+    border: 2px solid #334155;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px #000, 0 10px 30px rgba(0,0,0,.5);
+    display: block;
+  }
+  .board-wrapper { position: relative; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    color: #fff;
+    font-size: 26px;
+    text-align: center;
+    border-radius: 6px;
+    z-index: 2;
+    padding: 20px;
+    line-height: 1.6;
+    letter-spacing: 2px;
+  }
+  .stats {
+    text-align: center;
+    line-height: 1.9;
+    font-size: 15px;
+    color: #94a3b8;
+    letter-spacing: 1px;
+  }
+  .stats span {
+    color: #00e5ff;
+    font-weight: bold;
+    font-size: 20px;
+  }
+  .controls {
+    margin-top: 22px;
+    text-align: center;
+    line-height: 1.8;
+    color: #94a3b8;
+    font-size: 14px;
+  }
+  .controls b { color: #e5e7eb; }
+</style>
+</head>
+<body>
+<h1>TETRIS</h1>
+<div class="game-container">
+  <div class="side">
+    <h3>HOLD</h3>
+    <canvas id="holdCanvas" width="120" height="120"></canvas>
+  </div>
+  <div class="board-wrapper">
+    <canvas id="gameCanvas" width="300" height="600"></canvas>
+    <div id="overlay"></div>
+  </div>
+  <div class="side">
+    <h3>NEXT</h3>
+    <canvas id="nextCanvas" width="120" height="360"></canvas>
+    <div class="stats">
+      <div>SCORE<br><span id="score">0</span></div>
+      <div>LEVEL<br><span id="level">1</span></div>
+      <div>LINES<br><span id="lines">0</span></div>
+    </div>
+  </div>
+</div>
+<div class="controls">
+  <b>&larr; &rarr;</b> Move &nbsp; <b>&darr;</b> Soft Drop &nbsp; <b>&uarr; / X</b> Rotate CW &nbsp; <b>Z</b> Rotate CCW<br>
+  <b>Space</b> Hard Drop &nbsp; <b>C / Shift</b> Hold &nbsp; <b>P</b> Pause &nbsp; <b>R</b> Restart
+</div>
+
+<script>
+const COLS = 10;
+const ROWS = 20;
+const CELL = 30;
+
+const COLORS = {
+  I: '#00e5ff',
+  O: '#ffe600',
+  T: '#b26bff',
+  S: '#00e676',
+  Z: '#ff4757',
+  J: '#3b82f6',
+  L: '#ff9f1c'
+};
+
+const SHAPES = {
+  I: [[1,1,1,1],[0,0,0,0],[0,0,0,0],[0,0,0,0]],
+  O: [[1,1],[1,1]],
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  S: [[0,1,1],[1,1,0],[0,0,0]],
+  Z: [[1,1,0],[0,1,1],[0,0,0]],
+  J: [[1,0,0],[1,1,1],[0,0,0]],
+  L: [[0,0,1],[1,1,1],[0,0,0]]
+};
+
+const KICKS = [
+  [0,0],[-1,0],[1,0],[0,-1],[-1,-1],[1,-1],
+  [-2,0],[2,0],[-2,-1],[2,-1],[0,1],[-1,1],[1,1],
+  [0,-2],[-1,2],[1,2],[0,2]
+];
+
+const boardCanvas = document.getElementById('gameCanvas');
+const holdCanvas = document.getElementById('holdCanvas');
+const nextCanvas = document.getElementById('nextCanvas');
+const overlay = document.getElementById('overlay');
+const ctx = boardCanvas.getContext('2d');
+const holdCtx = holdCanvas.getContext('2d');
+const nextCtx = nextCanvas.getContext('2d');
+
+let grid;
+let current;
+let holdPiece = null;
+let canHold = true;
+let nextQueue = [];
+let bag = [];
+let score = 0;
+let lines = 0;
+let level = 1;
+let paused = false;
+let gameOver = false;
+let dropAccumulator = 0;
+let groundedStart = null;
+let lockMoveCount = 0;
+let lastTime = 0;
+let keys = new Set();
+let horizontalStart = {};
+let lastHorizontal = null;
+let lastArrTime = 0;
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function refillBag() {
+  bag = shuffle(['I','O','T','S','Z','J','L']);
+}
+
+function ensureQueue() {
+  while (nextQueue.length < 4) {
+    if (bag.length === 0) refillBag();
+    nextQueue.push(bag.pop());
+  }
+}
+
+function collides(matrix, px, py) {
+  for (let y = 0; y < matrix.length; y++) {
+    for (let x = 0; x < matrix[y].length; x++) {
+      if (!matrix[y][x]) continue;
+      const bx = px + x;
+      const by = py + y;
+      if (bx < 0 || bx >= COLS || by >= ROWS) return true;
+      if (by >= 0 && grid[by][bx]) return true;
+    }
+  }
+  return false;
+}
+
+function rotateMatrix(matrix, dir) {
+  const n = matrix.length;
+  const result = Array.from({length: n}, () => Array(n).fill(0));
+  if (dir === 1) {
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++)
+        result[x][n - 1 - y] = matrix[y][x];
+  } else {
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++)
+        result[n - 1 - x][y] = matrix[y][x];
+  }
+  return result;
+}
+
+function createPiece(type) {
+  const matrix = SHAPES[type].map(r => [...r]);
+  return {
+    type,
+    matrix,
+    x: Math.floor((COLS - matrix.length) / 2),
+    y: 0,
+    rotation: 0
+  };
+}
+
+function spawnFromQueue() {
+  ensureQueue();
+  const type = nextQueue.shift();
+  ensureQueue();
+  current = createPiece(type);
+  dropAccumulator = 0;
+  groundedStart = null;
+  lockMoveCount = 0;
+  if (collides(current.matrix, current.x, current.y)) {
+    gameOver = true;
+    showOverlay('<div>GAME OVER</div><div>Score: ' + score + '</div><div>Press R to restart</div>');
+  }
+  draw();
+}
+
+function spawnSpecific(type) {
+  current = createPiece(type);
+  dropAccumulator = 0;
+  groundedStart = null;
+  lockMoveCount = 0;
+  if (collides(current.matrix, current.x, current.y)) {
+    gameOver = true;
+    showOverlay('<div>GAME OVER</div><div>Score: ' + score + '</div><div>Press R to restart</div>');
+  }
+  draw();
+}
+
+function onMoveForLock() {
+  if (lockMoveCount < 15) {
+    lockMoveCount++;
+    groundedStart = null;
+  }
+}
+
+function tryMove(dx, dy) {
+  if (!current) return false;
+  if (!collides(current.matrix, current.x + dx, current.y + dy)) {
+    current.x += dx;
+    current.y += dy;
+    if (dx !== 0) onMoveForLock();
+    return true;
+  }
+  return false;
+}
+
+function rotate(dir) {
+  if (!current || current.type === 'O') return;
+  const rotated = rotateMatrix(current.matrix, dir);
+  for (const [kx, ky] of KICKS) {
+    if (!collides(rotated, current.x + kx, current.y + ky)) {
+      current.matrix = rotated;
+      current.x += kx;
+      current.y += ky;
+      current.rotation = (current.rotation + dir + 4) % 4;
+      if (lockMoveCount < 15) {
+        lockMoveCount++;
+        groundedStart = null;
+      }
+      return;
+    }
+  }
+}
+
+function hardDrop() {
+  if (!current || paused || gameOver) return;
+  let dist = 0;
+  while (tryMove(0, 1)) dist++;
+  score += dist * 2;
+  lockPiece();
+}
+
+function doHold() {
+  if (!canHold || !current || paused || gameOver) return;
+  const curType = current.type;
+  canHold = false;
+  if (holdPiece === null) {
+    holdPiece = curType;
+    spawnFromQueue();
+  } else {
+    const tmp = holdPiece;
+    holdPiece = curType;
+    spawnSpecific(tmp);
+  }
+}
+
+function clearLines() {
+  const newGrid = grid.filter(row => !row.every(cell => cell !== 0));
+  const cleared = ROWS - newGrid.length;
+  if (cleared > 0) {
+    lines += cleared;
+    score += [0, 100, 300, 500, 800][cleared] * level;
+    level = Math.floor(lines / 10) + 1;
+    while (newGrid.length < ROWS) newGrid.unshift(Array(COLS).fill(0));
+    grid = newGrid;
+  }
+}
+
+function lockPiece() {
+  if (!current) return;
+  for (let y = 0; y < current.matrix.length; y++) {
+    for (let x = 0; x < current.matrix[y].length; x++) {
+      if (current.matrix[y][x]) {
+        const by = current.y + y;
+        if (by >= 0 && by < ROWS) grid[by][current.x + x] = current.type;
+      }
+    }
+  }
+  canHold = true;
+  lockMoveCount = 0;
+  groundedStart = null;
+  dropAccumulator = 0;
+  clearLines();
+  spawnFromQueue();
+}
+
+function getDropInterval() {
+  return Math.max(50, Math.floor(1000 * Math.pow(0.8, level - 1)));
+}
+
+function handleHeldKeys(now) {
+  if (lastHorizontal === 'ArrowLeft' && keys.has('ArrowLeft')) {
+    if (now - (horizontalStart['ArrowLeft'] || 0) > 140 && now - lastArrTime > 40) {
+      tryMove(-1, 0);
+      lastArrTime = now;
+    }
+  } else if (lastHorizontal === 'ArrowRight' && keys.has('ArrowRight')) {
+    if (now - (horizontalStart['ArrowRight'] || 0) > 140 && now - lastArrTime > 40) {
+      tryMove(1, 0);
+      lastArrTime = now;
+    }
+  }
+}
+
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (lastTime === 0) lastTime = ts;
+  const dt = ts - lastTime;
+  lastTime = ts;
+  if (paused || gameOver || !current) return;
+
+  handleHeldKeys(ts);
+
+  const interval = keys.has('ArrowDown') ? 50 : getDropInterval();
+  dropAccumulator += dt;
+
+  while (dropAccumulator >= interval) {
+    dropAccumulator -= interval;
+    if (!tryMove(0, 1)) {
+      if (keys.has('ArrowDown')) {
+        lockPiece();
+        return;
+      }
+      break;
+    } else {
+      if (keys.has('ArrowDown')) score += 1;
+      groundedStart = null;
+    }
+    if (gameOver) return;
+  }
+
+  if (!keys.has('ArrowDown') && current) {
+    if (!collides(current.matrix, current.x, current.y + 1)) {
+      groundedStart = null;
+    } else {
+      if (groundedStart === null) groundedStart = ts;
+      else if (ts - groundedStart >= 500) {
+        lockPiece();
+        return;
+      }
+    }
+  }
+
+  draw();
+}
+
+function drawBlock(c, x, y, size, color, ghost) {
+  if (ghost) {
+    c.save();
+    c.globalAlpha = 0.35;
+    c.fillStyle = color;
+    c.fillRect(x, y, size, size);
+    c.globalAlpha = 1;
+    c.strokeStyle = color;
+    c.lineWidth = 2;
+    c.strokeRect(x + 1, y + 1, size - 2, size - 2);
+    c.restore();
+    return;
+  }
+  c.fillStyle = color;
+  c.fillRect(x, y, size, size);
+  c.fillStyle = 'rgba(255,255,255,0.35)';
+  c.fillRect(x + 2, y + 2, size - 4, 4);
+  c.fillStyle = 'rgba(0,0,0,0.25)';
+  c.fillRect(x + 2, y + size - 6, size - 4, 4);
+  c.strokeStyle = 'rgba(0,0,0,0.6)';
+  c.lineWidth = 1;
+  c.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+}
+
+function drawPieceAt(matrix, px, py, type, ghost) {
+  for (let y = 0; y < matrix.length; y++) {
+    for (let x = 0; x < matrix[y].length; x++) {
+      if (!matrix[y][x]) continue;
+      const by = py + y;
+      if (by < 0) continue;
+      drawBlock(ctx, (px + x) * CELL, by * CELL, CELL, COLORS[type], ghost);
+    }
+  }
+}
+
+function drawPreviewPiece(c, type, centerX, centerY, cell) {
+  const matrix = SHAPES[type];
+  let minX = 99, maxX = -1, minY = 99, maxY = -1;
+  for (let y = 0; y < matrix.length; y++)
+    for (let x = 0; x < matrix[y].length; x++)
+      if (matrix[y][x]) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const startX = centerX - w * cell / 2;
+  const startY = centerY - h * cell / 2;
+  for (let y = 0; y < matrix.length; y++)
+    for (let x = 0; x < matrix[y].length; x++)
+      if (matrix[y][x])
+        drawBlock(c, startX + (x - minX) * cell, startY + (y - minY) * cell, cell, COLORS[type], false);
+}
+
+function drawHold() {
+  holdCtx.fillStyle = '#111827';
+  holdCtx.fillRect(0, 0, 120, 120);
+  if (holdPiece) {
+    holdCtx.save();
+    if (!canHold) holdCtx.globalAlpha = 0.4;
+    drawPreviewPiece(holdCtx, holdPiece, 60, 60, 24);
+    holdCtx.restore();
+  }
+}
+
+function drawNext() {
+  nextCtx.fillStyle = '#111827';
+  nextCtx.fillRect(0, 0, 120, 360);
+  nextCtx.strokeStyle = '#334155';
+  nextCtx.lineWidth = 1;
+  nextCtx.beginPath();
+  nextCtx.moveTo(0, 120); nextCtx.lineTo(120, 120);
+  nextCtx.moveTo(0, 240); nextCtx.lineTo(120, 240);
+  nextCtx.stroke();
+  for (let i = 0; i < 3; i++) {
+    if (nextQueue[i]) drawPreviewPiece(nextCtx, nextQueue[i], 60, i * 120 + 60, 24);
+  }
+}
+
+function updateStats() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('level').textContent = level;
+  document.getElementById('lines').textContent = lines;
+}
+
+function draw() {
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 300, 600);
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= COLS; x++) {
+    ctx.moveTo(x * CELL, 0);
+    ctx.lineTo(x * CELL, 600);
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.moveTo(0, y * CELL);
+    ctx.lineTo(300, y * CELL);
+  }
+  ctx.stroke();
+
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++)
+      if (grid[y][x]) drawBlock(ctx, x * CELL, y * CELL, CELL, COLORS[grid[y][x]], false);
+
+  if (current) {
+    let gy = current.y;
+    while (!collides(current.matrix, current.x, gy + 1)) gy++;
+    if (gy !== current.y) drawPieceAt(current.matrix, current.x, gy, current.type, true);
+    drawPieceAt(current.matrix, current.x, current.y, current.type, false);
+  }
+
+  drawHold();
+  drawNext();
+  updateStats();
+}
+
+function showOverlay(html) {
+  overlay.innerHTML = html;
+  overlay.style.display = 'flex';
+}
+
+function hideOverlay() {
+  overlay.style.display = 'none';
+}
+
+function togglePause() {
+  if (gameOver) return;
+  paused = !paused;
+  if (paused) showOverlay('<div>PAUSED</div><div>Press P to resume</div>');
+  else hideOverlay();
+}
+
+function restart() {
+  grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+  nextQueue = [];
+  bag = [];
+  holdPiece = null;
+  canHold = true;
+  score = 0;
+  lines = 0;
+  level = 1;
+  paused = false;
+  gameOver = false;
+  dropAccumulator = 0;
+  groundedStart = null;
+  lockMoveCount = 0;
+  lastTime = 0;
+  keys.clear();
+  lastHorizontal = null;
+  hideOverlay();
+  spawnFromQueue();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',' '].includes(e.key)) e.preventDefault();
+  const k = e.key;
+  if (k === 'p' || k === 'P') { togglePause(); return; }
+  if (k === 'r' || k === 'R') { restart(); return; }
+  if (paused || gameOver) return;
+
+  if (k === 'ArrowLeft' || k === 'ArrowRight') {
+    if (keys.has(k)) return;
+    keys.add(k);
+    horizontalStart[k] = performance.now();
+    lastHorizontal = k;
+    lastArrTime = performance.now();
+    if (k === 'ArrowLeft') tryMove(-1, 0); else tryMove(1, 0);
+    draw();
+    return;
+  }
+  if (k === 'ArrowDown') {
+    keys.add('ArrowDown');
+    return;
+  }
+  if (e.repeat) return;
+  if (k === 'ArrowUp' || k === 'x' || k === 'X') { rotate(1); draw(); return; }
+  if (k === 'z' || k === 'Z') { rotate(-1); draw(); return; }
+  if (k === ' ') { hardDrop(); return; }
+  if (k === 'c' || k === 'C' || k === 'Shift') { doHold(); return; }
+});
+
+document.addEventListener('keyup', (e) => {
+  keys.delete(e.key);
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && lastHorizontal === e.key) {
+    if (keys.has('ArrowLeft')) lastHorizontal = 'ArrowLeft';
+    else if (keys.has('ArrowRight')) lastHorizontal = 'ArrowRight';
+    else lastHorizontal = null;
+  }
+});
+
+restart();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -202,7 +202,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   their time as `silent_s`. Before trusting a new model or pack, run the loop check (`scripts/loopcheck.py`, BIBLE B-388).
 - Idle unload (`start.py --idle`, 15 minutes): ask Basalt's `/health` (`loaded`, `loading`) or llama.cpp's `/props` (`is_sleeping`) whether a model is loaded, never the process list: Basalt's launcher has the
   engine's file name and stays (BIBLE B-401). Every Basalt model logs "MiB of VRAM free with everything loaded" when its load ends; only Qwen4 logs prompt slots.
-- Bonsai and Ornith need `--reasoning-budget` with reasoning on, or they think past any limit (B-405). `muse` picks its window by the free video memory (`start.window_for`, B-403).
+- Bonsai and Ornith need `--reasoning-budget` with reasoning on, or they think past any limit (B-405). MiniCPM5 cut off at a limit thinks on in its answer: give llama.cpp a closing sentence too (`LLAMA_ARG_THINK_BUDGET_MESSAGE`, B-412).
+  Muse can't switch reasoning off ("none" is its level `low`), and Basalt ends thinking early to keep a quarter of the output for the answer unless `--answer-room 0`. To compare models with reasoning on, give them the same token limit. `muse` picks its window by the free video memory (`start.window_for`, B-403).
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
   ~12,000 pages/s; 2026-12-15 00:35). llama.cpp-based servers need `--load-mode none` here: with mmap the mapped

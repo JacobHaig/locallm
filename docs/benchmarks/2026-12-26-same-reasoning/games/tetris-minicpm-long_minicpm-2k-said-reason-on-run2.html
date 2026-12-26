@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tetris</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1a1a2e;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #e0e0e0;
+    user-select: none;
+  }
+  .game {
+    display: flex;
+    gap: 20px;
+    padding: 20px;
+    background: #16213e;
+    border-radius: 12px;
+    box-shadow: 0 0 30px #0f3460;
+  }
+  .board-wrap { position: relative; }
+  canvas#board {
+    display: block;
+    background: #0a0a1a;
+    border: 2px solid #533483;
+    border-radius: 4px;
+    width: 300px;
+    height: 600px;
+  }
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .panel {
+    background: #16213e;
+    border: 2px solid #533483;
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .panel h2 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: #a066d9;
+    text-transform: uppercase;
+  }
+  .stats { display: flex; gap: 18px; font-size: 22px; font-weight: bold; }
+  .stats div { display: flex; align-items: center; gap: 6px; }
+  .stats .label { color: #a066d9; font-weight: normal; font-size: 13px; }
+  .piece-preview {
+    width: 120px;
+    height: 120px;
+    border: 2px dashed #533483;
+    border-radius: 6px;
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .piece-preview canvas { display: block; }
+  .holder-text { font-size: 11px; color: #a066d9; margin-top: 6px; }
+  canvas {
+    display: block;
+    background: #0a0a1a;
+    border: 2px solid #533483;
+    border-radius: 4px;
+  }
+  .msg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 36px;
+    font-weight: bold;
+    color: #e0e0e0;
+    text-shadow: 0 0 20px #000;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .msg.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="game">
+  <div class="board-wrap">
+    <canvas id="board"></canvas>
+    <div class="msg" id="msg">PAUSED</div>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <h2>Score</h2>
+      <div class="stats">
+        <div><span id="scoreVal">0</span><span class="label">×100</span></div>
+        <div><span id="linesVal">0</span><span class="label">Lines</span></div>
+        <div><span id="levelVal">1</span><span class="label">Lvl</span></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Hold</h2>
+      <div class="piece-preview" id="holdPreview">
+        <canvas id="holdCanvas" width="120" height="120"></canvas>
+      </div>
+      <div class="holder-text" id="holdText">Empty</div>
+    </div>
+    <div class="panel">
+      <h2>Next</h2>
+      <div class="piece-preview" id="nextPreview">
+        <canvas id="nextCanvas" width="120" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// ---------- Tetris engine ----------
+const COLS = 10, ROWS = 20, CELL = 30;
+
+// Piece definitions (matrices of 1 = filled)
+const PIECE_MATRICES = {
+  I: [[1,1,1,1]],
+  J: [[1,0,0],[1,1,1]],
+  L: [[0,0,1],[1,1,1]],
+  O: [[1,1],[1,1]],
+  S: [[0,1,1],[1,1,0]],
+  T: [[0,1,0],[1,1,1]],
+  Z: [[1,1,0],[0,1,1]]
+};
+const PIECE_COLORS = {
+  I: '#00f0f0', J: '#ccf', L: '#ff0', O: '#ee0', S: '#0f0', T: '#f00', Z: '#f55'
+};
+
+// ---------- State ----------
+let board = [];           // 20 x 10, 0 empty, else piece type string
+let current = null;       // {type, matrix, x, y}
+let hold = null;          // piece type or null
+let bag = [];             // shuffled piece types
+let score = 0, lines = 0, level = 1;
+let dropInterval = 1000, dropTimer = 0;
+let running = true, paused = false;
+let nextQueue = [];       // up to 3 pending pieces
+let hold busy?
+
+// DOM
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const scoreVal = document.getElementById('scoreVal');
+const linesVal = document.getElementById('linesVal');
+const levelVal = document.getElementById('levelVal');
+const holdPreview = document.getElementById('holdPreview');
+const holdCanvas = document.getElementById('holdCanvas');
+const nextPreview = document.getElementById('nextPreview');
+const nextCanvas = document.getElementById('nextCanvas');
+const msgEl = document.getElementById('msg');
+
+canvas.width = COLS * CELL;
+canvas.height = ROWS * CELL;
+
+// ---------- Init / Reset ----------
+function reset() {
+  board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  current = null;
+  hold = null;
+  score = 0; lines = 0; level = 1;
+  dropInterval = 1000;
+  dropTimer = 0;
+  running = true;
+  paused = false;
+  msgEl.classList.remove('show');
+  updateScore();
+  createBag();
+  spawnNext();
+  spawnPiece();
+  draw();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawBoardBackground();
+}
+
+function createBag() {
+  bag = Object.keys(PIECE_MATRICES).slice();
+  shuffleArray(bag);
+}
+
+function shuffleArray(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+}
+
+function spawnNext() {
+  if (nextQueue.length === 0) {
+    // refill queue of 3 (or fewer if bag small)
+    while (nextQueue.length < 3 && bag.length > 0) {
+      nextQueue.push(bag.shift());
+    }
+    if (bag.length === 0) { createBag(); }
+    while (nextQueue.length < 3 && bag.length > 0) {
+      nextQueue.push(bag.shift());
+    }
+  }
+  // ensure at least one
+  if (nextQueue.length === 0 && bag.length > 0) nextQueue.push(bag.shift());
+}
+
+function pickFromBag() {
+  if (nextQueue.length > 0) {
+    return nextQueue.shift();
+  }
+  if (bag.length > 0) {
+    return bag.shift();
+  }
+  createBag();
+  return bag.shift();
+}
+
+function spawnPiece() {
+  const type = pickFromBag();
+  const matrix = PIECE_MATRICES[type];
+  // place near top, centered
+  const cols = matrix[0].length;
+  const rows = matrix.length;
+  let x = Math.floor((COLS - cols) / 2);
+  let y = 0;
+  current = { type, matrix, x, y, color: PIECE_COLORS[type] };
+}
+
+// ---------- Board utilities ----------
+function canPlace(type, matrix, x, y) {
+  for (let r = 0; r < matrix.length; r++) {
+    for (let c = 0; c < matrix[0].length; c++) {
+      if (!matrix[r][c]) continue;
+      const bx = x + c;
+      const by = y + r;
+      if (bx < 0 || bx >= COLS || by >= ROWS) return false;
+      if (by >= 0 && board[by][bx]) return false;
+    }
+  }
+  return true;
+}
+
+function getCell(type, matrix, x, y, r, c) {
+  if (x + c < 0 || x + c >= COLS || y + r >= ROWS) return null;
+  if (!matrix[r][c]) return null;
+  if (y + r < 0) return null;
+  return board[y + r][x + c];
+}
+
+// ---------- Ghost piece ----------
+function getGhostY(type, matrix) {
+  let y = 0;
+  while (canPlace(type, matrix, x, y + 1)) y++;
+  return y;
+}
+
+// ---------- Rendering ----------
+function drawBoardBackground() {
+  ctx.fillStyle = '#0a0a1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // grid
+  ctx.strokeStyle = '#1a1a3a';
+  ctx.lineWidth = 1;
+  for (let c = 0; c <= COLS; c++) {
+    ctx.beginPath(); ctx.moveTo(c * CELL, 0); ctx.lineTo(c * CELL, ROWS * CELL); ctx.stroke();
+  }
+  for (let r = 0; r <= ROWS; r++) {
+    ctx.beginPath(); ctx.moveTo(0, r * CELL); ctx.lineTo(Canvas.width, r * CELL); ctx.stroke();
+  }
+}
+
+function drawCell(x, y, color, tint) {
+  ctx.fillStyle = tint ? '#ffffff22' : color;
+  ctx.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+  ctx.strokeStyle = '#ffffff44';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+}
+
+function drawPiece(type, matrix, x, y, color) {
+  for (let r = 0; r < matrix.length; r++) {
+    for (let c = 0; c < matrix[0].length; c++) {
+      if (matrix[r][c]) drawCell(x + c, y + r, color);
+    }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawBoardBackground();
+
+  // locked pieces
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const v = board[r][c];
+      if (v) drawCell(c, r, PIECE_COLORS[v]);
+    }
+  }
+
+  // ghost
+  if (current) {
+    const ghostY = getGhostY(current.type, current.matrix, current.x, current.y);
+    ctx.save();
+    ctx.strokeStyle = '#ffffff66';
+    ctx.lineWidth = 1;
+    for (let r = 0; r < current.matrix.length; r++) {
+      for (let c = 0; c < current.matrix[0].length; c++) {
+        if (current.matrix[r][c]) {
+          const gx = current.x + c;
+          const gy = ghostY + r;
+          if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
+            ctx.beginPath();
+            ctx.moveTo(gx * CELL + 1, gy * CELL + 1);
+            ctx.lineTo(gx * CELL + CELL - 1, gy * CELL + 1);
+            ctx.lineTo(gx * CELL + CELL - 1, gy * CELL + CELL - 1);
+            ctx.lineTo(gx * CELL + 1, gy * CELL + CELL - 1);
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    ctx.restore();
+
+    // current piece
+    if (current && current.y >= 0) {
+      drawPiece(current.type, current.matrix, current.x, current.y, current.color);
+    }
+  }
+
+  // hold preview
+  if (hold) {
+    const m = PIECE_MATRICES[hold];
+    const scale = 22;
+    const px = (COLS * CELL - scale) / 2;
+    const py = (ROWS * CELL - scale) / 2;
+    ctx.save();
+    ctx.translate(px, py);
+    drawPiece(hold, m, 0, 0, PIECE_COLORS[hold]);
+    ctx.restore();
+  }
+
+  // next queue
+  if (nextQueue.length > 0) {
+    const m = PIECE_MATRICES[nextQueue[0]];
+    const scale = 22;
+    const px = 8, py = 8;
+    ctx.save();
+    ctx.translate(px, py);
+    drawPiece(nextQueue[0], m, 0, 0, PIECE_COLORS[nextQueue[0]]);
+    ctx.restore();
+  }
+}
+
+// ---------- Lock / Clear ----------
+function lockPiece() {
+  if (!current) return;
+  const { type, matrix, x, y } = current;
+  for (let r = 0; r < matrix.length; r++) {
+    for (let c = 0; c < matrix[0].length; c++) {
+      if (matrix[r][c]) {
+        const by = y + r;
+        const bx = x + c;
+        if (by >= 0 && by < ROWS && bx >= 0 && bx < COLS) {
+          board[by][bx] = type;
+        }
+      }
+    }
+  }
+  clearLines();
+  spawnPiece();
+  dropTimer = 0;
+  updateScore();
+}
+
+function clearLines() {
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r].every(v => v !== null)) {
+      // remove line
+      board.splice(r, 1);
+      board.unshift(Array(COLS).fill(null));
+      cleared++;
+      r++; // recheck
+    }
+  }
+  if (cleared > 0) {
+    const points = [0, 100, 300, 500, 800];
+    score += points[cleared] * level;
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+    dropInterval = Math.max(50, 1000 - (level - 1) * 70);
+    updateScore();
+  }
+}
+
+function updateScore() {
+  scoreVal.textContent = Math.round(score);
+  linesVal.textContent = lines;
+  levelVal.textContent = level;
+}
+
+// ---------- Movement / Rotation / Kicks ----------
+function move(dx) {
+  if (!current) return;
+  const nx = current.x + dx;
+  if (nx >= 0 && nx + current.matrix[0].length <= COLS && canPlace(current.type, current.matrix, nx, current.y)) {
+    current.x = nx;
+    return true;
+  }
+  return false;
+}
+
+function rotate() {
+  if (!current) return;
+  const rotated = rotateMatrix(current.matrix);
+  const kicks = [0, -1, 1, -2, 2];
+  for (const k of kicks) {
+    const nx = current.x + k;
+    if (nx >= 0 && nx + rotated[0].length <= COLS && canPlace(current.type, rotated, nx, current.y)) {
+      current.matrix = rotated;
+      current.x = nx;
+      return true;
+    }
+  }
+  // fallback: no kick works, just try plain rotation (may overlap but we allow)
+  current.matrix = rotated;
+  return false;
+}
+
+function rotateMatrix(m) {
+  const rows = m.length, cols = m[0].length;
+  const out = Array(cols).fill().map(() => Array(rows).fill(0));
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    out[c][rows - 1 - r] = m[r][c];
+  }
+  return out;
+}
+
+function hardDrop() {
+  if (!current) return;
+  dropTimer = 0;
+  while (canPlace(current.type, current.matrix, current.x, current.y + 1)) {
+    current.y++;
+  }
+  lockPiece();
+}
+
+function softDrop() {
+  if (!current) return;
+  dropTimer = 0;
+  if (canPlace(current.type, current.matrix, current.x, current.y + 1)) {
+    current.y++;
+    scoreVal.textContent = Math.round(score + 2);
+  } else {
+    lockPiece();
+  }
+}
+
+// ---------- Input ----------
+function handleKey(e) {
+  const k = e.key;
+  if (k === 'p' || k === 'P') { togglePause(); e.preventDefault(); return; }
+  if (k === 'r' || k === 'R') { reset(); e.preventDefault(); return; }
+  if (!running || paused) return;
+  if (k === 'ArrowLeft') { move(-1); dropTimer = 0; }
+  else if (k === 'ArrowRight') { move(1); dropTimer = 0; }
+  else if (k === 'ArrowDown') { softDrop(); }
+  else if (k === 'ArrowUp') { rotate(); dropTimer = 0; }
+  else if (k === ' ') { hardDrop(); }
+  else if (k === 'KeyX' || k === 'x') { holdPiece(); }
+  e.preventDefault();
+}
+
+window.addEventListener('keydown', handleKey);
+
+function togglePause() {
+  paused = !paused;
+  if (paused) {
+    running = false;
+    msgEl.textContent = 'PAUSED';
+    msgEl.classList.add('show');
+  } else {
+    running = true;
+    msgEl.classList.remove('show');
+  }
+}
+
+// ---------- Game loop ----------
+function gameLoop() {
+  if (running && !paused && current) {
+    dropTimer++;
+    if (dropTimer >= dropInterval) {
+      dropTimer = 0;
+      if (!canPlace(current.type, current.matrix, current.x, current.y + 1)) {
+        lockPiece();
+      }
+    }
+  }
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+// ---------- Hold ----------
+function holdPiece() {
+  if (!current) return;
+  if (hold === null) {
+    hold = current.type;
+    draw();
+  } else if (hold === current.type) {
+    // swap with current (no change visually, but current is replaced)
+    hold = current.type;
+    // nothing visible changes since same type
+  } else {
+    // swap
+    const tmp = hold;
+    hold = current.type;
+    current = { ...current, type: tmp, color: PIECE_COLORS[tmp] };
+    draw();
+  }
+  // update hold preview
+  if (hold) {
+    const m = PIECE_MATRES[hold] || PIECE_MATRICES[hold];
+    // redraw hold canvas
+    const hc = holdCanvas;
+    const hctx = hc.getContext('2d');
+    hc.width = 120; hc.height = 120;
+    drawPreviewCanvas(hctx, hc, hold, 120, 120);
+  } else {
+    const hc = holdCanvas;
+    const hctx = hc.getContext('2d');
+    hc.width = 120; hc.height = 120;
+    hctx.clearRect(0, 0, 120, 120);
+  }
+  document.getElementById('holdText').textContent = hold ? 'Held' : 'Empty';
+}
+
+function drawPreviewCanvas(hctx, canvasEl, type, w, h) {
+  hctx.clearRect(0, 0, w, h);
+  const m = PIECE_MATRICES[type];
+  const scale = Math.min((w - 10) / m[0].length, (h - 10) / m.length) - 2;
+  const startX = (w - m[0].length * scale) / 2;
+  const startY = (h - m.length * scale) / 2;
+  drawPieceOnCtx(hctx, m, startX, startY, type);
+}
+
+function drawPieceOnCtx(ctx, matrix, x, y, type) {
+  for (let r = 0; r < matrix.length; r++) {
+    for (let c = 0; c < matrix[0].length; c++) {
+      if (matrix[r][c]) drawCell(x + c, y + r, PIECE_COLORS[type], false);
+    }
+  }
+}
+
+// initialise previews
+(function initPreviews() {
+  drawPreviewCanvas(holdCanvas.getContext('2d'), holdCanvas, null, 120, 120);
+  drawPreviewCanvas(nextCanvas.getContext('2d'), nextCanvas, nextQueue[0] || 'I', 120, 120);
+  document.getElementById('holdText').textContent = 'Empty';
+})();
+
+// when next queue changes, redraw next preview
+function syncNextPreview() {
+  drawPreviewCanvas(nextCanvas.getContext('2d'), nextCanvas, nextQueue[0] || 'I', 120, 120);
+}
+
+// hook spawnPiece / spawnNext to update next preview
+const origSpawnPiece = spawnPiece;
+spawnPiece = function() {
+  origSpawnPiece();
+  syncNextPreview();
+};
+
+// hook nextQueue changes
+const origShift = Array.prototype.shift;
+// We'll just wrap push/shift manually below
+
+// Simpler: override nextQueue operations
+const originalNextQueue = nextQueue;
+// Actually let's just reassign with proxies
+// We'll redraw when nextQueue changes by checking in spawnNext
+
+// Redefine spawnNext to notify
+function spawnNext() {
+  if (originalNextQueue.length === 0) {
+    while (originalNextQueue.length < 3 && bag.length > 0) originalNextQueue.push(bag.shift());
+    if (bag.length === 0) { createBag(); }
+    while (originalNextQueue.length < 3 && bag.length > 0) originalNextQueue.push(bag.shift());
+  }
+  if (originalNextQueue.length > 0) {
+    const type = originalNextQueue.shift();
+    // if we removed one, next preview changes
+    syncNextPreview();
+  }
+}
+
+// Start
+reset();
+gameLoop();
+</script>
+</body>
+</html>

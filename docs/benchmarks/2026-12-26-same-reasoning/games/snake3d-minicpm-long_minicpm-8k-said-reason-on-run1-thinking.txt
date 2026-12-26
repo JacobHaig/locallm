@@ -1,0 +1,610 @@
+We need to produce a single Python file using Ursina engine implementing 3D Snake. Requirements: 20x20 grid board, camera looking down at an angle. Arrow keys and WASD steer. Food cube spawns random free cell. Snake grows when eats. Game over when hits wall or itself. R to restart. Score shown on screen. Speed increases gradually.
+
+We need to output only Python code in one ```python block. No explanation. So I must write the code carefully.
+
+Ursina engine: I know it's a Python library. Basic components: Ursina(), Entity, etc. I'll need to design a grid-based snake. Since it's 3D, we can have cubes for each cell. Board could be a grid of cubes or we can just have snake segments as cubes and maybe some floor. The camera looking down at an angle: we can set camera position and rotation.
+
+Simplify: We'll create a 20x20 grid. We can have a floor (a large plane) or just the snake segments. For game over, we need to detect collisions with walls and itself. Since it's 3D, we can treat the grid as x and z coordinates (or x and y). Let's use x from 0 to 19, z from 0 to 19. y=0 for ground. Snake segments are cubes at (x, 0.5, z). Camera looks down at an angle: e.g., position (30, 30, 30), look at (10,0,10). Or use camera.set_look_at.
+
+Movement: step by step. We can update positions each frame. Speed: time between steps decreases gradually. We can use a timer.
+
+Implementation plan:
+
+- import ursina
+- from ursina import *
+- Create Ursina app: app = Ursina()
+- Define grid size: GRID_SIZE = 20
+- Snake initial: length 3, positioned in center, direction right.
+- We'll maintain snake as list of (x, z) tuples. Head is last? Or first? Typically head at end. We'll use deque for efficiency.
+- We need to move: new_head = head + direction. Check bounds: if new_head out of [0, GRID_SIZE-1] in x or z -> game over. Check if new_head in snake body (excluding tail? Actually if moving into tail, the tail will move away, so it's allowed if we are not growing? Standard snake: if we move into the tail cell, it's safe because the tail will move, so we can allow if not growing. But simpler: check collision with body including tail, but if we are not growing, we can pop tail, so the tail cell becomes empty. We'll implement standard: if new_head in snake body (excluding tail if we will not grow? Actually typical implementation: we check collision with body. If we eat, we don't pop tail, so tail stays. If not eat, we pop tail. So if we move into the tail's current position, it's only safe if we are not eating. So we can do: if new_head in snake body: if not eating and new_head == snake[-1] (tail): allowed? Actually if we move into the tail's current position and we are not growing, then after moving, the tail will be removed, so it becomes free. So it's safe. So we can allow that. But easier: just check if new_head in snake body: game over, except if new_head == snake[-1] and not eating? Let's just implement standard: if new_head in snake: game over. This might be slightly more strict but acceptable. Or we can implement the tail exception. I'll implement: if new_head in snake_body: if not eating and new_head == snake[-1]: allowed (since tail will move). But if eating, we don't pop tail, so new_head cannot be tail. So simpler: if new_head in snake: game over. I'll stick with that for simplicity, but it might cause minor issue if moving into tail when not eating. To be accurate, I'll implement tail exception.
+
+- Food: random free cell. We need to check if cell is occupied by snake. Spawn food at a random (x, z) not in snake. If snake is full, game over? Not needed, but we can handle.
+
+- Score: length of snake - initial_length. Display in top right or something.
+
+- Speed: gradually increases. We can set base speed and multiply by a factor each frame? Or use a timer that decreases. We'll use a variable step_time that starts at 0.15 and decreases by 0.001 each time we eat? Or gradually over time. Requirement: speed increases gradually. We can have a global speed factor that increases as score increases. For example, step_time = max(0.05, 0.15 - score * 0.002). Or we can use a timer based on delta time. Ursina has time.dt. We can accumulate time since last step. When time exceeds step_time, move snake. step_time decreases as score increases. We'll set step_time = 0.15 initially, and decrease by 0.001 per step? Or per second? We can just set step_time = 0.15 - (score * 0.001). But ensure it doesn't go below 0.05.
+
+- Camera: set position and rotation. e.g., camera.position = (25, 25, 25), camera.look_at((10, 0, 10)). Or use camera.set_look_at. We'll also maybe add some lighting.
+
+- Board: Could add a grid lines or floor. Optional. We can add a large plane for ground. But not required. We'll just have snake segments and food.
+
+- Graphics: Each snake segment is an Entity with model='cube', color, scale=1, position=(x, 0.5, z). We can have a body color and head color. Food is a cube with different color.
+
+- Input: arrow keys and WASD. We'll use `Input` or `pressed` in update? Ursina has `pressed` dictionary? Actually Ursina has `input` function for key presses. We can define `def input(key):` to handle keys. Or use `on_update` for continuous movement? Typically snake moves on key press, but we can also allow holding keys. Requirement says arrow keys and WASD steer. Usually you press arrow to change direction, then snake moves continuously in that direction. So we can handle key press to change direction, and then in update move snake based on direction. That's standard. We'll do: when arrow key pressed, set new direction (if valid, e.g., not opposite). For WASD, map to arrows.
+
+- Game over: show message, maybe pause. On game over, we can show a 3D text "GAME OVER" and allow R to restart. We can disable input during game over or handle in input.
+
+- Restart: reset snake, score, food, etc.
+
+- Score display: We can have a 3D Text entity that updates. Or use 2D text on screen? Ursina has Text component. We'll create a Text entity at top.
+
+- Step by step: We'll use a timer. In update, if time > next_step_time, move snake. We'll use `time.time()` or `time.dt`. Ursina has `time.dt` for delta time. We can use a variable `last_step_time = 0` and `step_interval` that decreases. In update, if time.time() - last_step_time > step_interval: move, update last_step_time. But time.time() might not be available? Ursina has `time` module? Actually Ursina has `time` from panda3d? I think we can use `time.time()` from Python's time module. Or use `time.dt` accumulator. I'll use `time.time()` for simplicity. We'll import time.
+
+Let's outline code:
+
+```python
+import ursina
+from ursina import *
+import random
+import time
+
+# Constants
+GRID_SIZE = 20
+INITIAL_LENGTH = 3
+SPEED_START = 0.15  # seconds between steps
+SPEED_MIN = 0.05
+SPEED_INCREMENT = 0.0005  # decrease per step? or per second? We'll decrease by 0.001 per step for simplicity.
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+        self.camera_position = (25, 25, 25)
+        self.camera.look_at((10, 0, 10))  # or set position and look_at
+        # Actually Ursina camera: camera.position = ...
+        # We can set camera.rotation = ...
+        # Let's do: camera.position = Vec3(25, 25, 25)
+        # camera.look_at(Vec3(10, 0, 10))
+        # But Ursina's look_at might not work directly. We can use camera.look_at.
+        # Actually Ursina has camera.look_at(entity) or camera.look_at(Vec3). I'll use camera.look_at.
+        # For angle, we can adjust rotation.
+        # Let's set: camera.position = Vec3(30, 30, 30)
+        # camera.look_at(Vec3(10, 0, 10))
+        # Or use camera.set_look_at? In Ursina, camera has position and rotation. We can set rotation.
+        # Simpler: use camera.position = (30, 30, 30) and camera.look_at((10, 0, 10)). I think it works.
+        # We'll test later.
+
+        # Create score text
+        self.score_text = Text(text="Score: 0", position=(-0.5, 0.4), scale=2, origin=(-0.5, 0.4))
+
+        # Initialize game state
+        self.snake = []
+        self.direction = Vec2(1, 0)  # right
+        self.pending_direction = Vec2(1, 0)
+        self.score = 0
+        self.game_over = False
+        self.food = None
+        self.step_time = SPEED_START
+        self.last_step_time = time.time()
+        self.build_snake()
+        self.spawn_food()
+
+    def reset(self):
+        self.snake = []
+        self.direction = Vec2(1, 0)
+        self.pending_direction = Vec2(1, 0)
+        self.score = 0
+        self.game_over = False
+        self.food = None
+        self.step_time = SPEED_START
+        self.last_step_time = time.time()
+
+    def build_snake(self):
+        # initial snake in center, horizontal
+        center_x = GRID_SIZE // 2
+        center_z = GRID_SIZE // 2
+        # initial length 3
+        for i in range(INITIAL_LENGTH):
+            x = center_x - i
+            z = center_z
+            self.snake.append((x, z))
+        # create entities
+        self.snake_entities = []
+        for (x, z) in self.snake:
+            entity = Entity(model='cube', color=color.lime, scale=(1, 1, 1), position=(x, 0.5, z))
+            self.snake_entities.append(entity)
+        # set head color later
+
+    def spawn_food(self):
+        # find free cells
+        occupied = set(self.snake)
+        free_cells = []
+        for x in range(GRID_SIZE):
+            for z in range(GRID_SIZE):
+                if (x, z) not in occupied:
+                    free_cells.append((x, z))
+        if not free_cells:
+            # no free cells, game over? or just end? We'll just return.
+            return
+        x, z = random.choice(free_cells)
+        self.food = Entity(model='cube', color=color.red, scale=(1, 1, 1), position=(x, 0.5, z))
+        # maybe add a light? optional.
+
+    def update(self):
+        if self.game_over:
+            return
+        # Handle input
+        # We'll use input() function for key presses, not update. So we can ignore here.
+        # Actually we can use input() globally.
+        # But we need to handle key presses for direction.
+        # We'll define input(key) function outside class.
+        # So update only for movement.
+        now = time.time()
+        if now - self.last_step_time >= self.step_time:
+            self.last_step_time = now
+            self.move_snake()
+
+    def move_snake(self):
+        self.direction = self.pending_direction
+        head_x, head_z = self.snake[-1]
+        new_head = (head_x + self.direction.x, head_z + self.direction.y)
+        # Check wall collision
+        if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+            self.game_over = True
+            return
+        # Check self collision
+        # We'll check if new_head in self.snake
+        # But allow moving into tail if not eating
+        eat = False
+        if self.food and new_head == (self.food.position.x, self.food.position.z):
+            eat = True
+            self.score += 1
+            # increase speed gradually: step_time decreases
+            self.step_time = max(SPEED_MIN, self.step_time - 0.001)
+            # maybe show score in text
+            self.score_text.text = f"Score: {self.score}"
+            # do not remove food yet? We'll handle food removal in spawn_food or here.
+        else:
+            # not eating, will pop tail
+            pass
+        # Check collision with body
+        # If not eating, the tail will be removed, so we can allow moving into the tail cell.
+        if not eat:
+            # tail is self.snake[-1]
+            if new_head in self.snake:
+                # but if it's the tail, it's okay
+                if new_head == self.snake[-1]:
+                    # allowed, because tail will move
+                    pass
+                else:
+                    self.game_over = True
+                    return
+        else:
+            # eating, tail stays, so new_head cannot be in snake at all
+            if new_head in self.snake:
+                self.game_over = True
+                return
+
+        # Add new head
+        self.snake.append(new_head)
+        # Update entity for head
+        new_head_entity = Entity(model='cube', color=color.lime, scale=(1, 1, 1), position=(new_head[0], 0.5, new_head[1]))
+        # Remove old tail entity if not eating
+        if not eat:
+            old_tail = self.snake.pop(0)  # wait, we appended, so tail is at index 0? Actually we appended, so snake[0] is old tail? We'll manage.
+            # Actually we need to remove the tail entity.
+            # Let's keep track of entities in same order as snake list.
+            # We'll have self.snake_entities list corresponding to self.snake. Initially built.
+            # When moving, we add new head entity, and if not eating, remove tail entity.
+            # We'll need to update entities list.
+            # Better: rebuild entities each move? Simpler: keep entity list parallel.
+            pass
+        # Let's restructure: self.snake is list of (x,z). self.snake_entities is list of Entity objects in same order.
+        # When moving:
+        # new_head_entity = Entity(...)
+        # self.snake.append(new_head)
+        # self.snake_entities.append(new_head_entity)
+        # if not eat:
+        #     old_tail_entity = self.snake_entities.pop(0)
+        #     old_tail_entity.destroy()? Or just remove from list and maybe destroy.
+        #     self.snake.pop(0)
+        # But we need to handle food: when eating, we don't pop tail, so we don't remove tail entity.
+        # Also, we need to update head entity color? We can keep a separate head entity.
+        # Let's simplify: we can just create new entities each step and destroy old ones.
+        # That's inefficient but fine for 20x20.
+        # I'll do that for simplicity.
+
+        # Actually, let's do a cleaner approach: We'll store snake as list of (x,z). Each step, we compute new head, then we create a new head entity, and if not eating, we destroy the tail entity.
+        # We need to keep track of entities. We can have a dict mapping (x,z) to entity. But since positions are unique, we can store in a dict.
+        # Let's do: self.snake_entities = {} mapping (x,z) -> Entity.
+        # When moving: new_head_entity = Entity(...); self.snake_entities[new_head] = new_head_entity.
+        # If not eating: old_tail = self.snake.pop(0); del self.snake_entities[old_tail]; old_tail_entity.destroy()? Or just remove from dict.
+        # But we also need to update head direction. We'll store direction separately.
+        # Let's implement with dict.
+
+        # Actually, I'll rewrite the class more cleanly.
+
+    # ...
+
+# Then define input(key):
+# if key == 'space': or something? For restart, R.
+# We'll implement input function outside.
+
+# Let's start over with a more structured implementation.
+
+```
+
+I'll design the class:
+
+- self.snake: list of (x, z) tuples, head at index 0? Or last? I'll use head at index 0 for easier popping tail. Actually typical: head at index 0. When moving, we prepend new head. So self.snake[0] is head. Then tail is self.snake[-1]. When not eating, we pop from end. So self.snake.pop(). That's fine.
+
+- self.snake_entities: dict mapping (x,z) to Entity.
+
+- self.direction: Vec2.
+
+- self.pending_direction: Vec2.
+
+- In move_snake: 
+    new_head = (self.snake[0][0] + self.direction.x, self.snake[0][1] + self.direction.y)
+    check collisions.
+    if eat: self.snake.insert(0, new_head); self.score += 1; self.step_time = max(SPEED_MIN, self.step_time - SPEED_INCREMENT); self.score_text.text = f"Score: {self.score}"; (no pop)
+    else: self.snake.insert(0, new_head); self.score_text.text = f"Score: {self.score}" (maybe not needed). (then we will pop tail later? Actually we need to pop tail after adding new head. So we do: self.snake.insert(0, new_head); then if not eat: self.snake.pop(). That's it.
+    But careful: we need to update entities: add new head entity, and if not eat, remove old tail entity.
+
+    So:
+    if not eat:
+        old_tail = self.snake.pop()  # wait, we inserted new_head at 0, so old tail is now at -1? Actually after insert, the list has new_head at 0, and old tail at -1. We need to remove old tail. So we should pop after insert. But we need to know old tail before insert? We can store old_tail = self.snake[-1] before insert. Then insert, then pop old_tail. But we already inserted new_head. So:
+        old_tail = self.snake[-1]
+        self.snake.insert(0, new_head)
+        self.snake.pop()  # removes the old tail? Wait, after insert, length increased. We want to remove the last element (which was old tail). So yes, self.snake.pop() removes old tail. But we need to remove its entity.
+        So:
+        old_tail_entity = self.snake_entities[old_tail]
+        old_tail_entity.destroy()  # or just remove from dict
+        del self.snake_entities[old_tail]
+        self.snake_entities[new_head] = new_head_entity
+        self.snake.insert(0, new_head)
+    else:
+        self.snake.insert(0, new_head)
+        self.snake_entities[new_head] = new_head_entity
+
+    But we also need to handle food: if eating, we should spawn new food at the new head position? Actually food is already at some position. When we eat, we remove the food entity and spawn a new one at a random free cell. So in spawn_food, we place food at random free cell. When eaten, we set self.food = None, then call spawn_food() again.
+
+    So move_snake logic:
+        if eat:
+            # remove old food
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            self.score += 1
+            self.step_time = max(SPEED_MIN, self.step_time - 0.001)
+            self.score_text.text = f"Score: {self.score}"
+        # update snake
+        if not eat:
+            # move without growing: pop tail
+            old_tail = self.snake.pop()  # remove tail from list
+            # remove tail entity
+            old_tail_entity = self.snake_entities[old_tail]
+            old_tail_entity.destroy()
+            del self.snake_entities[old_tail]
+        # add new head
+        new_head = (self.snake[0][0] + self.direction.x, self.snake[0][1] + self.direction.y)
+        # but wait, we already used self.snake[0] for old head. We need to compute new_head from current head before modification.
+        # So do:
+        head_x, head_z = self.snake[0]
+        new_head = (head_x + self.direction.x, head_z + self.direction.y)
+        # collision checks...
+        # then update.
+
+    So let's reorder:
+
+    def move_snake(self):
+        nonlocal? We'll use self.
+
+        # compute new head
+        head_x, head_z = self.snake[0]
+        new_head = (head_x + self.direction.x, head_z + self.direction.y)
+
+        # Check wall
+        if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+            self.game_over = True
+            return
+
+        # Check self collision
+        # We'll check if new_head in self.snake
+        # But if not eating, tail will be removed, so allow if new_head == tail
+        eat = False
+        if self.food and new_head == (self.food.position.x, self.food.position.z):
+            eat = True
+
+        if not eat:
+            # tail will be removed, so we can allow moving into tail if new_head == tail
+            if new_head in self.snake:
+                if new_head == self.snake[-1]:
+                    pass  # allowed
+                else:
+                    self.game_over = True
+                    return
+        else:
+            # eating, tail not removed, so new_head cannot be in self.snake
+            if new_head in self.snake:
+                self.game_over = True
+                return
+
+        # If game over, we handle elsewhere. But we need to set game_over and maybe show message.
+        # For now, we proceed.
+
+        # Update entities and list
+        if not eat:
+            # remove tail
+            old_tail = self.snake.pop()
+            old_tail_entity = self.snake_entities[old_tail]
+            old_tail_entity.destroy()
+            del self.snake_entities[old_tail]
+
+        # add new head entity
+        new_head_entity = Entity(model='cube', color=color.lime, scale=(1, 1, 1), position=(new_head[0], 0.5, new_head[1]))
+        self.snake_entities[new_head] = new_head_entity
+        self.snake.insert(0, new_head)
+
+        # If eating, remove food and spawn new
+        if eat:
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            self.score += 1
+            self.step_time = max(SPEED_MIN, self.step_time - 0.001)
+            self.score_text.text = f"Score: {self.score}"
+            self.spawn_food()
+
+    # Note: we didn't update the head direction? Actually direction is pending, but we set self.direction = self.pending_direction at start of move? Or we can set it before move. We'll set self.direction = self.pending_direction at the beginning of move_snake. Or we can update pending direction on key press. We'll handle input to set pending_direction. But we must prevent opposite direction. We'll do that in input.
+
+- Input handling: We'll define a function `def input(key):` outside class. It will handle key presses.
+    - For arrow keys: if key in ('arrow_up', 'w', 'up'): set direction to (0, 1) but check not opposite.
+    - Actually we need to map: up -> (0,1), down -> (0,-1), left -> (-1,0), right -> (1,0). For WASD: w -> (0,1), s -> (0,-1), a -> (-1,0), d -> (1,0).
+    - We must ensure that the new direction is not exactly opposite to current direction. Current direction is self.direction (which is the last used direction). So we check: if new_dir == -self.direction: ignore.
+    - Also, we should not allow immediate reversal. So we set pending_direction = new_dir.
+    - For restart: if key == 'r': game.reset()? But we need access to game instance. We can have a global game object or pass. We'll create a global variable `game` and in input, call game.reset(). But reset needs to rebuild snake and entities. We'll implement reset to clean up.
+
+- Game over: we need to display "GAME OVER" and maybe stop updating. We can set self.game_over = True. In update, if game_over, return. In input, if game_over, handle 'r' to restart.
+
+- Camera: set camera position and look_at. We'll do:
+    camera.position = Vec3(30, 30, 30)
+    camera.look_at(Vec3(10, 0, 10))
+    # Or use camera.rotation = Vec3(30, 30, 0) maybe.
+    # I'll use camera.look_at.
+
+- Score text: We'll use ursina.Text. Position at top. We can also add a background or something. Not required.
+
+- Speed: step_time decreases as score increases. We'll use self.step_time = max(SPEED_MIN, self.step_time - 0.001). But we start at 0.15, so after 100 steps it's 0.05. That's okay.
+
+- Initialization: create Ursina app. We'll have a class SnakeGame, instantiate it. Then run app.run().
+
+- Need to handle entity destruction properly. When game over, we might want to clean up. But not necessary.
+
+- Potential issue: Ursina's Entity.destroy() might not remove from scene immediately. It's fine.
+
+- Also, we need to make sure the snake doesn't move when game over. In update, if self.game_over, return.
+
+- For camera, we might want to add a floor or grid lines. Optional. I'll add a simple floor: a large plane with grid. But not required. I'll just add a few walls? Not needed.
+
+- Let's write the code.
+
+I'll structure:
+
+```python
+import ursina
+from ursina import *
+import random
+import time
+
+# Constants
+GRID_SIZE = 20
+INITIAL_LENGTH = 3
+SPEED_START = 0.15
+SPEED_MIN = 0.05
+SPEED_INCREMENT = 0.001
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+        # Camera
+        camera.position = Vec3(30, 30, 30)
+        camera.look_at(Vec3(10, 0, 10))
+        # Score text
+        self.score_text = Text(text="Score: 0", position=(-0.5, 0.45), scale=2, origin=(-0.5, 0.45), color=color.black)
+        # Build initial snake
+        self.snake = []
+        self.snake_entities = {}
+        self.build_snake()
+        self.spawn_food()
+        # Timer
+        self.step_time = SPEED_START
+        self.last_step_time = time.time()
+        # Direction
+        self.direction = Vec2(1, 0)
+        self.pending_direction = Vec2(1, 0)
+        # Game over flag
+        self.game_over = False
+
+    def reset(self):
+        # This is called before __init__? Actually reset is called in __init__ to initialize, but we need to reset after init? Let's just do initialization in __init__ and reset for restart.
+        # We'll not use reset in __init__ directly, but define reset for restart.
+        pass
+
+    def build_snake(self):
+        # Build initial snake in center
+        center_x = GRID_SIZE // 2
+        center_z = GRID_SIZE // 2
+        # initial direction right, so head at rightmost? Actually we'll have head at index 0.
+        # Let's create list from head to tail.
+        # head at center_x, then tail to the left.
+        for i in range(INITIAL_LENGTH):
+            x = center_x - i
+            z = center_z
+            self.snake.append((x, z))
+            entity = Entity(model='cube', color=color.lime, scale=(1, 1, 1), position=(x, 0.5, z))
+            self.snake_entities[(x, z)] = entity
+        # Set head color to something else? We can keep same.
+
+    def spawn_food(self):
+        # Find free cells
+        occupied = set(self.snake)
+        free_cells = []
+        for x in range(GRID_SIZE):
+            for z in range(GRID_SIZE):
+                if (x, z) not in occupied:
+                    free_cells.append((x, z))
+        if not free_cells:
+            # No free cells, game over? We'll just return.
+            self.game_over = True
+            return
+        x, z = random.choice(free_cells)
+        self.food = Entity(model='cube', color=color.red, scale=(1, 1, 1), position=(x, 0.5, z))
+        # Maybe add a glow? Not needed.
+
+    def move_snake(self):
+        if self.game_over:
+            return
+        # Compute new head
+        head_x, head_z = self.snake[0]
+        new_head = (head_x + self.direction.x, head_z + self.direction.y)
+
+        # Check wall
+        if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+            self.game_over = True
+            return
+
+        # Check food
+        eat = False
+        if self.food and new_head == (self.food.position.x, self.food.position.z):
+            eat = True
+
+        # Check self collision
+        if not eat:
+            if new_head in self.snake:
+                if new_head == self.snake[-1]:
+                    # allowed, tail will be removed
+                    pass
+                else:
+                    self.game_over = True
+                    return
+        else:
+            if new_head in self.snake:
+                self.game_over = True
+                return
+
+        # Update snake
+        if not eat:
+            # remove tail
+            old_tail = self.snake.pop()
+            old_tail_entity = self.snake_entities[old_tail]
+            old_tail_entity.destroy()
+            del self.snake_entities[old_tail]
+
+        # add new head
+        new_head_entity = Entity(model='cube', color=color.lime, scale=(1, 1, 1), position=(new_head[0], 0.5, new_head[1]))
+        self.snake_entities[new_head] = new_head_entity
+        self.snake.insert(0, new_head)
+
+        # If eating, remove food and spawn new
+        if eat:
+            if self.food:
+                self.food.destroy()
+                self.food = None
+            self.score += 1
+            self.step_time = max(SPEED_MIN, self.step_time - SPEED_INCREMENT)
+            self.score_text.text = f"Score: {self.score}"
+            self.spawn_food()
+
+    def update(self):
+        if self.game_over:
+            return
+        now = time.time()
+        if now - self.last_step_time >= self.step_time:
+            self.last_step_time = now
+            self.move_snake()
+
+    def restart(self):
+        # Clean up current snake and food
+        for entity in self.snake_entities.values():
+            entity.destroy()
+        if self.food:
+            self.food.destroy()
+        # Reset game state
+        self.snake = []
+        self.snake_entities = {}
+        self.score = 0
+        self.game_over = False
+        self.step_time = SPEED_START
+        self.last_step_time = time.time()
+        # Rebuild
+        self.build_snake()
+        self.spawn_food()
+        # Update score text
+        self.score_text.text = "Score: 0"
+        # Note: direction should remain same? We can keep current direction.
+
+# Global game instance
+game = None
+
+def input(key):
+    global game
+    if game is None:
+        return
+    if game.game_over:
+        if key == 'r':
+            game.restart()
+        return
+    # Handle direction changes
+    if key in ('arrow_up', 'w', 'up'):
+        new_dir = Vec2(0, 1)
+    elif key in ('arrow_down', 's', 'down'):
+        new_dir = Vec2(0, -1)
+    elif key in ('arrow_left', 'a', 'left'):
+        new_dir = Vec2(-1, 0)
+    elif key in ('arrow_right', 'd', 'right'):
+        new_dir = Vec2(1, 0)
+    else:
+        return
+    # Prevent reverse
+    if new_dir == -self.direction:  # wait, we need to use game.direction
+        pass
+    # Actually we need to check against current direction
+    # But current direction might be the one just used. We should prevent opposite of game.direction.
+    # However, game.direction is updated only when move_snake is called? Actually we set game.direction = game.pending_direction at start of move? Let's store current direction in game.direction, and update it when moving? Or we can just use game.pending_direction? Let's keep game.direction as the current moving direction.
+    # In move_snake, we didn't update game.direction. We should set game.direction = self.pending_direction at the start of move_snake.
+    # So let's do that.
+    # For now, we'll check against game.direction.
+    # But we need to import Vec2? Already from ursina.
+    if new_dir == -game.direction:
+        return  # ignore reverse
+    game.pending_direction = new_dir
+
+# Actually we need to update game.direction when moving. We'll do that in move_snake.
+
+# Let's adjust move_snake to set self.direction = self.pending_direction at start.
+
+# Also, we need to handle restart properly. We'll set game = SnakeGame() after Ursina init.
+
+# Ursina init
+app = Ursina()
+game = SnakeGame()
+app.run()
+```
+
+But I need to fix the input function and direction logic. Also, the Ursina camera look_at might not work as expected. I'll test with camera.position and rotation. Alternatively, we can use `camera.look_at` which is available in Ursina? I think Ursina has `camera.look_at(entity)` or `camera.look_at(Vec3)`. I'll use `camera.look_at(Vec3(10, 0, 10))`. If it doesn't work, we can use `camera.rotation = Vec3(30, 30, 0)`. I'll set rotation directly: `camera.rotation = Vec3(30, 30, 0)` maybe. But I'll stick with look_at.
+
+Also, we need to handle the case when game is restarted, the input function needs to be able to access game. We'll use global game variable.
+
+Let's refine the class:
+
+- __init__: call reset() to initialize internal state, then build snake, spawn food, set up camera, score text, timer.
+
+- reset(): should reset snake list, entities, score, game_over, step_time, last_step_time, but not rebuild. Actually for restart, we want to clear entities and rebuild. So we can have reset() that cleans up and then call build_snake and spawn_food. But we also need to reset direction? We can keep current direction. So reset() should do:
+    self.snake = []
+    self.snake_entities = {}
+    self.score = 0
+    self.game_over = False
+    self.step_time = SPEED_START
+    self.last_step_time = time
+
+I have thought about this long enough; time to give my answer.

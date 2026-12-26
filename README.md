@@ -31,12 +31,20 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 
 | Start it with | Model | Card / RAM it takes | Write / total tok/s, reasoning off | Write / total tok/s, reasoning on | Read tok/s (prompt size) | Programs finished, off / on (of 12) | Leaderboard index (AA) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **`gmake muse`** | Muse Glimmer 1.5 STQ 2.5, 132K context | 13.2 / 4.4 GiB | 310 / 257 | 215 / 199 | 2,161 (98K) | **12 / 10** | **31** |
+| **`gmake muse`** | Muse Glimmer 1.5 STQ 2.5, 132K context | 13.2 / 4.4 GiB | 310 / 257 (lowest effort) | 215 / 199 | 2,161 (98K) | **12 / 10** | **31** |
 | `gmake minicpm` | MiniCPM5 15B Q4_K_M, 128K | 12.7 / 1.3 | **420 / 388** | **294 / 288** | 3,695 (97K) | 9 / 11 | 11 (2 December) |
 | `gmake bonsai` | Ternary Bonsai 2.5 27B, 128K; thinks 8,192 tokens at most | 14.2 / 2.1 | 229 / 206 | 169 / 161 | 1,604 (124K) | **12 / 12** | – |
 | `gmake inkling` | Inkling 2 Mini UD-IQ3_XXS, 64K | 13.9 / 1.9 | 166 / 155 (lowest effort) | 162 / 155 | 2,778 (48K) | 8 / 6 | 19 |
 | `gmake ornith` | Ornith 1.5 9B Q6_K, 128K; thinks 8,192 tokens at most | **9.2 / 1.7** | 113 / 109 | 114 / 113 | **4,520** (124K) | **12 / 11** | – |
 | `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K | 13.4 / 17.1 | 664 / 537 | 508 / 443 | 4,326 (124K) | 12 / 12 | 24 |
+
+Muse and MiniCPM5 did not think equally long in this table. With the same limit, 2026-12-26 ([BENCHMARKS](docs/BENCHMARKS.md)), averages over the four whole programs:
+
+| Thinking tokens, at most | Muse: write / total tok/s, seconds a code answer, finished | MiniCPM5: the same |
+|---|---:|---:|
+| 2,048 | 364 / 360, **23 s, 12 of 12** | 374 / 373, 25 s, 9 of 12 |
+| 8,192 | 294 / 293, 52 s, **12 of 12** | **387 / 387, 36 s, 12 of 12** |
+| no limit | 272 / 271, 68 s, 10 of 12 | 358 / 358, 64 s, 7 of 12 |
 
 "Finished" means the code was complete, not that anyone ran it. The index is Artificial Analysis' score for the full-size model at high reasoning effort.
 

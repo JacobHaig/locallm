@@ -1,0 +1,377 @@
+We need answer only Python code in one block. Need complete 3D Snake game using Ursina. Need think through implementation. Need ensure playable. Single file. Requirements: 20x20 grid board, camera angle top-down. Arrow keys/WASD steer. Food cube random free cell. Snake grows. Game over wall/self. R restart. Score on screen. Speed increases gradually.
+
+Need output only code. We can write Ursina app. Need be careful with Ursina APIs. Let's design.
+
+Ursina has:
+from ursina import *
+app = Ursina()
+
+Grid 20x20. We can create snake body as list of (x,z) coordinates relative to center maybe x from -9.5 to 10.5? Use cell size 1. Board bounds: coordinates from -9.5 to 10.5 inclusive? 20 cells. Let's set SIZE=20, start_center=(0,0). Coordinates x,z from -(SIZE/2-0.5) to (SIZE/2-0.5): -9.5..9.5. Snake initial length 3 maybe at center: (0,0), (1,0), (2,0)? Need orient. If moving right initially, body at (0,0),(1,0),(2,0), head at (0,0), tail at (2,0). We'll store body as deque of Vec2 positions. Direction is Vec2(1,0) initially. Actually head position first. When moving, new_head = head + dir. Need avoid self collision by checking new_head not in body[:-1] before growth? If growing, tail stays; if not, pop tail.
+
+Food spawn: random free cell not in body. If none game over? But 20x20 and initial small, can fill.
+
+Speed: gradually increase. Could set update speed = base + points*0.001? Need adjust time step. In Ursina update uses seconds. We can use fixed update interval? Use time? Simpler: speed = int(10 + score * 0.5)? But need move every few seconds. We can set `move_interval = max(0.05, 0.12 - score*0.002)`? Actually speed should increase gradually. Use variable `speed = 1.0 + score * 0.05`? If update every 0.1 seconds, positions per second = speed. Let's implement update every 0.1 sec? In Ursina `update()` called every frame. We can track `last_move_time` and move if time.time() - last_move_time >= move_interval. That's simpler. `move_interval = max(0.04, 0.12 - score * 0.003)`? Starting 0.12 sec, score increases reduce interval. But if interval too short maybe fast. Use 0.1 start, score 100 -> 0.07. Max 0.15. Could just use speed and interval dynamic. Let's do `move_interval = max(0.03, 0.15 - min(score, 50)*0.002)`? Actually gradual.
+
+Better: use speed and update time. `speed = 0.25 + score * 0.01`? If move_interval fixed 0.1, speed in cells per 0.1 sec. At score 100, speed=1.5 per 0.1 = 15 cells/s. Might be high. We can just set interval dynamic: `interval = max(0.03, 0.12 - score * 0.0015)`? At 100 -> 0.03. Too fast. Let's not overcomplicate. We can use fixed interval 0.1, speed maybe just number of moves per interval. But speed increases by reducing interval. We'll implement `move_interval = 0.1 - min(score, 20)*0.002`? Start 0.1, at 20 -> 0.08. That's gradual. We can also use `speed = 1.0 + score * 0.05` and interval = 0.1 / speed? Hmm.
+
+Let's define `move_interval = max(0.03, 0.12 - min(score, 40) * 0.002)`? At 40 -> 0.04. That's fine. Maybe use 0.1 base. Actually if score 0, interval 0.1s -> 10 moves/s. That's reasonable. If score 100, interval 0.02s -> 50 moves/s, too high. So cap increase. Let's do `interval = max(0.05, 0.12 - min(score, 20) * 0.001)`? At 20 -> 0.1. No increase. Hmm.
+
+Maybe speed increases gradually: start interval 0.1, decrease to 0.05 at score 40. Use `interval = max(0.05, 0.12 - min(score, 40) * 0.00175)`. At 40 -> 0.05. That's fine. But speed not necessarily high. 20 cells per second at 0.1, 20 per second at 0.05? Actually 20 moves/s. Fine.
+
+We can also use `speed = 1.0 + score * 0.02` and interval = 0.1 / speed. But Ursina update can just move if elapsed >= interval. Let's use `interval = 0.1 - min(score, 50) * 0.0015`? At 50 -> 0.05. That's okay.
+
+Let's design Ursina specifics.
+
+Create entities:
+- Ground/board: maybe a grid of cells? Requirement "20x20 grid board seen by camera looking down at angle". Could use a grid of floor tiles, or just background grid lines. We can create a plane with grid? Ursina has `Grid` component? In Ursina, `Grid(width=20, height=20, cell_size=1, color=...)`. It creates a grid. But we need 20x20 board. We can create `board = Grid(width=20, height=20, cell_size=1, color=color.light_gray, material=...)`. However Grid may not be exactly 20x20 cells? It creates a grid with width and height. We can place at center. But board should be within coordinates. We can create `board = Grid(width=20, height=20, cell_size=1, color=color.gray, texture='white_card', texture_scale=(20,20))`? Actually Ursina Grid component: `Grid(width=1, height=1, cell_size=1)`. It creates a grid of squares. It might be centered at origin. So board occupies from -10 to 10? Let's check: Grid with width=20, height=20, cell_size=1: likely spans -10 to 10 in both axes. That's 20 cells. So coordinates from -10 to 10. But our snake coordinates from -9.5 to 9.5. That fits. Could use -10 to 10. For 20x20, cells at centers -9.5 to 9.5. The board spans -10 to 10. So walls at -10 and 10. Good.
+
+- Snake: body segments. We can create a cube for each segment. Use `Entity(model='cube', scale=0.9, color=..., position=...)` or use a single mesh? Simpler: create Entity per segment. 20x20 max snake length 400. 400 cubes fine. But for performance, could use `Prefab`? Not needed.
+
+- Food: cube at random free cell, red color, maybe emissive.
+
+- Score text: `Text(text='Score: 0', position=(-0.7,0.5), scale=2, origin=...)` or `ui_screen`. Ursina Text can be used. We'll create `score_text = Text(text='Score: 0', position=(0, 0.5), scale=2, color=color.white, origin=('left','center'))`. But camera angle 3D, UI is always on screen. That's fine.
+
+- Game over text: `Text(text='GAME OVER', position=(0,0), scale=3, color=color.red, origin=('center','center'))`. Or set active.
+
+- Camera: `camera.look_at(center, offset=(0, 0, 5))`? Actually Ursina camera starts at (0,0,0) looking at origin? We can set `camera.position = (15, 15, 15)` and `camera.look_at((0,0,0))`? Need angle. Requirement: camera looking down at an angle. We can use `camera.pos = (20, 20, 20)` and `camera.look_at((0,0,0))`? In Ursina, `camera.look_at(target, offset=(0,0,0))` sets camera to target + offset? Actually `camera.look_at(world_position, offset=(0,0,0))` moves camera to world_position + offset? Let's recall: Ursina `Entity.look_at(world_position, offset=(0,0,0))` looks at world_position from entity's position + offset. For camera, we can do `camera.look_at((0,0,0), offset=(10,10,10))`? Actually `camera.look_at` signature: `look_at(world_position, offset=(0,0,0))` sets camera position to world_position + offset. So if we set `camera.look_at((0,0,0), offset=(15,15,15))`, camera at (15,15,15) looking at origin. That gives 45-degree angle. But Ursina camera is 3D, so it's fine. We can also set `camera.pitch = -20` etc. But `look_at` is easier.
+
+- Input: use `def input(key):` and handle arrow keys and WASD. In Ursina, input keys are like 'left', 'right', 'up', 'down', 'a', 's', 'w', 'd', 'r'. We can map. Need avoid collision. We can implement:
+```
+def input(key):
+    global direction, score, snake, game_over, move_interval
+    if key == 'left' or key == 'a':
+        if direction.x != 0:  # prevent 180 turn
+            direction = Vec2(-1, 0)  # but need relative to current? Actually direction is absolute. We need prevent opposite of current direction.
+```
+Better: maintain `dir_vector` as current movement direction. On input, compute new direction based on key, but ensure not opposite to current direction. Since direction is always one of (1,0),(-1,0),(0,1),(0,-1). We can do:
+```
+new_dir = None
+if key in ('left','a'): new_dir = Vec2(-1,0)
+elif key in ('right','d'): new_dir = Vec2(1,0)
+elif key in ('up','w'): new_dir = Vec2(0,1)
+elif key in ('down','s'): new_dir = Vec2(0,-1)
+if new_dir and new_dir != -direction:
+    direction = new_dir
+```
+But if game over, ignore until restart.
+
+- Restart: `R` key. Reset everything.
+
+- Update: move snake, check collision, grow, food spawn, score.
+
+Let's outline code.
+
+```
+from ursina import *
+import random
+import math
+
+# Constants
+SIZE = 20
+CELL_SIZE = 1
+START_HEAD = Vec2(0, 0)
+INITIAL_BODY = [Vec2(0, 0), Vec2(1, 0), Vec2(2, 0)]  # head first
+DIRECTIONS = {
+    'up': Vec2(0, 1),
+    'down': Vec2(0, -1),
+    'left': Vec2(-1, 0),
+    'right': Vec2(1, 0)
+}
+# Actually for arrow keys, key names: 'up', 'down', 'left', 'right', 'w', 's', 'a', 'd'
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+        self.build_board()
+        self.build_ui()
+    def reset(self):
+        self.score = 0
+        self.direction = Vec2(1, 0)
+        self.game_over = False
+        self.snake = deque([Vec2(0,0), Vec2(1,0), Vec2(2,0)])  # head first
+        self.food = None
+        self.spawn_food()
+        self.move_interval = 0.1
+        self.last_move = time.time()
+        self.snake_entities = []
+        self.food_entity = None
+        # maybe clear old
+    def build_board(self):
+        # Remove previous board if any
+        if hasattr(self, 'board'):
+            self.board.destroy()
+        self.board = Grid(width=SIZE, height=SIZE, cell_size=CELL_SIZE, color=color.light_gray, material=__material__? )
+        # Actually Grid has color? It accepts color? Let's check Ursina Grid: `Grid(width=1, height=1, cell_size=1, color=color.white, texture=None, texture_scale=(1,1), ...)`. It should work.
+        self.board.position = (0,0,0)
+        # Maybe add outline
+    def build_ui(self):
+        self.score_text = Text(text='Score: 0', position=(-0.7, 0.5), scale=2, color=color.white, origin=('left','center'))
+        self.game_over_text = Text(text='GAME OVER', position=(0,0), scale=3, color=color.red, origin=('center','center'))
+        self.game_over_text.enabled = False
+        self.hint_text = Text(text='Arrow keys/WASD to move, R to restart', position=(0,-0.7), scale=1, color=color.gray, origin=('center','bottom'))
+    def spawn_food(self):
+        free_cells = []
+        for x in range(-SIZE//2, SIZE//2):
+            for z in range(-SIZE//2, SIZE//2):
+                pos = Vec2(x, z)
+                if pos not in self.snake:
+                    free_cells.append(pos)
+        if not free_cells:
+            # board full? game over?
+            self.game_over = True
+            return
+        self.food_pos = random.choice(free_cells)
+        self.spawn_food_entity()
+    def spawn_food_entity(self):
+        if self.food_entity:
+            self.food_entity.destroy()
+        self.food_entity = Entity(
+            model='cube',
+            scale=0.9,
+            color=color.red,
+            emission=0.5,
+            position=self.food_pos,
+            collider='box'
+        )
+    def build_snake(self):
+        # Remove old
+        if hasattr(self, 'snake_entities'):
+            for e in self.snake_entities:
+                e.destroy()
+        self.snake_entities = []
+        for i, pos in enumerate(self.snake):
+            color = color.lime if i < 3 else color.blue
+            e = Entity(model='cube', scale=0.9, color=color, position=pos, collider='box')
+            self.snake_entities.append(e)
+    def update(self):
+        if self.game_over:
+            return
+        # Move interval
+        now = time.time()
+        if now - self.last_move < self.move_interval:
+            return
+        self.last_move = now
+        self.move_snake()
+    def move_snake(self):
+        head = self.snake[0]
+        new_head = head + self.direction
+        # Wall collision
+        if abs(new_head.x) > SIZE/2 - 0.5 or abs(new_head.z) > SIZE/2 - 0.5:
+            self.game_over = True
+            return
+        # Self collision: check against body excluding tail if not growing? Actually if growing, tail will move, so new_head can be tail position if not growing? Standard: if new_head in self.snake[:-1] then self-collision. If growing, tail will be removed? Actually if not growing, tail moves, so self.snake[:-1] includes tail. If new_head == tail, it's okay because tail will move. So check against self.snake[:-1] if not growing? Let's do: if new_head in self.snake[:-1]: game over. But if growing, tail stays, so check against full body? Actually if growing, tail does not move, so new_head cannot be any body part. So:
+        grow = (new_head == self.food_pos) if self.food else False
+        if new_head in self.snake[:-1] if not grow else new_head in self.snake:
+            self.game_over = True
+            return
+        # Add new head
+        self.snake.appendleft(new_head)
+        if grow:
+            self.score += 1
+            self.score_text.text = f'Score: {self.score}'
+            # Spawn new food
+            self.spawn_food()
+        else:
+            # Remove tail
+            tail = self.snake.pop()
+            # Update tail entity? Actually we can just remove tail entity and not recreate. But we need to update positions of existing entities? We can update each entity position in build_snake? Better: we keep entities and just move them? Since we store snake as deque, we can update all entity positions each move. That's simpler: in move_snake, we just update positions of entities based on new snake list. But we need to add new head and remove tail. We can maintain a list of entities and update them. Let's do that: in move_snake, after updating self.snake, call `self.update_snake_entities()`. That updates positions of all entities to match self.snake. Then we don't need to destroy/create on every move. We can just create one entity per segment initially, and update their positions. But if snake grows, we need new entity for new head. We can create new entity for new head. If not growing, we can hide tail entity or just remove it. Simpler: keep entities and update positions. When growing, add new entity at new_head. When not growing, we can just not use tail entity? But if we don't remove it, it stays at old position. We need to remove it. So we can destroy tail entity and create new head entity. But then we have to manage entities list. Alternatively, we can use a single mesh with vertices? Too complex. Let's manage entities.
+
+Let's refine: `self.snake_entities` list parallel to `self.snake`? Actually we can store entities in same order as self.snake. When moving, we pop tail entity and destroy it, then append new head entity. When growing, we don't pop tail, so we add new head entity. We need to update positions of all existing entities? If we just move head and remove tail, the existing body segments don't move in world space; they become tail. Wait in snake game, the body segments move: each segment follows the previous segment's position. If we just update head and remove tail, the body segments stay in place? Actually if we store positions in self.snake as absolute coordinates, the body segments are at absolute positions. When we move, the head moves to new position, and the tail is removed. The body segments' absolute positions remain the same, but their role as body segments shifts. That means the visual snake will appear to stretch? Let's think: Initial body: head at (0,0), body at (1,0), (2,0). Move right: new_head = (1,0). We remove tail (2,0). New body: head (1,0), body (0,0), (1,0)? Wait, if we just update head to (1,0), and remove tail, the body segments are at (0,0) and (1,0) from previous? Actually we need to shift the body: the old head (0,0) becomes body, old body (1,0) becomes body, old tail (2,0) removed. So the visual snake should have head at (1,0), body at (0,0), and next at (1,0)? That's wrong. Let's clarify.
+
+Standard snake implementation: We maintain a list of positions. On each move, we compute new_head = head + direction. We insert new_head at front. If not growing, we pop the last element. The body positions are exactly the list. So the list is the current positions of all segments. When we move, the head moves to new_head. The body segments' positions remain the same as before, except the tail is removed. But wait: if the list is [head, body1, body2, ..., tail], and we insert new_head at front, the list becomes [new_head, head, body1, ..., tail]. Then we pop tail. So the new list is [new_head, head, body1, ..., body2]. This means the segment that was head is now at index 1, etc. So the visual positions of segments are exactly the list. So if we have entities for each segment, we need to update their positions to match the new list. The entities themselves don't move; their positions are updated to the new list order. So we can just update all entity positions to the new list. That's simplest: keep a list of entities, one per segment, and in each move, we update their positions according to the new snake list. When growing, we add a new entity at the new head. When not growing, we remove the tail entity (or just mark it inactive). But if we update positions, the tail entity will be moved to the new tail position? Actually if we don't remove it, it would just sit at the old tail position. So we need to remove it. So we can destroy the tail entity and not replace it. The list of entities will have one less entity. But then the list of positions and entities might not be parallel. We can just update positions of existing entities to the new list (excluding the removed tail), and add a new entity for the new head. That works.
+
+Let's implement:
+- `self.snake` is deque of Vec2, head first.
+- `self.snake_entities` is list of Entity, corresponding to `self.snake` at each step? Actually if we update positions each move, we can just update all entities in `self.snake_entities` to the positions in `self.snake`. But when we add/remove, we need to keep them aligned. Let's keep `self.snake_entities` in same order as `self.snake`. Initially create entities for initial snake. When moving:
+  - Compute new_head.
+  - Insert new_head at front of self.snake.
+  - If growing: create new Entity for new_head, append to self.snake_entities. (So lengths match)
+  - Else: pop tail from self.snake. Pop tail entity from self.snake_entities and destroy it. (So lengths match)
+  - Then update positions of all entities in self.snake_entities to match self.snake. Actually we can just set `e.position = pos` for each e, pos in zip(self.snake_entities, self.snake). Since both are in same order, this works.
+
+This is clean. But note: when we pop tail entity, we destroy it. When we add new head entity, we create it. We need to ensure `self.snake_entities` order matches `self.snake` order. Initially both are parallel. Each move, we modify both in the same way: insert at front, pop tail if not growing. So they remain parallel.
+
+Let's code:
+
+```
+from ursina import *
+from collections import deque
+import random
+import time
+
+SIZE = 20
+CELL_SIZE = 1
+START = Vec2(0, 0)
+INITIAL_SNAKE = [Vec2(0,0), Vec2(1,0), Vec2(2,0)]  # head first
+DIRS = {
+    'up': Vec2(0, 1),
+    'down': Vec2(0, -1),
+    'left': Vec2(-1, 0),
+    'right': Vec2(1, 0)
+}
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+        self.build_board()
+        self.build_ui()
+        self.build_snake()
+    def reset(self):
+        self.score = 0
+        self.direction = Vec2(1, 0)
+        self.game_over = False
+        self.snake = deque(INITIAL_SNAKE)
+        self.food_pos = None
+        self.spawn_food()
+        self.move_interval = 0.1
+        self.last_move = time.time()
+        self.snake_entities = []
+        # clear old board? handled in build_board
+    def build_board(self):
+        if hasattr(self, 'board'):
+            self.board.destroy()
+        self.board = Grid(width=SIZE, height=SIZE, cell_size=CELL_SIZE, color=color.light_gray, material=__material__? )
+        # Actually Grid has 'color' parameter? Let's check Ursina docs. Grid is a component that renders a grid. It has parameters: width, height, cell_size, color, texture, texture_scale, etc. It should accept color. But maybe it's better to use a separate plane with grid? Let's use `Grid` from ursina. I think it's fine.
+        self.board.position = (0,0,0)
+        # Add a border? Not necessary.
+    def build_ui(self):
+        self.score_text = Text(text='Score: 0', position=(-0.7, 0.5), scale=2, color=color.white, origin=('left','center'))
+        self.game_over_text = Text(text='GAME OVER', position=(0,0), scale=3, color=color.red, origin=('center','center'))
+        self.game_over_text.enabled = False
+        self.hint_text = Text(text='Arrow keys/WASD to move, R to restart', position=(0,-0.7), scale=1, color=color.gray, origin=('center','bottom'))
+    def spawn_food(self):
+        free_cells = []
+        for x in range(-SIZE//2, SIZE//2):
+            for z in range(-SIZE//2, SIZE//2):
+                pos = Vec2(x, z)
+                if pos not in self.snake:
+                    free_cells.append(pos)
+        if not free_cells:
+            self.game_over = True
+            self.game_over_text.enabled = True
+            return
+        self.food_pos = random.choice(free_cells)
+        if self.food_entity:
+            self.food_entity.destroy()
+        self.food_entity = Entity(model='cube', scale=0.9, color=color.red, emission=0.5, position=self.food_pos, collider='box')
+    def build_snake(self):
+        if hasattr(self, 'snake_entities'):
+            for e in self.snake_entities:
+                e.destroy()
+        self.snake_entities = []
+        for pos in self.snake:
+            e = Entity(model='cube', scale=0.9, color=color.lime, position=pos, collider='box')
+            self.snake_entities.append(e)
+    def update(self):
+        if self.game_over:
+            return
+        now = time.time()
+        if now - self.last_move < self.move_interval:
+            return
+        self.last_move = now
+        self.move_snake()
+    def move_snake(self):
+        head = self.snake[0]
+        new_head = head + self.direction
+        # Wall collision
+        if abs(new_head.x) > SIZE/2 - 0.5 or abs(new_head.z) > SIZE/2 - 0.5:
+            self.game_over = True
+            self.game_over_text.enabled = True
+            return
+        # Check food
+        grow = False
+        if self.food_pos and new_head == self.food_pos:
+            grow = True
+        # Self collision
+        # If growing, tail doesn't move, so check against full body
+        # If not growing, tail will move, so check against body[:-1]
+        if grow:
+            if new_head in self.snake:
+                self.game_over = True
+                self.game_over_text.enabled = True
+                return
+        else:
+            if new_head in self.snake[:-1]:
+                self.game_over = True
+                self.game_over_text.enabled = True
+                return
+        # Add new head
+        self.snake.appendleft(new_head)
+        if grow:
+            self.score += 1
+            self.score_text.text = f'Score: {self.score}'
+            # Spawn new food
+            self.spawn_food()
+        else:
+            # Remove tail
+            tail = self.snake.pop()
+            # Update tail entity: we will destroy it and not replace
+            # But we need to remove from snake_entities
+            # Since we pop from snake, we should also pop from snake_entities
+            # But careful: snake_entities order matches snake. We can just pop and destroy.
+            if self.snake_entities:
+                tail_entity = self.snake_entities.pop()
+                tail_entity.destroy()
+        # Add new head entity if growing? Actually we need to add new head entity for new_head.
+        # If growing, we didn't pop tail, so we need to add new head entity.
+        # If not growing, we popped tail, so we need to add new head entity.
+        # In both cases, we need to add new head entity.
+        # But wait: if growing, we inserted new_head at front. If not growing, we inserted new_head at front and popped tail. So snake now has one more element than before if growing, same length if not growing.
+        # We need to add new head entity. We can just create it and append to snake_entities.
+        # However, if we already updated snake_entities? We haven't updated positions yet. So we can just add new entity for new_head.
+        new_entity = Entity(model='cube', scale=0.9, color=color.lime, position=new_head, collider='box')
+        self.snake_entities.append(new_entity)
+        # Now update positions of all existing entities to match snake? Actually we just added new head entity at the end of snake_entities, but snake_entities should be parallel to snake. Since we appended new_entity, and snake has new_head at front, the order is not parallel. We need to insert new_entity at the beginning of snake_entities, not append.
+        # Let's rethink: We should maintain snake_entities in same order as snake (head first). So when we insert new_head at front of snake, we should insert new_entity at front of snake_entities. But we also popped tail entity from snake_entities (if not growing). So we need to manage insertion at front.
+        # Simpler: after modifying self.snake, we can just rebuild snake_entities? That's inefficient but fine for 20x20 max 400. But rebuilding every move is okay? 400 cubes, 10 moves per second, 400*10 = 4000 destroys per second, might be heavy. But Ursina can handle? Maybe not. Better to update positions.
+        # Let's do properly: maintain snake_entities in same order as snake. Initially both are [head, body, tail]. When moving:
+        # - insert new_head at front of snake.
+        # - if not growing: pop tail from snake, and pop tail_entity from snake_entities (and destroy).
+        # - if growing: no pop from snake.
+        # - Then insert new_entity at front of snake_entities (before any existing entities). Actually if we pop tail_entity, the remaining entities are still in order. We need to insert new_entity at index 0. So `self.snake_entities.insert(0, new_entity)`.
+        # But wait: if we insert at front, the order becomes [new_entity, old_head_entity, ...]. That matches snake [new_head, old_head, ...]. So yes.
+        # Let's implement that.
+```
+
+Let's rewrite move_snake carefully:
+
+```
+    def move_snake(self):
+        head = self.snake[0]
+        new_head = head + self.direction
+        # Wall
+        if abs(new_head.x) > SIZE/2 - 0.5 or abs(new_head.z) > SIZE/2 - 0.5:
+            self.game_over = True
+            self.game_over_text.enabled = True
+            return
+        grow = (self.food_pos and new_head == self.food_pos)
+        # Self collision
+        if grow:
+            if new_head in self.snake:
+                self.game_over = True
+                self.game_over_text.enabled = True
+                return
+        else:
+            if new_head in self.snake[:-1]:
+                self.game_over = True
+                self.game_over_text.enabled = True
+                return
+        # Insert new head into snake
+        self.snake.appendleft(new_head)
+        # Remove tail if not growing
+        if not grow:
+            tail = self.snake.pop()
+            # Remove tail entity
+            if self.snake_entities:
+                tail_entity = self.snake_entities.pop()
+                tail_entity.destroy()
+        # Create new head entity
+        new_entity = Entity(model='cube', scale=0.9, color=color.lime, position=new_head, collider='box')
+        # Insert at front of snake_entities
+        self.snake_entities.insert(0, new_entity)
+        # Update positions? Actually we just set new_entity position. Existing entities positions haven't changed? Wait, the existing entities represent body segments. Their absolute positions are already stored in self.snake. But when we pop tail, we removed the tail entity. The remaining entities still have their old positions, which correspond to the body segments before the move? Let's check: Initially snake = [head, body, tail]. Entities: e0 at head, e1 at body, e2 at tail. Move right, not growing. new_head = head + dir. We insert new_head at front: snake = [new_head, head, body, tail]. We pop tail: snake = [new_head, head, body]. We pop tail_entity (e2) and destroy. Now snake_entities = [e0, e1] (corresponding to head and body). We insert new_entity at front: snake_entities = [new_entity, e0, e1]. new_entity at new_head, e0 at head, e1 at body. This matches snake order: new_head, head, body. So positions are correct! No need to update existing entities because their positions haven't changed. The body segments don't move in world space; they just become the tail. Actually in this representation, the body segments are fixed in space? Wait, in snake game, the body segments move: the head moves, and the tail follows. But in our list, the positions are absolute. The list itself represents the snake's body at the current time. When we move, the head gets a new position, and the tail is removed. The body segments' positions in the list are the positions they will occupy in the next time step? Actually no, the list is the current positions. At time t, snake = [pos_head, pos_body1, pos_body2, ...]. At time t+1, the head moves to new_head, and the body segments shift: the old head becomes body1, old body1 becomes body2, etc. But in our list, we just inserted new_head at front and removed old tail. So the new list is [new_head, old_head, old_body1, ...]. This means the segment that was old_head is now at index 1, which is its new position? But old_head's position hasn't changed. Actually the old_head is now the second segment, and its position should be old_head's position. That is correct. The third segment is old_body1, which is at old_body1's position. So the visual snake has head at new_head, body at old_head, next at old_body1, etc. This is exactly how the snake moves: the head moves, and the body segments remain in their previous positions, but their roles shift. So the visual snake appears to move because the head moves and the tail disappears. So we don't need to update existing entities' positions. They stay at their positions. Only the new head entity is added at new_head. When growing, we don't remove tail, so the snake gets longer, and the tail stays. The new head is added at front, and all existing entities stay in place. So the snake grows. This is correct.
+```
+
+Wait, is that correct? Let's test mentally: Initial snake: head at (0,0), body at (1,0), tail at (2,0). Move right: new_head = (1,0). But (1,0) is currently occupied by the body! In our code, we check self-collision. If not growing, we check new_head in self.snake[:-1]. self.snake[:-1] = [head, body] = [(0,0), (1,0)]. new_head = (1,0) is in that list. So self-collision! That means moving right immediately causes self-collision because the head is moving into the body. But in standard snake, moving right
+
+I have thought about this long enough; time to give my answer.

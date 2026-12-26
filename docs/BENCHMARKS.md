@@ -93,6 +93,51 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-26 (04:31): MiniCPM5 and Muse with the same number of thinking tokens: MiniCPM5 writes a third faster at 8,192, Muse finishes more at 2,048
+
+**In short.** The user asked for both "with the same reasoning". On 2026-12-25 they had different amounts of it. With at most 8,192 thinking tokens each, both finished 12 of 12 programs; MiniCPM5 wrote them at
+387 write tok/s and Muse at 294. With at most 2,048 Muse finished 12 of 12 in 23 s each and MiniCPM5 9 of 12 in 25 s. Without a limit both got slower and lost programs (10 and 7 of 12). Cut off at a limit,
+MiniCPM5 often goes on thinking in its answer; a closing sentence at the limit mostly stops that. No run read the SSD.
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last, thinking included; total tok/s = output ÷ the whole request. Higher is better. "Whole" = the code parses (Python) or
+the page is complete (HTML); **nobody ran the programs**. Two runs a task with sampling: the same MiniCPM5 setup without a limit finished 11 of 12 on 2026-12-25 and 7 of 12 now, so a difference of a few programs
+can be chance.
+
+**Inputs.** [queue.py](benchmarks/2026-12-26-same-reasoning/queue.py), 02:44–04:31, one start per setup, reasoning on, temperature 1.0, top-p 0.95, top-k 20. The ten prompts of 2026-12-25 (36 to 1,277 tokens; the agent task
+22,058 on Muse, 24,017 on MiniCPM5). Output limits: the thinking limit + 768 tokens for the four short tasks, 24,000 for the agent task, 28,000 for a program (28,000 for the short tasks too without a limit). Muse Glimmer 1.5 STQ 2.5 on
+Basalt main 1ba35fe, 135,168-token window, its default level `xhigh`, no room kept for the answer (`--answer-room 0`), thinking closed without a sentence (`--reasoning-wrap-up bare`). MiniCPM5 15B Q4_K_M with its DSpark drafter on
+llama.cpp b13718, 128K window (`--reasoning-budget`). 18.5–19.4 GiB of RAM available, 954–1,031 MiB of the card held by other programs, which used 5–6% of the CPU.
+
+**Why the first comparison was not equal.** Reasoning on: Basalt keeps a quarter of the output for the answer unless told otherwise, so Muse stopped after 378 tokens in the short tasks and ~21,000 in the programs;
+MiniCPM5 had no limit. Reasoning off: Muse has no off, Basalt gives it the level `low`, and it thought 78 to 557 tokens an answer; MiniCPM5 thought none. MiniCPM5 has no levels, so only a token limit can be the same.
+
+**Writing and what came out.** Thinking and seconds: medians of the 12 code answers.
+
+| Setup | Thinking tokens | Six usual tasks, write / total tok/s | Four programs, write / total tok/s | Seconds a code answer (longest) | Whole (of 12) | Cut off |
+|---|---:|---:|---:|---:|---:|---:|
+| **Muse, at most 8,192** | 8,192 | 279 / 271 | 294 / 293 | 52 (66) | **12** | 0 |
+| MiniCPM5, at most 8,192 | 8,191 | 375 / 369 | 387 / 387 | 36 (56) | **12** | 0 |
+| MiniCPM5, 8,192 and a closing sentence | 8,206 | 378 / 371 | 370 / 370 | 33 (46) | **12** | 0 |
+| **Muse, at most 2,048** | 2,048 | 288 / 270 | 364 / 360 | **23 (34)** | **12** | 0 |
+| MiniCPM5, at most 2,048 | 2,047 | 360 / 347 | 374 / 373 | 25 (77) | 9 | 0 |
+| MiniCPM5, 2,048 and a closing sentence | 2,062 | 353 / 343 | **396 / 395** | 23 (55) | 11 | 1 |
+| Muse, no limit | 13,062 (most 17,892) | 301 / 292 | 272 / 271 | 68 (94) | 10 | 2 |
+| MiniCPM5, no limit | 22,081 (most 28,005) | 386 / 380 | 358 / 358 | 64 (101) | 7 | 5 |
+| Muse, at most 8,192, on the release v0.11.0 | 8,192 | 268 / 259 | 263 / 262 | 58 (70) | 11 | 0 |
+
+- **Muse writes faster with less thinking** (364 against 294 and 272 over the programs). Its drafter guesses code better than thoughts.
+- **MiniCPM5 thinks on in its answer when it is cut off.** At 2,048 tokens both Tetris answers were ~24,000 tokens of thoughts without a whole program. At 8,192 it happened in 3 of 12 answers (Tetris 1, kanban 2, API 1), up to
+  ~7,000 tokens, so those three thought longer than Muse did. Worked out from the length of the code against the length of the answer; the later runs record it (`beside_code_chars`). Muse never did.
+- **The closing sentence** ("I have thought about this long enough; time to give my answer.", llama.cpp's `--reasoning-budget-message`, Basalt's own text): at 8,192 no program came with more than 1,536 characters beside its code. At
+  2,048 both games still held 11,000 to 17,000, and one Tetris repeated a line until the limit.
+
+**Memory.** Muse 12.3 GiB of the card and 3.3 of RAM (12.6 and 3.8 on v0.11.0), MiniCPM5 12.7 and 1.3.
+
+**Basalt main 1ba35fe against v0.11.0**, Muse at 8,192 tokens: +4% write tok/s over the six tasks, +12% over the programs (every program between 5 and 15%), and the 22,058-token agent prompt read at 3,635 against 2,632 read tok/s
+(6.1 s against 8.4). One start each and sampled answers: the reading gain repeated in all three main starts (3,627 to 3,642), the writing gain is less certain. Qwen4 has not been measured on it, so the default stays.
+
+Files: [2026-12-26-same-reasoning](benchmarks/2026-12-26-same-reasoning/) (`matrix.json`, `summary.py` for the table, `games/` for the code, server and console logs).
+
 ## 2026-12-25 (07:55): six smaller models on the same ten coding prompts: Muse writes 310 tok/s in 13 GiB of the card, MiniCPM5 420, and only two finish their programs with reasoning on
 
 **In short.** The user wants the PC usable while a model runs. Every model here takes far less than `daily`'s 29.8 GiB (12.8 of the card, 17.0 of RAM), and most of what it takes is on the

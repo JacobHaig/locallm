@@ -1,0 +1,158 @@
+The user wants a complete playable 3D Snake game in Python using Ursina. Requirements:
+
+- Single file
+- 20x20 grid board, top-down view at angle
+- Arrow keys and WASD steer
+- Food cube spawns at random free cell
+- Snake grows when eats
+- Game over on wall or self collision
+- R to restart
+- Score shown on screen
+- Speed increases gradually
+
+Output only Python code in one ```python block.
+
+Let me write it.
+
+Ursina basics:
+
+```python
+from ursina import *
+import random, time
+
+app = Ursina()
+```
+
+Board: create 20x20 grid of cubes or use a grid of sprites. Simpler: create cubes for each cell with texture? Ursina has procedural textures. Let's create 20x20 cubes slightly raised, using a checkerboard-ish look. Use `Color` and maybe `tile_mat = load('...')` not available offline. Use `Color(0.2,0.4,0.2)` for cells and maybe alternating color. Use `Text` for score.
+
+Snake: list of Vec3 positions, each as a cube (maybe scaled). We can create a list of `Entity` with `cube` shape scaled to 1.
+
+Movement: direction vector, start moving along -z or +x. Let's define: directions: up = Vec3(0,0,1), right = Vec3(1,0,0), down = Vec3(0,0,-1), left = Vec3(-1,0,0). Grid coordinates: (x, z) or (x, y)? Use world position: cell (x, z) at y=0.5 maybe. Use Vec3(x, 0.5, z).
+
+Camera: look at center at an angle: `camera.look_at(Vec3(10, 8, 10))` or set position and rotation. Ursina's default: camera position (0,0,10) looking at origin. We can set `camera.position = Vec3(14, 9, 12)` and `camera.rotation_y = -40`. Or use `camera.set_look_at`. Let's do:
+
+```python
+camera.position = Vec3(16, 10, 12)
+camera.look_at(Vec3(0,0,0))
+```
+
+Ursina's camera.look_at exists? There's `camera.look_at(target)` in newer versions. Alternatively set position and rotation. Let's use:
+
+```python
+camera.position = Vec3(15, 10, 12)
+camera.rotation_y = -35
+```
+
+That should give a 3D angled view.
+
+Input handling: `inputHandler()` or use `def input(key):`. For arrow keys: `pressed` dict.
+
+```python
+def input(key):
+    global score, speed, snake, direction, game_over, food, score_text
+    if key == 'r' or key == 'space':
+        restart()
+    if not game_over:
+        if key in ('arrow_up', 'w'):
+            new_dir = Vec3(0,0,1)
+        elif key in ('arrow_down', 's'):
+            new_dir = Vec3(0,0,-1)
+        elif key in ('arrow_left', 'a'):
+            new_dir = Vec3(-1,0,0)
+        elif key in ('arrow_right', 'd'):
+            new_dir = Vec3(1,0,0)
+        # prevent reversing
+        if new_dir.x != -direction.x or new_dir.z != -direction.z:
+            direction = new_dir
+    else:
+        if key == 'r':
+            restart()
+```
+
+Hmm, careful: `input` gets called for many keys; we should only change direction when not game over. Also avoid immediate double-input per frame — Ursina's input is called once per frame per key press, so it's fine.
+
+Snake movement: maintain `snake` list of positions. Each frame, if not game over, compute new head position = head + direction. Check collision: if new head outside board or in body -> game over. Else insert head, pop tail (unless eating).
+
+Actually simpler: keep list of Entity cubes. On each step, create new head cube, remove old tail if not eating. But easier to manage positions and rebuild? Rebuilding each step is fine for 20x20.
+
+Let's do positions list and create/remove entities. Actually simplest: maintain `snake_positions` list and `snake_entities` list aligned. On move:
+
+- new_head = snake_positions[0] + direction
+- if collision: game over
+- eat = new_head == food_pos
+- snake_positions.insert(0, new_head)
+- create new cube at new_head
+- if not eat: remove last cube entity and pop last position
+- if eat: place food, score += 10, speed increase
+
+Let's use score increments: eat = score; speed increases gradually. Speed measured in seconds per step. Start 0.12s, increase by 0.005 per eat up to some max.
+
+Let's write the code.
+
+Board: 20x20 cells, each cube size 1, spaced 1 apart, maybe with slight gap? If spaced 1 apart and size 1, they touch. Add gap by making size 0.9 and spacing 1. Let's do size 0.9, y=0, and raise board y=0.5. Actually let's create cells with `scale = (0.9,0.9,0.9)` and `position = Vec3(x, 0, z)`.
+
+Let me create the grid:
+
+```python
+SIZE = 20
+CELL = 0.9
+for x in range(-SIZE//2, SIZE//2):
+    for z in range(-SIZE//2, SIZE//2):
+        c = Entity(
+            model='cube',
+            origin=(-0.5,-0.5),
+            scale=(CELL,CELL,CELL),
+            position=Vec3(x, 0.4, z),
+            color=Color(0.15,0.35,0.2),
+            shader=Shader(basic=Shader.VerticesColor?), 
+        )
+```
+
+Simpler: use a texture from Ursina's default: `load('assets/grass.jpg')` might not exist. Use `Color` and maybe `texture='white_card'`. Ursina has `textures` in `ursina.assets`? There's `ursina.assets` module with some textures? Not sure. Use `Color` and `Material` with `blend_shape`? Overkill. Just use Color with some shading: `Color(0.2,0.5,0.2)` and maybe `Color(0.1,0.3,0.15)`. That's fine.
+
+Maybe add a grid look: use `tile2d`? No, keep it simple.
+
+For the food: red cube with emissive? Ursina Entity has `emissive` in Material. Could set `emissive=Color('red')`. That's nice.
+
+For the snake: green cubes, maybe slightly larger (scale 1.1).
+
+Score text: `Text(text='Score: 0', position=(-0.5, 0.5), scale=2, origin=(0,0), ...)`.
+
+Game over: show a red banner with "GAME OVER" and "Press R to restart". Use Text entity.
+
+Let me write restart function:
+
+```python
+def restart():
+    global snake, direction, score, speed, game_over, food_pos, food_entity, score_text, step_time
+    snake = [Vec3(0,0.4,0), Vec3(1,0.4,0), Vec3(-1,0.4,0), Vec3(-2,0.4,0)]  # head first? 
+    ...
+```
+
+Let's define snake positions with head at index 0. Initial: head at (0,0.4,0), body at (1,...), (-1,...), (-2,...) maybe. Direction initially right: Vec3(1,0,0). Wait if head at 0 and direction right, next head would be (1,0.4,0) which is currently body. That's fine because we'll insert head and pop tail, so (1,...) gets replaced... Actually with initial length 4 and direction right, the snake would move right, inserting at (1) and removing tail at (-2). Fine.
+
+Actually better: initial snake: head at (0,0.4,0), then (1,0.4,0), (0.4? no integer grid) — let's use positions: [(0,0.4,0), (1,0.4,0), (-1,0.4,0), (-2,0.4,0)] with direction (1,0,0). Body is straight along x. Good.
+
+Food initial: random free cell.
+
+Let me write the full code:
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+
+# --- board ---
+SIZE = 20
+CELL = 0.9
+BOARD_Y = 0.4
+
+def spawn_board():
+    for x in range(-SIZE//2, SIZE//2):
+        for z in range(-SIZE//2, SIZE//2):
+            c = Entity(
+                model='cube',
+
+
+I have thought about this long enough; time to give my answer.

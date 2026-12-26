@@ -1,0 +1,1150 @@
+We need answer only Python code in one block. Need implement Ursina 3D Snake. Requirements: complete playable single file. Need careful code. Let's design.
+
+Use ursina. Import sys, random, math maybe. Ursina API: from ursina import *; app = Ursina(); scene...
+
+Grid 20x20. We can create floor/grid background? Requirement 3D snake game with 20x20 board, camera angle top-down. We can make a grid of cubes? Might be heavy 400 cubes but okay? Single file. Simpler: create grid planes? Need board bounds visible. Could create floor 20x20 using one textured plane or cubes. Ursina Entity with color, scale. But board walls? Requirement hits wall, so need wall boundaries at x=-10.5 to 10.5 etc. Could make walls at edges as thin cubes. Or use a large box with colored borders? Simpler: create 400 ground tiles? We'll make 20x20 floor squares, each at center (x + 0.5? Need coordinate mapping). Let's define snake segments as Entity cubes at integer grid positions (-10..9?).
+
+Option: Use grid positions from -10 to 9 (20x20). Each segment at x,y in [-10..9], z=0, scale=1. Food same. Walls at x=10, y=10, x=-11, y=-11? Wait if board spans -10 to 9 inclusive, boundaries outside at -11..-10? Need coordinate convention. Let's use cells x in range(-10,10) => -10 to 9. Boundaries at x=10 and x=-11. Hmm less symmetric. Could use cells -9.5..9.5? But for grid easier: snake positions (x,y) where x,y from -10 to 9. Walls at x = 10 and x = -11, y = 10 and y = -11. But visual board could have floor tiles centered at integer positions from -10 to 9. Walls at outer edges. This works. Alternatively use cells from -9 to 10. Symmetric maybe -10..9 is fine.
+
+Speed: increase gradually. Use deltaTime? Ursina update uses dt. We can use variable interval based on score or fixed timestep. Simpler: direction changes and move every ~0.12 sec at start, decrease as score. But need smooth-ish. Use fixed tick? Ursina update(dt). We can manage last_move_time based on dt. Speed interval = max(0.04, 0.12 - 0.002 * score) maybe. Score increases every eat. Speed increases gradually. Use time.time() in update. Need avoid teleport due to dt. Could use fixed tick: in update, if time since last < interval, move. interval decreases with score. At score 0 interval 0.12, score 10 -> 0.08, max 0.05. Good.
+
+Game over when hits wall or itself. Need restart with R. Score shown on screen. Use text entity.
+
+Ursina: `from ursina import *` includes Ursina, Entity, Color, Vec2? Actually Ursina uses `Vec2`? I think `ursina.Vec2` exists? In Ursina, `Vec2` is from `ursina`? Yes likely. But can use tuple? Entity.position accepts Vec3? We can use `vec2`? Let's not rely: use `position=(x, y, 0)`? Entity.position expects Vec3 but tuple accepted? In Ursina, Entity.position is a property set to Vec3; passing tuple probably works? To be safe: `position=(x, y, 0)`. In Ursina, `Entity(position=(x,y,z))` often works.
+
+Need camera angle: `camera.position = (15, 15, 12)` maybe look at center: `camera.look_at((0,0,0))`. Ursina camera follows entity? We can set `camera.position = Vec3(15, 15, 12)` and maybe `camera.look_at(Vec3(0,0,0))`. Ursina's camera is a Entity? Actually `camera` is an Entity. It has `look_at`. We can set `camera.position = (15, 15, 12)`. `camera.rotation_x = -45`? Need angle. We'll set `camera.position = (12, 12, 10)` and `camera.look_at((0,0,0))`. Or use `camera.forward`? Ursina's camera rotates with mouse? By default camera follows mouse? In Ursina, `camera` follows mouse if `camera.orthographic`? Actually Ursina has `camera.orthographic = True`? Default? We can set `camera.orthographic = False` for perspective. For top-down angle, set `camera.position = (15, 15, 12)`, `camera.look_at((0,0,0))`. Ursina's camera may auto rotate? We can disable mouse? Not necessary. But to look down at angle, set `camera.rotation_y = 45`? Let's think: if camera at (15,15,12), look_at center, it's already angle. We'll set `camera.position = (15, 15, 12)`.
+
+Need snake movement: Use deque? Or list of positions. Use list of tuples. Direction vector (dx,dy). At each move, insert new head at front based on direction, remove tail if not growing. Need prevent reverse: if new direction opposite current, ignore. Since we only move each tick, and if player presses opposite before moving, direction changes but next move will reverse. We can clamp: if new_dir != -current_dir. Actually current_dir is last accepted direction. At start (1,0). If user presses left when moving right, we ignore if new_dir == (-1,0) and current_dir == (1,0). Use `if new_dir != (-dx, -dy)`? Wait if current_dir is (1,0), opposite is (-1,0). So ignore if new_dir == (-current_dir[0], -current_dir[1]). Good.
+
+Collision: wall boundaries: x < -10 or x > 9? Since cells -10..9. Boundaries outside at x=10 and x=-11. But if snake head at x=9 and moves to x=10, wall. So check `if x >= 10 or x <= -11 or y >= 10 or y <= -11`. But also if cells -10..9, wall at -11 and 10. Yes. Self collision: head in body[1:]? Since body includes tail. Usually if head hits any segment except tail? But if tail moves, it becomes free. Simpler: check if head in body[:-1]? But if tail will move, hitting tail is okay if tail moves. In simple implementation, check body[1:] but if tail is moving, could falsely die. Better: after moving, if new head in body[:-1] (excluding tail) die. Because tail will be removed if not growing. If growing, tail stays, so tail collision counts. We can handle: if grow: check body[1:] (tail included), else check body[:-1]. But if grow, tail not removed, so collision with tail counts. If not grow, tail removed, so tail not count. We'll implement accordingly. However if head moves into tail position and not grow, it's safe. If grow, tail stays, so death. Good.
+
+Food: random free cell. Use set of occupied positions. On eat, add score, grow=True, place new food at random free cell. If no free cell (game won? Actually snake fills board, but game over before? If board full, snake length 400, but board 20x20=400, game over when hits self/wall, so no food? Actually if length 400, cannot move without hitting self. It may have eaten last food, then no free cells. But game over when self, so not an issue. But when placing food, if no free cells, we can set food=None and score? But game over? Not needed. We can handle: if no free cell, food=None, but snake will die next move. But score display. We'll just pick random from free cells; if empty, maybe reset food to None. But game over will happen next move. To avoid error, if free_cells empty, set food_pos=None. Then in update, if food None, maybe game over? But snake length 400 and no food, next move likely self collision. We can just not handle.
+
+Visual: Use colored cubes. Snake body: head larger, eyes? Ursina Entity has `model='cube'`, `scale=1`, `color=color.white`, `position=...`. For head, scale=1.2. For eyes, maybe two small circles? Could use `sphere`? But simple: just cubes. Need score text: `Text(text=..., position=(-0.7, 0.7, 0))` maybe in screen space. Ursina Text is 2D. Position in screen coordinates? `Text` default parent=camera? Actually `Text` entity parent is camera? In Ursina, `Text` is a 2D entity that appears on screen. We can set `Text(text=..., position=(0,0.5,0))`? Better: `score_text = Text(text='Score: 0', position=(-0.8, 0.5, 0), scale=2)`. It will be top-left. Use `app.text`? We'll create Text.
+
+Game over: show text? Could set score_text.text = "GAME OVER". Restart with R: `reset_game()`.
+
+Need Ursina update loop: `def update(): ...` registered automatically. Use global variables. We need careful with Ursina's update calls every frame. Use `dt` passed? In Ursina, `update()` receives no arguments? Actually Ursina's `update` is called with `dt`? I think Ursina's `update` is called without arguments, and you can use `time.time()` or `camera.delta`? In Ursina, `update` is a function called every frame; it receives no parameters. You can use `dt` from `ursina`? Actually Ursina has `dt` global? In Ursina, `dt` is not a global; `update` is called with `dt`? Let's recall Ursina examples: 
+```
+def update():
+    if held_keys['space']:
+        ...
+```
+They use `time.time()` for timed events. Or use `self.time`? In Ursina, `Ursina` has `time`? Actually `app.time`? The engine has `dt` in `update`? Looking at Ursina docs: `def update():` is called every frame, but `dt` is available as `ursina.dt`? I think Ursina's `update` is a method of `Ursina`? Actually `Ursina` class has `update` method that you can define? In Ursina, you can do:
+```
+def update():
+    pass
+```
+And it's called each frame. The function signature is `update()` with no arguments. There is a global `dt` variable in `ursina`? I think `ursina.dt` exists? Let's check memory: Ursina has `dt` (delta time) global in `ursina` module? In many examples: `def update(): global dt; dt = time.time()`? No. Actually Ursina's `Entity` has `update` method? Hmm.
+
+I recall Ursina examples:
+```
+def update():
+    if held_keys['space']:
+        player.cube.disable()
+```
+No dt. For timed movement, people use `time.time()` in update. So we'll use `time.time()`.
+
+Need `app.run()`.
+
+Let's outline code:
+
+```
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController  # not needed
+import random, time, math
+
+app = Ursina()
+
+# Constants
+GRID_SIZE = 20
+MIN_X = -10
+MAX_X = 9  # inclusive? Actually 20 cells: -10 to 9
+WALL_X = 10
+WALL_Y = 10
+MIN_Y = -10
+MAX_Y = 9
+
+# Colors
+HEAD_COLOR = color.lime
+BODY_COLOR = color.white
+FOOD_COLOR = color.red
+WALL_COLOR = color.gray
+FLOOR_COLOR = color.floor
+TEXT_COLOR = color.white
+
+# Snake
+snake = []  # list of (x,y)
+direction = (1,0)  # right
+next_direction = (1,0)
+score = 0
+speed_interval = 0.12
+last_move = time.time()
+grow = False
+game_over = False
+score_text = None
+
+# Create floor
+floor = Entity(model='plane', scale=(GRID_SIZE+1, GRID_SIZE+1), color=color.floor, material=ShadedMaterial())
+# Actually plane is large, centered at 0, scale 21x21? We want cells from -10 to 9. plane at z=0, scale 21? If scale=21, half-size=10.5, so spans -10.5 to 10.5. But our cells are -10 to 9, so floor covers beyond. Good. But walls at -11 and 10. The floor edges at -10.5 and 10.5. Walls at -11 and 10. Hmm boundary mismatch. We can set floor scale=20.5? Let's align: cells centers at integers from -10 to 9. If we make floor as plane with scale=20.5, half-size=10.25, spans -10.25 to 10.25. Boundaries at -10.5? Let's not worry. We can create floor as grid of tiles instead.
+
+Better: create floor as 20x20 cubes? That's 400 entities, but okay. Each tile at (x, y, 0) with scale=1, color=color.floor. Then walls at edges: for x in [-11, -10?]? Let's create walls at x = -10.5 and 9.5? Wait if cells are -10..9, wall should be between 9 and 10. So wall at x=9.5? But cell at x=9 occupies x=9..10? Our cube model centered at integer? If cube scale=1, it occupies from x-0.5 to x+0.5. So cell at x=9 occupies 8.5..9.5. Then wall at x=10? Actually boundary between 9 and 10 is at 9.5. So wall at x=9.5? But snake at x=9 moving right would go to x=10, which is wall. So wall at x=10? Let's define snake positions as centers. If head at x=9, moving right means next x=10. That's wall. So wall at x=10. But visual wall should be at x=10. The floor tile at x=9 occupies up to 9.5. So there's a gap between 9.5 and 10. We can make wall thickness 1 at x=10..11? That's messy.
+
+Simpler: Use cells from -9.5 to 9.5? Let's redesign coordinates to avoid confusion. Use integer positions for snake centers from -10 to 10? That's 21 cells. But requirement 20x20. We can use -9.5 to 9.5? Hmm.
+
+Maybe use a grid of 20x20 cubes. Let's set cell indices 0..19. Convert to world position: x = (i - 9.5) so centers at -9.5, -8.5, ..., 9.5. Then boundaries at x = -10 and x = 10. This is symmetric. So board spans -10 to 10 in width 20. Snake positions are floats: x = i - 9.5. Food random integer i,j. Walls at x = -10 and x = 10, y = -10 and 10. This is clean. Let's do that.
+
+Constants:
+```
+GRID = 20
+MIN_COORD = -10
+MAX_COORD = 10
+# indices 0..19 -> world pos = index - 9.5
+def idx_to_pos(i, j):
+    return (i - 9.5, j - 9.5)
+```
+Snake positions as floats. Direction vectors are unit steps: (1,0), (-1,0), (0,1), (0,-1). But if positions are floats, movement adds 1.0. That's fine. Walls at x <= -10 or x >= 10? Actually if cell at index 0 -> x=-9.5, moving left to x=-10.5? Wait step from -9.5 to -10.5? That would be outside. But if boundary at x=-10, then from -9.5 moving left goes to -10.5, which is less than -10. So check `x < -10` or `x > 10`. But if moving from x=-9.5 to -10.5, that's wall. If moving from x=-9.5 to -10.5, it's outside. But what about x=-10? That's boundary. So wall if x < -10 or x > 10. However snake starts at center. Let's check: index 0 -> -9.5, index 19 -> 9.5. So boundary at -10 and 10. If head at -9.5 and moves left, new x = -10.5, which is wall. So check `if x < -10 or x > 10`. But what if head at -10? It can't be at -10 because positions are half-integers. So wall collision occurs when x < -10 or x > 10. Actually from -9.5 moving left -> -10.5 < -10, so die. That works. But also if moving right from 9.5 -> 10.5 > 10, die. So boundary check `x < -10 or x > 10`. However if snake at x=-9.5 and moves left, it dies immediately? Wait boundary should be at -10. So from -9.5, moving left goes to -10.5, which is outside. That means the leftmost cell is -9.5, and its left edge is at -10.0. So moving left from leftmost cell goes outside. That's correct: wall at x=-10. So check x < -10 or x > 10. But what about x=-10.5? Yes. So wall collision if new_x < -10 or new_x > 10. But if new_x = -10.5, it's wall. If new_x = -10.0, that would be inside? Actually there is no cell at -10.0. So it's fine.
+
+But wait: if boundary at -10, then from -9.5 to -10.5 is outside. So wall check `x < -10` works. However if new_x = -10.0 exactly, it would be inside, but it's not a valid cell. So okay.
+
+Let's set wall boundaries at x = -10 and x = 10. So check `if x < -10 or x > 10 or y < -10 or y > 10`. But if x = -10.5, it's < -10. Good.
+
+Alternatively, we can set wall check `if x <= -10.5 or x >= 9.5`? No.
+
+Better: Use integer positions from -10 to 9 for cells, and wall at -11 and 10. Let's not overcomplicate. We can just use integer positions and wall check `if x < -10 or x > 9`? Wait if cells are -10 to 9, boundary at 10. So wall if x > 9? Actually if head at 9 and moves to 10, that's wall. So check `if x > 9 or x < -10`? But if head at -10 and moves to -11, that's wall. So check `if x < -10 or x > 9`. But wait, if head at -10, moving left to -11, die. If head at 9, moving right to 10, die. So wall boundaries are -10 and 9 inclusive? No, the cells are -10 to 9. So the wall is outside the range. So check `if x < -10 or x > 9`. But if head at -10, it's already at boundary? Actually -10 is the first cell. Its left edge is at -10.5. So moving left to -11 is outside. So check `if x < -10 or x > 9` would not catch -11? -11 < -10, yes. But it would catch -10.5? -10.5 < -10, yes. So it works. But wait, if head at -10 and moves left to -11, that's < -10, so die. If head at 9 and moves right to 10, 10 > 9, so die. So wall check `if x < -10 or x > 9` works. But what about x = -10.5? That's < -10, die. So boundary is at -10? Actually -10.5 is less than -10, so die. The wall is between -10 and -10.5? The cell at -10 occupies -10.5 to -9.5. So wall should be at -10.5? Hmm.
+
+Let's think in grid coordinates: cells indexed 0..19. Cell 0 center at -9.5, occupies -10 to -9. Cell 19 center at 9.5, occupies 9 to 10. So boundaries at -10 and 10. Snake moving left from cell 0 center -9.5 to -10.5, which is outside. So wall check `x < -10` works. Snake moving right from cell 19 center 9.5 to 10.5, `x > 10` works. So using half-integer centers is clean. Let's do that.
+
+So:
+- Grid indices 0..19.
+- World position: (i - 9.5, j - 9.5, 0).
+- Walls at x = -10, x = 10, y = -10, y = 10.
+- Wall collision: if x < -10 or x > 10 or y < -10 or y > 10.
+- Food spawn at random i,j in 0..19. If occupied, resample. If no free, set food=None.
+- Snake starts at center: index (9,9) and (10,9)? Actually center of 20x20 is between indices 9 and 10. Let's start at (9,9) and (10,9) maybe. Or (9,9), (9,10), (10,9)? Let's just start with two segments: (9,9) and (10,9). Direction right? Actually if head at (10,9) and direction left? Let's define direction as vector in index space. We'll store positions as (i,j) indices for snake body. Then movement: new_i = i + di, new_j = j + dj. So direction vectors are integers: (1,0) right, (-1,0) left, (0,1) down? Let's define: right = (1,0) increases i (x). left = (-1,0). down = (0,-1) decreases j? Actually y axis. We can use j as row, increasing downward? Doesn't matter. Let's use (i,j) with i=x, j=y. Direction: right (1,0), left (-1,0), down (0,1), up (0,-1). Or simply (dx,dy). We'll use dx,dy as integers. So direction = (1,0) initially. Snake body list of (i,j). Head at end? We'll maintain body list with head at end for easy append/pop. Or head at front. Let's use head at end: body = [(9,9), (10,9)]? Actually if head at end, then body[-1] is head. When moving, we append new head to end, and pop left if not growing. That works. Let's do body as list where last element is head. So start: body = [(9,9), (10,9)]? If last is head, then head at (10,9). Direction initially left? Because to move from (10,9) to (9,9) would be left. But we want initial direction right? Let's set direction = (-1,0) if head at (10,9) and body at (9,9). Actually if head at (10,9) and next is (9,9), the snake is moving left. That's fine. But we can set direction = (1,0) and head at (9,9)? Let's just set body = [(9,9), (10,9)] and direction = (-1,0) (moving left). Or we can set body = [(10,9), (9,9)] and direction = (1,0). Let's do: start body = [(10,9), (9,9)]? Then head at end? If head at end, body = [(10,9), (9,9)] means head at (9,9). Direction = (-1,0) because from (9,9) to (10,9) is right? Wait if head at (9,9) and body at (10,9), the next segment is at (10,9). So the snake is moving from (9,9) towards (10,9)? Actually the body follows the head. If head at (9,9) and body at (10,9), that means the tail is at (10,9). The direction of movement is from tail to head? The head is at (9,9), and the body is at (10,9). So the snake is moving left (from 10 to 9). So direction = (-1,0). That's fine. Let's just set direction = (1,0) and head at (10,9) with body at (9,9). Then head at (10,9), body at (9,9). Direction = (1,0) means moving right. But if head at (10,9) and next is (9,9), it's actually moving left. So direction should be (-1,0). Let's not overthink. We can set initial direction = (1,0) and head at (9,9) with body at (10,9)? Then head at (9,9), body at (10,9). Direction = (1,0) means moving right. But the body is at (10,9), so the next segment is to the right. That's inconsistent. The direction vector should point from the segment before head to head. If body is [ (10,9), (9,9) ], the segment before head is (10,9). So direction from (10,9) to (9,9) is (-1,0). So direction = (-1,0). Let's just set initial direction = (1,0) and body = [(9,9), (8,9)]? No.
+
+Simpler: Use head at front of list. body = [head, neck, ...]. Then direction is from body[1] to body[0]? Actually if head at front, body[0] is head. When moving, new head is inserted at front. The direction is the vector from old head to new head. We can store direction separately. Start: body = [(0,0)]? Let's use integer positions from -10 to 9 for simplicity. I'll use integer positions and wall at -10 and 10? Let's just use integer positions from -10 to 9, and wall check `if x < -10 or x > 9 or y < -10 or y > 9`. But then moving from -10 to -11 dies. Moving from 9 to 10 dies. This works. The visual floor will be 20x20 cubes at positions -10..9. The wall can be a boundary at -10.5 and 9.5? Actually cubes at -10..9 have edges at -10.5 to 9.5. So boundary at -10.5 and 9.5. If we check x < -10.5 or x > 9.5, that's wall. But our integer positions are centers. So if head at -10, moving left to -11, x=-11 < -10.5, die. If head at 9, moving right to 10, x=10 > 9.5, die. So wall check `if x < -10.5 or x > 9.5 or y < -10.5 or y > 9.5`. But that's not symmetric. Let's use half-integer centers to avoid this. I'll stick with half-integer centers.
+
+Let's define:
+```
+MIN_I = 0
+MAX_I = 19
+MIN_J = 0
+MAX_J = 19
+def pos(i,j): return (i - 9.5, j - 9.5)
+```
+Walls at i<0 or i>19 or j<0 or j>19. So collision if i < 0 or i > 19 or j < 0 or j > 19. Since positions are floats, we can check on indices. We'll store body as (i,j) indices. Movement updates i,j by dx,dy. So collision check: `if i < 0 or i > 19 or j < 0 or j > 19`. That's simple. Food spawn: random i,j in 0..19. If occupied, resample. Snake body stores (i,j). So we don't need float positions for collision. For rendering, convert to float.
+
+Let's do that. Body list of (i,j). Head at end. Direction = (di,dj). Start: body = [(9,9), (10,9)]? Let's decide: head at end. So body = [(9,9), (10,9)] means head at (10,9). Direction initially? The snake is moving from (9,9) to (10,9)? Actually the body follows head. If head at (10,9), the next segment is (9,9). So the direction of movement is from tail to head? The snake's head is at (10,9), and the body is at (9,9). So the head is moving towards (11,9) if direction is (1,0). So initial direction = (1,0). That means head will move right to (11,9). That's fine. So start body = [(9,9), (10,9)], direction = (1,0). But wait, if direction is (1,0), then when we move, we add (1,0) to head (10,9) -> (11,9). That's moving right. The body will follow. So the snake is moving right. That's okay.
+
+Let's set start body = [(9,9), (10,9)] and direction = (1,0). Actually if head at (10,9) and direction (1,0), the next head will be (11,9). The body is at (9,9). So the snake is moving right. That's fine.
+
+But wait, if head at (10,9) and body at (9,9), the snake is moving right? The body is to the left of the head. So yes, moving right.
+
+We'll implement:
+```
+body = [(9,9), (10,9)]
+direction = (1,0)
+```
+But then the snake is moving right. When we press left, we change direction to (-1,0). On next move, head goes to (9,9), which is already in body. That would be self collision immediately! Because (9,9) is in body. So initial body should not have the head's next position in body. Let's think: If direction is (1,0), head at (10,9). The next move will be to (11,9). So body at (9,9) is fine. If player presses left, direction becomes (-1,0). Next move head to (9,9), which is currently body[0]. That's self collision. That's correct behavior: if you reverse into yourself, you die. So it's fine.
+
+But wait, if you press left immediately, you die. That's typical. So okay.
+
+Let's implement update:
+```
+def update():
+    global body, direction, score, last_move, grow, game_over, speed_interval
+    if game_over:
+        if held_keys['r']:
+            reset_game()
+        return
+    # input
+    dir_input = None
+    if held_keys['w'] or held_keys['up']: dir_input = (0, -1)
+    if held_keys['s'] or held_keys['down']: dir_input = (0, 1)
+    if held_keys['a'] or held_keys['left']: dir_input = (-1, 0)
+    if held_keys['d'] or held_keys['right']: dir_input = (1, 0)
+    if dir_input:
+        # prevent reverse
+        if dir_input != (-direction[0], -direction[1]):
+            direction = dir_input
+    # move
+    if time.time() - last_move > speed_interval:
+        last_move = time.time()
+        i, j = body[-1]
+        ni, nj = i + direction[0], j + direction[1]
+        # check wall
+        if ni < 0 or ni > 19 or nj < 0 or nj > 19:
+            game_over = True
+            return
+        # check self
+        # if grow: tail stays, so check body[:-1]? Actually if grow, tail not removed, so check all body.
+        # if not grow: tail will be removed, so check body[:-1].
+        # We'll compute grow first? We can check after adding head.
+        new_body = body + [(ni, nj)]
+        if grow:
+            # tail stays, so collision with any segment
+            if (ni, nj) in new_body[:-1]:  # exclude the new head itself
+                game_over = True
+                return
+        else:
+            # tail will be removed, so check all except new head and except tail? Actually tail is new_body[-1] (old tail). If we don't grow, we will pop old tail. So old tail is free. So check new_body[1:-1]? Wait new_body has old tail at index 0, old body..., new head at end. If not grow, we will remove old tail. So collision with old tail is safe. Collision with any segment except old tail is death.
+            # So check if (ni,nj) in new_body[1:-1]? Let's think: new_body = old_body + [new_head]. old_body[0] is old tail. old_body[-1] is old neck. So if we don't grow, we will pop old tail. So old tail is safe. So check if (ni,nj) in old_body[1:]? Actually old_body includes old tail. So check if (ni,nj) in old_body[1:]? That excludes old tail. But also new_head itself not in old_body. So:
+            if (ni, nj) in body[1:]:  # old body except tail? body[1:] excludes body[0] (tail). So yes.
+                game_over = True
+                return
+        # apply move
+        if grow:
+            grow = False
+            body = new_body
+            score += 1
+            speed_interval = max(0.05, 0.12 - 0.002 * score)
+            # place food
+            if not place_food():
+                # board full? game over? Actually if no free cells, we can set game_over? But snake length 400, it will die next move. We can just set food=None.
+                pass
+        else:
+            body = new_body[:-1]  # remove tail
+        # render
+        update_render()
+```
+
+Wait, in self-collision check for not grow: `if (ni, nj) in body[1:]`. body[1:] excludes body[0] (tail). That's correct because tail will move. But what if the new head equals the tail? That's safe. So check body[1:]. Good.
+
+For grow: new_body includes old tail. So check `if (ni, nj) in new_body[:-1]` (all except new head). That includes old tail. Good.
+
+But we need to be careful: if grow, we don't remove tail, so old tail stays. So collision with old tail is death. So check new_body[:-1] is correct.
+
+Now, place_food: 
+```
+occupied = set(body)
+free_cells = [(i,j) for i in range(20) for j in range(20) if (i,j) not in occupied]
+if not free_cells:
+    return False
+i,j = random.choice(free_cells)
+food_pos = (i,j)
+return True
+```
+But food_pos needs to be accessible globally. We'll use a global variable `food = None` and `food_pos = None`.
+
+Rendering: We need to create/update snake and food entities. Since Ursina Entity has position, we can update position each move. We can store entities in lists. For simplicity, we can create one entity per segment and update its position. But body length up to 400, creating 400 entities is okay. We can also use a single mesh? But simple approach: create a list of Entity cubes for body, and one for food. When body moves, update positions and colors. We'll initialize in reset_game.
+
+Let's design reset_game():
+```
+def reset_game():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, score_text
+    body = [(9,9), (10,9)]
+    direction = (1,0)
+    score = 0
+    speed_interval = 0.12
+    last_move = time.time()
+    grow = False
+    game_over = False
+    # remove old entities
+    for e in body_entities: e.disable()
+    for e in body_entities: e.disable()
+    # Actually we can just create new ones.
+    # We'll store body_entities as list of Entity.
+    # Re-create or clear
+    for e in body_entities:
+        e.enabled = False
+    # But easier: keep lists and update.
+```
+
+Since Ursina entities persist, we can just update their positions and colors. We'll have a list `body_entities` of Entity cubes. In reset, we can disable all and re-enable? Or just set positions. But when body grows, we need new entities. We can create new entities and append. When body shrinks (not grow), we need to remove the tail entity. We can disable it and maybe remove from list. Simpler: use a single `Entity` with a custom model? Too complex. Let's use multiple entities.
+
+We'll maintain:
+```
+body_entities = []  # list of Entity, corresponding to body list
+```
+In reset, we clear and create new entities for initial body. For growth, we create a new entity for new head. For tail removal, we disable the tail entity and remove from list? But if we remove from list, index alignment with body list changes. We can keep a list of entities in same order as body. Let's just update positions each frame for all body_entities. When body grows, we append a new entity and body_entities. When body shrinks, we pop from both body and body_entities, and disable the popped entity. But if we disable, it's still in list. We can just set its position to something and not render? Better to remove from list. But then order must match. Let's do:
+
+Initialize:
+```
+body = [(9,9), (10,9)]
+body_entities = []
+for idx, (i,j) in enumerate(body):
+    e = Entity(model='cube', scale=1, color=color.white, position=pos(i,j), parent=camera? Actually parent=None, world space)
+    e.enabled = True
+    body_entities.append(e)
+```
+But we need to update positions. We can just set `e.position = pos(i,j)` each move.
+
+When move:
+- Compute new head.
+- If grow: append to body, create new entity, append to body_entities.
+- Else: pop body, disable and remove from body_entities? Actually we can just set body = body[1:]? Wait if head at end, body = [neck, ..., head]. When moving, we append new head to end. If not grow, we pop the first element (tail). So body = body[1:]. But then body_entities should also pop the first entity (tail). So we can do:
+```
+if grow:
+    body.append((ni,nj))
+    new_e = Entity(...)
+    body_entities.append(new_e)
+else:
+    body.pop(0)  # remove tail
+    tail_e = body_entities.pop(0)
+    tail_e.disable()
+```
+Wait, if head at end, body[0] is tail. When we append new head, body[0] remains tail. So to remove tail, we pop(0). That's correct. But we need to update positions: for each index, set body_entities[index].position = pos(body[index]). So we can do that in a loop.
+
+Let's implement `update_render()`:
+```
+for idx, e in enumerate(body_entities):
+    i,j = body[idx]
+    e.position = pos(i,j)
+    if idx == len(body)-1:  # head
+        e.color = HEAD_COLOR
+        # eyes? optional
+    else:
+        e.color = BODY_COLOR
+```
+But if we disable entities, they might still have position. We can just update enabled ones. We'll keep body_entities in sync with body. When we pop, we remove from both.
+
+Let's code reset_game carefully:
+
+```
+def reset_game():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    # Reset state
+    body = [(9,9), (10,9)]
+    direction = (1,0)
+    score = 0
+    speed_interval = 0.12
+    last_move = time.time()
+    grow = False
+    game_over = False
+    # Recreate body entities
+    for e in body_entities:
+        e.disable()
+    body_entities.clear()
+    for i,j in body:
+        e = Entity(model='cube', scale=1.2 if (i,j)==body[-1] else 1, color=color.white, position=pos(i,j))
+        e.enabled = True
+        body_entities.append(e)
+    # Place food
+    food = None
+    food_pos = None
+    place_food()
+    update_render()
+```
+
+But `body_entities` is global. We need to declare global inside functions. We'll use `global` for variables that are reassigned.
+
+Let's define `pos(i,j)` as function returning (i-9.5, j-9.5, 0).
+
+`place_food()`:
+```
+def place_food():
+    global food, food_pos
+    occupied = set(body)
+    free_cells = [(i,j) for i in range(20) for j in range(20) if (i,j) not in occupied]
+    if not free_cells:
+        food = None
+        food_pos = None
+        return False
+    i,j = random.choice(free_cells)
+    food_pos = (i,j)
+    food = Entity(model='cube', scale=1, color=color.red, position=pos(i,j))
+    food.enabled = True
+    return True
+```
+But `food` is global. In update, we check `if food is None`. If no free cells, game_over? Actually if no free cells, snake has filled board. Next move will likely self-collide. But we can set game_over = True? Not necessary. We'll just leave food None. In update, if food is None, we can skip food logic? But snake will die next move. To avoid error, we can set game_over = True if no free cells? But that might happen only when length 400. At that point, game is effectively over. Let's set `if food is None: game_over = True` in place_food? But then score display and game over. That's fine. But if food is None because board full, it's game over. We'll do that.
+
+But careful: when snake grows, we call place_food. If no free cells, set game_over = True. That's okay.
+
+Now, `update()`:
+```
+def update():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    if game_over:
+        if held_keys['r']:
+            reset_game()
+        return
+    # input
+    dir_input = None
+    if held_keys['w'] or held_keys['up']: dir_input = (0, -1)
+    if held_keys['s'] or held_keys['down']: dir_input = (0, 1)
+    if held_keys['a'] or held_keys['left']: dir_input = (-1, 0)
+    if held_keys['d'] or held_keys['right']: dir_input = (1, 0)
+    if dir_input:
+        if dir_input != (-direction[0], -direction[1]):
+            direction = dir_input
+    # move
+    if time.time() - last_move > speed_interval:
+        last_move = time.time()
+        i, j = body[-1]
+        ni, nj = i + direction[0], j + direction[1]
+        # wall
+        if ni < 0 or ni > 19 or nj < 0 or nj > 19:
+            game_over = True
+            return
+        # self
+        if grow:
+            new_body = body + [(ni, nj)]
+            if (ni, nj) in new_body[:-1]:
+                game_over = True
+                return
+            body = new_body
+            grow = False
+            score += 1
+            speed_interval = max(0.05, 0.12 - 0.002 * score)
+            # create new head entity
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni,nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+        else:
+            new_body = body + [(ni, nj)]
+            if (ni, nj) in body[1:]:  # old body except tail
+                game_over = True
+                return
+            body = new_body
+            # remove tail
+            tail = body_entities.pop(0)  # wait, body_entities[0] is tail? 
+            # Actually body list: index 0 is tail, index -1 is head. body_entities[0] corresponds to body[0] (tail). So pop(0) removes tail.
+            tail.disable()
+            # add new head
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni,nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+        update_render()
+        # food
+        if food is not None and (food_pos is None or food.position != pos(*food_pos)): # not needed
+            pass
+        if grow or (food is not None and random.random() < 0.01): # no
+            pass
+```
+
+Wait, we need to handle food eating. The logic above only handles growth when the snake moves onto food. We need to check if new head position equals food_pos. If yes, set grow=True and do not remove tail. Also if not food, do not grow. So we need to check food before moving? Actually food is at a specific cell. When snake moves to that cell, it eats. So in update, after computing new head (ni,nj), check if food is not None and (ni,nj) == food_pos. If yes, set grow=True. Then proceed with move. But we also need to remove food and spawn new food. So we should handle food eating at the start of move? Let's restructure:
+
+At each move tick:
+- Compute new head.
+- Check food: if food is not None and (ni,nj) == food_pos: eat = True; else eat = False.
+- Then do collision and movement.
+- If eat: grow = True; score += 1; remove food (set food=None); place new food (or if no free, game_over).
+- Else: grow = False.
+
+So in update:
+```
+eat = False
+if food is not None and (ni,nj) == food_pos:
+    eat = True
+```
+Then in move:
+```
+if eat:
+    grow = True
+    # remove food
+    food = None
+    food_pos = None
+    # if no free cells, game_over = True? Actually place_food will set.
+    place_food()  # this sets food and may set game_over if no free cells
+else:
+    grow = False
+```
+But we need to be careful: if we set grow=True, we don't remove tail. If eat=False, we remove tail.
+
+Let's write update properly:
+
+```
+def update():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    if game_over:
+        if held_keys['r']:
+            reset_game()
+        return
+    # input...
+    if time.time() - last_move > speed_interval:
+        last_move = time.time()
+        i, j = body[-1]
+        ni, nj = i + direction[0], j + direction[1]
+        # wall
+        if ni < 0 or ni > 19 or nj < 0 or nj > 19:
+            game_over = True
+            return
+        # food
+        eat = False
+        if food is not None and (ni, nj) == food_pos:
+            eat = True
+        # self collision
+        if eat:
+            # grow: tail stays, so check all body
+            if (ni, nj) in body:  # wait, body currently does not include new head. So check if new head is in current body.
+                # Actually current body has tail at index 0. If grow, tail stays, so if new head in current body, it's collision.
+                # But we also need to check if new head in body[1:]? Since tail is in body[0], if new head equals tail, it's collision because tail stays.
+                # So check if (ni,nj) in body.
+                game_over = True
+                return
+        else:
+            # not grow: tail will be removed, so check body[1:] (exclude tail)
+            if (ni, nj) in body[1:]:
+                game_over = True
+                return
+        # Apply move
+        if eat:
+            grow = True
+            score += 1
+            speed_interval = max(0.05, 0.12 - 0.002 * score)
+            # remove food
+            food = None
+            food_pos = None
+            place_food()
+            if game_over:  # if board full
+                return
+            # add new head
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni,nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+            body.append((ni,nj))
+        else:
+            grow = False
+            # add new head
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni,nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+            # remove tail
+            tail = body_entities.pop(0)
+            tail.disable()
+            body.pop(0)
+        update_render()
+```
+
+Wait, in self-collision check for eat: we check `if (ni, nj) in body`. But `body` currently includes tail at index 0. If new head equals tail, it's collision because tail stays (grow). So correct. But if new head equals some other segment, also collision. So `if (ni,nj) in body` is correct. However, if the snake is length 1? It's length at least 2. So okay.
+
+For not eat: we check `if (ni,nj) in body[1:]`. That excludes tail. So if new head equals tail, it's safe. Correct.
+
+But wait: when eat=True, we also need to ensure that the new head is not colliding with itself. We check `if (ni,nj) in body`. But `body` includes the current tail. So if new head equals tail, it's collision. That's correct because tail stays. Good.
+
+Now, `place_food()`:
+```
+def place_food():
+    global food, food_pos
+    occupied = set(body)
+    free_cells = [(i,j) for i in range(20) for j in range(20) if (i,j) not in occupied]
+    if not free_cells:
+        food = None
+        food_pos = None
+        game_over = True  # need global game_over
+        return False
+    i,j = random.choice(free_cells)
+    food_pos = (i,j)
+    food = Entity(model='cube', scale=1, color=color.red, position=pos(i,j))
+    food.enabled = True
+    return True
+```
+But `game_over` is global. We need to declare `global game_over` inside place_food. We'll do that.
+
+Also, when we eat and call place_food, if it sets game_over=True, we should stop moving. We can check `if game_over: return` after place_food. But place_food sets game_over only if no free cells. That happens when snake length = 400. In that case, game is over. So we return.
+
+Now, rendering: `update_render()`:
+```
+def update_render():
+    for idx, e in enumerate(body_entities):
+        i,j = body[idx]
+        e.position = pos(i,j)
+        if idx == len(body)-1:
+            e.color = HEAD_COLOR
+        else:
+            e.color = BODY_COLOR
+```
+But we need to ensure body_entities and body are aligned. In update, when we append new head, we append to both body and body_entities. When we pop tail, we pop from both. So they are aligned. In update_render, we iterate over body_entities and use body[idx]. That works.
+
+But note: when we disable tail entity, it's still in body_entities but we popped it? Actually we pop it from body_entities and body. So they are aligned. The disabled entity is removed from both. So body_entities only contains active segments. That's fine.
+
+But we need to handle the initial entities. In reset_game, we create body_entities for initial body. Then body is set. So alignment is correct.
+
+Let's code reset_game:
+```
+def reset_game():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    # Stop old entities
+    for e in body_entities:
+        e.disable()
+    body_entities.clear()
+    # Reset state
+    body = [(9,9), (10,9)]
+    direction = (1,0)
+    score = 0
+    speed_interval = 0.12
+    last_move = time.time()
+    grow = False
+    game_over = False
+    # Create initial body entities
+    for i,j in body:
+        e = Entity(model='cube', scale=1.2 if (i,j)==body[-1] else 1, color=color.white, position=pos(i,j))
+        e.enabled = True
+        body_entities.append(e)
+    # Place food
+    food = None
+    food_pos = None
+    place_food()
+    # Update score text
+    score_text.text = f'Score: {score}'
+    update_render()
+```
+
+But `place_food` uses `game_over` global, so we need to declare global in reset_game. We'll do that.
+
+Also, `score_text` needs to be created before reset_game. We can create it globally:
+```
+score_text = Text(text='Score: 0', position=(-0.8, 0.5, 0), scale=2, color=color.white)
+```
+But Ursina Text default parent? Actually `Text` is a 2D entity. We can set `score_text = Text(text='Score: 0', position=(-0.8, 0.5), scale=2)`. The position is in screen space? In Ursina, Text position is in screen coordinates? Actually `Text` entity position is in world space if parent is camera? Default parent is `camera`? In Ursina, `Text` is a 2D entity that appears on screen. Its position is in screen coordinates? I think `Text` position is in world space, but it's 2D. Usually people do `Text(text='...', position=(0,0.5,0))` and it appears at screen center. Let's just use `Text(text='Score: 0', position=(-0.8, 0.5, 0), scale=2)`. If it doesn't show, we can adjust. Alternatively, we can use `app.text`? But simple Text is fine.
+
+We also need to set camera. 
+```
+camera.position = (15, 15, 12)
+camera.look_at((0,0,0))
+camera.fov = 80
+```
+Maybe disable mouse? Not necessary.
+
+We need to create floor/grid. Let's create a grid of 20x20 cubes? Or a plane. To make it look like a board, we can create a plane at z=-0.5 with color gray, and a grid of lines? Ursina has `Grid` prefab? Not sure. We can just create a plane. Let's create a plane:
+```
+floor = Entity(model='plane', scale=(20.5, 20.5), color=color.gray, material=ShadedMaterial(), y=-0.5)
+```
+But plane centered at 0, scale 20.5 means half-size 10.25, so spans -10.25 to 10.25. Our cells are from -9.5 to 9.5. So plane covers them. We can set floor at y=-0.5 to sit below cubes. Cubes are at y=0, scale=1, so they occupy y=-0.5 to 0.5. Floor at y=-0.5 is at bottom. That's fine.
+
+We also need walls? The floor itself can serve as board. The wall collision is just check indices. The visual boundary is the floor. That's enough.
+
+Let's set:
+```
+floor = Entity(model='plane', scale=(20.5, 20.5), color=color.dark_gray, material=ShadedMaterial(), y=-0.5)
+```
+But Ursina's `ShadedMaterial` might not be available? It is. Or we can just use `color=color.gray`. Default material is LitMaterial? Actually Entity default material is None, which uses default. We can just set color. It will be lit.
+
+We also need to set camera to look down at angle. `camera.position = (15, 15, 12)`, `camera.look_at((0,0,0))`. Ursina camera might auto rotate with mouse. We can disable mouse? Not needed.
+
+Now, we need to handle restart with R. In update, if game_over and held_keys['r'], call reset_game(). But reset_game will reset the game. However, if we are in game_over state, the update function returns early. So we need to check R even when game_over. We can structure:
+```
+def update():
+    if game_over:
+        if held_keys['r']:
+            reset_game()
+        return
+    ...
+```
+But reset_game will set game_over = False. That's fine. However, if we press R multiple times, it might restart. That's okay.
+
+But there's a subtlety: `held_keys['r']` is a boolean that is True as long as key is held. So if user presses R and holds, it will restart repeatedly. We can use a simple key check: `if held_keys['r']:` is okay for typical play. To avoid continuous restart, we can check only on transition. But not required. We can use `keys_down`? Ursina has `keys_down` dictionary. Let's use `if 'r' in keys_down:`? Actually Ursina has `keys_down` set of keys currently pressed. We can use `if held_keys['r']` is fine.
+
+Now, let's consider speed increase. `speed_interval = max(0.05, 0.12 - 0.002 * score)`. At score 0: 0.12. Score 10: 0.08. Score 30: 0.06. Score 50: 0.05. So max speed 0.05 sec per move. That's decent.
+
+We should also ensure that the snake doesn't instantly die on first move. We start at (9,9) and (10,9), direction (1,0). So first move head to (11,9). That's fine.
+
+Let's test logic mentally:
+- Initial body = [(9,9), (10,9)]. head at (10,9). direction (1,0).
+- First move: ni=11, nj=9. eat? food at some random. self? body = [(9,9), (10,9)]. eat=False. Check (11,9) in body[1:]? body[1:] = [(10,9)]. (11,9) not in it. So safe. Not eat: grow=False. body becomes [(9,9), (10,9), (11,9)]. Remove tail: pop body_entities[0] (tail at (9,9)), body.pop(0) -> body = [(10,9), (11,9)]. New head entity added at end. So body_entities now has entities for (10,9) and (11,9). The old tail entity at (9,9) is disabled and removed. So body list and body_entities align: body[0]=(10,9) corresponds to body_entities[0] (which was the old neck). body[1]=(11,9) corresponds to body_entities[1] (new head). So alignment is correct. Good.
+
+Wait, in update, when not eat, we do:
+```
+new_e = Entity(...)
+new_e.enabled = True
+body_entities.append(new_e)
+tail = body_entities.pop(0)
+tail.disable()
+body.pop(0)
+```
+So we append new head to body_entities, then pop tail from body_entities. So the new head is at the end, tail is removed from front. That keeps order. But note: we append new head before removing tail. So body_entities initially has [tail, neck, ..., head]. We append new head -> [tail, neck, ..., head, new_head]. Then we pop(0) -> removes tail, leaving [neck, ..., head, new_head]. So the order is: index 0 is neck, index -1 is new_head. But body list is [neck, ..., head, new_head]? Wait, body list before move: [tail, neck, ..., head]. After move, we want body = [neck, ..., head, new_head]. So we should pop(0) from body as well. In code:
+```
+body = body + [(ni,nj)]  # [tail, neck, ..., head, new_head]
+# then pop(0) from body and body_entities
+body.pop(0)
+body_entities.pop(0)
+```
+But in my code above, I didn't do `body = body + [(ni,nj)]` before popping. Let's check my update code:
+
+```
+        else:
+            grow = False
+            # add new head
+            new_e = Entity(...)
+            new_e.enabled = True
+            body_entities.append(new_e)
+            # remove tail
+            tail = body_entities.pop(0)
+            tail.disable()
+            body.pop(0)
+```
+
+I didn't append to body! That's a bug. I need to append new head to body as well. So:
+
+```
+        else:
+            grow = False
+            # add new head to body
+            body.append((ni,nj))
+            # add new head entity
+            new_e = Entity(...)
+            new_e.enabled = True
+            body_entities.append(new_e)
+            # remove tail
+            tail = body_entities.pop(0)
+            tail.disable()
+            body.pop(0)
+```
+
+Wait, if I append to body first, then body has [tail, ..., head, new_head]. Then I pop(0) from body, removing tail. So body becomes [..., head, new_head]. That's correct. And body_entities: initially [tail, ..., head]. I append new_head -> [tail, ..., head, new_head]. Then pop(0) removes tail -> [..., head, new_head]. So alignment is correct. So the order of operations: append to body, append to body_entities, then pop both. That works.
+
+But in the eat branch, I did:
+```
+            if eat:
+                grow = True
+                score += 1
+                speed_interval = ...
+                # remove food
+                food = None
+                food_pos = None
+                place_food()
+                if game_over:
+                    return
+                # add new head
+                new_e = Entity(...)
+                new_e.enabled = True
+                body_entities.append(new_e)
+                body.append((ni,nj))
+```
+Here I append to body_entities then body. Order doesn't matter for append. But alignment: body_entities and body both get new head at end. That's fine.
+
+But for not eat, I need to do both. Let's rewrite update carefully:
+
+```
+def update():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    if game_over:
+        if held_keys['r']:
+            reset_game()
+        return
+    # input...
+    if time.time() - last_move > speed_interval:
+        last_move = time.time()
+        i, j = body[-1]
+        ni, nj = i + direction[0], j + direction[1]
+        # wall
+        if ni < 0 or ni > 19 or nj < 0 or nj > 19:
+            game_over = True
+            return
+        # food
+        eat = False
+        if food is not None and (ni, nj) == food_pos:
+            eat = True
+        # self collision
+        if eat:
+            if (ni, nj) in body:
+                game_over = True
+                return
+        else:
+            if (ni, nj) in body[1:]:
+                game_over = True
+                return
+        # Apply move
+        if eat:
+            grow = True
+            score += 1
+            speed_interval = max(0.05, 0.12 - 0.002 * score)
+            # remove food
+            food = None
+            food_pos = None
+            place_food()
+            if game_over:
+                return
+            # add new head
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni,nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+            body.append((ni,nj))
+        else:
+            grow = False
+            # add new head
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni,nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+            body.append((ni,nj))
+            # remove tail
+            tail = body_entities.pop(0)
+            tail.disable()
+            body.pop(0)
+        update_render()
+```
+
+Wait, in the not eat branch, I append to body_entities and body, then pop tail from both. That means the new head is at the end, and tail is removed from front. So body_entities order: initially [tail, ..., head]. After append new_head: [tail, ..., head, new_head]. After pop(0): [..., head, new_head]. So the first element is the old neck, last is new head. That's correct. But note: body list before move: [tail, ..., head]. After append: [tail, ..., head, new_head]. After pop(0): [..., head, new_head]. So body[0] is old neck, body[-1] is new_head. That's correct.
+
+But in the eat branch, I don't remove tail. So body becomes [tail, ..., head, new_head]. That's correct.
+
+Now, one issue: in self-collision check for eat, I check `if (ni,nj) in body`. But `body` is the current body before adding new head. So if new head is in current body, it's collision. That's correct. But what if the snake is length 2 and head moves to tail? For eat=True, tail stays, so collision. So correct.
+
+For not eat, I check `if (ni,nj) in body[1:]`. body[1:] excludes tail. So if new head equals tail, safe. Correct.
+
+Now, we need to ensure that when we start, the initial food is placed and doesn't spawn on snake. place_food uses occupied set from body. So it won't spawn on body. Good.
+
+Now, let's write `place_food()`:
+```
+def place_food():
+    global food, food_pos, game_over
+    occupied = set(body)
+    free_cells = [(i,j) for i in range(20) for j in range(20) if (i,j) not in occupied]
+    if not free_cells:
+        food = None
+        food_pos = None
+        game_over = True
+        return False
+    i,j = random.choice(free_cells)
+    food_pos = (i,j)
+    food = Entity(model='cube', scale=1, color=color.red, position=pos(i,j))
+    food.enabled = True
+    return True
+```
+But `food` and `food_pos` need to be global. We'll declare.
+
+Also, in reset_game, we set `food = None` and `food_pos = None` before calling place_food. But place_food uses global `food` and `food_pos`. So we need to declare `global food, food_pos` in reset_game. Actually we can just set them as global variables. We'll initialize them at top.
+
+Let's define globals at top:
+```
+HEAD_COLOR = color.lime
+BODY_COLOR = color.white
+FOOD_COLOR = color.red
+body = []
+direction = (1,0)
+score = 0
+speed_interval = 0.12
+last_move = 0
+grow = False
+game_over = False
+food = None
+food_pos = None
+body_entities = []
+score_text = None
+```
+
+But we need to initialize `score_text` before reset_game. We'll create it after app.
+
+Now, we need to handle the initial call. After defining functions, we call `reset_game()` to set up. Then `app.run()`.
+
+But Ursina's `update` function is called automatically. We just define `def update():` and it will be called. We don't need to call it manually.
+
+Let's write the full code:
+
+```
+from ursina import *
+import random, time
+
+app = Ursina()
+
+# Constants
+GRID = 20
+MIN_I = 0
+MAX_I = 19
+MIN_J = 0
+MAX_J = 19
+
+HEAD_COLOR = color.lime
+BODY_COLOR = color.white
+FOOD_COLOR = color.red
+
+def pos(i, j):
+    return (i - 9.5, j - 9.5, 0)
+
+# Global variables
+body = []
+direction = (1, 0)
+score = 0
+speed_interval = 0.12
+last_move = time.time()
+grow = False
+game_over = False
+food = None
+food_pos = None
+body_entities = []
+score_text = None
+
+def reset_game():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    # Disable old entities
+    for e in body_entities:
+        e.disable()
+    body_entities.clear()
+    # Reset state
+    body = [(9, 9), (10, 9)]
+    direction = (1, 0)
+    score = 0
+    speed_interval = 0.12
+    last_move = time.time()
+    grow = False
+    game_over = False
+    # Create initial body entities
+    for i, j in body:
+        e = Entity(model='cube', scale=1.2 if (i, j) == body[-1] else 1, color=BODY_COLOR, position=pos(i, j))
+        e.enabled = True
+        body_entities.append(e)
+    # Place food
+    food = None
+    food_pos = None
+    place_food()
+    # Update score text
+    score_text.text = f'Score: {score}'
+    update_render()
+
+def place_food():
+    global food, food_pos, game_over
+    occupied = set(body)
+    free_cells = [(i, j) for i in range(GRID) for j in range(GRID) if (i, j) not in occupied]
+    if not free_cells:
+        food = None
+        food_pos = None
+        game_over = True
+        return False
+    i, j = random.choice(free_cells)
+    food_pos = (i, j)
+    food = Entity(model='cube', scale=1, color=FOOD_COLOR, position=pos(i, j))
+    food.enabled = True
+    return True
+
+def update_render():
+    for idx, e in enumerate(body_entities):
+        i, j = body[idx]
+        e.position = pos(i, j)
+        if idx == len(body) - 1:
+            e.color = HEAD_COLOR
+        else:
+            e.color = BODY_COLOR
+
+def update():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    if game_over:
+        if held_keys['r']:
+            reset_game()
+        return
+    # Input
+    dir_input = None
+    if held_keys['w'] or held_keys['up']: dir_input = (0, -1)
+    if held_keys['s'] or held_keys['down']: dir_input = (0, 1)
+    if held_keys['a'] or held_keys['left']: dir_input = (-1, 0)
+    if held_keys['d'] or held_keys['right']: dir_input = (1, 0)
+    if dir_input:
+        if dir_input != (-direction[0], -direction[1]):
+            direction = dir_input
+    # Move
+    if time.time() - last_move > speed_interval:
+        last_move = time.time()
+        i, j = body[-1]
+        ni, nj = i + direction[0], j + direction[1]
+        # Wall collision
+        if ni < MIN_I or ni > MAX_I or nj < MIN_J or nj > MAX_J:
+            game_over = True
+            return
+        # Food
+        eat = False
+        if food is not None and (ni, nj) == food_pos:
+            eat = True
+        # Self collision
+        if eat:
+            if (ni, nj) in body:
+                game_over = True
+                return
+        else:
+            if (ni, nj) in body[1:]:
+                game_over = True
+                return
+        # Apply move
+        if eat:
+            grow = True
+            score += 1
+            speed_interval = max(0.05, 0.12 - 0.002 * score)
+            # Remove food
+            food = None
+            food_pos = None
+            place_food()
+            if game_over:
+                return
+            # Add new head
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni, nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+            body.append((ni, nj))
+        else:
+            grow = False
+            # Add new head
+            new_e = Entity(model='cube', scale=1.2, color=HEAD_COLOR, position=pos(ni, nj))
+            new_e.enabled = True
+            body_entities.append(new_e)
+            body.append((ni, nj))
+            # Remove tail
+            tail = body_entities.pop(0)
+            tail.disable()
+            body.pop(0)
+        update_render()
+
+# Create floor
+floor = Entity(model='plane', scale=(20.5, 20.5), color=color.dark_gray, y=-0.5)
+
+# Create score text
+score_text = Text(text='Score: 0', position=(-0.8, 0.5, 0), scale=2, color=color.white)
+
+# Set up camera
+camera.position = (15, 15, 12)
+camera.look_at((0, 0, 0))
+camera.fov = 80
+
+# Initialize game
+reset_game()
+
+# Run
+app.run()
+```
+
+Let's review for potential issues:
+
+1. `camera.look_at((0,0,0))` - Ursina's camera.look_at expects a Vec3 or tuple. It should work. But camera might not look exactly at origin if camera position is (15,15,12). It will look at (0,0,0). That's fine.
+
+2. `Text` position: `position=(-0.8, 0.5, 0)`. Text is 2D, but position is in world space. It might appear at that world position. Since camera looks at origin, it will appear somewhere. Typically people use `Text(text='...', position=(0,0.5,0))` and it appears on screen. Actually Ursina Text is a 2D entity that is always on screen? I think `Text` is a 2D entity that follows camera? In Ursina, `Text` is a subclass of Entity with `model='text'`? Actually Ursina has a `Text` prefab. It is 2D and its position is in screen coordinates? I'm not 100% sure. Let's check Ursina docs: `Text` is a 2D entity that can be used for on-screen text. Its position is in world space, but it's rendered on screen. Typically `Text(text='Hello', position=(0,0.5,0))` places it at the center of the screen. So it should be fine. We can also use `score_text = Text(text='Score: 0', position=(-0.8, 0.5, 0), scale=2)`. If it doesn't show, we can adjust. But it's okay.
+
+3. `body_entities` global: In reset_game, we do `body_entities.clear()`. But `body_entities` is a list. Clearing it is fine. However, we need to ensure that `body_entities` is declared global in reset_game. We have `global body, direction, ... body_entities`. So it's correct.
+
+4. In `update`, we use `held_keys`. Ursina has `held_keys` as a dictionary of booleans. So `held_keys['w']` etc. works.
+
+5. `direction` initial is (1,0). But body starts at (9,9) and (10,9). So head is at (10,9). direction (1,0) means moving right. So first move will go to (11,9). That's fine.
+
+6. Self-collision check for not eat: `if (ni, nj) in body[1:]`. body[1:] excludes body[0] (tail). So if new head equals tail, it's safe. But wait: if the snake is length 2, body = [tail, head]. body[1:] = [head]. So if new head equals tail, it's not in body[1:], so safe. That's correct because tail will move. But if new head equals head? That's impossible because head moves. So fine.
+
+7. For eat: `if (ni, nj) in body`. body includes tail. So if new head equals tail, it's collision. That's correct because tail stays. But wait: if the snake eats food, the tail does not move, so the tail cell remains occupied. So if the new head moves into the tail cell, it's a collision. So correct.
+
+8. When food is eaten, we call `place_food()`. If no free cells, `place_food` sets `game_over = True`. Then in update, we check `if game_over: return`. That stops further movement. But the snake has already grown. That's okay. The game is over because board is full. Actually if board is full, the snake cannot move without hitting itself, so game over is correct.
+
+9. Speed interval: `speed_interval = max(0.05, 0.12 - 0.002 * score)`. At score 0: 0.12. At score 10: 0.08. At score 30: 0.06. At score 50: 0.05. So it increases gradually.
+
+10. We need to ensure that the snake doesn't get stuck at the start because the food is placed and the snake might immediately eat it? No, food is placed randomly. The snake moves first, then checks food. So it won't eat on the first frame unless it starts on food? But food is placed after reset, and it's not on body. So first move won't eat unless it moves to food position. That's fine.
+
+11. The `update` function checks `if time.time() - last_move > speed_interval`. This uses actual time. Since `last_move` is initialized to `time.time()` in reset_game, it will start moving after speed_interval. That's good.
+
+12. The `reset_game` function is called at the start and when R is pressed. But when game over, `update` checks `if held_keys['r']: reset_game()`. However, if the game is over, `reset_game` will disable old entities and create new ones. But `reset_game` also sets `game_over = False`. So after reset, the game continues. That's correct.
+
+13. One issue: In `reset_game`, we call `place_food()` which uses `game_over` global. But we haven't declared `game_over` as global in `place_food`? We did: `global food, food_pos, game_over`. So it's fine.
+
+14. We need to import `ursina` properly. `from ursina import *` is common. But sometimes `ursina` has `app` and `Ursina`. We'll use `from ursina import *`.
+
+15. The `camera.look_at` might not work if camera is not an Entity? In Ursina, `camera` is an Entity, so it has `look_at`. Yes.
+
+16. The `floor` entity: `Entity(model='plane', scale=(20.5, 20.5), color=color.dark_gray, y=-0.5)`. The plane is at y=-0.5. The snake cubes are at y=0, scale=1, so they occupy y=-0.5 to 0.5. So floor is at bottom. That's fine. But the plane might be behind the camera? No, it's centered at origin.
+
+17. We might want to disable mouse look? By default, Ursina camera follows mouse. So the player can rotate the camera. That's okay. The requirement says "seen by a camera looking down at an angle". So mouse look is fine.
+
+18. We need to ensure that the game is playable. The arrow keys and WASD steer. We handle both.
+
+19. The score is shown on screen. We update `score_text.text` in reset_game and when score increases. We also update it in reset_game. But we never update it when game over? It's fine.
+
+20. Let's test the initial state: `body = [(9,9), (10,9)]`. `body_entities` created with two entities. `body_entities[0]` corresponds to (9,9) (tail), `body_entities[1]` corresponds to (10,9) (head). Head color is lime. So head is lime, tail white. Good.
+
+21. When moving, we append new head entity and then remove tail entity. So the tail entity is disabled and removed from `body_entities`. But we don't reuse it. That's fine. Memory is okay for 400 entities.
+
+22. Potential bug: In `update`, for the not eat branch, we do:
+```
+            new_e = Entity(...)
+            new_e.enabled = True
+            body_entities.append(new_e)
+            body.append((ni, nj))
+            # Remove tail
+            tail = body_entities.pop(0)
+            tail.disable()
+            body.pop(0)
+```
+But note: `body_entities.pop(0)` removes the first entity, which corresponds to the current tail (body[0]). That's correct. But after we appended new head to both, the indices are: body_entities[0] is old tail, body_entities[1] is old neck, ..., body_entities[-1] is new head. So popping index 0 removes old tail. That's correct. But wait: we appended new head to `body_entities` before popping. So `body_entities` now has one extra element at the end. Popping index 0 removes the old tail. So the size remains the same. That's correct.
+
+But there's a subtle bug: when we call `update_render()`, we iterate over `body_entities` and use `body[idx]`. Since we popped the tail from `body` as well, the lengths match. Let's check: initial body length 2, body_entities length 2. After not eat: body becomes length 2 (pop 0, append 1). body_entities: append new head -> length 3, pop 0 -> length 2. So both length 2. body[0] is old neck, body[1] is new head. body_entities[0] is old neck, body_entities[1] is new head. So update_render sets positions correctly. Good.
+
+23. For eat branch: body length increases by 1, body_entities length increases by 1. No pop. So they stay aligned.
+
+24. In `reset_game`, we do `for e in body_entities: e.disable()`. Then `body_entities.clear()`. Then we create new entities and append. So it's clean.
+
+25. What about the `food` entity? It's a global. In reset_game, we set `food = None` and `food_pos = None` before calling `place_food()`. `place_food` creates a new food entity. So old food entity is not disabled. But since we reset the game, the old food entity might still exist in the scene. We should disable the old food entity in reset_game. Let's add:
+```
+    if food is not None:
+        food.disable()
+```
+But we need to declare `global food` in reset_game. We already have `global food` in reset_game? We have `global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities`. So we can do:
+```
+    global food
+    if food is not None:
+        food.disable()
+```
+But we already set `food = None` after disabling body_entities. So we need to disable the old food before setting to None. Let's reorder:
+
+```
+def reset_game():
+    global body, direction, score, speed_interval, last_move, grow, game_over, food, food_pos, body_entities
+    # Disable old entities
+    for e in body_entities:
+        e.disable()
+    if food is not None:
+        food.disable()
+    body_entities.clear()
+    # Reset state
+    body = [(9, 9), (10, 9)]
+    ...
+    # Place food
+    food = None
+    food_pos = None
+    place_food()
+```
+
+That's better.
+
+26. In `place_food`, we use `body` to determine free cells. That's correct.
+
+27. We should also handle the case where `food` is None and the snake moves? In update, if food is None, `eat` is False. That's fine. The game continues until self/wall collision.
+
+28. The `score_text` is created after `reset_game` is called? Actually we create `score_text` before `reset_game`. In reset_game, we update `score_text.text`. So we need `score_text` to be defined before reset_game. We'll define it before calling reset_game. In my code above, I defined `score_text = Text(...)` before `reset_game()`. So that's fine.
+
+29. Let's check the `update` function for `held_keys['r']` when game over. If game over, `update` returns early after checking R. But `reset_game` will set `game_over = False`. However, `update` is called every frame. If the player holds R, it will call `reset_game` every frame. That's okay. But `reset_game` will reset the game, and then `update` continues? Actually `reset_game` sets `game_over = False` and resets state. Then `update` finishes the `if game_over` block and returns. But the new game state will be active. However, the player is still holding R, so next frame it will call reset_game again. That could cause a reset loop. To prevent this, we can clear the R key state after resetting. But it's not a big deal. We can use `if held_keys['r']:` and then `reset_game()` and maybe set `held_keys['r'] = False`? Not easily. We can use `keys_down` to check only on press. Ursina has `keys_down` which is a set of keys currently pressed. We can do `if 'r' in keys_down:`. That still triggers every frame while held. To handle press only, we can check `if held_keys['r'] and not prev_r:` but that's more complex. For a simple game, holding R to restart is acceptable. We can leave it.
+
+30. Let's consider the camera. `camera.position = (15, 15, 12)`. `camera.look_at((0,0,0))`. Ursina's camera might have a default rotation. We can set `camera.rotation_y = 0`? Not necessary. The look_at will set the forward direction to look at origin. The camera position is at x=15, y=15, z=12. So it's looking down at an angle. That's good.
+
+31. We need to ensure the Ursina window is initialized. `app = Ursina()` does that.
+
+32. The code should be a single file. We'll output it in a python block.
+
+Let's review the code for any syntax errors.
+
+- `from ursina import *` - fine.
+- `import random, time` - fine.
+- `app = Ursina()` - fine.
+- `def pos(i, j): return (i - 9.5, j - 9.5, 0)` - fine.
+- Global variables defined.
+- `reset_game` function: uses `global` and references `body`, etc. It calls `place_food()` and `update_render()`. `place_food` uses `game_over` global. `update_render` uses `body_entities` and `body`. All good.
+- `place_food`: uses `body`, sets `food`, `food_pos`, `game_over`. Good.
+- `update_render`: iterates `body_entities` and uses `body[idx]`. Good.
+- `update`: uses `held_keys`, `time.time()`, etc. Good.
+- `floor = Entity(...)` - good.
+- `score_text = Text(...)` - good.
+- `camera.position = ...` - good.
+- `reset_game()` - good.
+- `app.run()` - good.
+
+One potential issue: In `update`, when `eat` is True, we call `place_food()`. If `place_food` sets `game_over = True`, we check `if game_over: return`. But we already added the new head to body and body_entities. That's fine. The game is over, but the state is consistent.
+
+Another issue: In `update`, the self-collision check for `eat` uses `if (ni, nj) in body`. But `body` is the current body before adding new head. So if the new head is in the current body, it's a collision. That's correct. But what if the snake is length 1? It's never length 1. So fine.
+
+Another issue: The `direction` variable is updated based on input. But if the player presses a direction that is opposite to the current direction, we ignore it. This prevents 180-degree turns. That's standard.
+
+Another issue: The snake's head is always at `body[-1]`. When we move, we compute `ni, nj` from `body[-1]`. That's correct.
+
+Another issue: The initial direction is (1,0). The initial body is [(9,9), (10,9)]. So head is at (10,9). The snake is moving right. The first move will go to (11,9). That's fine.
+
+Another issue: The `speed_interval` is a float. We compare `time.time() - last_move > speed_interval`. This works.
+
+Another issue: The `food` entity is created with `scale=1`. The snake segments have `scale=1.2` for head. That's fine.
+
+Another issue: The `floor` is a plane with `scale=(20.5, 20.5)`. The snake is on top of it. The plane is at y=-0.5. The cubes are at y=0, so they occupy y=-0.5 to 0.5. The floor is at y=-0.5, so the bottom of the cubes is exactly at the floor top. That's good.
+
+Another issue: The `camera.fov = 80` is set. That's fine.
+
+Let's consider if we need to disable the default Ursina camera controls. Not required.
+
+Now, I'll write the final code. I'll make sure to include all necessary imports and globals.
+
+One more thing: In `reset_game`, we do `for e in body_entities: e.disable()`. But `body_entities` might contain disabled entities from previous runs. That's fine. We then `body_entities.clear()`. So old entities are disabled but still in the scene. That's okay. They won't be rendered because they are disabled. But they still exist. To clean up, we could `e.destroy()` but that's more complex. It's fine.
+
+Also, in `reset_game`, we set `food = None` and `food_pos = None` after disabling old food. But we need to declare `global food` in reset_game. We have it in the global statement. So it's fine.
+
+Let's write the code.
+
+I'll also add `camera.orthographic = False` to ensure perspective. By default, Ursina camera is perspective. So no need.
+
+Let's output.

@@ -25,3 +25,4 @@ this index by hand. The dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md)
 | 14 | 2026-12-22 06:44 | [14-2026-12-22-0644.md](14-2026-12-22-0644.md) | – | Report 14: `make strict` writes Qwen4 without the SSD, and llama.cpp does too at 18% of its speed |
 | 15 | 2026-12-23 10:28 | [15-2026-12-23-1028.md](15-2026-12-23-1028.md) | – | Report 15: Basalt v0.11.0 runs Qwen4 at 679 write tok/s without the SSD, from 18.2 GiB of free RAM |
 | 16 | 2026-12-25 07:57 | [16-2026-12-25-0757.md](16-2026-12-25-0757.md) | – | Report 16: smaller models for a PC that has other work to do |
+| 17 | 2026-12-26 04:36 | [17-2026-12-26-0436.md](17-2026-12-26-0436.md) | – | Report 17: MiniCPM5 and Muse with the same reasoning |

@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tetris</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 20px 10px;
+  }
+  .wrapper { display: flex; flex-direction: column; align-items: center; }
+  h1 {
+    font-size: 42px;
+    letter-spacing: 8px;
+    margin-bottom: 16px;
+    color: #00e5ff;
+    text-shadow: 0 0 18px rgba(0,229,255,.45);
+  }
+  .game-container { display: flex; gap: 18px; align-items: flex-start; }
+  .panel {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .panel h2 { font-size: 16px; letter-spacing: 3px; color: #94a3b8; }
+  .panel h3 { font-size: 14px; letter-spacing: 2px; color: #94a3b8; margin-bottom: 8px; }
+  canvas {
+    background: #0b1220;
+    border: 2px solid #334155;
+    border-radius: 8px;
+    display: block;
+  }
+  #gameCanvas { box-shadow: 0 0 24px rgba(0,0,0,.5); }
+  .stats { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+  .stat { text-align: center; }
+  .stat span { font-size: 13px; letter-spacing: 3px; color: #94a3b8; display: block; }
+  .stat .value { font-size: 28px; font-weight: 700; color: #fff; }
+  .controls { font-size: 13px; line-height: 1.7; color: #cbd5e1; }
+  .controls ul { list-style: none; }
+  .controls li { margin: 3px 0; }
+  button {
+    width: 100%;
+    padding: 11px 16px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #fff;
+    background: #2563eb;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:hover { background: #3b82f6; }
+  #restartBtn { background: #dc2626; }
+  #restartBtn:hover { background: #ef4444; }
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <h1>TETRIS</h1>
+  <div class="game-container">
+    <div class="panel">
+      <h2>HOLD</h2>
+      <canvas id="holdCanvas" width="120" height="110"></canvas>
+      <div class="stats">
+        <div class="stat"><span>SCORE</span><div id="score" class="value">0</div></div>
+        <div class="stat"><span>LEVEL</span><div id="level" class="value">1</div></div>
+        <div class="stat"><span>LINES</span><div id="lines" class="value">0</div></div>
+      </div>
+      <div class="controls">
+        <h3>CONTROLS</h3>
+        <ul>
+          <li>&larr; / &rarr; &nbsp;Move</li>
+          <li>&darr; &nbsp;Soft drop</li>
+          <li>SPACE &nbsp;Hard drop</li>
+          <li>&uarr; or X &nbsp;Rotate clockwise</li>
+          <li>Z &nbsp;Rotate counter-clockwise</li>
+          <li>C or SHIFT &nbsp;Hold</li>
+          <li>P &nbsp;Pause</li>
+          <li>R &nbsp;Restart</li>
+        </ul>
+      </div>
+    </div>
+    <div>
+      <canvas id="gameCanvas" width="300" height="600"></canvas>
+    </div>
+    <div class="panel">
+      <h2>NEXT</h2>
+      <canvas id="nextCanvas" width="120" height="330"></canvas>
+      <button id="pauseBtn" type="button">Pause (P)</button>
+      <button id="restartBtn" type="button">Restart (R)</button>
+    </div>
+  </div>
+</div>
+<script>
+const COLS = 10;
+const ROWS = 20;
+const CELL = 30;
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const holdCanvas = document.getElementById('holdCanvas');
+const holdCtx = holdCanvas.getContext('2d');
+const nextCanvas = document.getElementById('nextCanvas');
+const nextCtx = nextCanvas.getContext('2d');
+
+const SHAPES = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  J: [[1,0,0],[1,1,1],[0,0,0]],
+  L: [[0,0,1],[1,1,1],[0,0,0]],
+  O: [[1,1],[1,1]],
+  S: [[0,1,1],[1,1,0],[0,0,0]],
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  Z: [[1,1,0],[0,1,1],[0,0,0]]
+};
+
+const COLORS = {
+  I: '#00e5ff',
+  O: '#ffe600',
+  T: '#a020f0',
+  L: '#ff7f27',
+  J: '#0077ff',
+  S: '#00e676',
+  Z: '#ff1744'
+};
+
+const KICKS_JLSTZ = {
+  '0>1': [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+  '1>0': [[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+  '1>2': [[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+  '2>1': [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+  '2>3': [[0,0],[1,0],[1,-1],[0,2],[1,2]],
+  '3>2': [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
+  '3>0': [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
+  '0>3': [[0,0],[1,0],[1,-1],[0,2],[1,2]]
+};
+
+const FALLBACK_KICKS = [
+  [0,0],[1,0],[-1,0],[0,-1],[1,-1],[-1,-1],
+  [2,0],[-2,0],[1,1],[-1,1],[0,1],[2,-1],[-2,-1],[0,-2],[2,1],[-2,1]
+];
+
+let grid;
+let current = null;
+let nextQueue = [];
+let bag = [];
+let holdPiece = null;
+let canHold = true;
+let score = 0;
+let lines = 0;
+let level = 1;
+let paused = false;
+let gameOver = false;
+let softDropping = false;
+let dropTimer = null;
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+
+function refillBag() {
+  bag = shuffle(['I','O','T','L','J','S','Z']);
+}
+
+function drawFromBag() {
+  if (bag.length === 0) refillBag();
+  return bag.pop();
+}
+
+function refillNext() {
+  while (nextQueue.length < 3) nextQueue.push(drawFromBag());
+}
+
+function createPiece(type) {
+  const matrix = SHAPES[type].map(row => row.slice());
+  return {
+    type: type,
+    matrix: matrix,
+    x: Math.floor((COLS - matrix[0].length) / 2),
+    y: 0,
+    rotation: 0
+  };
+}
+
+function collides(matrix, px, py) {
+  for (let r = 0; r < matrix.length; r++) {
+    for (let c = 0; c < matrix[r].length; c++) {
+      if (matrix[r][c]) {
+        const bx = px + c;
+        const by = py + r;
+        if (bx < 0 || bx >= COLS || by >= ROWS) return true;
+        if (by >= 0 && grid[by][bx]) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function move(dx, dy) {
+  if (!current) return false;
+  if (!collides(current.matrix, current.x + dx, current.y + dy)) {
+    current.x += dx;
+    current.y += dy;
+    return true;
+  }
+  return false;
+}
+
+function stepDown() {
+  if (move(0, 1)) {
+    if (softDropping) score += 1;
+    return true;
+  }
+  return false;
+}
+
+function getKicks(type, from, to) {
+  if (type === 'O') return [[0,0]];
+  if (type === 'I') {
+    return [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1],[-1,-1],[1,-1],[-2,-1],[2,-1],[0,-2],[-1,-2],[1,-2],[0,1]];
+  }
+  return KICKS_JLSTZ[from + '>' + to] || [[0,0]];
+}
+
+function rotatePiece(dir) {
+  if (!current || paused || gameOver) return;
+  const old = current.matrix;
+  const n = old.length;
+  const rotated = Array.from({length: n}, () => Array(n).fill(0));
+  if (dir === 1) {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) rotated[i][j] = old[n - 1 - j][i];
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) rotated[i][j] = old[j][n - 1 - i];
+    }
+  }
+  const newRot = (current.rotation + dir + 4) % 4;
+  const kicks = getKicks(current.type, current.rotation, newRot);
+  const tried = new Set();
+  for (const kick of [...kicks, ...FALLBACK_KICKS]) {
+    const key = kick[0] + ',' + kick[1];
+    if (tried.has(key)) continue;
+    tried.add(key);
+    if (!collides(rotated, current.x + kick[0], current.y + kick[1])) {
+      current.matrix = rotated;
+      current.x += kick[0];
+      current.y += kick[1];
+      current.rotation = newRot;
+      break;
+    }
+  }
+  draw();
+}
+
+function hardDrop() {
+  if (!current || paused || gameOver) return;
+  let distance = 0;
+  while (!collides(current.matrix, current.x, current.y + 1)) {
+    current.y++;
+    distance++;
+  }
+  score += distance * 2;
+  lockPiece();
+}
+
+function lockPiece() {
+  if (!current) return;
+  current.matrix.forEach((row, r) => {
+    row.forEach((v, c) => {
+      if (v) {
+        const by = current.y + r;
+        const bx = current.x + c;
+        if (by >= 0 && by < ROWS && bx >= 0 && bx < COLS) grid[by][bx] = current.type;
+      }
+    });
+  });
+  current = null;
+  clearLines();
+  canHold = true;
+  spawnNext();
+}
+
+function clearLines() {
+  const filtered = grid.filter(row => !row.every(cell => cell !== null));
+  const cleared = ROWS - filtered.length;
+  if (cleared > 0) {
+    while (filtered.length < ROWS) filtered.unshift(Array(COLS).fill(null));
+    grid = filtered;
+    score += [0,100,300,500,800][cleared] * level;
+    lines += cleared;
+    const newLevel = Math.floor(lines / 10) + 1;
+    if (newLevel > level) {
+      level = newLevel;
+      if (!paused && !gameOver) startTimer();
+    }
+  }
+}
+
+function spawnNext() {
+  current = createPiece(nextQueue.shift());
+  refillNext();
+  if (collides(current.matrix, current.x, current.y)) {
+    gameOver = true;
+    clearInterval(dropTimer);
+  }
+  draw();
+}
+
+function useHold() {
+  if (!canHold || !current || paused || gameOver) return;
+  const held = holdPiece;
+  holdPiece = current.type;
+  canHold = false;
+  if (held) {
+    current = createPiece(held);
+  } else {
+    current = createPiece(nextQueue.shift());
+    refillNext();
+  }
+  if (collides(current.matrix, current.x, current.y)) {
+    gameOver = true;
+    clearInterval(dropTimer);
+  }
+  draw();
+}
+
+function getGhostY() {
+  let gy = current.y;
+  while (!collides(current.matrix, current.x, gy + 1)) gy++;
+  return gy;
+}
+
+function getDropInterval() {
+  return Math.max(50, Math.floor(1000 * Math.pow(0.8, level - 1)));
+}
+
+function startTimer() {
+  clearInterval(dropTimer);
+  dropTimer = setInterval(tick, softDropping ? 40 : getDropInterval());
+}
+
+function tick() {
+  if (paused || gameOver || !current) return;
+  if (!stepDown()) {
+    lockPiece();
+  } else {
+    draw();
+  }
+}
+
+function togglePause() {
+  if (gameOver) return;
+  paused = !paused;
+  if (paused) {
+    clearInterval(dropTimer);
+    softDropping = false;
+  } else {
+    startTimer();
+  }
+  draw();
+}
+
+function resetGame() {
+  grid = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+  score = 0;
+  lines = 0;
+  level = 1;
+  bag = [];
+  nextQueue = [];
+  holdPiece = null;
+  canHold = true;
+  paused = false;
+  gameOver = false;
+  softDropping = false;
+  refillNext();
+  spawnNext();
+  startTimer();
+}
+
+function getTrimmed(matrix) {
+  let minRow = matrix.length, maxRow = -1, minCol = matrix[0].length, maxCol = -1;
+  matrix.forEach((row, r) => row.forEach((v, c) => {
+    if (v) {
+      if (r < minRow) minRow = r;
+      if (r > maxRow) maxRow = r;
+      if (c < minCol) minCol = c;
+      if (c > maxCol) maxCol = c;
+    }
+  }));
+  if (maxRow === -1) return matrix;
+  const result = [];
+  for (let r = minRow; r <= maxRow; r++) result.push(matrix[r].slice(minCol, maxCol + 1));
+  return result;
+}
+
+function drawBlock(c, x, y, size, color, isGhost) {
+  if (isGhost) {
+    c.globalAlpha = 0.25;
+    c.fillStyle = color;
+    c.fillRect(x, y, size, size);
+    c.globalAlpha = 1;
+    c.strokeStyle = color;
+    c.lineWidth = 1;
+    c.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+    return;
+  }
+  c.fillStyle = color;
+  c.fillRect(x, y, size, size);
+  c.strokeStyle = 'rgba(0,0,0,0.55)';
+  c.lineWidth = 1;
+  c.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+  c.fillStyle = 'rgba(255,255,255,0.35)';
+  c.fillRect(x + 3, y + 3, size - 6, Math.max(3, size * 0.3));
+  c.fillStyle = 'rgba(0,0,0,0.18)';
+  c.fillRect(x + 3, y + size - 6, size - 6, 3);
+  c.strokeStyle = 'rgba(255,255,255,0.25)';
+  c.strokeRect(x + 2.5, y + 2.5, size - 5, size - 5);
+}
+
+function drawHold() {
+  holdCtx.clearRect(0, 0, holdCanvas.width, holdCanvas.height);
+  holdCtx.fillStyle = '#0b1220';
+  holdCtx.fillRect(0, 0, holdCanvas.width, holdCanvas.height);
+  if (!holdPiece) return;
+  const trimmed = getTrimmed(SHAPES[holdPiece]);
+  const cell = 26;
+  const w = trimmed[0].length * cell;
+  const h = trimmed.length * cell;
+  const x = Math.round((holdCanvas.width - w) / 2);
+  const y = Math.round((holdCanvas.height - h) / 2);
+  holdCtx.globalAlpha = canHold ? 1 : 0.35;
+  trimmed.forEach((row, r) => row.forEach((v, c) => {
+    if (v) drawBlock(holdCtx, x + c * cell, y + r * cell, cell, COLORS[holdPiece]);
+  }));
+  holdCtx.globalAlpha = 1;
+}
+
+function drawNext() {
+  nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+  nextCtx.fillStyle = '#0b1220';
+  nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+  nextQueue.forEach((type, idx) => {
+    const trimmed = getTrimmed(SHAPES[type]);
+    const cell = 24;
+    const w = trimmed[0].length * cell;
+    const h = trimmed.length * cell;
+    const sectionHeight = 110;
+    const x = Math.round((nextCanvas.width - w) / 2);
+    const y = idx * sectionHeight + Math.round((sectionHeight - h) / 2);
+    trimmed.forEach((row, r) => row.forEach((v, c) => {
+      if (v) drawBlock(nextCtx, x + c * cell, y + r * cell, cell, COLORS[type]);
+    }));
+  });
+}
+
+function updateUI() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('level').textContent = level;
+  document.getElementById('lines').textContent = lines;
+}
+
+function drawOverlay(main, sub) {
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 36px Arial, sans-serif';
+  ctx.fillText(main, canvas.width / 2, canvas.height / 2 - 10);
+  if (sub) {
+    ctx.font = '18px Arial, sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(sub, canvas.width / 2, canvas.height / 2 + 25);
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0b1220';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 1; x < COLS; x++) {
+    ctx.moveTo(x * CELL + 0.5, 0);
+    ctx.lineTo(x * CELL + 0.5, canvas.height);
+  }
+  for (let y = 1; y < ROWS; y++) {
+    ctx.moveTo(0, y * CELL + 0.5);
+    ctx.lineTo(canvas.width, y * CELL + 0.5);
+  }
+  ctx.stroke();
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (grid[r][c]) drawBlock(ctx, c * CELL, r * CELL, CELL, COLORS[grid[r][c]]);
+    }
+  }
+
+  if (current && !gameOver) {
+    const ghostY = getGhostY();
+    if (ghostY !== current.y) {
+      current.matrix.forEach((row, r) => row.forEach((v, c) => {
+        if (v && ghostY + r >= 0) drawBlock(ctx, (current.x + c) * CELL, (ghostY + r) * CELL, CELL, COLORS[current.type], true);
+      }));
+    }
+    current.matrix.forEach((row, r) => row.forEach((v, c) => {
+      if (v && current.y + r >= 0) drawBlock(ctx, (current.x + c) * CELL, (current.y + r) * CELL, CELL, COLORS[current.type]);
+    }));
+  }
+
+  if (paused) drawOverlay('PAUSED', 'Press P to resume');
+  if (gameOver) drawOverlay('GAME OVER', 'Press R to restart');
+
+  drawHold();
+  drawNext();
+  updateUI();
+}
+
+window.addEventListener('keydown', function(e) {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === ' ') {
+    e.preventDefault();
+  }
+  if (e.key === 'p' || e.key === 'P') {
+    if (!e.repeat) togglePause();
+    return;
+  }
+  if (e.key === 'r' || e.key === 'R') {
+    if (!e.repeat) resetGame();
+    return;
+  }
+  if (paused || gameOver) {
+    if (gameOver && e.key === 'Enter') resetGame();
+    return;
+  }
+  switch (e.key) {
+    case 'ArrowLeft':
+    case 'a':
+    case 'A':
+      move(-1, 0); draw(); break;
+    case 'ArrowRight':
+    case 'd':
+    case 'D':
+      move(1, 0); draw(); break;
+    case 'ArrowDown':
+      if (!e.repeat) { softDropping = true; startTimer(); }
+      break;
+    case 'ArrowUp':
+    case 'x':
+    case 'X':
+      if (!e.repeat) rotatePiece(1);
+      break;
+    case 'z':
+    case 'Z':
+      if (!e.repeat) rotatePiece(-1);
+      break;
+    case ' ':
+      if (!e.repeat) hardDrop();
+      break;
+    case 'c':
+    case 'C':
+    case 'Shift':
+      if (!e.repeat) useHold();
+      break;
+  }
+});
+
+window.addEventListener('keyup', function(e) {
+  if (e.key === 'ArrowDown') {
+    softDropping = false;
+    if (!paused && !gameOver) startTimer();
+  }
+});
+
+document.getElementById('pauseBtn').addEventListener('click', function(e) {
+  togglePause();
+  e.currentTarget.blur();
+});
+
+document.getElementById('restartBtn').addEventListener('click', function(e) {
+  resetGame();
+  e.currentTarget.blur();
+});
+
+resetGame();
+</script>
+</body>
+</html>

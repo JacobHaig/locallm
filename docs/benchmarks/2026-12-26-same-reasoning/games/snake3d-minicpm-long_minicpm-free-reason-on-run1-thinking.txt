@@ -1,0 +1,1743 @@
+We need answer with code only in python block. Need produce complete playable 3D Snake Ursina. Need think carefully. Requirements: single file, Ursina. 20x20 grid board seen by camera down angle. Arrow keys and WASD steer. Food cube random free cell. Snake grows. Game over wall/self. R restart. Score shown on screen. Speed increases gradually.
+
+We need implement. Need ensure code complete. Let's craft robust Ursina script.
+
+Ursina API: from ursina import *; app = Ursina(); etc. Entity, color, scale, position, rotation, mouse, etc. For snake head/cubes. Grid size maybe 20x20. Board: create floor rectangles? Or just snake cells. Need look down at angle. Camera position.
+
+Implement grid coordinates 0..19? Snake length initial 3. Use list of (x,z) positions or (x,y,z) with grid 2D. Since camera looking down angle, use x and z horizontal, y=0. Board maybe 20x20 cubes with color. Need spawn food random free cell not on snake. Speed increase gradually.
+
+Need handle updates: time interval decreases. Use inv speed = 0.1 maybe initial? Speed increase gradually: every N points decrease interval. Maybe interval = max(0.02, 0.12 - points*0.002). Or speed multiplier.
+
+Input: arrow keys and WASD. In Ursina, keys attributes like left, right, up, down, w, s, a, d? Actually Key enum: left, right, up, down, w, s, a, d. Use app.keys.w? Need recall Ursina input: from ursina import *; if held_keys['left']: etc? Ursina has `held_keys`? In Ursina, you can use `if left_pressed:`? Let's recall: In Ursina examples, often:
+```
+def update():
+    if held_keys['left'] or held_keys['a']:
+        mouse.position = ...
+```
+Actually Ursina has `held_keys` dict? Yes Ursina's `Ursina` has `held_keys`? Let's verify mentally. Ursina input system: In examples: 
+```
+if held_keys['space']:
+   ...
+```
+or `if app.keys.space:`. Hmm.
+
+Ursina source: `app.keys` is a dict? I remember examples: 
+```
+def update():
+    if held_keys['left']:
+        camera.rotation_y -= 10
+```
+Wait `held_keys` is from Ursina? In Ursina, `held_keys` is a dict-like? Let's check memory: Ursina has `app.held_keys`? Actually from ursina import * includes `held_keys`? I recall using `if left_pressed:` from `ursina`? No, there is `left_pressed`? Let's recall Ursina input: 
+```
+def update():
+    if held_keys['left']:
+        ...
+```
+Yes I think `held_keys` exists. Also `pressed_keys` maybe. There is `app.keys` dictionary? To be safe, implement custom keyboard checking with `app.keys`? Ursina key objects: `app.keys.left`? Hmm.
+
+Let's recall Ursina docs: Input:
+```
+if app.keys.left:
+    print('left')
+```
+? In Ursina, you can use:
+```
+if held_keys['left']:
+```
+I used Ursina before: In `update()`:
+```
+if held_keys['space']:
+    ...
+```
+Yes. But there is also `keys.left`? Let's search memory: Ursina has `Ursina.keys` dictionary? Actually `app.keys` is a dictionary mapping key names to bool? The example:
+```
+def update():
+    if held_keys['left']:
+        pass
+```
+I think `held_keys` is a global? In Ursina source, `Ursina` class has `held_keys = {}`? Let's not rely. We can define input handling using `input()`? In Ursina, `input(key)` for mouse/keys. But update loop with `app.keys` may work.
+
+Alternative: Use `input()` function to handle key presses? But need continuous movement. Could use `input()` for direction changes, and `update()` for movement. But arrow keys and WASD. We can define:
+```
+def input(key):
+    if key == 'r': restart()
+    if key in ('left','a','w','up','s','d','right'): ...
+```
+But key names? Ursina input key strings are like 'left', 'right', 'up', 'down', 'w', 's', 'a', 'd'. Could use that. But continuous? If we change direction each key press, snake moves one step per update interval. So okay. Use input() for direction. But if holding arrow, it changes direction each key event? Actually input() called on key press, not while held. So direction changes on key press. That's fine.
+
+But if we use `input()` and `update()` for movement, we need manage. We can set `dir` when key pressed. Use `key` strings. Ursina docs: input(key) where key can be 'left', 'right', 'up', 'down', 'w', 's', 'a', 'd'. Yes.
+
+Let's design.
+
+Grid dimensions: GRID_SIZE = 20. Cell size = 1. Board maybe 20x20 cubes. But snake positions are (x, z) with x in 0..19, z in 0..19. Use y=0.5 for cubes? Or 0. We'll create floor at y=-0.5? Let's keep simple: snake cubes at y=0, food at y=0. Board visual: create 20x20 grid of cubes at y=-0.5? Or just use snake cubes and maybe floor. Requirements: 20x20 grid board seen by camera looking down at angle. Could create a floor plane with color. But if snake cubes are on top, camera sees them. Let's create a grid of floor cubes at y=0, and snake at y=1? Hmm.
+
+Simplify: create board as 20x20 smaller cubes at y=0 with color light gray, then snake head/cubes at y=1? But then camera looks down at angle, sees board and snake. If snake at y=1, there's a gap. Better set board at y=0, snake at y=0.5. But Ursina scale default 1. We can set snake y=0.5. Camera height 6, rotation_y=45, rotation_x=-15. That's fine.
+
+Alternatively, create a grid of 20x20 cubes with y=0, then snake at y=0.5. But when game over, maybe show overlay. We can add score text.
+
+Need avoid food spawning on snake. Use set of occupied positions.
+
+Snake representation: list of Vec3? We'll use list of tuples (x,z). Head at index 0. Direction vector (dx, dz). Initial direction (0,1) maybe. Start pos (10,10). Body extends backward.
+
+Movement: For each update, compute new head = head + direction. Check boundaries: x<0 or x>19 or z<0 or z>19 -> game over. Check self: new head in snake positions (excluding tail? Actually if length > 1, tail will move, so if new head equals tail, it's okay if we remove tail. But if we check all positions, we'd incorrectly kill when moving into tail that will move. Need handle: after moving, tail will be removed if not eating. So check self collision with snake[:-1] (excluding tail) if not eating. If eating, tail stays. So implement: if not eat, new head not in snake[:-1]; if eat, not in snake. But if new head equals tail and not eating, it's safe. Actually if new head equals tail, tail will move away, so safe. So check `if new_head in snake[:-1]` for not eating. If eating, `if new_head in snake` -> over. But if new head equals tail and eating? If eating, tail doesn't move, so if new head equals tail, that's self collision? But if eating, tail remains, so new head equal to tail means collision. So check all positions if eating. If not eating, check all except tail. Good.
+
+Food: random free cell not in snake. Could use while loop. Max 400, fine.
+
+Speed: interval = 0.12 - score*0.0015 maybe min 0.02. Or speed factor. Use `interval = max(0.015, 0.15 - score * 0.002)`. As score increases, interval decreases. Initial 0.15s, at 50 score interval 0.05. That's okay.
+
+Restart: reset snake, score, interval, game_over flag. Need clear entities? We can just reset positions and colors. Simpler: create new entities each restart? We can manage lists and destroy old? Since single file, we can just reset and update. But if we create new entities, old ones remain. Better to maintain lists of entities and update positions/colors. On restart, reset state and update all entities. Or just re-initialize by destroying old and creating new. But for simplicity, we can create a function `start_game()` that resets state and updates existing entities. We need initial entities created. On restart, just reset state and call `update_snake()` to reposition. That's fine.
+
+Let's outline:
+
+```
+from ursina import *
+import random, math
+
+# Constants
+GRID_SIZE = 20
+CELL_SIZE = 1
+INITIAL_LENGTH = 3
+SPAWN_X = GRID_SIZE // 2
+SPAWN_Z = GRID_SIZE // 2
+
+# Global state
+snake = []  # list of (x,z)
+direction = (0, 1)  # (dx, dz)
+score = 0
+game_over = False
+interval = 0.15
+last_time = 0
+food = None
+snake_entities = []
+food_entity = None
+head_entity = None
+score_text = None
+game_over_text = None
+
+def reset():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, head_entity, snake_entities
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]  # head first? Wait initial direction (0,1) means head moves +z. If initial length 3, head at (10,10), body at (9,10), (8,10). Actually if direction (0,1), head moves +z, so body should be at (10,9)? Let's think: Snake head at (10,10), body at (10,9) and (10,8) if moving +z? Usually head moves forward, body follows. If direction (0,1), forward is +z. So body should be behind head: (10,9) and (10,8). But if initial head at (10,10) and direction (0,1), the body is at (10,9) and (10,8). That means head moves to (10,11) next. That's fine. But typical snake head first, body behind. Let's define body positions relative to head. We'll just set initial snake = [(10,10), (9,10), (8,10)] and direction (0,1). Then when moving, new head = head + direction = (10,11). That's correct. But body is behind in -z. So direction (0,1) means moving +z. Good.
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    update_snake_entities()
+    if score_text: score_text.text = f"Score: {score}"
+    if game_over_text: game_over_text.enabled = False
+
+def spawn_food():
+    free = [(x,z) for x in range(GRID_SIZE) for z in range(GRID_SIZE) if (x,z) not in snake]
+    if not free:
+        # game win? Not required. Could set food None.
+        return None
+    return random.choice(free)
+
+def update_snake_entities():
+    global snake_entities, head_entity, food_entity
+    # Clear old? We'll just update existing entities and ensure list length matches.
+    # But on restart, we need to clear old entities. We can destroy old and create new? Let's do full reset by destroying all and creating new in start_game.
+```
+
+Better approach: In `start_game()`, destroy all snake/food entities and create new ones. But Ursina entities are created in global scope. We can write functions that create/destroy. Simpler: maintain lists and update positions. But on restart, if we just reset state, old entities remain at old positions. We need to clear them. We can call `destroy(head_entity)` etc? But head_entity is global. We can just reassign and create new, and destroy old. But if we destroy old, we need to ensure no references. Let's do a full reset: destroy all entities created in game, then create new. But Ursina has `scene` to access all entities. We can just create new ones and not destroy old? That would leave old ones floating. Better to destroy old.
+
+Simpler: Use a class? But single file, can use functions with global state. Let's do:
+
+```
+def create_entities():
+    global snake_entities, head_entity, food_entity, score_text, game_over_text
+    # Destroy previous
+    for e in snake_entities: destroy(e)
+    if head_entity: destroy(head_entity)
+    if food_entity: destroy(food_entity)
+    # Create board? Maybe just snake.
+    # Create score text
+    score_text = Text(text=f"Score: {score}", position=(-0.8, 0.5), scale=2, color=color.black)
+    # Create game over text
+    game_over_text = Text(text="GAME OVER\nPress R to restart", position=(0, 0), scale=2, color=color.red, enabled=False)
+    # Create food
+    food_entity = Entity(color=color.red, scale=CELL_SIZE, position=food)  # but food is (x,z) tuple, need Vec3
+    # Create head
+    head_entity = Entity(color=color.lime, scale=CELL_SIZE, position=snake[0])
+```
+
+But we need to update positions each step. So we can have `update_snake()` that moves snake and updates entity positions/colors.
+
+Actually, we can avoid entities for board? The requirement says 20x20 grid board. We can create a floor plane with grid lines? Or just create 400 small cubes. Let's create a grid of 20x20 cubes at y=0 with color light gray. But then snake at y=0.5? That's awkward. We can set snake y=0 and board cubes y=-0.5. Then camera looks down, sees board and snake. But if snake at y=0 and board at y=-0.5, there's a small gap. That's fine. Alternatively, set board at y=0 and snake at y=0.5, but then snake sits on top. Let's do board at y=0, snake at y=0.5. Camera height 6, rotation_y=45, rotation_x=-15. It will see snake slightly raised. That's okay.
+
+But creating 400 cubes is fine. We can create them once at start. We don't need to update them. They just stay. So we can create board at start. Then snake entities are separate. On restart, board remains. So only snake and food entities need reset. We can just update their positions. That's simpler. We don't need to destroy board. So we only manage snake_entities and food_entity. On restart, we reset state and call `update_snake_entities()` which updates positions and colors. The entities remain. We just need to ensure they are created initially and not destroyed. So we can create them once in `start_game()`, and on restart just reset state and update positions. The entities are already there. We don't need to destroy them. So no need to clear.
+
+Thus:
+- Global: snake_entities = [] (list of Entity for each segment), head_entity = None, food_entity = None.
+- In start_game: create board (maybe once), create score text, game over text, create food, create head, create body segments. But we need to create body segments as well. So we can create all entities in start_game. On restart, we just reset state and update positions/colors of existing entities. We don't create new ones. So we need to store the entities. We can create them in start_game and store in globals. Then on restart, we just call `update_snake_entities()` which updates their positions and colors.
+
+Let's design entity creation:
+
+```
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, head_entity, snake_entities, score_text, game_over_text
+    # Reset state
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    update_snake_entities()
+    if score_text: score_text.text = f"Score: {score}"
+    if game_over_text: game_over_text.enabled = False
+```
+
+But `update_snake_entities` needs to create entities if not exist? We can create entities in `init()` and then start_game just resets state. Let's do:
+
+```
+# Global entities
+snake_entities = []
+head_entity = None
+food_entity = None
+score_text = None
+game_over_text = None
+
+def init_entities():
+    global score_text, game_over_text, head_entity, food_entity, snake_entities
+    # Create score text
+    score_text = Text(text="Score: 0", position=(-0.8, 0.5), scale=2, color=color.black)
+    # Create game over text
+    game_over_text = Text(text="GAME OVER\nPress R to restart", position=(0, 0), scale=2, color=color.red, enabled=False)
+    # Create food entity (will be updated)
+    # We need initial food position. We can create after snake reset.
+    # But we can just create food in start_game.
+```
+
+Maybe simpler: create everything in `start_game` and on restart, we just reset state and call `update_snake_entities()` which updates positions. But if we create entities in start_game, they are global. On restart, we don't create new ones, just update. So we need to ensure they exist before start_game. So we can create a placeholder? Or we can create them in `init()` and then `start_game()` just resets state. Let's do:
+
+```
+# Create board
+for x in range(GRID_SIZE):
+    for z in range(GRID_SIZE):
+        Entity(color=color.light_gray, scale=CELL_SIZE, position=(x, 0, z))
+
+# Create score text
+score_text = Text(text="Score: 0", position=(-0.8, 0.5), scale=2, color=color.black)
+game_over_text = Text(text="GAME OVER\nPress R to restart", position=(0, 0), scale=2, color=color.red, enabled=False)
+
+# Global state
+snake = []
+direction = (0, 1)
+score = 0
+game_over = False
+interval = 0.15
+last_time = time.time()
+food = None
+food_entity = None
+head_entity = None
+snake_entities = []
+
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, head_entity, snake_entities
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    update_snake_entities()
+    if score_text: score_text.text = f"Score: {score}"
+    if game_over_text: game_over_text.enabled = False
+```
+
+But `update_snake_entities` needs to create entities if not exist. We can create them in `start_game` first time, and on restart just update. So `update_snake_entities` can check if `head_entity is None` and create. But on restart, it's not None, so it just updates. That works.
+
+Let's write `update_snake_entities()`:
+
+```
+def update_snake_entities():
+    global head_entity, food_entity, snake_entities, food
+    # Ensure entities exist
+    if head_entity is None:
+        head_entity = Entity(color=color.lime, scale=CELL_SIZE, position=snake[0])
+        snake_entities.append(head_entity)
+    # Update head
+    head_entity.position = snake[0]
+    head_entity.color = color.lime
+    # Update body segments
+    # We need to match length. If snake length changes, we need to add/remove entities.
+    # We can manage by creating/destroying entities when length changes. But simpler: keep a list of entities, and if length changes, create new or destroy old.
+```
+
+Managing entity count dynamically is tricky. Better: create entities for initial length and when length increases, create new entities; when length decreases (game over), we don't need to reset? On restart, we reset length to initial, so we can just clear and recreate entities. So on restart, we can destroy all snake entities and recreate them. That's simpler. Let's do that. On restart, we can destroy existing snake entities, then create new ones based on new snake list. So `start_game` can call `destroy_snake_entities()` and then create new. But we need to keep references? We can just create new and assign to globals.
+
+Let's implement `destroy_snake_entities()`:
+```
+def destroy_snake_entities():
+    global snake_entities, head_entity
+    for e in snake_entities:
+        destroy(e)
+    if head_entity:
+        destroy(head_entity)
+    snake_entities = []
+    head_entity = None
+```
+
+Then in `start_game`, call `destroy_snake_entities()` at start? But if we destroy, we lose references. Then create new. That's fine. On restart, we just reset state and call `update_snake_entities()` which creates new entities if needed. But if we destroy and create, we need to update all. Let's do:
+
+```
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, head_entity, snake_entities
+    # Reset state
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    # Destroy old entities and create new
+    destroy_snake_entities()
+    create_snake_entities()
+    if score_text: score_text.text = f"Score: {score}"
+    if game_over_text: game_over_text.enabled = False
+```
+
+But `create_snake_entities` creates head and body. Let's define it.
+
+```
+def create_snake_entities():
+    global head_entity, snake_entities, food_entity, food
+    # Create body segments (excluding head? We can treat all segments as entities, head is separate for color)
+    # Actually we can just create one entity per segment. Head is segment 0.
+    snake_entities = []
+    for i, pos in enumerate(snake):
+        e = Entity(color=color.lime if i == 0 else color.white, scale=CELL_SIZE, position=pos)
+        snake_entities.append(e)
+        if i == 0:
+            head_entity = e
+    # Ensure food entity exists
+    if food_entity is None:
+        food_entity = Entity(color=color.red, scale=CELL_SIZE, position=food)
+```
+
+But if food is None (win), we can hide it. We'll handle.
+
+Now `update_snake_entities` just updates positions and colors. Actually we can just update in `update()` function directly. Let's simplify: In `update()`, we move snake and then call `update_entities()`.
+
+Let's write `update_entities()`:
+```
+def update_entities():
+    global head_entity, food_entity, snake_entities, score_text, game_over_text
+    # Update head
+    if head_entity:
+        head_entity.position = snake[0]
+        head_entity.color = color.lime
+    # Update body
+    for i, e in enumerate(snake_entities):
+        if i < len(snake):
+            e.position = snake[i]
+            e.color = color.white
+        else:
+            # Should not happen if lengths match
+            pass
+    # Update food
+    if food_entity and food:
+        food_entity.position = food
+        food_entity.visible = True
+    else:
+        if food_entity:
+            food_entity.visible = False
+    # Update score
+    if score_text:
+        score_text.text = f"Score: {score}"
+    # Update game over text
+    if game_over_text:
+        game_over_text.enabled = game_over
+```
+
+But we need to ensure snake_entities length matches snake length. When snake grows, we need to add a new entity. So in `move_snake()`, after adding new head, if length increases, we need to create a new entity at the new tail position? Actually when growing, we don't remove tail. So we add a new segment at the new head. We can just append a new entity. So in `move_snake`, after updating snake list, we need to update entities. If new length > old length, create new entity. If new length < old length (game over? we won't shrink), but on restart we recreate. So we can handle growth by appending entity.
+
+Let's write `move_snake()`:
+
+```
+def move_snake():
+    global snake, score, game_over, food, food_entity, interval, last_time
+    if game_over:
+        return
+    dx, dz = direction
+    head = snake[0]
+    new_head = (head[0] + dx, head[1] + dz)
+    # Check wall
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    # Check self
+    eat = False
+    if food and food == new_head:
+        eat = True
+        score += 1
+        interval = max(0.015, 0.15 - score * 0.002)  # gradual speed increase
+        # Don't remove tail
+    else:
+        # If not eating, tail will move, so check against snake[:-1]
+        if new_head in snake[:-1]:
+            game_over = True
+            return
+    # Update snake
+    snake.insert(0, new_head)
+    if eat:
+        # Food eaten, keep tail
+        # But we need to update food and spawn new food
+        food = spawn_food()
+        if food is None:
+            # Win condition? We can set game_over? Not required. Let's just set food None and hide.
+            pass
+        else:
+            # Update food entity position
+            if food_entity:
+                food_entity.position = food
+    else:
+        # Remove tail
+        snake.pop()
+    # Update entities
+    update_entities()
+```
+
+But careful: If not eating, we pop tail. If eating, we don't pop. So new_head is added, tail remains. That's correct.
+
+Now, when snake grows, we need to add a new entity for the new head. Our `update_entities()` currently updates existing entities. It doesn't create new ones. So we need to handle growth. We can check if `len(snake) > len(snake_entities)` and create new entity. But `snake_entities` is a list of entities. We can maintain it in sync. In `move_snake`, after updating snake, we can call `sync_entities()`.
+
+Let's write `sync_entities()`:
+
+```
+def sync_entities():
+    global snake_entities, head_entity, food_entity
+    # Ensure we have entities for all segments
+    # If snake length > current entities, create new
+    while len(snake_entities) < len(snake):
+        pos = snake[len(snake_entities)]
+        e = Entity(color=color.white, scale=CELL_SIZE, position=pos)
+        snake_entities.append(e)
+        if len(snake_entities) == 1:
+            head_entity = e
+    # If snake length < current entities, destroy extras? Not needed if we always grow or restart.
+    # But on restart we recreate.
+    # Update positions and colors for all
+    for i, e in enumerate(snake_entities):
+        if i < len(snake):
+            e.position = snake[i]
+            e.color = color.lime if i == 0 else color.white
+        else:
+            # Should not happen
+            pass
+```
+
+But we need to ensure head_entity is set correctly. In `sync_entities`, if snake_entities is empty, create first. We can just create all in `start_game` and then only update. Let's keep it simple: In `start_game`, we call `create_initial_entities()` which creates entities for initial snake. In `move_snake`, when growing, we append a new entity. When shrinking (not happening except game over), we don't need to remove. On restart, we recreate. So `sync_entities` can just add new entities if needed.
+
+Let's define:
+
+```
+def create_initial_entities():
+    global snake_entities, head_entity, food_entity
+    snake_entities = []
+    for i, pos in enumerate(snake):
+        e = Entity(color=color.lime if i == 0 else color.white, scale=CELL_SIZE, position=pos)
+        snake_entities.append(e)
+        if i == 0:
+            head_entity = e
+    # food
+    if food_entity is None:
+        food_entity = Entity(color=color.red, scale=CELL_SIZE, position=food)
+```
+
+But `food` is global. We can create food entity in `start_game` after setting food.
+
+Let's write `start_game` carefully:
+
+```
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, head_entity, snake_entities, score_text, game_over_text
+    # Reset state
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    # Destroy old entities
+    destroy_snake_entities()
+    # Create new entities
+    snake_entities = []
+    head_entity = None
+    for i, pos in enumerate(snake):
+        e = Entity(color=color.lime if i == 0 else color.white, scale=CELL_SIZE, position=pos)
+        snake_entities.append(e)
+        if i == 0:
+            head_entity = e
+    # Food entity
+    if food is not None:
+        food_entity = Entity(color=color.red, scale=CELL_SIZE, position=food)
+    else:
+        food_entity = None
+    # Score text
+    if score_text:
+        score_text.text = f"Score: {score}"
+    if game_over_text:
+        game_over_text.enabled = False
+```
+
+But `destroy_snake_entities` will destroy existing. We need to define it before start_game. We can just call `for e in snake_entities: destroy(e)` and `if head_entity: destroy(head_entity)`. Since `snake_entities` is global, we can do:
+
+```
+def reset_entities():
+    global snake_entities, head_entity, food_entity
+    for e in snake_entities:
+        destroy(e)
+    if head_entity:
+        destroy(head_entity)
+    if food_entity:
+        destroy(food_entity)
+    snake_entities = []
+    head_entity = None
+    food_entity = None
+```
+
+Then in `start_game`, call `reset_entities()` first, then create new.
+
+Now `update_entities()` should just update positions and colors. We don't need to create entities there. Creation happens in `start_game` and `move_snake` (for growth). Let's handle growth in `move_snake` by appending a new entity when length increases.
+
+Let's write `move_snake`:
+
+```
+def move_snake():
+    global snake, score, game_over, food, food_entity, interval, last_time
+    if game_over:
+        return
+    dx, dz = direction
+    head = snake[0]
+    new_head = (head[0] + dx, head[1] + dz)
+    # Wall check
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    # Self check
+    eat = False
+    if food is not None and food == new_head:
+        eat = True
+        score += 1
+        interval = max(0.015, 0.15 - score * 0.002)
+    else:
+        if new_head in snake[:-1]:
+            game_over = True
+            return
+    # Update snake
+    snake.insert(0, new_head)
+    if eat:
+        # Food eaten, keep tail
+        food = spawn_food()
+        if food is None:
+            # Win condition: board full? We can set game_over? Not required. Let's just hide food.
+            pass
+        else:
+            if food_entity:
+                food_entity.position = food
+    else:
+        # Remove tail
+        snake.pop()
+    # If grew, add new entity
+    if len(snake) > len(snake_entities):
+        # Need to add entity for the new head? Actually when we insert new head, length increases by 1. 
+        # But we also might have popped tail if not eating. So net length change is +1 if eating, 0 if not eating.
+        # So if eating, we didn't pop, so length increased by 1. We need to add entity.
+        # We can just append a new entity at the end of snake_entities? No, we need an entity for the new head.
+        # Actually we can just create a new entity for the new head and append to snake_entities.
+        # But we already inserted new_head at snake[0]. So we need an entity for snake[0].
+        # We can just append a new entity for the new head.
+        e = Entity(color=color.lime, scale=CELL_SIZE, position=snake[0])
+        snake_entities.append(e)
+        head_entity = e
+    # Update existing entities
+    for i, e in enumerate(snake_entities):
+        if i < len(snake):
+            e.position = snake[i]
+            e.color = color.lime if i == 0 else color.white
+        else:
+            # If there are extra entities (shouldn't happen), we could remove them, but ignore.
+            pass
+```
+
+But wait: When we eat, we insert new head, and we don't pop tail. So length increases by 1. We add a new entity for the new head. But the old entities remain at their positions. We then update all entities to match snake positions. This is fine. However, the new entity we created is at snake[0], which is the new head. But then we update all entities, so it will be at snake[0]. The old tail entity remains at old tail position, but since we didn't pop, the tail is still there. So the snake grows by one segment. That's correct.
+
+But what about the tail? When eating, the tail stays, so the snake effectively grows. The new head is added, so length +1. The tail is not removed. So the snake occupies one more cell. That's correct.
+
+When not eating, we insert new head and pop tail. Length unchanged. We don't add new entity. But we update all entities: the tail entity will be updated to the new tail position (which is the popped tail's new position). Actually we popped the tail from snake list, so the new tail is the second-to-last element. The old tail entity will be updated to the new tail position. That's correct. The head entity will be updated to new head. So no new entity needed.
+
+But wait: In `move_snake`, when not eating, we pop tail. Then we update all entities. The old tail entity is now at the new tail position. That's fine. But the snake_entities list length equals old length. After popping, snake length is old length - 1 + 1 = old length. So snake_entities length still matches. Good.
+
+When eating, we insert new head, don't pop. snake length = old length + 1. snake_entities length = old length. We add one new entity. So snake_entities length becomes old length + 1. Then we update all entities. The new entity is at snake[0]. The old entities are at their new positions. But note: The old tail entity is still at the old tail position. Since we didn't pop, the tail is still the same cell. So the new head is added, and the tail remains. So the snake occupies old cells + new head. That's correct. The new entity is the head. But we created a new entity for the head, and we also have an old head entity? Wait, we have head_entity which was the old head. When we insert new head, the old head becomes segment 1. But we didn't remove the old head entity. We just created a new entity for the new head. Then we update all entities. So now we have two entities for the head? Let's trace:
+
+Initial: snake = [H, B1, B2]. snake_entities = [E0(H), E1(B1), E2(B2)]. head_entity = E0.
+
+Eat: new_head = H'. snake becomes [H', H, B1, B2]. We add new entity E3 for H'. snake_entities = [E0, E1, E2, E3]. Then update: E0 at H', E1 at H, E2 at B1, E3 at B2? Wait, we update based on snake list. snake[0]=H', snake[1]=H, snake[2]=B1, snake[3]=B2. So E0 (old head) moves to H'. E1 moves to H. E2 moves to B1. E3 (new entity) moves to B2. But E3 was created at snake[0] initially? In my code, I create e = Entity(... position=snake[0]) after inserting. At that moment, snake[0] is H'. So E3 is at H'. Then in update loop, I set E3.position = snake[3] = B2. So E3 ends up at B2. That's wrong. The new entity should represent the new head, but I created it at the new head position and then moved it to the end of the snake. That's incorrect.
+
+We need to create the new entity for the new head and append it, but then update loop should map entities to snake positions. If we append at the end, it will be updated to the last position. So we should create the entity at the new head position and put it at the beginning? But we update all entities in order. So the new entity should be the first entity (index 0). But we are appending to the end. So we need to insert at the beginning or update mapping.
+
+Better approach: Don't create new entities dynamically. Instead, always have exactly one entity per segment, and when length changes, we can just update positions and colors. For growth, we need an extra entity. We can create it and insert at the beginning of snake_entities. But then updating all entities in order works if we insert at index 0.
+
+Let's redesign entity management:
+
+- `snake_entities` is a list of entities, one per segment, in order from head to tail.
+- `head_entity` is just a reference to snake_entities[0].
+- When snake grows, we need to add a new entity at the head (index 0). So we should insert a new entity at index 0 of snake_entities.
+- When snake shrinks (not happening except game over), we would remove from tail.
+
+So in `move_snake`, when eating, after inserting new head into snake list, we need to add a new entity at index 0 of snake_entities. We can do:
+```
+if eat:
+    # Add new head entity
+    e = Entity(color=color.lime, scale=CELL_SIZE, position=snake[0])
+    snake_entities.insert(0, e)
+```
+But wait, snake[0] is the new head. So e is at new head. Then we update all entities: for i, e in enumerate(snake_entities): e.position = snake[i]. Since we inserted at index 0, snake_entities[0] corresponds to snake[0]. That's correct.
+
+When not eating, we pop tail from snake. We also need to remove the last entity from snake_entities? Actually when not eating, length remains same. We pop tail from snake, so snake length decreases by 1. We also need to remove the last entity from snake_entities. So:
+```
+else:
+    snake.pop()
+    if snake_entities:
+        e = snake_entities.pop()
+        # Optionally hide or destroy, but we can just keep it? Better to destroy to avoid extra entities.
+        destroy(e)
+```
+But if we destroy the tail entity, then snake_entities length decreases by 1, matching snake length. That's clean.
+
+When eating, we insert new head into snake, and insert new entity at index 0. Length increases by 1. So snake_entities length increases by 1. We don't remove anything. That's correct.
+
+On restart, we reset snake and recreate all entities from scratch. So we don't need to worry about leftover.
+
+Let's implement this properly.
+
+Global variables:
+```
+snake = []
+direction = (0, 1)
+score = 0
+game_over = False
+interval = 0.15
+last_time = time.time()
+food = None
+food_entity = None
+head_entity = None
+snake_entities = []
+score_text = None
+game_over_text = None
+```
+
+Initial board: create 20x20 cubes? We can create a floor plane with grid. Let's create a grid of 20x20 small cubes at y=0. We'll do this in `init()` or just before Ursina starts. Ursina automatically creates a sky and ground? We can just create board manually. Let's create a floor plane with color and grid? Simpler: create 400 cubes. But that might be heavy. 400 entities is fine.
+
+```
+# Create board
+for x in range(GRID_SIZE):
+    for z in range(GRID_SIZE):
+        Entity(color=color.light_gray, scale=CELL_SIZE, position=(x, 0, z))
+```
+
+But we need to ensure they don't interfere with camera. We can set them at y=0. Snake at y=0.5. Let's set snake y=0.5. So in entity creation, position = (x, 0.5, z). For board, position = (x, 0, z). That way snake sits on top. But Ursina scale default is 1, so board cubes are 1x1. Snake cubes also 1x1. So snake is one unit higher. That's fine.
+
+Actually, to make it look like a grid, we can just create a single plane with grid? But entities are fine.
+
+Now, camera: In Ursina, we can set camera position and rotation. By default, camera is at (0,0,0) looking at origin. We can set:
+```
+camera.position = (15, 10, 15)
+camera.rotation_y = 45
+camera.fov = 60
+```
+But Ursina uses rotation_y in degrees? Yes. We can set `camera.rotation_y = 45` and `camera.rotation_x = -15`. Also set `camera.height = 6`? Not necessary. We can just set position.
+
+We need to import Ursina: `from ursina import *`. This includes Ursina, Entity, Text, color, etc.
+
+Now, input handling. We'll use `input(key)` function. In Ursina, we can define:
+```
+def input(key):
+    if key == 'r':
+        start_game()
+    if not game_over:
+        if key in ('left', 'a', 'w', 'up', 's', 'd', 'right'):
+            # But we need to set direction based on key press, not hold. 
+            # We can just set direction when key is pressed. But if we set direction, we might reverse. 
+            # We need to prevent 180 degree reversal. 
+            # Let's just set direction based on key.
+            if key in ('left', 'a'):
+                direction = (0, -1)
+            elif key in ('right', 'd'):
+                direction = (0, 1)
+            elif key in ('up', 'w'):
+                direction = (1, 0)
+            elif key in ('down', 's'):
+                direction = (-1, 0)
+```
+
+But this allows immediate reversal if you change direction while moving? Actually if you move right, then press left, direction becomes (0,-1), which is reversing. That's not good. We should prevent reversing into yourself. We can check the current direction and not allow opposite. But since we update direction each key press, and movement happens at intervals, the direction is only changed on key press. So if you move right, then press left, the snake will reverse next step. That's not typical. We should prevent 180-degree turns. We can store the current direction and only allow perpendicular or same? Actually typical snake allows reverse? No, you can't reverse directly. So we should disallow if new direction is opposite to current direction. Let's do:
+```
+current_dx, current_dz = direction
+if key in ('left', 'a') and current_dx != 0:  # moving horizontally, left is opposite to right
+    direction = (0, -1)
+elif key in ('right', 'd') and current_dx != 0:
+    direction = (0, 1)
+elif key in ('up', 'w') and current_dz != 0:
+    direction = (1, 0)
+elif key in ('down', 's') and current_dz != 0:
+    direction = (-1, 0)
+```
+But we need to be careful. Actually direction is (dx, dz). If current_dx != 0, we are moving left/right. So left means -dz? Wait, our direction uses (dx, dz). I defined direction = (0, 1) meaning moving +z. So left/right are -z/+z. Let's use standard: dx for x, dz for z. So:
+- 'left' -> (0, -1)
+- 'right' -> (0, 1)
+- 'up' -> (1, 0)
+- 'down' -> (-1, 0)
+
+Wait, which is which? Let's define: x is horizontal, z is vertical on screen. In Ursina, x is right, z is forward? Actually Ursina coordinate: x right, y up, z forward. In top-down view, x is right, z is forward (towards camera? Actually camera looks down -z? Let's not worry. We can just use (x, z). Let's set:
+- direction (0, 1) means moving +z.
+- direction (0, -1) means moving -z.
+- direction (1, 0) means moving +x.
+- direction (-1, 0) means moving -x.
+
+So:
+- left key -> (0, -1)
+- right key -> (0, 1)
+- up key -> (1, 0)  (if up is forward? Actually in many games, W is forward. But here we use top-down. Let's map W to +x? Doesn't matter. We'll just map keys to directions. Let's say 'w' -> (1, 0), 's' -> (-1, 0), 'a' -> (0, -1), 'd' -> (0, 1). And arrow keys: up -> (1,0), down -> (-1,0), left -> (0,-1), right -> (0,1). This is fine.
+
+But we need to prevent reversing. So in input:
+```
+def input(key):
+    global direction, game_over
+    if key == 'r':
+        start_game()
+    if game_over:
+        return
+    dx, dz = direction
+    if key in ('left', 'a'):
+        if dx != 0:  # already moving horizontally
+            return
+        direction = (0, -1)
+    elif key in ('right', 'd'):
+        if dx != 0:
+            return
+        direction = (0, 1)
+    elif key in ('up', 'w'):
+        if dz != 0:
+            return
+        direction = (1, 0)
+    elif key in ('down', 's'):
+        if dz != 0:
+            return
+        direction = (-1, 0)
+```
+
+But this is a bit restrictive. Actually you can turn left/right from vertical to horizontal. The condition `if dx != 0` prevents moving left if currently moving left? Wait, if currently moving left (dx=0, dz=-1), then pressing left key: dx=0, so condition `dx != 0` is false, so it would allow setting direction to (0,-1) again? Actually if dx=0, it's not moving horizontally? Wait, dx is x component. If moving left, dx=0, dz=-1. So `dx != 0` is false, so it would allow setting direction to (0,-1) which is same. That's fine. But if moving right (dx=0, dz=1), pressing left key: dx=0, so condition false, it would set direction to (0,-1) which is reversing! So my condition is wrong.
+
+We need to check if new direction is opposite to current direction. So:
+```
+current_dx, current_dz = direction
+if key in ('left', 'a'):
+    new_dir = (0, -1)
+    if new_dir == (-current_dx, -current_dz):
+        return  # reversing
+    direction = new_dir
+```
+But actually we should just allow any perpendicular or same, but not opposite. Since we only change on key press, and direction is only changed when key pressed, we can just set direction to the new key's direction, but disallow if it's exactly opposite to current. Let's do:
+```
+def set_direction(new_dir):
+    global direction
+    if new_dir == (-direction[0], -direction[1]):
+        return  # cannot reverse
+    direction = new_dir
+```
+Then in input, map key to new_dir and call set_direction.
+
+But wait, if the snake is moving (0,1), and you press left, new_dir = (0,-1), which is opposite? Actually (0,-1) is opposite to (0,1)? Yes, -1 vs 1, so it's opposite. So it should be disallowed. If you press up, new_dir = (1,0), not opposite, allowed. That's correct.
+
+So:
+```
+def input(key):
+    global direction, game_over
+    if key == 'r':
+        start_game()
+    if game_over:
+        return
+    if key in ('left', 'a'):
+        new_dir = (0, -1)
+    elif key in ('right', 'd'):
+        new_dir = (0, 1)
+    elif key in ('up', 'w'):
+        new_dir = (1, 0)
+    elif key in ('down', 's'):
+        new_dir = (-1, 0)
+    else:
+        return
+    # Prevent reverse
+    if new_dir == (-direction[0], -direction[1]):
+        return
+    direction = new_dir
+```
+
+This works.
+
+Now, `update()` function:
+```
+def update():
+    global last_time, interval
+    current_time = time.time()
+    if not game_over and current_time - last_time >= interval:
+        last_time = current_time
+        move_snake()
+        update_entities()
+```
+
+But `update_entities` should also update score and game over text. Let's define `update_entities`:
+
+```
+def update_entities():
+    global head_entity, food_entity, snake_entities, score_text, game_over_text
+    # Update head
+    if head_entity:
+        head_entity.position = (snake[0][0], 0.5, snake[0][1])
+        head_entity.color = color.lime
+    # Update body
+    for i, e in enumerate(snake_entities):
+        if i < len(snake):
+            e.position = (snake[i][0], 0.5, snake[i][1])
+            e.color = color.white
+        else:
+            # If extra entity, we could hide it, but we manage length so shouldn't happen
+            pass
+    # Update food
+    if food_entity and food is not None:
+        food_entity.position = (food[0], 0.5, food[1])
+        food_entity.visible = True
+    else:
+        if food_entity:
+            food_entity.visible = False
+    # Update score
+    if score_text:
+        score_text.text = f"Score: {score}"
+    # Update game over text
+    if game_over_text:
+        game_over_text.enabled = game_over
+```
+
+Note: I set y=0.5 for snake. Board at y=0.
+
+Now, `start_game`:
+
+```
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, head_entity, snake_entities
+    # Reset state
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    # Reset entities
+    for e in snake_entities:
+        destroy(e)
+    if head_entity:
+        destroy(head_entity)
+    if food_entity:
+        destroy(food_entity)
+    # Create new entities
+    snake_entities = []
+    head_entity = None
+    for i, pos in enumerate(snake):
+        e = Entity(color=color.lime if i == 0 else color.white, scale=CELL_SIZE, position=(pos[0], 0.5, pos[1]))
+        snake_entities.append(e)
+        if i == 0:
+            head_entity = e
+    # Food entity
+    if food is not None:
+        food_entity = Entity(color=color.red, scale=CELL_SIZE, position=(food[0], 0.5, food[1]))
+    else:
+        food_entity = None
+    # Score text
+    if score_text:
+        score_text.text = f"Score: {score}"
+    if game_over_text:
+        game_over_text.enabled = False
+```
+
+But `score_text` and `game_over_text` are global. We need to define them before start_game. We'll create them in main after Ursina init.
+
+Now, `spawn_food`:
+
+```
+def spawn_food():
+    free = [(x, z) for x in range(GRID_SIZE) for z in range(GRID_SIZE) if (x, z) not in snake]
+    if not free:
+        return None
+    return random.choice(free)
+```
+
+Note: `snake` is a list of tuples. Checking `(x,z) not in snake` is O(n). For 20x20=400, it's fine.
+
+Now, `move_snake` as described, with proper entity management.
+
+Let's write `move_snake` carefully:
+
+```
+def move_snake():
+    global snake, score, game_over, food, food_entity, interval, last_time
+    if game_over:
+        return
+    dx, dz = direction
+    head = snake[0]
+    new_head = (head[0] + dx, head[1] + dz)
+    # Wall check
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    # Self check
+    eat = False
+    if food is not None and food == new_head:
+        eat = True
+        score += 1
+        interval = max(0.015, 0.15 - score * 0.002)
+    else:
+        if new_head in snake[:-1]:
+            game_over = True
+            return
+    # Update snake
+    snake.insert(0, new_head)
+    if eat:
+        # Food eaten, keep tail
+        food = spawn_food()
+        if food is not None:
+            if food_entity:
+                food_entity.position = (food[0], 0.5, food[1])
+        else:
+            if food_entity:
+                food_entity.visible = False
+    else:
+        # Remove tail
+        snake.pop()
+        # Remove tail entity
+        if snake_entities:
+            e = snake_entities.pop()
+            destroy(e)
+    # If grew, add new head entity
+    if eat:
+        # We inserted new head, so length increased. Need to add entity at head.
+        # But note: we also might have removed tail entity if not eat. So only if eat.
+        e = Entity(color=color.lime, scale=CELL_SIZE, position=(new_head[0], 0.5, new_head[1]))
+        snake_entities.insert(0, e)
+        head_entity = e
+    # Update all entities
+    update_entities()
+```
+
+Wait, in `move_snake`, when eating, we insert new head into snake. Then we don't pop tail. So length increases by 1. We add a new entity at index 0. That's correct. But we also need to update the old entities? `update_entities` will do that. However, note that `update_entities` uses `snake` list and `snake_entities` list. They must be in sync. At the end of `move_snake`, `snake` length = old length + 1 (if eat). `snake_entities` length before adding was old length. We insert one, so now old length + 1. They match. Good.
+
+When not eating, we pop tail from snake, and pop entity from snake_entities. Length unchanged. `update_entities` updates all. Good.
+
+But there's a bug: In `move_snake`, when eating, we add new entity at index 0. But `update_entities` iterates over `snake_entities` and sets position to `snake[i]`. Since we inserted at index 0, `snake_entities[0]` corresponds to `snake[0]` (new head). That's correct. But the old head entity was at index 0 before insertion. Now it's at index 1, corresponding to `snake[1]` (old head). So it moves correctly. The new entity is at index 0, corresponding to new head. So it's correct.
+
+But wait: We set `head_entity = e` when eating. That's the new head entity. But `head_entity` is also used in `update_entities` to set color? Actually `update_entities` sets all entities' colors based on index. It doesn't use `head_entity` specifically. So `head_entity` is only needed for references? We don't really use `head_entity` except maybe in `update_entities` for color? In `update_entities`, we set color for all entities: `e.color = color.white`. We don't need `head_entity` to be separate. So we can just keep `head_entity` as a reference to the first entity. But in `start_game`, we set `head_entity` to the first entity. In `move_snake`, we set `head_entity = e` when eating. But we also need to update `head_entity` when not eating? Actually `head_entity` is not used anywhere except maybe in `update_entities` if we use it. Let's simplify: We don't need `head_entity` at all. We can just use `snake_entities[0]` as head. So remove `head_entity` global. Let's do that to reduce complexity.
+
+So remove `head_entity`. In `start_game`, we just create `snake_entities`. In `update_entities`, we set colors based on index. So `head_entity` is unnecessary.
+
+Let's revise:
+
+Global: `snake_entities = []`
+
+`start_game`:
+```
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, snake_entities
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    # Reset entities
+    for e in snake_entities:
+        destroy(e)
+    if food_entity:
+        destroy(food_entity)
+    snake_entities = []
+    # Create entities
+    for i, pos in enumerate(snake):
+        e = Entity(color=color.lime if i == 0 else color.white, scale=CELL_SIZE, position=(pos[0], 0.5, pos[1]))
+        snake_entities.append(e)
+    # Food
+    if food is not None:
+        food_entity = Entity(color=color.red, scale=CELL_SIZE, position=(food[0], 0.5, food[1]))
+    else:
+        food_entity = None
+    if score_text:
+        score_text.text = f"Score: {score}"
+    if game_over_text:
+        game_over_text.enabled = False
+```
+
+`move_snake`:
+```
+def move_snake():
+    global snake, score, game_over, food, food_entity, interval
+    if game_over:
+        return
+    dx, dz = direction
+    head = snake[0]
+    new_head = (head[0] + dx, head[1] + dz)
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    eat = False
+    if food is not None and food == new_head:
+        eat = True
+        score += 1
+        interval = max(0.015, 0.15 - score * 0.002)
+    else:
+        if new_head in snake[:-1]:
+            game_over = True
+            return
+    snake.insert(0, new_head)
+    if eat:
+        food = spawn_food()
+        if food is not None:
+            if food_entity:
+                food_entity.position = (food[0], 0.5, food[1])
+        else:
+            if food_entity:
+                food_entity.visible = False
+    else:
+        snake.pop()
+        if snake_entities:
+            e = snake_entities.pop()
+            destroy(e)
+    if eat:
+        e = Entity(color=color.lime, scale=CELL_SIZE, position=(new_head[0], 0.5, new_head[1]))
+        snake_entities.insert(0, e)
+    update_entities()
+```
+
+Wait, in `move_snake`, when eating, we insert new head into snake. Then we add new entity at index 0. But we also need to update the old entities? `update_entities` does that. However, note that `snake_entities` now has the new entity at index 0. But the old entities are at indices 1..end. `update_entities` will iterate over `snake_entities` and set position to `snake[i]`. Since `snake` has length = old length + 1, and `snake_entities` has length = old length + 1, it will map correctly. Good.
+
+But there's a subtle bug: When eating, we add a new entity at index 0. But we also have the old head entity. The old head entity is now at index 1. Its position will be updated to `snake[1]`, which is the old head. That's correct. The new entity is at index 0, updated to `snake[0]` (new head). So the new head is correctly represented by the new entity. But wait, the new entity was created at `new_head`, which is `snake[0]`. So it's already at the correct position. Then `update_entities` will move it to `snake[0]` again, which is the same. So it's fine.
+
+Now, what about the tail? When eating, we don't pop tail. So the tail entity remains. But we didn't remove it. So the snake length increases. The new head entity is added, so total entities = old length + 1. The old tail entity is still at the old tail position. But the old tail position is now the tail of the snake (since we didn't pop). So it's correct. The new head is added, so the snake grows by one. That's correct.
+
+When not eating, we pop tail from snake, and pop the last entity from `snake_entities` and destroy it. Then `update_entities` updates all remaining entities. The new tail is the new last element of snake, which corresponds to the second-to-last entity in `snake_entities`. That's correct.
+
+Now, `update_entities`:
+```
+def update_entities():
+    global food_entity, snake_entities, score_text, game_over_text
+    # Update snake entities
+    for i, e in enumerate(snake_entities):
+        if i < len(snake):
+            e.position = (snake[i][0], 0.5, snake[i][1])
+            e.color = color.lime if i == 0 else color.white
+        else:
+            # Extra entity, should not happen
+            pass
+    # Update food
+    if food_entity and food is not None:
+        food_entity.position = (food[0], 0.5, food[1])
+        food_entity.visible = True
+    else:
+        if food_entity:
+            food_entity.visible = False
+    # Update score
+    if score_text:
+        score_text.text = f"Score: {score}"
+    # Update game over text
+    if game_over_text:
+        game_over_text.enabled = game_over
+```
+
+Note: `snake` is a list of tuples (x, z). We set y=0.5. Food y=0.5.
+
+Now, initial board creation. We'll create 20x20 cubes. But we need to ensure they don't interfere with snake. We can set them at y=0. The snake at y=0.5. So snake sits on top. That's fine.
+
+Let's write main:
+
+```
+def main():
+    global score_text, game_over_text
+    # Create board
+    for x in range(GRID_SIZE):
+        for z in range(GRID_SIZE):
+            Entity(color=color.light_gray, scale=CELL_SIZE, position=(x, 0, z))
+    # Create score text
+    score_text = Text(text="Score: 0", position=(-0.8, 0.5), scale=2, color=color.black)
+    # Create game over text
+    game_over_text = Text(text="GAME OVER\nPress R to restart", position=(0, 0), scale=2, color=color.red, enabled=False)
+    # Start game
+    start_game()
+    # Camera
+    camera.position = (15, 10, 15)
+    camera.rotation_y = 45
+    camera.rotation_x = -15
+    # Update function
+    def update():
+        global last_time, interval
+        current_time = time.time()
+        if not game_over and current_time - last_time >= interval:
+            last_time = current_time
+            move_snake()
+            update_entities()
+    # Input
+    def input(key):
+        global direction, game_over
+        if key == 'r':
+            start_game()
+        if game_over:
+            return
+        if key in ('left', 'a'):
+            new_dir = (0, -1)
+        elif key in ('right', 'd'):
+            new_dir = (0, 1)
+        elif key in ('up', 'w'):
+            new_dir = (1, 0)
+        elif key in ('down', 's'):
+            new_dir = (-1, 0)
+        else:
+            return
+        if new_dir == (-direction[0], -direction[1]):
+            return
+        direction = new_dir
+    # Run Ursina
+    app = Ursina()
+    # Assign update and input
+    # In Ursina, we can set app.update = update? Actually Ursina uses its own update loop. 
+    # We can define update() and assign to app.update? Let's check Ursina API.
+    # In Ursina, you can do: app.update = update? Or just define update() and it will be called? 
+    # Typically, Ursina calls the global update() function? No, Ursina has its own update loop. 
+    # You can set `app.update = update`? Actually in Ursina, you can define `def update():` and it will be called automatically? 
+    # Let's recall: In Ursina examples, they often do:
+    # ```
+    # def update():
+    #     if held_keys['space']:
+    #         ...
+    # ```
+    # And it works because Ursina calls the global update function? 
+    # I think Ursina automatically calls the global `update` function if defined. 
+    # Yes, Ursina's `Ursina` class has an `update` method, but you can override it? 
+    # Actually, in Ursina, you can just define `def update():` and it will be called each frame. 
+    # Let's verify: In Ursina docs, they show:
+    # ```
+    # def update():
+    #     pass
+    # ```
+    # And it works. So we can just define `def update():` in global scope. 
+    # But we defined it inside `main()`. That might not work because Ursina looks for global `update`. 
+    # So we should define `update` at global scope, not inside main.
+    # Let's restructure: define `update()` globally.
+```
+
+So we should define `update()` and `input()` as global functions. We can set `app = Ursina()` in main, but the functions can be global. Let's do:
+
+```
+def update():
+    global last_time, interval
+    current_time = time.time()
+    if not game_over and current_time - last_time >= interval:
+        last_time = current_time
+        move_snake()
+        update_entities()
+
+def input(key):
+    global direction, game_over
+    ...
+```
+
+But `game_over` is global, so `not game_over` works.
+
+Now, in main, we just create board, texts, start game, set camera. We don't need to assign update. Ursina will call the global `update` automatically.
+
+Let's write the full code.
+
+We need to import Ursina: `from ursina import *`. This includes `Ursina`, `Entity`, `Text`, `color`, `Time`, etc. Actually `time` is built-in, but Ursina might have its own? We can use `import time` to be safe.
+
+Also, we need to set `app = Ursina()` at the end. In Ursina, you typically do:
+```
+app = Ursina()
+```
+at the end of script. It will start the app. So we can put it at the bottom.
+
+Let's write the code.
+
+Potential issues:
+- Ursina's `Text` class: constructor `Text(text=..., position=..., scale=..., color=...)`. It's fine.
+- `Entity` scale: default is 1. We set `scale=CELL_SIZE` which is 1. So scale 1. Good.
+- `position`: Entity.position is a Vec3. We pass tuples, Ursina converts.
+- `color`: `color.red`, `color.lime`, `color.white`, `color.light_gray`. These exist in Ursina.
+- `destroy(e)`: Ursina has `destroy` function. We can use `destroy(e)`.
+- `time.time()`: We need to import time. `import time` at top.
+- `random.choice`: import random.
+
+Let's write the code in a single block.
+
+Check for any missing global declarations. In `start_game`, we modify `snake`, `direction`, etc. We need `global` for those. In `move_snake`, we modify `snake`, `score`, `game_over`, `food`, `food_entity`, `interval`. We need `global` for those. In `update_entities`, we read `snake`, `food`, `score`, `game_over`. We don't modify, so no global needed unless we assign? We assign `e.position`, that's fine. We read `score_text`, `game_over_text`. We don't modify them. So no global needed.
+
+In `input`, we modify `direction` and `game_over`. We need `global direction, game_over`.
+
+In `start_game`, we modify `snake`, `direction`, `score`, `game_over`, `interval`, `last_time`, `food`, `food_entity`, `snake_entities`. We need `global` for all.
+
+Also `spawn_food` reads `snake`. No global needed.
+
+Let's write `start_game` with proper global declarations.
+
+```
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, snake_entities
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    # Reset entities
+    for e in snake_entities:
+        destroy(e)
+    if food_entity:
+        destroy(food_entity)
+    snake_entities = []
+    # Create entities
+    for i, pos in enumerate(snake):
+        e = Entity(color=color.lime if i == 0 else color.white, scale=CELL_SIZE, position=(pos[0], 0.5, pos[1]))
+        snake_entities.append(e)
+    # Food
+    if food is not None:
+        food_entity = Entity(color=color.red, scale=CELL_SIZE, position=(food[0], 0.5, food[1]))
+    else:
+        food_entity = None
+    if score_text:
+        score_text.text = f"Score: {score}"
+    if game_over_text:
+        game_over_text.enabled = False
+```
+
+Wait, `score_text` and `game_over_text` are global but not declared in this function. They are defined in main as global? Actually in main, we assign to `score_text` and `game_over_text`. If we want to modify them, we need `global score_text, game_over_text` in `start_game`. But we only access them, not assign. In Python, if we only read a global variable, we don't need `global` declaration. So it's fine. But in `start_game`, we do `if score_text: score_text.text = ...` which reads `score_text`. So no `global` needed for `score_text`. However, if we want to assign to `score_text` in `start_game`, we would need `global`. But we don't assign to `score_text` itself, only its attribute. So it's fine.
+
+But `score_text` is assigned in `main` as `score_text = Text(...)`. That's a global assignment. In `main`, if we don't declare `global score_text`, it will create a local variable. So we need to declare `global score_text, game_over_text` in `main` if we assign to them. Actually, in Python, if you assign to a variable in a function, it's local unless declared global. So in `main`, we must declare `global score_text, game_over_text` before assigning. Let's do that.
+
+```
+def main():
+    global score_text, game_over_text
+    ...
+    score_text = Text(...)
+    game_over_text = Text(...)
+```
+
+Now, `start_game` reads `score_text` and `game_over_text`. Since they are global, it will see the updated ones. But if we declare `global score_text, game_over_text` in `start_game`, it's not necessary because we only read. But to be safe, we can declare them as global in `start_game`? No, if we declare global, we can assign. But we don't assign. So no need.
+
+Let's write `main`:
+
+```
+def main():
+    global score_text, game_over_text
+    # Create board
+    for x in range(GRID_SIZE):
+        for z in range(GRID_SIZE):
+            Entity(color=color.light_gray, scale=CELL_SIZE, position=(x, 0, z))
+    # Create score text
+    score_text = Text(text="Score: 0", position=(-0.8, 0.5), scale=2, color=color.black)
+    # Create game over text
+    game_over_text = Text(text="GAME OVER\nPress R to restart", position=(0, 0), scale=2, color=color.red, enabled=False)
+    # Start game
+    start_game()
+    # Camera
+    camera.position = (15, 10, 15)
+    camera.rotation_y = 45
+    camera.rotation_x = -15
+    # Run app
+    app = Ursina()
+```
+
+But wait, `camera` is a global from Ursina? Yes, Ursina creates a `camera` object. We can set its position and rotation. Also, we might want to set `camera.fov` or something. Not necessary.
+
+Now, `app = Ursina()` will start the app. It will call the global `update()` function each frame. So we need to define `update()` globally.
+
+Let's put everything together.
+
+One more thing: In `update()`, we use `global last_time, interval`. But `interval` is global, so we need to declare it. Also `game_over` is global, we can read it. So:
+
+```
+def update():
+    global last_time, interval
+    current_time = time.time()
+    if not game_over and current_time - last_time >= interval:
+        last_time = current_time
+        move_snake()
+        update_entities()
+```
+
+But `game_over` is read, so no global needed for it.
+
+Now, `input` function:
+
+```
+def input(key):
+    global direction, game_over
+    if key == 'r':
+        start_game()
+    if game_over:
+        return
+    if key in ('left', 'a'):
+        new_dir = (0, -1)
+    elif key in ('right', 'd'):
+        new_dir = (0, 1)
+    elif key in ('up', 'w'):
+        new_dir = (1, 0)
+    elif key in ('down', 's'):
+        new_dir = (-1, 0)
+    else:
+        return
+    if new_dir == (-direction[0], -direction[1]):
+        return
+    direction = new_dir
+```
+
+Note: `key` might be 'left', 'right', 'up', 'down', 'w', 's', 'a', 'd'. In Ursina, these are the strings. Yes.
+
+Now, check `move_snake` again. When eating, we add new entity at index 0. But we also have `snake_entities` list. We insert at index 0. But what about the old tail entity? When eating, we don't pop tail, so the old tail entity remains. But we added a new entity at index 0, so the list length increases by 1. The old tail entity is now at the end. That's correct. But wait: The old tail entity was previously at index -1. Now with new entity at index 0, the old tail entity is still at index -1. So the list length is old length + 1. The mapping: index 0 -> new head, index 1 -> old head, ..., index -1 -> old tail. That's correct. So no need to remove anything.
+
+But when not eating, we pop tail from snake and pop entity from snake_entities. So length decreases by 1. The mapping is maintained.
+
+One issue: In `move_snake`, when eating, we do:
+```
+snake.insert(0, new_head)
+...
+if eat:
+    e = Entity(...)
+    snake_entities.insert(0, e)
+```
+But note that `new_head` is the new head. We create entity at `new_head`. But then `update_entities` will set its position to `snake[0]`, which is `new_head`. So it's fine.
+
+But what about the old head entity? It was at index 0 before insertion. Now it's at index 1. `update_entities` will set its position to `snake[1]`, which is the old head. So it moves correctly.
+
+Now, test for self-collision: `if new_head in snake[:-1]`. When not eating, we check against `snake[:-1]`. But `snake` includes the current head? `snake` is the list before moving? Actually we check before updating `snake`. So `snake` is the current positions. `snake[:-1]` excludes the tail. That's correct because tail will move. But what if the snake length is 1? Not possible. Initial length 3.
+
+Also, when eating, we don't check self-collision? Actually we check `if new_head in snake[:-1]` only in the `else` branch (not eating). But if eating, we should also check self-collision? If the new head equals any part of the snake, it's a collision, regardless of eating. Because if you eat, the tail doesn't move, so if new head is on the tail, it's a collision. So we should check self-collision for both cases, except we need to handle tail movement. Actually, the correct rule: If new head equals tail, it's only safe if not eating (tail will move). If eating, tail doesn't move, so it's unsafe. So we can do:
+```
+if new_head in snake[:-1] and not eat:  # not eating, tail moves
+    game_over = True
+    return
+if new_head in snake and eat:  # eating, tail doesn't move
+    game_over = True
+    return
+```
+But simpler: Check if new_head in snake. If it's in snake, then if it's the tail and not eating, it's safe. So:
+```
+if new_head in snake:
+    if new_head == snake[-1] and not eat:
+        pass  # safe, tail will move
+    else:
+        game_over = True
+        return
+```
+But this is a bit messy. Let's just do the common approach: For both eating and not eating, if new_head in snake, it's a collision unless it's the tail and not eating. So:
+
+```
+if new_head in snake:
+    if not eat and new_head == snake[-1]:
+        # safe, tail will move
+        pass
+    else:
+        game_over = True
+        return
+```
+
+But wait, if not eating, we pop tail, so new_head could be the old tail. That's safe. If eating, we don't pop tail, so if new_head == old tail, it's a collision. So the condition `not eat and new_head == snake[-1]` correctly allows it only when not eating.
+
+Let's implement this more robustly:
+
+```
+    # Self check
+    if new_head in snake:
+        if not eat and new_head == snake[-1]:
+            # safe, tail will move
+            pass
+        else:
+            game_over = True
+            return
+```
+
+But note: `snake` is the current list before inserting new_head. So `snake[-1]` is the current tail. If new_head equals current tail, and not eating, it's safe. If eating, it's a collision. This works.
+
+So in `move_snake`:
+
+```
+    # Self check
+    if new_head in snake:
+        if not eat and new_head == snake[-1]:
+            pass
+        else:
+            game_over = True
+            return
+```
+
+But wait, `eat` is only determined after checking food? Actually we determine `eat` by checking if `food == new_head`. So we need to do that before self-check. So order:
+1. Compute new_head.
+2. Check wall.
+3. Check food and set eat.
+4. Check self-collision.
+5. Update snake.
+
+Let's write:
+
+```
+    # Compute new head
+    dx, dz = direction
+    head = snake[0]
+    new_head = (head[0] + dx, head[1] + dz)
+    # Wall check
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    # Food check
+    eat = False
+    if food is not None and food == new_head:
+        eat = True
+        score += 1
+        interval = max(0.015, 0.15 - score * 0.002)
+    # Self check
+    if new_head in snake:
+        if not eat and new_head == snake[-1]:
+            pass  # safe
+        else:
+            game_over = True
+            return
+    # Update snake
+    snake.insert(0, new_head)
+    ...
+```
+
+This is correct. Note: `snake` is the list before inserting new_head. So `snake[-1]` is the current tail. If new_head equals current tail, and not eating, it's safe. If eating, it's a collision.
+
+Now, what about the case where the snake length is 1? Not possible.
+
+Now, `spawn_food` uses `snake` list. It checks `if (x, z) not in snake`. That's fine.
+
+Now, let's consider the board creation. We create 20x20 cubes. That's 400 entities. Ursina can handle it. But we need to make sure they don't block camera. They are at y=0. Snake at y=0.5. So snake sits on top. That's fine.
+
+We can also set the board cubes to have no collision. They are just visual.
+
+Now, let's write the final code.
+
+We need to import Ursina: `from ursina import *`. This includes `Ursina`, `Entity`, `Text`, `color`, `Vec3`, etc.
+
+Also `import time` and `import random`.
+
+Let's put constants:
+
+```
+GRID_SIZE = 20
+CELL_SIZE = 1
+SPAWN_X = GRID_SIZE // 2
+SPAWN_Z = GRID_SIZE // 2
+```
+
+Now, global variables:
+
+```
+snake = []
+direction = (0, 1)
+score = 0
+game_over = False
+interval = 0.15
+last_time = time.time()
+food = None
+food_entity = None
+snake_entities = []
+score_text = None
+game_over_text = None
+```
+
+Now, functions.
+
+Let's write `spawn_food`:
+
+```
+def spawn_food():
+    free = [(x, z) for x in range(GRID_SIZE) for z in range(GRID_SIZE) if (x, z) not in snake]
+    if not free:
+        return None
+    return random.choice(free)
+```
+
+`start_game`:
+
+```
+def start_game():
+    global snake, direction, score, game_over, interval, last_time, food, food_entity, snake_entities
+    snake = [(SPAWN_X, SPAWN_Z), (SPAWN_X-1, SPAWN_Z), (SPAWN_X-2, SPAWN_Z)]
+    direction = (0, 1)
+    score = 0
+    game_over = False
+    interval = 0.15
+    last_time = time.time()
+    food = spawn_food()
+    # Reset entities
+    for e in snake_entities:
+        destroy(e)
+    if food_entity:
+        destroy(food_entity)
+    snake_entities = []
+    # Create entities
+    for i, pos in enumerate(snake):
+        e = Entity(color=color.lime if i == 0 else color.white, scale=CELL_SIZE, position=(pos[0], 0.5, pos[1]))
+        snake_entities.append(e)
+    # Food
+    if food is not None:
+        food_entity = Entity(color=color.red, scale=CELL_SIZE, position=(food[0], 0.5, food[1]))
+    else:
+        food_entity = None
+    if score_text:
+        score_text.text = f"Score: {score}"
+    if game_over_text:
+        game_over_text.enabled = False
+```
+
+`move_snake`:
+
+```
+def move_snake():
+    global snake, score, game_over, food, food_entity, interval
+    if game_over:
+        return
+    dx, dz = direction
+    head = snake[0]
+    new_head = (head[0] + dx, head[1] + dz)
+    # Wall check
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    # Food check
+    eat = False
+    if food is not None and food == new_head:
+        eat = True
+        score += 1
+        interval = max(0.015, 0.15 - score * 0.002)
+    # Self check
+    if new_head in snake:
+        if not eat and new_head == snake[-1]:
+            pass
+        else:
+            game_over = True
+            return
+    # Update snake
+    snake.insert(0, new_head)
+    if eat:
+        food = spawn_food()
+        if food is not None:
+            if food_entity:
+                food_entity.position = (food[0], 0.5, food[1])
+        else:
+            if food_entity:
+                food_entity.visible = False
+    else:
+        snake.pop()
+        if snake_entities:
+            e = snake_entities.pop()
+            destroy(e)
+    if eat:
+        e = Entity(color=color.lime, scale=CELL_SIZE, position=(new_head[0], 0.5, new_head[1]))
+        snake_entities.insert(0, e)
+    update_entities()
+```
+
+`update_entities`:
+
+```
+def update_entities():
+    global food_entity, snake_entities
+    # Update snake entities
+    for i, e in enumerate(snake_entities):
+        if i < len(snake):
+            e.position = (snake[i][0], 0.5, snake[i][1])
+            e.color = color.lime if i == 0 else color.white
+        else:
+            pass
+    # Update food
+    if food_entity and food is not None:
+        food_entity.position = (food[0], 0.5, food[1])
+        food_entity.visible = True
+    else:
+        if food_entity:
+            food_entity.visible = False
+    # Update score and game over text
+    if score_text:
+        score_text.text = f"Score: {score}"
+    if game_over_text:
+        game_over_text.enabled = game_over
+```
+
+`update`:
+
+```
+def update():
+    global last_time, interval
+    current_time = time.time()
+    if not game_over and current_time - last_time >= interval:
+        last_time = current_time
+        move_snake()
+        update_entities()
+```
+
+`input`:
+
+```
+def input(key):
+    global direction, game_over
+    if key == 'r':
+        start_game()
+    if game_over:
+        return
+    if key in ('left', 'a'):
+        new_dir = (0, -1)
+    elif key in ('right', 'd'):
+        new_dir = (0, 1)
+    elif key in ('up', 'w'):
+        new_dir = (1, 0)
+    elif key in ('down', 's'):
+        new_dir = (-1, 0)
+    else:
+        return
+    if new_dir == (-direction[0], -direction[1]):
+        return
+    direction = new_dir
+```
+
+`main`:
+
+```
+def main():
+    global score_text, game_over_text
+    # Create board
+    for x in range(GRID_SIZE):
+        for z in range(GRID_SIZE):
+            Entity(color=color.light_gray, scale=CELL_SIZE, position=(x, 0, z))
+    # Create score text
+    score_text = Text(text="Score: 0", position=(-0.8, 0.5), scale=2, color=color.black)
+    # Create game over text
+    game_over_text = Text(text="GAME OVER\nPress R to restart", position=(0, 0), scale=2, color=color.red, enabled=False)
+    # Start game
+    start_game()
+    # Camera
+    camera.position = (15, 10, 15)
+    camera.rotation_y = 45
+    camera.rotation_x = -15
+    # Run app
+    app = Ursina()
+```
+
+Wait, `app = Ursina()` at the end of main? Actually Ursina should be initialized before main? Typically you do `app = Ursina()` at the bottom. But here we call `main()` at the bottom. So `app = Ursina()` inside `main()` is fine. But we need to call `main()` at the end of the script. So:
+
+```
+if __name__ == "__main__":
+    main()
+```
+
+But Ursina usually starts when `Ursina()` is created. So we can do:
+
+```
+def main():
+    ...
+    app = Ursina()
+
+if __name__ == "__main__":
+    main()
+```
+
+But `app` is not used. That's fine.
+
+Let's test for any syntax errors. We need to ensure `destroy` is available. In Ursina, `destroy` is a function. Yes.
+
+Also, `Entity` is a class. `Text` is a class.
+
+One potential issue: In `start_game`, we call `spawn_food()` before creating `food_entity`. That's fine.
+
+Another issue: In `move_snake`, when eating, we add a new entity at index 0. But we also have `snake_entities` list. We insert at index 0. However, the old head entity is at index 0 before insertion. After insertion, it's at index 1. But `update_entities` will update all entities. So it's fine. But note: The new entity is created with color `color.lime`. The old head entity remains `color.lime`? Actually in `update_entities`, we set `e.color = color.lime if i == 0 else color.white`. So the new entity at index 0 will be set to `color.lime`. The old head entity at index 1 will be set to `color.white`. That's correct because the old head is now the second segment. So the colors are updated correctly.
+
+But wait: When we create the new entity in `move_snake`, we set its color to `color.lime`. Then `update_entities` will set it again based on index. So it's fine.
+
+Now, what about the food entity? When food is spawned, we create a new `food_entity`. In `move_snake`, when eating, we update its position. In `start_game`, we create it. So it's persistent.
+
+Now, consider the case when the snake wins (board full). `spawn_food` returns None. In `start_game`, if food is None, `food_entity` is None. In `move_snake`, if food is None, we skip food checks. But if food is None, the snake will never eat again. But that's a win condition. We can just let it continue, or set game_over? Not required. We can just let it run. But if food is None, `move_snake` will not find food, so it will just move. That's fine.
+
+Now, let's check the self-collision logic again. In `move_snake`, we do:
+```
+if new_head in snake:
+    if not eat and new_head == snake[-1]:
+        pass
+    else:
+        game_over = True
+        return
+```
+But `snake` is the list before inserting new_head. So `snake[-1]` is the current tail. If new_head equals current tail, and not eating, it's safe. But what if the snake length is 2? Then `snake[-1]` is the tail. If not eating, it's safe. That's correct.
+
+But there's a bug: If not eating, we pop tail. So the tail moves. If new_head equals the old tail, it's safe. But if the snake length is 1, `snake[-1]` is the head. But length is never 1.
+
+Now, what about the case where the snake eats, and new_head equals the tail? Since eating, `not eat` is False, so it goes to else and sets game_over. That's correct because if you eat, the tail doesn't move, so hitting the tail is a collision.
+
+Now, let's consider the initial direction. We set `direction = (0, 1)`. This means moving +z. The initial snake is at (10,10), (9,10), (8,10). So head at (10,10), body at (9,10), (8,10). When moving +z, new head = (10,11). That's correct.
+
+Now, check `update()`: It uses `last_time` and `interval`. `last_time` is initialized in `start_game` to `time.time()`. `interval` is 0.15. So first move happens after 0.15 seconds. That's fine.
+
+Now, camera: `camera.position = (15, 10, 15)`. This is a top-down angle. `camera.rotation_y = 45` and `camera.rotation_x = -15`. That should give a 3D perspective. We might want to set `camera.fov = 60` or something. Default is fine.
+
+Now, let's write the final code.
+
+One more thing: Ursina's `Text` might need `world_position` instead of `position`? Actually `Text` inherits from `Entity` and uses `position` as world position. So `position=(-0.8, 0.5)` is fine. But for top-down view, we want it to appear at the side. `(-0.8, 0.5)` might be off-screen? It's relative to camera. Since camera is looking down, it should be visible. We can also use `world_position` to place it in world space. But `position` is fine.
+
+Let's also set `camera.near = 0.1` and `camera.far = 100`? Not necessary.
+
+Now, check for any missing imports. We need `import time`, `import random`. `from ursina import *` imports everything.
+
+Let's write the code in a single block.
+
+We'll also add a `if __name__ == "__main__": main()` at the end.
+
+Let's double-check the `input` function. In Ursina, the key strings are exactly 'left', 'right', 'up', 'down', 'w', 's', 'a', 'd'. Yes.
+
+Also, `key` might be 'r' for restart. We handle that.
+
+Now, let's consider if the snake grows, we add a new entity. But we don't remove the old tail entity when eating. So the snake length increases. But wait: When eating, we insert new head, and we don't pop tail. So length increases by 1. We add a new entity. So total entities = old length + 1. That's correct. The old tail entity remains. So the snake now has one more segment. That's correct.
+
+But what about the food? When eating, we spawn new food. If the board is full, `spawn_food` returns None. Then `food` becomes None. In `move_snake`, if `food` is None, `eat` will be False. But the snake already ate the food. So it will just move normally. That's fine.
+
+Now, let's test the code mentally.
+
+Start: snake at (10,10), (9,10), (8,10). direction (0,1). interval 0.15. score 0.
+Update: move_snake. new_head = (10,11). Not wall. food is (some free cell). If not food, eat=False. self check: new_head in snake? No. snake.insert(0, (10,11)). Not eating, so snake.pop() removes (8,10). snake becomes [(10,11), (10,10), (9,10)]. snake_entities: we pop last entity (which was at (8,10)) and destroy it. So entities now at (10,11), (10,10), (9,10). update_entities updates positions. So snake moves forward. Correct.
+
+Next step: new_head = (10,12). etc.
+
+When eating: suppose food at (10,11). new_head = (10,11). food == new_head, so eat=True. score=1, interval decreases. snake.insert(0, (10,11)). eat=True, so we don't pop tail. snake becomes [(10,11), (10,10), (9,10), (8,10)]. We add new entity at index 0 at (10,11). snake_entities becomes [new_entity, old_head, old_body, old_tail]. update_entities: new_entity at (10,11), old_head at (10,10), old_body at (9,10), old_tail at (8,10). So length is 4. Correct.
+
+Now, self-collision: Suppose snake is moving right and head hits its own body. It will set game_over.
+
+Now, game over: We set `game_over = True`. In `update`, the condition `if not game_over` will prevent movement. In `input`, if game_over, we return. So it's stuck until R is pressed. That's correct.
+
+Now, restart: `start_game()` resets state and recreates entities. The old entities are destroyed. New ones created. Score reset to 0. Interval reset to 0.15. Game over reset to False. Food respawned.
+
+This seems complete.
+
+Let's write the final code.
+
+We need to ensure `destroy` is called correctly. `destroy(e)` where `e` is an Entity. Yes.
+
+Also, `Entity` constructor: `Entity(color=..., scale=..., position=...)`. The `scale` parameter is a number or Vec3. We pass `CELL_SIZE` which is 1. So scale is 1. That's fine.
+
+One minor thing: In `start_game`, we create board entities. They are at y=0. The snake is at y=0.5. So snake sits on top of board. That's fine. But the board entities might be opaque and block view? They are just cubes. The camera looks down at an angle, so we can see them. That's fine.
+
+We can also set `board_entity` to have `opacity=1` default.
+
+Now, let's produce the final answer.
