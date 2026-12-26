@@ -12,10 +12,12 @@ builds  Ornith again, exactly as measured on a quiet PC on 2026-12-25: do the bu
 card    everything that sits on the card, beside the builds: Muse Glimmer 1.5 as GGUF (two sizes), for any card llama.cpp runs on; Inkling 2 Mini in two smaller
         files; Muse on Basalt main cd8df28. Each leaves 8 GiB of RAM to the others
 fit     Muse IQ2_S took 12.2 GiB of the card with a 64K window, and 11.9 were free beside the user's programs: what makes it smaller, and what that costs
-cpu     needs a quiet PC: the CPU use of the presets, which no earlier run recorded (three tasks, one run), and one card test repeated without the builds
+cpu     needs a quiet PC: the CPU use of the presets, which no earlier run recorded (three tasks, one run)
+repeat  needs a quiet PC: the speeds of the new presets again, because the "card" runs shared the CPU with builds
 qwen4   Basalt main cd8df28 against the release v0.11.0 on `daily`, two alternating starts each
 mistral Mistral 5 Nano, a 95B model at 2 bits, split between the card and RAM
-gaps    the ten prompts for two setups that only had the six tasks: Muse STQ 3.0, and Qwen4 on llama.cpp (needs 21.5 GiB of RAM free)
+gaps    the ten prompts for Qwen4 on llama.cpp, which only had the six tasks (needs 21.5 GiB of RAM free). Muse STQ 3.0 was dropped: Muse IQ2_S without its drafter
+        takes 1.6 GiB less of the card at the same speed
 """
 
 import os
@@ -37,13 +39,13 @@ def run(group, name, config, runtime, flags, ram, vram, *args, env=None):
     return job(group, name, ram, vram, "matrix.py", "--configs", config, "--runtime", runtime, "--tag", f"@{name}", f"--engine-args={flags}", "--merge", *args, env=env)
 
 
-def off(group, name, config, runtime, flags, ram, vram, reads="32768,120000"):
-    return run(group, f"{name}-off", config, runtime, flags, ram, vram, "--workloads", TASKS, "--reasoning", "off", "--runs", "2", "--prefill", reads)
+def off(group, name, config, runtime, flags, ram, vram, reads="32768,120000", runs=2):
+    return run(group, f"{name}-off", config, runtime, flags, ram, vram, "--workloads", TASKS, "--reasoning", "off", "--runs", runs, "--prefill", reads)
 
 
-def on8k(group, name, config, runtime, flags, ram, vram, limit=8192):
+def on8k(group, name, config, runtime, flags, ram, vram, limit=8192, runs=2):
     budget = "" if "--reasoning-budget" in flags else f" --reasoning-budget {limit}"
-    return run(group, f"{name}-{limit // 1024}k", config, runtime, flags + budget, ram, vram, "--workloads", TASKS, "--reasoning", "on", "--runs", "2", "--no-prefill",
+    return run(group, f"{name}-{limit // 1024}k", config, runtime, flags + budget, ram, vram, "--workloads", TASKS, "--reasoning", "on", "--runs", runs, "--no-prefill",
                "--max-tokens", limit + 768, env=SENTENCE if budget else None)
 
 
@@ -92,9 +94,13 @@ JOBS = [
     cpu("muse-iq2s", "muse-gguf2:long", LLAMA, "-c 65536", 5, 11.8),
     *(run("qwen4", f"daily-{v}-{i}", "stq25:long", rt, DAILY, 18.2, 13.7, "--workloads", TASKS, "--runs", "2", "--prefill", "32768,120000")
       for i in (1, 2) for v, rt in (("main", MAIN), ("release", RELEASE))),
-    *both("mistral", "mistral5", "mistral5:64k", "-fitt 1024", 17, 13.5, "32768,60000"),
-    off("gaps", "muse3", "muse3:long", MAIN, "", 7.5, 13.5),
-    on8k("gaps", "muse3", "muse3:long", MAIN, MUSE_8K, 7.5, 13.5),
+    # The speeds of the new presets again, without the builds next door
+    off("repeat", "inkling-ora-quiet", "inkling-ora:64k", LLAMA, ONE_CARD, 5, 11.8, "32768,60000"),
+    off("repeat", "muse-iq2s-64k-quiet", "muse-gguf2:long", LLAMA, "-c 65536", 7, 13.0, "32768,60000"),
+    off("repeat", "muse-iq2s-nodraft-quiet", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 7, 10.5, "32768,60000"),
+    # Half in RAM, so slow: one answer a prompt
+    off("mistral", "mistral5", "mistral5:64k", LLAMA, "-fitt 1024", 17, 13.5, "32768", runs=1),
+    on8k("mistral", "mistral5", "mistral5:64k", LLAMA, "-fitt 1024", 17, 13.5, limit=2048, runs=1),
     off("gaps", "qwen4-llamacpp", "llamacpp:h2h", LLAMA, "-fitt 2048", 21.5, 13.5, "32768,60000"),
 ]
 

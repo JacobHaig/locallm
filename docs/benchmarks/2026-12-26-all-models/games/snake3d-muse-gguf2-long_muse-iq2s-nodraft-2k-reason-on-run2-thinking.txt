@@ -1,0 +1,101 @@
+We need to write a complete, playable 3D Snake game in Python as a single file, using Ursina engine (pip install ursina). Requirements: snake moves step by step on a 20x20 grid board seen by a camera looking down at an angle; arrow keys and WASD steer; a food cube spawns at a random free cell; the snake grows when it eats; game over when it hits a wall or itself, with R to restart; the score is shown on screen; the speed increases gradually. Output only the Python code in one ```python block, no explanation.
+
+So output must be only python code in one ```python block, no explanation.
+
+We must produce Ursina game.
+
+Need to consider Ursina API. Ursina engine: from ursina import *
+
+Game class extends Ursina.
+
+We need grid 20x20. Camera looking down at angle: e.g., camera.rotation = Vector3(45, -45? Actually need perspective). Let's set camera position (0, 20, 20) rotation (45, 0, 0) ??? Let's think.
+
+Ursina: camera is Entity? Actually ursina has camera object. Set camera.position = (0, 25, 25) camera.look_at? Or rotation.
+
+Simplify: camera.rotation = Vector3(50, 0, 0) ??? Hmm.
+
+Better: place camera at (0, 25, 25) and look_at (0,0,0). That gives diagonal view down.
+
+Board: Use plane? Create floor: Entity(model='plane', scale=(20,20,1)?? Need check Ursina plane dimensions. Alternatively create tiles? Simpler: create ground plane at y=-0.5? Or create checkerboard tiles: 20x20 cubes flat? Might be heavy but okay 400 entities. Could use one plane for board background, plus walls.
+
+Need snake: list of Entities cubes. Each segment cube scale 1? Position grid to world: x = (col - 9.5) * 1.2? Or 1.0? Let's define CELL = 1.2? Or 1.0.
+
+Simplify: board size: GRID=20, CELL_SIZE=1.0? Then board spans -10 to 10. Use coordinates: world_x = (x - GRID/2 + 0.5) * CELL_SIZE , similarly z.
+
+Snake moves step by step: discrete grid steps, not continuous. Use timer: invoke every interval? Use time.time? Ursina update loop: we can use a timer variable move_timer += dt, if > move_interval then step.
+
+Speed increases gradually: move_interval decreases as score increases. e.g., initial interval 0.35, decreases by 0.01 per food, min 0.12.
+
+Arrow keys and WASD steer: Need handle input keys. In Ursina, held_keys['up'] etc. But direction relative to camera? Need mapping: Up arrow = north (decrease z? Increase?) Let's define directions: Up / W = moving towards -z (away from camera if camera at +z). Down / S = +z. Left / A = -x. Right / D = +x.
+
+Prevent reversing into itself immediately (180 turn). Keep pending direction queue? Simpler: set next_dir unless opposite of current dir.
+
+Food cube spawns at random free cell: choose random (x,z) not occupied by snake.
+
+Snake grows when eats: add segment.
+
+Game over when hits wall or itself, with R to restart: show Text "GAME OVER" etc. Press R restarts reset function.
+
+Score shown on screen: Text at position (0,0.4, -1?) Ursina Text default overlay? In Ursina, Text is UI element. Use Text(content=..., position=(0.5,0.9), scale=... ) Actually default alignment center? Need ensure visible.
+
+Implement game class.
+
+Need walls: create border walls as cubes / boxes around grid. Or create a large floor and walls entities.
+
+Implementation details for Ursina:
+
+from ursina import *
+import random, time ???
+
+class SnakeGame(Ursina):
+  def __init__(self):
+    super().__init__()
+    self.title = "Snake 3D"
+    self.grid = 20
+    self.cell = 1.2 ??? Let's pick 1.0? If camera distance 25, board 20 fits.
+
+Use self.cell = 1.0
+
+self.score_text = Text(...)
+
+self.game_over_text = Text(... visible False)
+
+Initialize board: floor = Entity(model='quad', scale=(20,20), ... rotation? Quad is in XY plane? In Ursina, quad lies... Hmm Entity model='plane' is XZ? Let's recall Ursina documentation: 'plane' is a plane lying on XZ plane? I think Ursina models: 'quad' is in XY plane facing camera (z=0). 'plane' is rotated? Search memory: In Ursina, models: cube, sphere, quad, plane, cone, cylinder, etc. Plane is a plane lying flat? I think plane is like quad but rotated 90 deg around X so lies on ground. Yes.
+
+Alternatively use Entity(model='cube', scale=(20,0.5,20), position=(0,-0.5,0), color=color.dark_gray) That's safe. Use cube for ground board.
+
+Similarly walls: 4 cubes forming border.
+
+Walls: north: position (0, 0.5, -10.5?) Scale (21,1,1) etc. South similar z=+10.5, west x=-10.5, east x=10.5.
+
+Snake segments: Cube model. Need to manage moving: classic approach: snake list of tuples (x,z) grid coordinates. Head moves one step. Body follows: insert new head, pop tail unless eating then keep.
+
+Visual segments: Keep list of Entity objects parallel to snake positions. On step, move each entity to new position? Better rebuild? Simplest: Maintain self.snake_entities list. When head moves, we shift: for i, entity in enumerate... If eating, create new entity at head position, then shift others? Let's think efficient approach:
+
+Represent snake positions list head first. Visual entities list same order head first.
+
+On step:
+ compute new_head = head + dir
+ check collisions: wall if new_head outside 0..19, self if new_head in snake positions (excluding tail if not eating? Actually if tail will move, collision with tail cell that vacates is okay. But standard: if new_head in snake[:-1] (?) Simpler check in snake (if not eating). If eating, tail stays, so check all. If not eating, tail moves so ignore last element. Implement that.)
+
+ If eat:
+   insert new_head at front, spawn new entity for head, and shift others? Wait our entities are aligned: entities[0] was old head, entities[1] second etc. If we insert new head position, we need to update all entities positions to correspond to snake positions: for i, ent in enumerate(entities): ent.position = world(pos). That works if we appended new entity at front? Or we could just add new entity at end then reorder? Easier: create new entity, insert at 0 in entities list, then update positions loop.
+
+ If not eat:
+   snake insert new_head at front, pop last. Entities: update positions loop (entities already count same, just shift positions accordingly). Because entities[0] will now be at new_head, entities[1] at old head, etc. This works if we update all entities positions based on snake list.
+
+ So need helper world_pos(x,z): Vector3((x - (grid-1)/2) * cell, 0.5, (z - (grid-1)/2) * cell) Wait cube center y 0.5 if scale 1. Use y=0.5.
+
+ Food entity: one Entity cube color red / green? scale 1, position random.
+
+ Need spawn_food method: collect free cells, random choice.
+
+ Reset method: clear old snake entities, reset direction, score 0, move_interval initial, timer 0, game_over False, hide game_over_text, update score_text, spawn food, initial snake: length 3 at center: positions [(10,10), (9,10), (8,10)] direction = (1,0) east (right). Create entities.
+
+ Update method: if game_over: check if input.key_pressed('r')? Actually check held_keys? In Ursina, input.key_pressed('r') ??? There's input.key_pressed. Or held_keys['r']. For restart, use if held_keys['r'] and game_over: reset. But need debounce? reset sets game_over False so okay. Similarly if game_over and held_keys['r'] then reset.
+
+ Input handling: if not game_over, check held_keys for arrows/wasd to set next_dir. But if we check held_keys every frame, that will keep setting direction continuously, that's fine. However preventing reverse only relative to current dir at step time? Better store pending_dir and apply at step. Use approach: when key pressed, set self.next_direction if not opposite to self.direction. But held_keys will trigger every frame, so direction could flip? Example moving right, pressing up, next_dir = up, then pressing left while still moving right? next_dir would become left (opposite of current dir right, so blocked). That's desired? If user presses up then quickly left before next step, maybe they want left (that's 90 deg from up, not opposite to right? Left opposite to right, so blocked). But ideal queue. Simpler: keep next_dir, check against current direction (not next_dir). Acceptable for playable.
+
+ Alternative use input.key_pressed in update: that triggers once per press. Ursina input.key
+
+I have thought about this long enough; time to give my answer.
