@@ -235,6 +235,20 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
     return r, "".join(content)
 
 
+def count_thinking(base_url, r, thoughts):
+    """The thinking tokens of an answer whose server doesn't report them (llama.cpp): its own tokenizer counts the thinking text."""
+    if not thoughts or r["reasoning_tokens"] is not None:
+        return
+    req = urllib.request.Request(base_url.rstrip("/").removesuffix("/v1") + "/tokenize", data=json.dumps({"content": "".join(thoughts)}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            r["reasoning_tokens"] = len(json.load(resp)["tokens"])
+    except (OSError, ValueError, KeyError, TypeError):  # an engine without that route: the number stays unknown
+        return
+    r["answer_tps"] = max(0, r["tokens"] - r["reasoning_tokens"]) / r["total_s"]
+
+
 def _module(i):
     """One module of a fake but realistic service codebase: a dataclass, a repository, a service."""
     e = ENTITIES[i % len(ENTITIES)] + ("" if i < len(ENTITIES) else str(i // len(ENTITIES)))
@@ -513,6 +527,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
                 try:
                     thoughts = []
                     r, text = stream_chat(url, model, prompt, mt, thinking, timeout, thoughts)
+                    count_thinking(url, r, thoughts)
                 except Exception as e:  # e.g. Basalt's RAM guard stopped it: keep the runs done and the other workloads
                     errors.append(f"run {i + 1}: {type(e).__name__}: {e}")
                     log(f"{name:<10} {errors[-1]}")

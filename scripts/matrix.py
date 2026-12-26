@@ -235,6 +235,8 @@ def main():
     p.add_argument("--max-wait-min", type=float, default=180, help="wait this long for it; then the config is not run")
     p.add_argument("--load-only", action="store_true", help="start, record placement and memory, stop (no benchmark)")
     p.add_argument("--runs", type=int, default=3)
+    p.add_argument("--max-tokens", type=int, default=768, help="output limit of the four short tasks. With reasoning on and a thinking limit N, "
+                   "N + 768 leaves every model the same room to answer")
     p.add_argument("--prefill-runs", type=int, default=2)
     p.add_argument("--prefill", default="", help="comma list of prompt sizes, overriding each config's own")
     p.add_argument("--reasoning", default="off,on", help="off, on, off,on, or none (skip the workloads)")
@@ -360,7 +362,7 @@ def main():
                 log(f"--- reasoning {rmode}")
                 bench.wait_ready(URL, model, 60, think)
                 if workloads:
-                    res = bench.run_suite(URL, model, workloads, a.runs, 768, GAME_MAX[think], think, [], 3600,
+                    res = bench.run_suite(URL, model, workloads, a.runs, a.max_tokens, GAME_MAX[think], think, [], 3600,
                                           os.path.join(a.out, "games"), f"-{slug}-reason-{rmode}", log, a.agent_context)
                     for w in res.values():
                         w["session"] = session["at"]

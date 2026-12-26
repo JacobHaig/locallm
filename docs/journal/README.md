@@ -14,6 +14,7 @@ changed, what was tested, what it measured, what was decided, and what comes nex
 | [2026-12-22](2026-12-22.md) | The paused queue resumed: `matrix.py` no longer passes a server restart as no SSD reads, and stops a VRAM-held run the engine overflows; the GGUF engines on a 10 GB-card profile with their GPU share set from the file; a live run of `make strict`. In the evening: nothing may read the model from the SSD any more (the user), enforced by the scripts; `daily` moved to the STQ 2.5 v3 pack; old engine versions deleted. |
 | [2026-12-23](2026-12-23.md) | `make daily` with many apps open: it stops for memory, and now says so before loading. Basalt v0.11.0 is the default; `make long` (360K off the SSD); a setup for a 10 GB card; report 15. |
 | [2026-12-25](2026-12-25.md) | Smaller models, so the PC stays usable: candidates picked, pinned and queued. `make check` runs before every test. |
+| [2026-12-26](2026-12-26.md) | MiniCPM5 and Muse with the same reasoning: the same number of thinking tokens, on the newest Basalt and llama.cpp. |
 
 ## How to write an entry
 
