@@ -89,7 +89,7 @@ def basalt(a, model):
     built = os.path.join(d, "locallm-build.json")
     if os.path.exists(built):
         with open(built, encoding="utf-8-sig") as f:
-            print(f"  runtime {a.runtime}: built from source, {json.load(f)['commit']}")
+            print(f"  runtime {os.path.basename(d)}: built from source, {json.load(f)['commit']}")
     cmd = [os.path.join(d, "bin", c.exe("basalt")), "serve", "--model", model, "--gpu", "0", "--host", a.listen,
            "--port", str(a.port), "--vision", "dynamic"]
     if a.allow_ssd and c.has_ngram_table(a.model):  # reads the 10.7 GiB n-gram table from the SSD, row by row

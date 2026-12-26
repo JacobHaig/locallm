@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tetris</title>
+<style>
+  body{background:#111;color:#eee;font-family:monospace;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0}
+  #wrap{display:flex;gap:16px;align-items:flex-start}
+  canvas{background:#000;display:block}
+  #board{border:2px solid #444}
+  .panel{display:flex;flex-direction:column;gap:10px;width:110px}
+  canvas.small{border:2px solid #444}
+  .stat{font-size:16px}
+  #help{font-size:11px;color:#999;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="board" width="300" height="600"></canvas>
+  <div class="panel">
+    <div class="stat">HOLD</div>
+    <canvas class="small" id="hold" width="80" height="80"></canvas>
+    <div class="stat">NEXT</div>
+    <canvas class="small" id="next" width="80" height="240"></canvas>
+    <div class="stat" id="score">Score: 0</div>
+    <div class="stat" id="level">Level: 1</div>
+    <div class="stat" id="lines">Lines: 0</div>
+    <div id="help">
+      &larr; &rarr; move &nbsp; &darr; soft drop<br>
+      SPACE hard drop<br>
+      &uarr; / Z rotate CW<br>
+      X rotate CCW<br>
+      C hold &nbsp; P pause &nbsp; R restart
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+const COLS=10, ROWS=20, CS=30;
+const bx=document.getElementById('board').getContext('2d');
+const hx=document.getElementById('hold').getContext('2d');
+const nx=document.getElementById('next').getContext('2d');
+
+const TYPES=['I','O','T','S','Z','J','L'];
+const COLORS={I:'#00f0f0',O:'#f0f000',T:'#a050f0',S:'#00f000',Z:'#f03030',J:'#3060f0',L:'#f09000'};
+
+const BASE={
+  I:{size:4,cells:[[0,1],[1,1],[2,1],[3,1]]},
+  O:{size:4,cells:[[1,1],[2,1],[1,2],[2,2]]},
+  T:{size:3,cells:[[1,0],[0,1],[1,1],[2,1]]},
+  S:{size:3,cells:[[1,0],[2,0],[0,1],[1,1]]},
+  Z:{size:3,cells:[[0,0],[1,0],[1,1],[2,1]]},
+  J:{size:3,cells:[[0,0],[0,1],[1,1],[2,1]]},
+  L:{size:3,cells:[[2,0],[0,1],[1,1],[2,1]]}
+};
+const SHAPES={};
+for(const t of TYPES){
+  let c=BASE[t].cells, s=BASE[t].size;
+  SHAPES[t]=[c];
+  for(let r=1;r<4;r++){ c=c.map(([x,y])=>[s-1-y,x]); SHAPES[t].push(c); }
+}
+
+// SRS wall kicks (x, y-positive-up)
+const JLSTZ={
+  '01':[[0,0],[-1,0],[-1,1],[0,-2],[-1,0]],
+  '10':[[0,0],[1,0],[1,-1],[0,2],[1,0]],
+  '12':[[0,0],[1,0],[1,1],[0,-2],[1,0]],
+  '21':[[0,0],[-1,0],[-1,-1],[0,2],[-1,0]],
+  '23':[[0,0],[1,0],[1,-1],[0,2],[1,0]],
+  '32':[[0,0],[-1,0],[-1,1],[0,-2],[-1,0]],
+  '30':[[0,0],[-1,0],[-1,-1],[0,2],[-1,0]],
+  '03':[[0,0],[1,0],[1,1],[0,-2],[1,0]]
+};
+const IKICKS={
+  '01':[[0,0],[-2,0],[1,0],[-2,-1],[1,2]],
+  '10':[[0,0],[2,0],[-1,0],[2,1],[-1,-2]],
+  '12':[[0,0],[-1,0],[2,0],[-1,2],[2,-1]],
+  '21':[[0,0],[1,0],[-2,0],[1,-2],[-2,1]],
+  '23':[[0,0],[2,0],[-1,0],[2,1],[-1,-2]],
+  '32':[[0,0],[-2,0],[1,0],[-2,-1],[1,2]],
+  '30':[[0,0],[1,0],[-2,0],[1,-2],[-2,1]],
+  '03':[[0,0],[-1,0],[2,0],[-1,2],[2,-1]]
+};
+
+let board, cur, holdType, holdUsed, queue, bag;
+let score, lines, level, gravity, gravT, lockT, lockResets;
+let softDrop, paused, over;
+
+function newBag(){
+  const b=TYPES.slice();
+  for(let i=b.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [b[i],b[j]]=[b[j],b[i]];
+  }
+  return b;
+}
+function refillQueue(){ while(queue.length<5) queue.push(...newBag()); }
+
+function fits(type,rot,x,y){
+  for(const [cx,cy] of SHAPES[type][rot]){
+    const bx2=x+cx, by=y+cy;
+    if(bx2<0||bx2>=COLS||by>=ROWS) return false;
+    if(by>=0 && board[by][bx2]) return false;
+  }
+  return true;
+}
+
+function spawn(){
+  const type=queue.shift();
+  refillQueue();
+  cur={type,rot:0,x:3,y:0};
+  lockT=0; lockResets=0;
+  if(!fits(cur.type,cur.rot,cur.x,cur.y)) over=true;
+}
+
+function grounded(){ return !fits(cur.type,cur.rot,cur.x,cur.y+1); }
+
+function resetLockIfGrounded(){
+  if(grounded() && lockResets<15){ lockT=0; lockResets++; }
+}
+
+function move(dx){
+  if(fits(cur.type,cur.rot,cur.x+dx,cur.y)){
+    cur.x+=dx;
+    resetLockIfGrounded();
+  }
+}
+
+function tryRotate(dir){
+  const from=cur.rot, to=(cur.rot+dir+4)%4;
+  const table = cur.type==='O' ? [[0,0]] : (cur.type==='I' ? IKICKS[from]+to]||[[0,0]] : JLSTZ[''+from+to]);
+  for(const [dx,dy] of table){
+    const nxx=cur.x+dx, ny=cur.y-dy;
+    if(fits(cur.type,to,nxx,ny)){
+      cur.rot=to; cur.x=nxx; cur.y=ny;
+      resetLockIfGrounded();
+      return;
+    }
+  }
+}
+
+function softStep(){
+  if(fits(cur.type,cur.rot,cur.x,cur.y+1)){
+    cur.y++; score++; lockT=0;
+  }
+}
+
+function hardDrop(){
+  let d=0;
+  while(fits(cur.type,cur.rot,cur.x,cur.y+1)){ cur.y++; d++; }
+  score+=2*d;
+  lockPiece();
+}
+
+function hold(){
+  if(holdUsed||!cur) return;
+  const t=cur.type;
+  if(holdType==null){ holdType=t; spawn(); }
+  else{
+    const h=holdType; holdType=t;
+    cur={type:h,rot:0,x:3,y:0};
+    lockT=0; lockResets=0;
+    if(!fits(cur.type,cur.rot,cur.x,cur.y)) over=true;
+  }
+  holdUsed=true;
+}
+
+function lockPiece(){
+  for(const [cx,cy] of SHAPES[cur.type][cur.rot]){
+    const y=cur.y+cy, x=cur.x+cx;
+    if(y>=0) board[y][x]=cur.type;
+  }
+  const remaining=board.filter(row=>!row.every(v=>v));
+  const cleared=ROWS-remaining.length;
+  while(remaining.length<ROWS) remaining.unshift(new Array(COLS).fill(0));
+  board=remaining;
+  if(cleared){
+    score+=[0,100,300,500,800][cleared]*level;
+    lines+=cleared;
+    level=Math.floor(lines/10)+1;
+    gravity=Math.max(60,1000*Math.pow(0.85,level-1));
+  }
+  holdUsed=false;
+  spawn();
+}
+
+function restart(){
+  board=Array.from({length:ROWS},()=>new Array(COLS).fill(0));
+  queue=[]; refillQueue();
+  score=0; lines=0; level=1; gravity=1000;
+  gravT=0; lockT=0; lockResets=0;
+  softDrop=false; paused=false; over=false;
+  holdType=null; holdUsed=false;
+  spawn();
+  updateStats();
+}
+
+function updateStats(){
+  document.getElementById('score').textContent='Score: '+score;
+  document.getElementById('level').textContent='Level: '+level;
+  document.getElementById('lines').textContent='Lines: '+lines;
+}
+
+function drawCells(ctx,type,rot,ox,oy,cell,color){
+  ctx.fillStyle=color;
+  for(const [cx,cy] of SHAPES[type][rot]){
+    ctx.fillRect(ox+cx*cell,oy+cy*cell,cell-1,cell-1);
+  }
+}
+
+function drawMini(ctx,type,x0,y0){
+  if(!type) return;
+  const cells=SHAPES[type][0];
+  const xs=cells.map(c=>c[0]), ys=cells.map(c=>c[1]);
+  const minx=Math.min(...xs), miny=Math.min(...ys);
+  const w=Math.max(...xs)-minx+1, h=Math.max(...ys)-miny+1;
+  const pc=17;
+  const ox=x0+(80-w*pc)/2-minx*pc;
+  const oy=y0+(80-h*pc)/2-miny*pc;
+  drawCells(ctx,type,0,ox,oy,pc,COLORS[type]);
+}
+
+function draw(){
+  bx.clearRect(0,0,300,600);
+  // grid
+  bx.strokeStyle='#1a1a1a';
+  for(let r=1;r<ROWS;r++){ bx.beginPath(); bx.moveTo(0,r*CS); bx.lineTo(300,r*CS); bx.stroke(); }
+  for(let c=1;c<COLS;c++){ bx.beginPath(); bx.moveTo(c*CS,0); bx.lineTo(c*CS,600); bx.stroke(); }
+  // board cells
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    if(board[r][c]) drawCells(bx,board[r][c],0,c*CS,r*CS,CS,COLORS[board[r][c]]);
+  }
+  if(cur && !over){
+    // ghost
+    let gy=cur.y;
+    while(fits(cur.type,cur.rot,cur.x,gy+1)) gy++;
+    if(gy>cur.y){
+      bx.globalAlpha=0.25;
+      drawCells(bx,cur.type,cur.rot,cur.x*CS,gy*CS,CS,COLORS[cur.type]);
+      bx.globalAlpha=1;
+    }
+    drawCells(bx,cur.type,cur.rot,cur.x*CS,cur.y*CS,CS,COLORS[cur.type]);
+  }
+  // hold + next
+  hx.clearRect(0,0,80,80); drawMini(hx,holdType,0,0);
+  nx.clearRect(0,0,80,240);
+  for(let i=0;i<3;i++) drawMini(nx,queue[i],0,i*80);
+
+  if(paused){
+    bx.fillStyle='rgba(0,0,0,0.7)'; bx.fillRect(0,0,300,600);
+    bx.fillStyle='#fff'; bx.font='30px monospace'; bx.textAlign='center';
+    bx.fillText('PAUSED',150,290);
+    bx.font='16px monospace';
+    bx.fillText('press P to resume',150,320);
+  }
+  if(over){
+    bx.fillStyle='rgba(0,0,0,0.7)'; bx.fillRect(0,0,300,600);
+    bx.fillStyle='#f33'; bx.font='28px monospace'; bx.textAlign='center';
+    bx.fillText('GAME OVER',150,290);
+    bx.fillStyle='#fff'; bx.font='16px monospace';
+    bx.fillText('press R to restart',150,320);
+  }
+}
+
+let last=0;
+function frame(t){
+  const dt=Math.min(100,t-last); last=t;
+  if(!paused && !over){
+    gravT+=dt;
+    const interval=softDrop?Math.min(gravity,40):gravity;
+    while(gravT>=interval){
+      gravT-=interval;
+      if(fits(cur.type,cur.rot,cur.x,cur.y+1)){ cur.y++; lockT=0; }
+      else break;
+    }
+    if(grounded()){
+      lockT+=dt;
+      if(lockT>=500) lockPiece();
+    } else lockT=0;
+    updateStats();
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+addEventListener('keydown',e=>{
+  if(e.code==='KeyP'){ if(!over){ paused=!paused; } return; }
+  if(e.code==='KeyR'){ restart(); return; }
+  if(paused||over||!cur) return;
+  switch(e.code){
+    case 'ArrowLeft': move(-1); break;
+    case 'ArrowRight': move(1); break;
+    case 'ArrowDown': softDrop=true; softStep(); break;
+    case 'ArrowUp': case 'KeyZ': tryRotate(1); break;
+    case 'KeyX': tryRotate(-1); break;
+    case 'Space': hardDrop(); break;
+    case 'KeyC': case 'ShiftLeft': case 'ShiftRight': hold(); break;
+  }
+  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Space'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup',e=>{
+  if(e.code==='ArrowDown') softDrop=false;
+});
+
+restart();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

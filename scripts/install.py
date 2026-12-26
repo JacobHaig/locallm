@@ -129,7 +129,7 @@ def preset_target(name):
     """(engine, pin) a start.py preset runs."""
     opts = start.PRESETS[name].options
     stack = opts[opts.index("--stack") + 1] if "--stack" in opts else "basalt"
-    return stack, opts[opts.index("--runtime") + 1] if "--runtime" in opts else c.default_pin(stack)
+    return stack, opts[opts.index("--runtime") + 1] if "--runtime" in opts else c.PINS["engines"][stack]["default"]
 
 
 def preset_model(name):

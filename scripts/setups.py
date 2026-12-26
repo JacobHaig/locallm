@@ -79,12 +79,15 @@ def command(setup, think, cfg):
 
 
 def cpu_use(setup):
-    """% of all cores while it answers, from the run that recorded it (from 2026-12-26 on), or None."""
+    """(% of all cores while it writes, mean over the tasks; the same while it reads the agent task's prompt of ~24K tokens), from the first run that
+    recorded them for every answer (from 2026-12-26 on), or (None, None). The mean over a whole test says little: it depends on how much of it was reading."""
     for run, key in [setup["cpu"]] if setup.get("cpu") else setup["runs"].values():
-        for s in results(run).get(key, {}).get("sessions", []):
-            if (s.get("peak") or {}).get("cpu_pct") is not None:
-                return s["peak"]["cpu_pct"]
-    return None
+        e = results(run).get(key, {})
+        tasks = {t: m["median"] for t, m in (e.get("reasoning_off") or e.get("reasoning_on") or {}).items() if m.get("median")}
+        writes = [m["cpu_write_pct"] for m in tasks.values() if m.get("cpu_write_pct") is not None]
+        if writes:
+            return round(statistics.mean(writes), 1), tasks.get("agent", {}).get("cpu_read_pct")
+    return None, None
 
 
 def rows():
@@ -108,7 +111,7 @@ def rows():
             out.append({
                 "id": f"{setup['id']}-{think}", "model": model["name"], "maker": model["maker"], "file": setup["file"], "engine": ENGINES[cfg["stack"]],
                 "version": s["runtime"].split("-", 1)[-1], "rtx50": c.PINS["engines"][cfg["stack"]].get("min_sm", 0) >= 120, "on": on, "think": think,
-                "card": round(card, 1), "ram": round(ram, 1), "peak": peak, "cpu": cpu_use(setup), "context": setup["context"],
+                "card": round(card, 1), "ram": round(ram, 1), "peak": peak, "cpu": cpu_use(setup)[0], "cpu_read": cpu_use(setup)[1], "context": setup["context"],
                 "needs": setup.get("needs") or ([preset.vram_gib, preset.ram_gib] if preset else None), "download_gb": round(pin["bytes"] / 1e9, 1),
                 "write": round(avg["write"]), "total": round(avg["total"]), "tasks": {t: round(modes[t]["median"]["decode_tps"]) for t in bench.ALL},
                 "code": code_answers(modes), "reads": read, "scores": model.get("scores", {}).get("on" if on else "off", {}),

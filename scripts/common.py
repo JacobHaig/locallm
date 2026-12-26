@@ -119,8 +119,10 @@ def engine_pins(stack):
 
 
 def default_pin(stack):
-    """The pin serve.py runs for an engine when no --runtime is given (pins.json "engines")."""
-    return PINS["engines"][stack]["default"]
+    """What serve.py runs for an engine when no --runtime is given (pins.json "engines"): the source build under "build" where it has been made, else the release."""
+    engine = PINS["engines"][stack]
+    built = engine.get("build")
+    return built if built and os.path.exists(os.path.join(RUNTIME, built, "locallm-build.json")) else engine["default"]
 
 
 def flyx_exe(d):

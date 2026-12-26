@@ -143,8 +143,14 @@ FIELDS = [("name", "str", '""'), ("status", "str", '"active"'), ("amount_cents",
 PREFILL_MAX_TOKENS = 8
 
 
+def cpu_pct(cpu_s, wall_s):
+    """CPU seconds over a stretch of time as % of all cores; None when it was too short for Windows' 16 ms steps."""
+    return round(100 * cpu_s / (wall_s * os.cpu_count()), 1) if wall_s > 0.5 else None
+
+
 def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts=None):
-    """One request: its timings and the answer. `thoughts`, a list, collects the thinking text."""
+    """One request: its timings, the CPU this repo's server used while it read and while it wrote (% of all cores), and the answer.
+    `thoughts`, a list, collects the thinking text."""
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -165,6 +171,8 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
         data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json"},
     )
+    pids = common.server_pids()
+    cpu0 = cpu_first = common.process_use(pids)[1]
     t0 = time.perf_counter()
     t_first = t_last = None
     chunks = 0
@@ -198,10 +206,10 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
                 if delta.get("content") or thought:
                     now = time.perf_counter()
                     if t_first is None:
-                        t_first = now
+                        t_first, cpu_first = now, common.process_use(pids)[1]
                     t_last = now
                     chunks += 1
-    t_end = time.perf_counter()
+    t_end, cpu_end = time.perf_counter(), common.process_use(pids)[1]
     if t_first is None:
         raise RuntimeError(f"server returned no tokens (finish {finish}; last event {last[:200]})")
     usage = usage or {}
@@ -230,6 +238,8 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
         "server_prompt_tps": timings.get("prompt_per_second"),
         "draft_accept": (timings.get("draft_n_accepted") / drafted) if drafted else None,
         "finish": finish,
+        "cpu_read_pct": cpu_pct(cpu_first - cpu0, t_first - t0) if pids else None,
+        "cpu_write_pct": cpu_pct(cpu_end - cpu_first, t_end - t_first) if pids else None,
     }
     if silent_s:
         r["silent_s"] = silent_s
@@ -566,7 +576,8 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
             log(f"{name:<10} no run finished: left out")
             continue
         m = {k: med(rs, k) for k in ("decode_tps", "server_tps", "draft_accept", "ttft_s", "tokens", "reasoning_tokens",
-                                     "total_s", "e2e_tps", "answer_tps", "read_tps", "prompt_tokens", "server_prompt_tps")}
+                                     "total_s", "e2e_tps", "answer_tps", "read_tps", "prompt_tokens", "server_prompt_tps",
+                                     "cpu_read_pct", "cpu_write_pct")}
         m["gpu"] = g = gpu.summary() or {}
         m["ram_free_mib"] = [ram0, ram_free_mib()["ram_free_mib"]]  # at start and end: other programs move it
         note = ""

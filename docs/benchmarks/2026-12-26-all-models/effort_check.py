@@ -1,5 +1,5 @@
 """What reaches Inkling's template when a server is started with THINK=off: the effort line of the rendered prompt, for a request that says nothing and
-for one that asks for "none"; then how long it thinks, three answers each.
+for one that asks for "none"; then how long it thinks, three answers each. With --quiet-request only the first kind (the two were the same on 2026-12-26 15:41).
 
   python docs/benchmarks/2026-12-26-all-models/effort_check.py "--reasoning off --reasoning-effort none" "--reasoning-effort none" ...
 """
@@ -23,6 +23,11 @@ def post(path, **more):
     return json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8090" + path, body, {"Content-Type": "application/json"}), timeout=120))
 
 
+REQUESTS = [("says nothing", {}), ('asks for "none"', {"reasoning_effort": "none"})]
+if "--quiet-request" in sys.argv:
+    sys.argv.remove("--quiet-request")
+    REQUESTS = REQUESTS[:1]
+
 for flags in sys.argv[1:]:
     with open(os.path.join(HERE, "effort-check.log"), "a", encoding="utf-8") as log:
         p = subprocess.Popen([sys.executable, "-u", "scripts/serve.py", "--stack", "llamacpp", "--model", "inkling2-mini-ora-2.6", "--mode", "fast", "--runtime", "llamacpp-b13721",
@@ -34,7 +39,7 @@ for flags in sys.argv[1:]:
                     break
                 except OSError:
                     time.sleep(1)
-            for name, more in (("says nothing", {}), ('asks for "none"', {"reasoning_effort": "none"})):
+            for name, more in REQUESTS:
                 effort = re.findall(r"effort level: ?([\d.]+)", post("/apply-template", **more)["prompt"])
                 n = []
                 for _ in range(3):

@@ -11,6 +11,15 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-gguf2:long@muse-iq2s-nodraft-2k | on | 71 | 69 | 6/6 | yes (0 KiB/token) |
 | muse25:long@muse-8k | on | 301 | 293 | 6/6 | yes (0 KiB/token) |
 | muse-gguf3:long@muse-iq3xxs-off | off | 194 | 174 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-main-1 | off | 667 | 532 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-main-1 | on | 479 | 419 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-release-1 | off | 625 | 505 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-release-1 | on | 453 | 410 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-main-2 | off | 671 | 534 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-main-2 | on | 474 | 419 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-release-2 | off | 618 | 497 | 6/6 | yes (0 KiB/token) |
+| stq25:long@daily-release-2 | on | 462 | 415 | 6/6 | yes (0 KiB/token) |
+| inkling-ora:64k@inkling-ora-quiet-off | off | 178 | 166 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -23,6 +32,15 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-gguf2:long@muse-iq2s-nodraft-2k | on | 72 | 72 | 72 | 72 | 73 | 3570 (2062) | 49s | 2/2 | 94 / 343 |
 | muse25:long@muse-8k | on | 380 | 226 | 383 | 354 | 235 | 9667 (8193) | 41s | 2/2 | 98 / 354 |
 | muse-gguf3:long@muse-iq3xxs-off | off | 102 | 164 | 253 | 300 | 170 | 1959 (353) | 12s | 2/2 | 90 / 265 |
+| stq25:long@daily-main-1 | off | 287 | 614 | 688 | 989 | 679 | 2157 (0) | 3s | 2/2 | 89 / 216 |
+| stq25:long@daily-main-1 | on | 289 | 382 | 602 | 697 | 404 | 20590 (18450) | 51s | 2/2 | 96 / 243 |
+| stq25:long@daily-release-1 | off | 278 | 581 | 643 | 914 | 633 | 2157 (0) | 4s | 2/2 | 93 / 234 |
+| stq25:long@daily-release-1 | on | 268 | 356 | 568 | 602 | 446 | 12874 (10872) | 31s | 2/2 | 96 / 252 |
+| stq25:long@daily-main-2 | off | 287 | 623 | 688 | 991 | 680 | 2157 (0) | 3s | 2/2 | 88 / 224 |
+| stq25:long@daily-main-2 | on | 286 | 369 | 601 | 644 | 458 | 4599 (3023) | 10s | 2/2 | 94 / 235 |
+| stq25:long@daily-release-2 | off | 275 | 574 | 639 | 904 | 628 | 2157 (0) | 4s | 2/2 | 92 / 234 |
+| stq25:long@daily-release-2 | on | 268 | 396 | 577 | 668 | 401 | 10099 (7961) | 25s | 2/2 | 95 / 249 |
+| inkling-ora:64k@inkling-ora-quiet-off | off | 128 | 185 | 165 | 218 | 182 | 4470 (3058) | 25s | 2/2 | 82 / 237 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -43,6 +61,24 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse-gguf2:long@muse-iq2s-nodraft-2k | on | 22,058 | 2,409 | 65 | 57 | 32 | 9.2s | 80s | 4602 (2062) | 2/2 |
 | muse25:long@muse-8k | on | 22,059 | 3,965 | 228 | 206 | 63 | 5.6s | 57s | 11770 (8192) | 2/2 |
 | muse-gguf3:long@muse-iq3xxs-off | off | 22,058 | 2,389 | 177 | 102 | 78 | 9.2s | 22s | 2227 (524) | 2/2 |
+| ornith:long@cpu-ornith | off | 23,388 | 5,946 | 101 | 82 | 82 | 3.9s | 21s | 1728 (-) | 1/1 |
+| nanbeige:long@cpu-nanbeige | off | 27,757 | 3,304 | 59 | 50 | 50 | 8.4s | 53s | 2660 (-) | 0/1 |
+| minicpm:long@cpu-minicpm | off | 24,020 | 7,013 | 363 | 240 | 240 | 3.4s | 10s | 2412 (-) | 1/1 |
+| inkling-gguf3x:long@cpu-inkling | off | 30,203 | 2,940 | 172 | 134 | 0 | 10.3s | 46s | 6144 (6142) | 0/1 |
+| bonsai:long@cpu-bonsai | off | 23,389 | 2,416 | 225 | 138 | 138 | 9.7s | 25s | 3414 (-) | 1/1 |
+| inkling:long@cpu-inkling-basalt | off | 30,202 | 7,051 | 286 | 238 | 60 | 4.3s | 26s | 6144 (4608) | 1/1 |
+| muse-gguf2:long@cpu-muse-iq2s | off | 22,061 | 2,385 | 184 | 95 | 77 | 9.2s | 19s | 1820 (352) | 1/1 |
+| stq25:long@daily-main-1 | off | 23,400 | 3,674 | 746 | 304 | 304 | 6.4s | 11s | 3296 (0) | 2/2 |
+| stq25:long@daily-main-1 | on | 23,400 | 3,525 | 497 | 361 | 158 | 6.6s | 25s | 8962 (5070) | 2/2 |
+| stq25:long@daily-release-1 | off | 23,401 | 3,590 | 703 | 314 | 314 | 6.5s | 12s | 3714 (0) | 2/2 |
+| stq25:long@daily-release-1 | on | 23,400 | 3,461 | 478 | 389 | 131 | 6.8s | 37s | 14551 (9725) | 2/2 |
+| stq25:long@daily-main-2 | off | 23,400 | 3,601 | 757 | 314 | 314 | 6.5s | 11s | 3491 (0) | 2/2 |
+| stq25:long@daily-main-2 | on | 23,399 | 3,533 | 490 | 355 | 180 | 6.6s | 24s | 8564 (4221) | 2/2 |
+| stq25:long@daily-release-2 | off | 23,400 | 3,545 | 686 | 298 | 298 | 6.6s | 12s | 3480 (0) | 2/2 |
+| stq25:long@daily-release-2 | on | 23,399 | 3,471 | 461 | 348 | 144 | 6.7s | 28s | 9634 (5652) | 2/2 |
+| inkling-ora:64k@inkling-ora-quiet-off | off | 30,203 | 3,045 | 192 | 147 | 36 | 9.9s | 42s | 6144 (4624) | 2/2 |
+| muse-gguf2:long@cpu-muse-iq2s-nodraft | off | 22,060 | 2,437 | 65 | 50 | 39 | 9.1s | 40s | 2017 (471) | 1/1 |
+| inkling-ora:64k@cpu-inkling-ora | off | 30,205 | 3,001 | 184 | 142 | 0 | 10.1s | 43s | 6144 (6142) | 0/1 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -61,3 +97,13 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse-gguf2:long@muse-iq2s-nodraft-off | 48,351 | 2,371 | 2,381 | 20.4s |
 | muse-gguf3:long@muse-iq3xxs-off | 26,011 | 2,376 | 2,384 | 10.9s |
 | muse-gguf3:long@muse-iq3xxs-off | 97,532 | 2,091 | 2,097 | 46.6s |
+| stq25:long@daily-main-1 | 32,971 | 4,179 | 4,193 | 7.9s |
+| stq25:long@daily-main-1 | 123,697 | 4,431 | 4,443 | 27.9s |
+| stq25:long@daily-release-1 | 32,972 | 4,111 | 4,127 | 8.0s |
+| stq25:long@daily-release-1 | 123,697 | 4,292 | 4,301 | 28.8s |
+| stq25:long@daily-main-2 | 32,971 | 4,201 | 4,211 | 7.8s |
+| stq25:long@daily-main-2 | 123,697 | 4,491 | 4,502 | 27.5s |
+| stq25:long@daily-release-2 | 32,970 | 4,101 | 4,115 | 8.0s |
+| stq25:long@daily-release-2 | 123,697 | 4,290 | 4,300 | 28.8s |
+| inkling-ora:64k@inkling-ora-quiet-off | 25,875 | 3,100 | 3,120 | 8.3s |
+| inkling-ora:64k@inkling-ora-quiet-off | 48,214 | 2,816 | 2,827 | 17.1s |

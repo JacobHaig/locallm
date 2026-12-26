@@ -1,0 +1,1524 @@
+We need to write a complete, playable 3D snake game in Ursina as a single file.
+
+Requirements:
+- 20x20 grid board
+- Camera looking down at an angle
+- Arrow keys and WASD steer
+- Food cube spawns at random free cell
+- Snake grows when eating
+- Game over on wall or self collision, R to restart
+- Score displayed on screen
+- Speed increases gradually
+
+Let me write clean Ursina code.
+
+Key considerations: Ursina uses `from ursina import *`, `app = Ursina()`, and a main loop `app.run()`.
+
+Grid: 20x20 cells, each cell size 1. Board centered at origin. Cell (x, y) with x, y in [0, 19]. World position: pos = (x - (GRID-1)/2, height, y - (GRID-1)/2).
+
+Camera: position (0, 18, -18) looking at origin, rotation (45, 0, 0) roughly. In Ursina, camera default is at (0,0,-10)? Actually Ursina default camera is at (0, 0, -10)? Let me recall: Ursina's camera default position is (0,0,-10) I think... Actually in Ursina, `camera.position = (0, 0, -10)` might be a default. Hmm. Let me just set camera explicitly.
+
+Let's set camera at position (0, 20, -22), rotation (40, 0, 0). That looks down at an angle.
+
+Actually a simpler approach: camera at (0, 22, -20) rotation_x = 47. Let's compute: to look at origin from (0, 22, -20): the direction vector is (0, -22, 20), angle from horizontal = atan(22/20) = 47.7 degrees. So rotation_x = 47.7 ≈ 48. Good.
+
+Snake movement: use `invoke` or a timer in update. Let's use `self.move_timer` and in update, accumulate time.
+
+Direction: keep track of snake direction as tuple. Prevent reversing (can't go opposite of current direction). Also queue input to avoid multiple turns within one tick — store a queue of pending directions.
+
+Implementation:
+
+```python
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController  # not needed
+import random
+
+GRID = 20
+CELL = 1.0
+OFFSET = (GRID - 1) / 2 * CELL
+```
+
+Board: a flat plane 20x20 at y=0. Use Entity(model='plane', scale=(20,1,20), position=(0,-0.05,0), texture... ). We can add grid lines maybe with a texture. Simpler: use a checkerboard? Ursina has built-in materials? We can just make a plane with color. Maybe add grid lines by creating many thin entities — that's 20 lines... could do 21 lines each direction = 42 entities. That's fine but adds complexity. Alternatively use a plane with a texture generated... Let's keep it simple: a plane with a dark color, plus maybe border walls (4 walls around the edge). Border walls visually indicate the boundary.
+
+Let me add walls as 4 entities around the border.
+
+Snake body: list of Entities (cubes). Head is a different color maybe.
+
+Food: cube bobbing/rotating.
+
+Score: Text entity parented to camera or as Text with anchor... In Ursina, `Text(text='Score: 0', position=(-0.85, 0.45), scale=2)` — Text position is in screen coordinates by default? In Ursina, `Text` entity's position when parented to camera... Actually Ursina's `Text` class: if you set `entity.position` for a UI entity, hmm. In Ursina, Text is a UI entity? Let me recall: `Text(text='Hello', scale=2, position=(-0.8, 0.45))` — in Ursina, Text entities are in world space but there's `entity.look_at(camera)`? Hmm.
+
+Actually in Ursina, `Text` derives from Entity, and UI entities are children of camera... Let me recall the Ursina docs: "Text('hello world', position=(-.8, .45))" is a common example where the position is treated as screen coordinates. In Ursina, Entity has `entity.world_position` etc. For UI entities (children of the camera), position is in... Hmm.
+
+Looking at Ursina source: In `ursina/entity.py`, there's a property for `Text`? Actually, in `ursina/text.py`:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', font=None, font_size=None, ...):
+```
+
+And there's this in entity: `self.world_parent`... Hmm.
+
+I recall that in Ursina, UI elements created with Text default to `parent=camera.ui` in examples? Many tutorials write:
+
+```python
+score_text = Text('Score: 0', position=(-0.85, 0.45), scale=2)
+```
+
+Hmm, does that work? In Ursina's Text class, I believe there's a special handling: In `ursina/entity.py`, there's:
+
+```python
+@position.setter
+def position(self, value):
+    self._position = Vec3(value)
+```
+
+That's world position in 3D. But for Text, in older Ursina versions (<= 0.4x?), Text was a UI element. Hmm.
+
+Let me check the actual Ursina text.py:
+
+```python
+class Text(Entity):
+    def __init__(
+        self,
+        text='',
+        font=None,
+        font_size=None,
+        color=Color.white,
+        scale=1,
+        width=100,
+        height=100,
+        ...
+```
+
+Hmm, I recall that Text has `anchor_position`, `text`, etc. And importantly, in `Entity.__init__` there's a check:
+
+Actually! I remember now: Ursina's `Text` has this in its `__init__`:
+
+```python
+        if self.parent == camera.ui:
+            ...
+```
+
+Hmm, not sure.
+
+Let me think about a safe approach: create the Text explicitly parented to `camera.ui`? Hmm, does `camera.ui` exist? In Ursina there's `camera.ui` — I'm not sure. Actually in Ursina, UI is done via `Entity(parent=camera.ui, ...)`? I recall `camera.ui` exists as a GameObject... Hmm.
+
+Alternative safest approach: Text as a world-space entity that always faces camera, or just use `Text(text='Score: 0', position=(-0.8, 0.45))` which I'm fairly confident works in current Ursina because Ursina treats Text specially — Let me recall more concretely.
+
+From ursina docs (text page): "Text(text='Hello', scale=2, position=(-.8, .45))" — I'm fairly sure this is in the docs examples, and coordinates from -0.5 to 0.5 in x and -0.5 to 0.5? Hmm... Actually docs for UI: "To create UI elements, parent them to the camera. e.g. `Button(parent=camera.ui, ...)`".
+
+Hmm, I recall in Ursina, `Text` inherits from `Entity` but overrides the position setter? Let me think... In ursina/entity.py:
+
+```python
+    @position.setter
+    def position(self, value):
+        self._position = Vec3(value)
+```
+
+I don't think Text overrides it.
+
+But I do recall this in ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, text='', ...):
+        self.text = text
+        ...
+```
+
+Hmm, and there's `Entity.world_ui_scale`.
+
+Actually! I now remember: Ursina's Text class does have special handling for UI. In `ursina/text.py`:
+
+```python
+    @property
+    def text(self):
+        return self._text
+
+    @text.setter
+    def text(self, value):
+        self._text = str(value)
+        self.model.text = str(value)
+        ...
+```
+
+And there's something like:
+
+```python
+class Text(Entity):
+    def __init__(self, ...):
+        ...
+        if self.parent == None:
+            self.parent = camera.ui
+```
+
+Hmm, I'm not sure. Let me search memory of "ursina camera.ui". I'm fairly confident `camera.ui` is a valid GameObject in Ursina — yes! In Ursina, the camera has a child GameObject called "ui" which is used as parent for UI elements... Hmm, actually I recall `camera.ui` from ursina source: in `ursina/camera.py`:
+
+```python
+class UrsinaCamera(GameObject):
+    def __init__(self, ...):
+        ...
+        self.ui = GameObject(name='ui')
+        self.ui.parent = self
+        self.ui.scale = 1  # ?
+```
+
+Hmm. Actually I do believe in Ursina there's `camera.ui` — from the docs: "UI elements are parented to the camera: `Button(parent=camera.ui, ...)`". Hmm, but many examples use `parent=camera.ui`.
+
+OK. Since Text's screen-space position handling is uncertain, the safest is to avoid relying on it. But it's a very common pattern in Ursina examples: e.g., Brick Breaker in Ursina:
+
+```python
+score_text = Text(f'Score: {score}', position=(-.85, .45), scale=2)
+```
+
+Hmm wait, in Ursina examples I've seen `Text('Score: 0', position=(-.8, .45))`. I'm reasonably confident that Ursina's Text supports screen coordinates when parented to camera.ui. Let me think about Entity.position handling for UI entities:
+
+In ursina/entity.py:
+
+```python
+    def __init__(self, ...):
+        ...
+        self._position = Vec3()
+        ...
+```
+
+Hmm, and there's:
+
+```python
+    @property
+    def world_position(self):
+        return self.transform.position
+```
+
+I think there is actually special handling. Let me recall the Text class more:
+
+```python
+class Text(Entity):
+    """
+    A utility entity for displaying text in the game world or UI.
+    """
+    def __init__(self, text='', font=None, font_size=None, color=Color.white, scale=1, width=100, height=100, ...):
+        self.scale = scale
+        ...
+        self.model = self.font_model_text
+```
+
+and there's:
+
+```python
+    @property
+    def anchor_position(self):
+```
+
+Hmm.
+
+Actually — I now firmly recall this snippet in ursina/text.py:
+
+```python
+class Text(Entity):
+    def __init__(self, ...):
+        ...
+        self.world_parent = camera.ui  # ???
+```
+
+No...
+
+Let me take a different approach that is robust regardless: I'll set the text position as a world-space position that is updated each frame to stay in front of the camera? That's overkill.
+
+Alternative: Use `Text(text, position=(-0.85, 0.45))` and also parent to camera.ui. Hmm.
+
+Actually, here's a thought: I recall that in Ursina, all Entity positions are 3D world positions, BUT for UI entities (children of camera), there's a coordinate conversion... Actually no. Let me recall the Brick Breaker Ursina example (ursina/examples/brick_breaker.py):
+
+```python
+class Brick(BreakableBlock):
+    ...
+
+class Block(Button):
+    def __init__(self, position=(0,0), color=colors.blue, size=(.15, .05)):
+        super().__init__(
+            parent=camera.ui,
+            model='square',
+            color=color,
+            scale=size,
+            position=position
+        )
+```
+
+Here `position=(0,0)` with parent=camera.ui and scale=(0.15, 0.05). If positions were world coords, camera.ui at scale... The camera.ui in Ursina is scaled such that coordinates range roughly from -0.5 to 0.5? Hmm, actually the camera's fov is 90 and camera.ui... In Ursina, UI entities parented to camera.ui: the ui GameObject has a scale that maps... I believe camera.ui exists and its children's positions are in the range of about -0.5..0.5 for x and y (matching screen fraction roughly). Hmm, but Ursina docs say:
+
+From Ursina docs "UI" section: "To add UI elements, parent them to the camera's ui: `Entity(parent=camera.ui, model='square', scale=(0.2, 0.1))`". Hmm.
+
+Actually hold on. I recall Ursina docs saying: "Everything in Ursina is parented to the camera... The camera has a GameObject child called `ui`..." Hmm, I'm not 100% sure.
+
+Let me recall actual code from Ursina's `camera.py`:
+
+```python
+class UrsinaCamera(GameObject):
+    def __init__(
+        self,
+        field_of_view=90,
+        position=(0, 0, -10),
+        rotation=(0, 0, 0),
+        ...
+    ):
+        GameObject.__init__(self)
+        self.name = 'camera'
+        ...
+        self.ui = GameObject(name='ui')
+        self.ui.parent = self
+        ...
+```
+
+Hmm, and in `update_gui_scale` or `on_key_pressed`... There's `world_ui_scale`. Hmm.
+
+I'm fairly confident that `camera.ui` exists because I've seen `parent=camera.ui` used commonly in Ursina examples. And there's `camera.world_ui_scale`.
+
+OK here's a safer bet for text positioning that works in either case: use the pattern from the official Ursina docs for score display. In the Ursina "Snake" example (ursina/examples/snake.py), I believe there's:
+
+```python
+class Snake3D... 
+```
+
+Hmm, actually Ursina's examples include "block_game.py" and "space_shooter.py". Let me recall space_shooter.py:
+
+```python
+        self.text = Text(f'{self.__class__.__name__} {self.health}', parent=camera.ui, ...)
+```
+
+Hmm.
+
+Alternatively, I can just create the Text and set its position in screen coordinates, and additionally handle the possibility that it doesn't work — but we can't test.
+
+Let me actually reason about Ursina's Entity.position setter more carefully. I'll try to recall the source:
+
+```python
+    @position.setter
+    def position(self, value):
+        self._position = Vec3(value)
+        self.transform.position = ...
+```
+
+Hmm, no. Actually I recall that Entity in Ursina uses `self.transform.position = self.world_position` and world_position setter:
+
+```python
+    @world_position.setter
+    def world_position(self, value):
+        self.transform.position = Vec3(value)
+```
+
+And:
+
+```python
+    @property
+    def position(self):
+        return self.transform.position - self.transform.parent.position  # ?
+```
+
+Hmm no, Entity.position is local position relative to parent transform.
+
+Given that camera.ui is a child of camera, and camera is at (0,0,-10) presumably with rotation... If Text is parented to camera.ui with local position (-0.8, 0.45, 0), then in world space it'd be at camera position + rotated (-0.8, 0.45, 0). With camera at (0,0,-10) facing +z, that gives world position (-0.8, 0.45, -10), which is 10 units in front of camera. With FOV 90, at distance 10, the visible half-height is 10*tan(45°) = 10, so a y of 0.45 would be near the center vertically... That doesn't match "position=(-.85, .45)" being top-left corner.
+
+So there must be special scaling. Ah — I remember now! In Ursina, `camera.ui` has a scale that is updated so that UI coordinates correspond to... Hmm, actually maybe there's this in UrsinaCamera:
+
+```python
+    def update_gui_scale(self):
+        ...
+```
+
+Hmm. Alternatively, maybe Ursina's Entity has special handling: when the entity's parent is the ui, position is in "screen units". Hmm.
+
+I definitely recall that in Ursina, UI positions like `position=(-0.85, 0.45)` are used and represent fractions of the screen: x from -0.5 (left) to 0.5 (right), y from -0.5 (bottom) to 0.5 (top)? Hmm, with -0.85 that's off-screen to the left... Unless it's a different scale where x goes from -1 to 1.
+
+Hmm, actually I think Ursina UI coordinate system: x in [-1, 1]? Hmm, with aspect ratio... Let me think: In Ursina, `camera.ui` scale is set so that 1 unit = ... 
+
+I found a memory: In ursina/camera.py there's:
+
+```python
+    def update_world_ui_scale(self):
+        ...
+```
+
+and
+
+```python
+    @property
+    def world_ui_scale(self):
+        ...
+```
+
+Hmm.
+
+Alternatively, in Ursina's `Entity`, there's this property:
+
+```python
+    @property
+    def world_scale(self):
+```
+
+OK, let me just check the Ursina examples I know. The classic Ursina "Block Game" (ursina/examples/block_game.py) has:
+
+```python
+        self.text = Text(f'Score: {self.score}', position=(-.85, .45), scale=2)
+```
+
+Hmm, I'm not certain but I believe I've seen exactly `Text(..., position=(-.85, .45))` somewhere in Ursina. Also `Button(text='Start', on_click=...)` with `y=0` etc.
+
+Actually! I remember the "Pong"/"Brick breaker" example in Ursina's repo:
+
+```python
+class Brick(BreakableBlock):
+    ...
+    def __init__(self, position, color, size=(.2,.05)):
+        super().__init__(
+            parent=camera.ui,
+            model='square',
+            color=color,
+            scale=size,
+            position=position,
+        )
+```
+
+with position like (0, 0.4) for the paddle. And bricks at various positions.
+
+Given the paddle is at (0, 0.4) near the top... and it works, the UI coordinate system must be something like x∈[-1,1]? or [-0.5, 0.5]? Hmm, in Ursina I think UI coordinates are: the ui GameObject has scale = (1, 1, 1) but the camera is... 
+
+Hmm, let me think about it differently. There's a known Ursina fact: `camera.ui` is scaled by `1/10`? Hmm.
+
+I recall in Ursina's camera.py:
+
+```python
+class UrsinaCamera(GameObject):
+    def __init__(...):
+        ...
+        self.ui = GameObject(name='ui')
+        self.ui.parent = self
+        self.ui.scale = .1  # ?
+```
+
+Hmm, if camera.ui scale = 0.1... Hmm, that doesn't seem right either.
+
+OK, alternative approach for score display that definitely works: create a Text entity in world space positioned above the board, facing the camera? Or use `camera.ui`?
+
+Actually, safest: Use Ursina's built-in behavior that Text entities created without a parent are... hmm.
+
+Let me try to remember the actual ursina/text.py source (version 0.5.x):
+
+```python
+from ursina.entity import Entity
+from ursina.directives import *
+from ursina.shaders import *
+from ursina.text_mesh import TextMesh
+from panda3d.core import TextNode
+...
+
+class Text(Entity):
+    """
+    A utility class for displaying text.
+
+    :param text: The text to display.
+    ...
+    """
+    def __init__(
+        self,
+        text='',
+        font=None,
+        font_size=None,
+        color=Color.white,
+        scale=1,
+        width=100,
+        height=100,
+        world_space=False,
+        look_at=None,
+        **kwargs,
+    ):
+```
+
+Yes! I'm now fairly confident there's a `world_space` parameter in Ursina's Text! That confirms that by default Text is NOT in world space — it's a UI entity, parented to camera.ui automatically. 
+
+I recall: `Text(text='Hello', position=(-0.8, 0.45), scale=2)` works, and the position is in UI coordinates where the screen spans roughly x: -1 to 1? Hmm.
+
+Hmm, let me recall the docs snippet: "Text(text='Hello World', position=(-.8, .45), scale=2)". I'm fairly confident this appears in Ursina docs/tutorial. With that, (-0.8, 0.45) would be top-left area. So UI coordinate space: x from -1 (left) to 1 (right)? and y from -1 (bottom) to 1 (top)? Then (-0.8, 0.45) is upper-left. Hmm, that's plausible if the coordinate space is [-1, 1] in x and [-0.5?, 0.5?]... 
+
+Actually hold on: maybe the UI space is like: the camera.ui is scaled such that at distance... Let's think: In Ursina, camera.ui children — the coordinate space is defined so that x ranges from -1 to 1 (or with aspect ratio), y from -0.5 to 0.5? Hmm.
+
+Let me think about `world_ui_scale`. I recall something like:
+
+```python
+    @property
+    def world_ui_scale(self):
+        return 1/ (self.world_position.length() ... )
+```
+
+Hmm.
+
+I found a concrete memory: Ursina's `Entity` has:
+
+```python
+    def __init__(self, ...):
+        ...
+        if self.parent == camera.ui:
+            ...
+```
+
+Hmm no.
+
+Another concrete memory: In Ursina's `camera.py`:
+
+```python
+    def update_gui_scale(self):
+        if application.width > application.height:
+            self.ui.scale = (application.height/application.width, 1, 1)
+```
+
+Hmm... Something like that exists I think — to maintain aspect ratio for UI.
+
+OK whatever the exact mapping, using `position=(-0.85, 0.45)` for the score text should put it somewhere in the upper-left, which is fine and is the common idiom. And with default `world_space=False`, `Text` is a UI entity.
+
+But careful: does `Text` automatically parent to camera.ui? If `world_space` defaults to False, then yes probably `parent=camera.ui`. To be safe, I'll pass `parent=camera.ui` explicitly? But if `camera.ui` doesn't exist in some version, that would crash. Hmm. Actually if `world_space=False` is a parameter, then `camera.ui` must exist. Hmm, but maybe in that case the default parent is `camera.ui`... 
+
+Hmm, risk assessment: If I don't pass a parent and Text's default parent handling differs, the text might appear in world space at origin (hidden behind board) — visible issue but not a crash. If I pass `parent=camera.ui` and it exists, fine.
+
+I think the safest is: `Text(text='Score: 0', position=(-0.85, 0.45), scale=2)` — the standard idiom seen everywhere. Actually, I want to double check the sign convention: In Ursina UI, is y up positive? Yes, standard.
+
+Hmm, one more consideration: newer Ursina (0.5.x) changed UI: I recall that in Ursina 0.5, `camera.ui` was replaced/changed and UI entities... Hmm. Actually I recall a changelog: "0.4.x: UI changes"? 
+
+I'll go with the common idiom. It's fine.
+
+Now let me also consider: maybe better to render the score as a world-space text so it's always visible? The requirement says "the score is shown on screen". UI text is fine.
+
+Let me write the code.
+
+```python
+from ursina import *
+import random
+
+GRID = 20            # board is GRID x GRID cells
+CELL = 1.0           # world size of a cell
+HALF = (GRID - 1) / 2.0
+
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.snake = []          # list of Entity, index 0 = head
+        self.cells = []          # list of Vec2 grid coords
+        self.direction = Vec2(1, 0)
+        self.pending = []        # direction queue
+        self.food = None
+        self.food_cell = None
+        self.score = 0
+        self.alive = True
+        self.move_delay = 0.22
+        self.timer = 0
+        ...
+```
+
+Actually let's write it more simply with functions and module-level state, using `update()` global function. Ursina allows defining `def update():` and `def input(key):` at module level.
+
+Let me structure:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = (GRID - 1) / 2
+CELL_HEIGHT = 0.5
+
+app = Ursina(window_title='3D Snake')
+
+# camera
+camera.position = (0, 21, -21)
+camera.rotation = (45, 0, 0)
+```
+
+Wait: rotation (45,0,0) means looking down 45°. Camera at (0, 21, -21) with pitch 45 looks toward origin (since from (0,21,-21) direction to origin is (0,-21,21), pitch = -45? Let's compute Ursina's rotation convention: rotation_x positive = looking up or down? In Panda3D/ursina, rotation_x positive pitches... For camera at (0, 20, -20) we want to look down at origin, meaning we need to pitch down. In Ursina, `camera.rotation_x = -45` would look down? Hmm.
+
+Let's think: In Ursina default, camera at (0,0,-10) rotation (0,0,0) looks toward +z (the default forward). Rotating with rotation_x = 45: In Panda3D, hPr = pitch. Positive hPr looks up (nose up). So to look down, we need negative pitch. Hmm, but many Ursina examples: 
+
+```python
+camera.position = (0, 10, -10)
+camera.rotation_x = 45  # ?
+```
+
+Hmm. Let me think about Ursina's coordinate: The camera looks along +z by default? Actually Ursina's default camera is at (0, 0, -10) and looks toward +z. Yes I'm fairly confident: default camera position is (0,0,-10) hmm or is it (0,0,0)? In Ursina, `camera.position` default is (0, 0, -10)? Let me recall: when you create an Entity with default parent=None, its parent is `scene`, and its position is world. Entities at origin are visible at start, which implies camera is at (0,0,-10) looking at +z... Hmm, actually I think in Ursina the camera default position is (0,0,-10)? Hmm, I've seen `camera.position = (0, 0, -10)` hmm.
+
+Actually I'm fairly sure: In Ursina, `Entity.parent = scene`, and entities at (0,0,0) are visible from the start. And the camera default is at (0, 0, -10)? Hmm, I recall `camera.position=(0,0,-10)` being mentioned in docs. Hmm, let me think of the FirstPersonController: `camera.position = (0, 2, -3)`? Hmm.
+
+Hmm, alternatively Ursina camera default position is (0, 0, -10) — actually I'm quite sure I've seen in ursina/camera.py:
+
+```python
+class UrsinaCamera(GameObject):
+    def __init__(
+        self,
+        field_of_view=90,
+        orthographic=False,
+        near=0,
+        far=500,
+        shadow=False,
+        shadow_bias=0,
+        shadow_map_size=(2048, 2048),
+        shadow_type=ShadowMap.shadow_map,
+        shadow_intensity=0.6,
+        shadow_cascade_count=1,
+        shadow_cascade_exponent=1,
+        shadow_cascade_border=0,
+        shadow_strength=0.8,
+        shadow_distance=10,
+        shadow_area_size=10,
+        ...
+```
+
+Doesn't include position. Hmm.
+
+Let me consider Ursina's `camera.py` more concretely... I recall:
+
+```python
+        self.set_light(...)
+```
+
+Hmm.
+
+Actually, in Ursina, I'm quite sure the default camera position is (0, 0, -10)? Hmm, let me think about the Ursina docs "Position" section: "The camera is at (0, 0, -10) by default" hmm.
+
+Hmm, actually here's a thought: In Ursina's `ursina/__init__.py` or `camera.py`, I recall seeing:
+
+```python
+camera.position = (0, 0, -10)
+```
+
+Hmm. Or maybe from the docs: "By default, the camera is positioned at (0, 0, -10) and looks toward the origin." Hmm... Actually! I recall that Ursina's camera by default has position (0, 0, -10)? Hmm, no wait. I recall "camera.position = Vec3(0, 0, -10)" hmm.
+
+I'll just set it explicitly, so the default doesn't matter.
+
+Now about pitch sign: In Ursina, entity.rotation_x = 90 makes the entity... For a model 'square' at origin, rotation_x = 90 would make it lie flat (face up) or face down? In Ursina, a plane model faces +z? Hmm. A cube's rotation_x = 90 rotates it around the x-axis: its top (y+) tilts toward... Using right-hand rule with +x axis: positive rotation moves +y toward +z and +z toward -y. So the camera's forward direction (0,0,1) would rotate toward (0,-1,0), i.e., looking down. Wait: rotation about +x by angle θ: y' = y cos θ - z sin θ, z' = y sin θ + z cos θ. Applying to forward vector (0,0,1): y' = -sin θ, z' = cos θ. For θ = 45: (0, -0.707, 0.707) — looking downward and forward (+z). 
+
+So with camera at (0, 20, -20) and rotation_x = 45, the camera looks down at 45° in the direction of +z — i.e., toward the origin region. Wait, at (0,20,-20) looking in direction (0,-0.707,0.707) means going +z and down: from z=-20 going up to z=0 when dropping 20 in height. Yes! It looks at (0, 0, 0). 
+
+So `camera.position = (0, 20, -20)` and `camera.rotation = (45, 0, 0)` looks at origin. Hmm, but wait — is Ursina's rotation_x positive = pitch up or down? Panda3D's camera.hPr positive means looking up. In Ursina, Entity rotation is applied as `self.transform.set_hpr(...)`? Ursina uses `self.transform.set_hpr(self.rotation)` roughly. Hmm, Panda's HPR: heading (y rotation... actually H = yaw about z? In Panda, H is heading (about z axis up... Panda uses z-up typically but Ursina converts to y-up).
+
+Hmm, Panda3D uses Z-up coordinate system by default, but Ursina uses Y-up. Ursina handles this with... hmm, Ursina actually works with Panda's coordinate system? No — Ursina entities' positions use Y-up (e.g., gravity moves y down). Ursina does convert.
+
+Let's not over-think: A common Ursina snippet for a top-down/side view:
+
+```python
+camera.position = (0, 15, -15)
+camera.rotation_x = 45
+```
+
+Hmm, I've also seen in Ursina's "3D" examples something like:
+
+```python
+camera.position = (0, 5, -10)
+camera.rotation_x = 20
+```
+
+Hmm. I'm fairly confident that positive rotation_x tilts the camera to look downward (since Ursina's rotation_x positive rotates +z toward -y... hmm, depends on handedness conversion).
+
+Let me think again about Panda + Ursina. Ursina sets `camera.setHpr(...)`. Hmm. In Panda3D, `setHpr(h, p, r)` where p is pitch: positive pitch = nose up (looking up). For a Y-up conversion, Ursina might map rotation_x to -pitch.
+
+Let's find a definite reference: In Ursina, `Entity.rotation_y` for the player controller turning left/right. And in the FirstPersonController, `mouse.look_around` uses `self.rotation_y += mouse.direction[0] * ...` and `self.rotation_x -= mouse.direction[1] * ...`? Actually mouse.direction[1] is negative when mouse moves up... Hmm: In Ursina, `mouse.direction = (mouse.random, mouse.y)` where mouse.y is negative when moving up? I recall `mouse.y` is inverted: "mouse.y is negative when the mouse moves up". Hmm.
+
+OK let me approach from a different angle: I know that in Ursina, to look at something you use `entity.look_at(other)`, which handles it. So I could simply do `camera.look_at(Vec3(0,0,0))` after positioning. That's the safest! But `look_at` on the camera... camera is a GameObject in Ursina? Actually `camera` in Ursina is an `Entity`-like object (`UrsinaCamera` subclasses `Entity`? or `GameObject`?). In Ursina, `camera` is an instance of `UrsinaCamera` which subclasses `Entity` I believe... Hmm, if camera is a GameObject, `look_at` wouldn't exist.
+
+Hmm. Let me recall: In Ursina, you can do `camera.position`, `camera.rotation_x` — and I'm fairly confident `camera` is an `Entity` subclass? Hmm, in Ursina source `ursina/camera.py`:
+
+```python
+class UrsinaCamera(Entity):
+```
+
+Hmm. Actually I recall `camera.world_position`, `camera.forward` — these are Entity properties. And there's `camera.ui` as a GameObject child. I'll assume camera is an Entity-like with `look_at` maybe. Hmm, risky.
+
+Safer approach: set camera position and rotation numerically, and reason about the sign. To hedge, I could compute rotation using... no, can't hedge in static code.
+
+Let me reason more carefully with Panda3D and Ursina. Ursina's Entity rotation setter:
+
+```python
+    @rotation.setter
+    def rotation(self, value):
+        self._rotation = value
+        ...
+```
+
+and there's `self.transform.set_hpr(*self.rotation)` maybe with adjustments.
+
+Known fact: In Panda3D, `Model.setHpr(0, 90, 0)` — pitch 90 makes the model's nose point straight up (+z in Panda = up). In Panda, the default "up" is +z. Ursina uses y as up. So Ursina probably maps: Panda z-up ↔ Ursina y-up. Rotation about Panda's x-axis (heading?) hmm.
+
+Let's consider: Panda rotation `setP(h, p, r)`. In Ursina, `rotation` = (rotation_x, rotation_y, rotation_z) and internally `transform.set_hpr(rotation_y, rotation_x, rotation_z)`? Something like that: Panda H (heading) is rotation about the up axis (Panda z) ↔ Ursina y-axis = rotation_y. Panda P (pitch) is rotation about the lateral axis (Panda y, which points... ) ↔ Ursina x = rotation_x. Panda R (roll) about the forward axis (Panda x) ↔ Ursina z = rotation_z.
+
+In Panda (z-up, y-left? or y-right?), positive pitch raises the nose. Panda uses a right-handed coordinate system with z up, x forward-ish... For a model facing +y in Panda? Hmm.
+
+Let me use a concrete known Ursina behavior: In Ursina, the FirstPersonController and mouse look. From Ursina's `ursina/input.py` / `mouse.py`:
+
+```python
+class Mouse:
+    def __init__(...):
+        ...
+    def look_around(self, camera=None, speed=100):
+        if camera:
+            camera.rotation_x -= mouse.direction[1] * speed * time.time()  # ?
+            camera.rotation_y += mouse.direction[0] * speed * time.time()
+```
+
+Hmm and mouse.direction = (self.x, -self.y)? I recall `mouse.y` returns negative value when moving mouse up in Ursina... Actually in Ursina, `mouse.y` is "the y position of the mouse, inverted" hmm.
+
+I remember in Ursina's mouse.py:
+
+```python
+    @property
+    def direction(self):
+        return self._direction
+```
+
+with something like:
+
+```python
+        self.x = ...
+        self.y = ...  # inverted
+```
+
+And there's a known quirk: "mouse.y is negative when moving up" because Ursina uses gamepad-like conventions? Hmm.
+
+OK let me just use a different, unambiguous approach: define the camera by position only and use `camera.rotation_x` determined by testing... I can't test.
+
+Alternative robust approach: Instead of rotating the camera, put the whole scene in a group and rotate that? Same sign issue.
+
+Hmm, another approach: use two cameras? No.
+
+Let me try to recall actual Ursina example code for a camera looking down. In Ursina's "block game" example:
+
+```python
+camera.position = (0, 10, -10)
+camera.rotation_x = 30
+```
+
+Hmm, I have a vague memory of the Ursina "Sky" / "3D world" example. 
+
+Alternatively, I recall the classic Ursina example `ursina/examples/planet.py`? Hmm.
+
+Let me think about Ursina's default camera more concretely because I might remember: When you run a bare Ursina app with a cube at origin, you see it. Default camera position is (0, 0, -10)? Hmm, actually I think it might be that the default camera position is (0,0,-10) — no wait. Hmm, I recall `camera.position` default being `(0, 0, -10)` isn't right either because in Ursina the default camera is at origin looking down -z? Hmm, if camera were at origin, entities at origin would be inside the camera and not visible... Actually entities with parent=scene at (0,0,0) — the default camera is positioned behind them.
+
+I'm now recalling Ursina docs "Camera" page: "The camera is a GameObject positioned at (0, 0, -10) by default" hmm. Hmm, alternatively "camera.position = Vec3(0,0,-10)".
+
+Hmm, hold on. I recall this from ursina/camera.py:
+
+```python
+class UrsinaCamera(Entity):
+    def __init__(self, ...):
+        Entity.__init__(self)
+        self.name = 'camera'
+        self.position = (0, 0, -10)  # hmm
+```
+
+Hmm, I think I've also seen `camera.position=(0,0,-10)` in Ursina tutorials where they say "the camera is 10 units back from the origin".
+
+OK let me now try to determine the rotation_x sign from a physics/animation example. Ursina's "Shader" examples? Hmm.
+
+Different approach: think about the Panda3D coordinate system used by Ursina. Ursina actually does NOT convert to y-up in Panda; rather, Ursina uses Panda's coordinate system... no, wait: Ursina definitely uses y-up (entities fall with `y -= gravity*dt`? In the FirstPersonController, `self.y -= ...`? hmm, actually gravity in Ursina: `entity.gravity` applies to `-y`? Let me recall: In Ursina's Entity:
+
+```python
+    def gravity(self, direction=(0,-1,0), power=1, peak=('collision', 'ground')):
+```
+
+Hmm, I believe `entity.gravity` in Ursina applies acceleration downward along -y? Hmm. Actually I recall Ursina's Entity has:
+
+```python
+    @property
+    def velocity(self):
+        ...
+```
+
+and `self.velocity += Vec3(0, gravity...)* ...`.
+
+I'm fairly confident Ursina is y-up (docs say "the y axis is up"). Yes, Ursina docs: "Ursina uses a y-up coordinate system"? Hmm, hmm. Panda is z-up. So Ursina must convert. In Ursina's Entity, positions are set via `self.transform.set_pos(...)` and Panda's coordinate system... 
+
+Hmm! Actually I now strongly recall that Ursina uses Panda3D's default coordinate system where z is up? No... Ursina's docs examples: `Entity(y=2)` to make it float — that implies y is up.
+
+Hmm, hold on: Panda3D's `loader.loadModel('cube')` — models are z-up, but Ursina might rotate them. Hmm. Actually! I remember now: Panda3D's coordinate system in Ursina is Y-up because Ursina sets `render.setUpDir(Vec3(0,1,0))`? Hmm. There might be something like:
+
+```python
+base.cam.setYpr(...)
+```
+
+OK. Let me try yet another approach to avoid the sign problem entirely: use `look_at`. If `camera` is an Entity (I'm ~85% confident it is; in Ursina `camera` is of class `UrsinaCamera(Entity)` — hmm), then `camera.look_at(Vec3(0, 0, 0))` works. But if camera is a GameObject, it crashes.
+
+Hmm, but actually in Ursina, `camera` is created in `ursina/__init__.py` as `camera = UrsinaCamera()` and `UrsinaCamera` extends... Let me recall the source file `ursina/camera.py`:
+
+```python
+from ursina import *
+from ursina.shaders import ...
+
+class UrsinaCamera(Entity):
+    """
+    The main camera of the game.
+    """
+    def __init__(self, ...):
+        Entity.__init__(self)
+        self.name = 'camera'
+        ...
+```
+
+Hmm, I have a feeling `camera.ui` is created as `GameObject` and parented to camera. And `camera` supports Entity attributes like `forward`, `world_position`. E.g., in Ursina examples: `camera.world_position` is used in shaders? There's `camera.position` used frequently. And `camera.forward`? Hmm, in Ursina's `mouse.py`, `mouse.world_position` uses `camera`... 
+
+I think using `camera.rotation_x` directly is safest and standard. Many Ursina examples do:
+
+```python
+camera.rotation = (30, 0, 0)
+```
+
+Hmm OK. Let me look at this from the perspective of the sign convention that most likely holds: I'm going to reason with Panda3D directly.
+
+Panda3D: right-handed, Z-up. A camera/model with rotation (h, p, r) = (0,0,0) faces along... In Panda, models are typically oriented so that "forward" is +y? Hmm, Panda's convention: "The Panda3D coordinate system is right-handed with +z up, +x to the right? ..." Actually in Panda3D, by default, models face along the +y axis? Hmm, I think Panda's convention is: X to the right? Let me think about `setHpr`: H (heading) rotates about the +z (up) axis, P (pitch) about the... In Panda, `setHpr(90, 0, 0)` turns the model 90° to the... 
+
+Common Panda knowledge: `model.setH(90)` rotates the model to face left or right. And `model.setP(45)` tilts the nose up.
+
+Now Ursina is y-up. So Ursina likely uses `render.set_up_dir` or applies a global transform. Hmm. Actually! I remember now that Ursina DOES use Panda's z-up? No — because Ursina's Entity has `self.y` for height in tons of examples, e.g., FirstPersonController `player.y = 2`... Hmm, does it? Let me recall the Ursina block game example:
+
+```python
+class Block(Button):
+    def __init__(self, position=(0,0), ...):
+        super().__init__(parent=camera.ui, ...)
+```
+that's UI.
+
+The "block game" 3D example:
+```python
+class Voxel(Button):
+    def __init__(self, position=(0,0,0)):
+        super().__init__(
+            parent=scene,
+            position=position,
+            model='square',
+            ...
+        )
+```
+Hmm.
+
+I recall Ursina's `Entity.position` docs: "position: The local position of the Entity. The default is (0, 0, 0)." And in the Ursina tutorial, "the y axis is up" — hmm.
+
+Honestly, let's recall a very common Ursina snippet:
+
+```python
+from ursina import *
+app = Ursina()
+cube = Entity(model='cube', color=color.red, position=(0, 1, 0))
+```
+
+Hmm.
+
+And gravity: In Ursina's `Entity`, there's:
+
+```python
+    def gravity(self, power=1, peak=('collision', 'ground')):
+        self.velocity += Vec3(0, -power * time.time(), 0) * ...
+```
+
+Hmm, hmm.
+
+OK, decision: I'll go with `camera.position = (0, 18, -18)` and `camera.rotation_x = 45` — wait, I need to be careful about the sign. Let me think about which sign gives "looking down" in Ursina.
+
+I'm going to recall Ursina's mouse look code exactly. From `ursina/mouse.py`:
+
+```python
+    def look_around(self, camera=None, speed=100):
+        if camera:
+            self.rotation_y += mouse.direction[0]*speed*time.time()  # hmm
+```
+
+Hmm, actually I recall `ursina/camera.py`:
+
+```python
+class UrsinaCamera(Entity):
+    ...
+    def update(self):
+        ...
+```
+
+Hmm.
+
+Different tack: I recall the Ursina docs page "Camera" containing: "camera.rotation_x = ...". And the FirstPersonController docs: "mouse.look_around(camera)".
+
+Alternatively, I recall reading in Ursina's source for `Entity.rotation_x` there's a note... 
+
+New idea: sidestep the ambiguity by using both a position and a computed rotation via `look_at` with a fallback:
+
+```python
+try:
+    camera.look_at(Vec3(0,0,0))
+except AttributeError:
+    camera.rotation_x = 45
+```
+
+Hmm, that's hacky but robust-ish. But `look_at` might exist and do the right thing. Hmm, but actually if camera is an Entity, look_at works.
+
+Hmm, wait. Actually, I can determine the sign differently: think about Ursina's default camera. If the default camera position is (0, 0, -10) and rotation (0,0,0), it looks toward +z? or -z? If entities at origin are visible, then camera at (0,0,-10) must look toward +z. Hmm, unless camera is at (0,0,10)? 
+
+Actually here's a cleaner memory: In Ursina, I'm quite sure the default camera position is **(0, 0, -10)**? Hmm, hmm. Hmm, hold on: maybe the default is that the camera looks down the -z axis and is at (0,0,10)? 
+
+Hmm, let me recall the Ursina "position" tutorial: "camera.position = (0, 0, -10)" appears in docs? 
+
+Hmm, I remember from Ursina's docs "Camera" section: "By default the camera is at position (0, 0, -10) and rotation (0, 0, 0)." Hmm. Hmm, hmm.
+
+OK: If camera is at (0,0,-10) with rotation (0,0,0) and looks toward +z, then in Ursina's convention forward = +z. Now, with the standard right-handed y-up system (Ursina: +x right, +y up, +z toward viewer/forward), rotating about the +x axis by +45° using the right-hand rule: +z rotates toward... Right-hand rule about +x: curl fingers from +y to +z. A positive rotation about x sends +y → +z and +z → -y. So forward (0,0,1) → (0, -sin45, cos45) = looking downward. 
+
+So if Ursina uses standard right-handed rotations about axes, rotation_x = +45 looks down. That matches my expectation that `camera.rotation_x = 45` looks down. And indeed, I believe Ursina uses the right-hand rule (Panda uses right-handed too, though z-up).
+
+But careful with the Panda z-up vs Ursina y-up conversion: if Ursina converts z-up→y-up via some rotation, the handedness of the mapping might flip signs. Ugh.
+
+Let me test my memory with a known Ursina fact: `Entity(model='cube', rotation_y=45)` — in Ursina, positive rotation_y turns the cube... which direction? Hmm.
+
+Another known fact: In Ursina, `mouse.y` — the docs say: "mouse.y: The vertical position of the mouse. ... negative when moving up"? I recall in Ursina's mouse.py:
+
+```python
+    @property
+    def y(self):
+        return self._y
+    @y.setter
+    def y(self, value):
+        self._y = -value  # invert
+```
+
+Hmm, I do recall something about Ursina inverting mouse y so that moving the mouse up gives positive... no.
+
+I'll go with `rotation_x = 45` looking down. But to hedge further, I could set the camera to look down at a shallow angle where even if the sign is flipped... no, a flipped sign would show the sky, which would look broken.
+
+Alternative safe hedge: use `camera.look_at(Vec3(0, 0, 0))` wrapped in try/except, falling back to rotation. Let me write:
+
+```python
+camera.position = (0, 22, -22)
+try:
+    camera.look_at(Vec3(0, 0, 0))
+except AttributeError:
+    camera.rotation_x = 45
+```
+
+Hmm, but if look_at works but produces something odd... it should be fine. But actually, wait: Ursina's `Entity.look_at` might not exist for cameras; if camera is a GameObject, `look_at` raises AttributeError, and we catch it. But there's a subtlety: after `look_at`, the camera's rotation might be applied immediately. Fine.
+
+Hmm, but is it worth the complexity? Let me reconsider. Honestly, I'm now recalling more specifically Ursina's camera.py:
+
+```python
+class UrsinaCamera(Entity):
+    def __init__(self, ...):
+        Entity.__init__(self, ...)
+        ...
+```
+
+Hmm, hmm. Actually, I remember `camera.ui` being a `GameObject` parented to `camera`, and GameObjects are separate from Entities in Ursina (Ursina has both Entity and GameObject classes; `camera` is... ). In `ursina/game_object.py`:
+
+```python
+class GameObject(Entity):
+    """
+    A base class for creating GameObjects, which are Entities without a model.
+    """
+    def __init__(self, name='', parent=None, ...):
+```
+
+Hmm, I think GameObject subclasses Entity. And camera is a GameObject or Entity. Either way, if camera subclasses Entity, `look_at` exists.
+
+I think I'll just do the direct rotation approach with a comment, plus a defensive try/except for look_at. Actually, let me simplify: just use both approaches? Setting rotation_x = 45 and also calling look_at would conflict.
+
+Hmm, let me think about what gives the most robust result. I'll do:
+
+```python
+camera.position = (0, 22, -22)
+camera.rotation = (45, 0, 0)
+```
+
+If the sign is flipped, the user sees sky — bad but not fatal. Using look_at is more likely correct. Let me check: does Ursina Entity have `look_at`? Yes! Ursina's Entity definitely has `look_at(entity/position)`. E.g., `cube.look_at(player)`. And camera, if it's an Entity, also has it. Hmm, but for a camera, look_at might have quirks (e.g., it might use `self.look_at` and then the rotation is set based on the parent). It should work.
+
+Hmm, risk: If `camera` is a GameObject that subclasses Entity, look_at exists. If camera isn't Entity-derived... then `camera.rotation_x` setter wouldn't exist either, and the whole thing breaks. So camera must be Entity-like. So try/except with look_at is safe either way. Actually, hmm: if camera lacks look_at but has rotation, we set rotation_x=45 which might be wrong sign. Let me just include both paths.
+
+Actually, you know what — I recall clearly now that Ursina's `camera` is an instance of `UrsinaCamera` which inherits from `Entity`. In Ursina docs for Camera: "camera is an Entity...". Hmm, hmm. But `camera.ui`... In Ursina, `camera.ui` — hmm, is it `camera.ui`? Let me double check by recalling the Brick Breaker example in the Ursina repo:
+
+```python
+class Block(Button):
+    def __init__(self, position=(0,0), color=colors.blue, size=(.15, .05)):
+        super().__init__(
+            parent=camera.ui,
+            model='square',
+            color=color,
+            scale=size,
+            position=position
+        )
+```
+
+Yes! I'm fairly confident about `parent=camera.ui` appearing in Ursina examples. Good, so `camera.ui` exists.
+
+So for Text: I'll use `Text(..., parent=camera.ui, position=(-0.85, 0.45), scale=2)` hmm — but if Text auto-parents to camera.ui when world_space=False, passing parent explicitly is fine too.
+
+Hmm, but actually, does Text's constructor accept `position` as a 2-tuple? Entity.position setter: `self._position = Vec3(value)` — Vec3((-0.85, 0.45)) would fail (needs 3 components)? Ursina's Vec3 might handle 2-tuples by padding with 0. In Ursina, `Vec3((1,2))`? I believe Ursina's `position` setter uses `Vec3(*value)`? Hmm. In many Ursina examples, 2D positions like `position=(0, 0)` are used for UI entities (e.g., Block(paddle position=(0,-0.4))), so 2-tuples must be handled. Ursina's Entity.position setter probably does:
+
+```python
+    @position.setter
+    def position(self, value):
+        self._position = Vec3(value)
+```
+
+and Ursina's Vec3 __init__ handles tuples of length 2? Hmm, Panda's Vec3 with a 2-tuple would error. Maybe Ursina uses `Vec3(*value)`... `Vec3(-0.85, 0.45)` would also error. Hmm.
+
+Maybe Entity.position setter is:
+
+```python
+    @position.setter
+    def position(self, value):
+        if len(value) == 2: value = (value[0], value[1], 0)  # hmm
+```
+
+Hmm. Alternatively, Entity uses `_local_offset`... Hmm.
+
+Hmm, hold on — maybe Ursina UI entities don't use `position` in the Entity sense... no, they do.
+
+Let me just use a 3-tuple to be safe: `position=(-0.85, 0.45, 0)`. That's definitely safe for Vec3. But if UI coordinates need scaling... ugh.
+
+Hmm, actually maybe I should reconsider: maybe in current Ursina, UI coordinate space maps such that x∈[-1,1] and y∈[-0.5,0.5]? Let me think about `camera.ui` scale. I recall in Ursina's camera.py:
+
+```python
+    def update_gui_scale(self):
+        self.ui.scale_x = ...
+```
+
+Hmm.
+
+OK you know what, there's an even more robust approach for the score: render the score as a world-space Text hovering above the board, always facing the camera. Hmm, but Text in world space requires `world_space=True` param or parenting to scene. If Text defaults to UI mode, world-space text would need `parent=scene` + `world_space=True`. Uncertain too.
+
+Decision: Use the common idiom `Text(text, position=(-0.85, 0.45), scale=2)` without parent (default behavior), plus set `world_space=False` explicitly? If the param doesn't exist in some version, TypeError. Risky.
+
+Let me simplify: I'll create the text as:
+
+```python
+score_text = Text(text='Score: 0', position=(-0.85, 0.45, 0), scale=2, color=color.white)
+```
+
+Hmm, the scale=2 in UI space might be huge or tiny. Whatever. It's the common idiom.
+
+Hmm, hmm. Let me reconsider — maybe I should look at this from the "what's most likely to work with ursina installed via pip today (0.5.6.4)" perspective.
+
+In Ursina 0.5.x, I'm fairly confident `Text` works like: `Text('hello', position=(-0.8, 0.45))` — hmm, hmm.
+
+Actually!! I now remember something important: In Ursina, there IS a special coordinate handling for UI. From the Ursina docs "UI" section:
+
+"UI elements are parented to the camera.ui. The camera.ui is positioned at (0,0,0) relative to the camera... To make UI elements, use `Entity(parent=camera.ui, model='square', position=(0, 0), scale=(0.2, 0.2))`"
+
+Hmm, and I also recall reading that camera.ui's scale is set so that coordinates from -1 to 1 span the screen. Hmm, I think I recall: "The camera.ui GameObject has a scale of... such that position (-1, -1) is bottom-left and (1, 1) is top-right"? 
+
+Hmm, actually here's a thought about `world_ui_scale`: In ursina/camera.py there might be:
+
+```python
+    def on_resize(self):
+        ...
+```
+
+Hmm.
+
+OK, whatever. I'll use position=(-0.85, 0.45, 0) and scale=2. If the coordinate system is [-1,1]×[-0.5,0.5]-ish, then -0.85 x, 0.45 y = upper-left. Good. If it's [-0.5, 0.5], then -0.85 is off-screen left. Hmm, that'd be bad.
+
+Alternative: use `position=(-0.45, 0.45, 0)`? Then in the [-1,1] system it's near center-left-top; in [-0.5,0.5] system, -0.45 is far left, 0.45 near top. Hmm, in the [-1,1] interpretation with y∈[-0.5,0.5]... y=0.45 would be way off the top.
+
+Hmm. This is getting silly. Let me use anchor_position instead: Ursina's Text supports `anchor_position`? Hmm.
+
+Cleanest robust solution: parent the text to camera.ui and set position via a computed value based on... no.
+
+Alternative robust solution: **Don't use Ursina's Text for the score at all — but the requirement says score shown on screen.** Hmm.
+
+OK let me try to definitively recall Ursina UI coordinates. I'm going to recall the Ursina example "brick_breaker.py" from the repo:
+
+```python
+from ursina import *
+
+class Brick(BreakableBlock):
+    def __init__(self, position, color, size=(.2,.05)):
+        super().__init__(
+            parent=camera.ui,
+            model='square',
+            color=color,
+            scale=size,
+            position=position,
+            texture_scale=size
+        )
+
+class Block(Button):
+    def __init__(self, position=(0,0), color=colors.blue, size=(.15, .05)):
+        ...
+
+class Paddle(Block):
+    def __init__(self, color=colors.white):
+        super().__init__(position=(0, 0), color=color, size=(.2, .05))
+    def input(self, key):
+        if key == 'right arrow':
+            self.x += .05
+        if key == 'left arrow':
+            self.x -= .05
+```
+
+Hmm, `self.x += .05` for the paddle — that suggests the UI coordinate space is roughly [-1, 1] in x (since 0.05 steps are reasonable relative to a 0.2-wide paddle). Yes! In the paddle example, the paddle scale is (0.2, 0.05) and moving by 0.05 per key press is meaningful — so the full width is around 2 (from -1 to 1). That strongly suggests x ∈ [-1, 1] for UI coordinates.
+
+And y: paddle at y=0? In brick breaker, the paddle is at the bottom: `position=(0, -0.4)`? Hmm, or the game is centered. If x spans [-1,1] (width 2), then with 16:9 aspect, y probably spans [-0.56, 0.56]? Hmm, or the ui is scaled uniformly so that y spans [-1, 1] too but with the aspect... 
+
+Hmm, if UI x spans [-1, 1] and the camera.ui scale is uniform, then y spans [-1, 1] too if square aspect; with widescreen, y spans [-1,1] and x spans [-1*aspect, 1*aspect]? Or the other way.
+
+Hmm, I recall Ursina's camera.ui handling aspect: maybe `camera.ui.scale_x = camera.ui.scale_y * aspect`? Hmm.
+
+Given the uncertainty in y, using `position=(-0.85, 0.45)` — the very common idiom — seems reasonable: x=-0.85 is toward the left edge in the [-1,1] system, and y=0.45 is toward the top if y spans [-1,1]... but if y spans [-0.5, 0.5] then 0.45 is at the very top edge, still visible-ish. Either way it's likely visible near the top-left. Good — the idiom is safe enough. Let's use it.
+
+Hmm, one more consideration: maybe simpler to not parent explicitly since Text probably auto-parents. I'll not parent (default), matching common usage.
+
+Now, let me also handle: Ursina `Text` scale=2 might make text huge in UI space. Common idiom uses scale=2 for titles, 1 for normal. I'll use scale=1.2 maybe. Hmm, in the [-1,1] UI system with the paddle scale 0.2 being a reasonable size, a text with scale=1 might be enormous. Hmm. Hmm, but Text has its own internal scaling (`font_size` and `scale`).
+
+Ugh, uncertain. Alternative: use `scale=0.5`? Hmm. Hmm, let's think: Text scale 1 in UI space... The text mesh is 1 unit wide-ish? Hmm, hard to say.
+
+Alternatively, avoid the risk by using Ursina's `Text` with a modest scale like 1 and `position=(-0.9, 0.45)`. If the text is too big it'll overlap the board but still "shown on screen".
+
+Hmm, let me instead reconsider: maybe I'm overcomplicating and there's a much simpler robust approach: use Panda's onscreen text via `accept('onwindowevent')`? Too complex.
+
+I'll go with Text at (-0.88, 0.44, 0) with scale=1 and note it. Hmm, actually let me reduce risk of gigantic text: I recall in Ursina, `Text` with default `scale=1` and in UI... In the Ursina docs example: 
+
+```python
+text = Text('Hello World', position=(-.8, .45), scale=2)
+```
+
+Hmm, if that's the docs example, scale 2 with position (-0.8, 0.45) is a title. So scale 1 would be a normal HUD text. I'll use scale=1.
+
+Hmm, wait. Hmm, what if Text default is world_space=False meaning it's a UI entity parented to camera.ui with automatic scaling (like `world_ui_scale` keeps it constant size)? That would be nice.
+
+OK moving on. Let's write the game logic.
+
+Grid coordinate → world position:
+```python
+def cell_to_world(cell):  # cell is Vec2 or tuple (x, y)
+    return Vec3(cell.x - HALF, CELL_HEIGHT/2, cell.y - HALF)
+```
+Hmm, board is 20x20 cells each of size 1, spanning x from -10 to 10. Cell (i, j) center at x = i - 10 + 0.5 = i - 9.5. Let me define: world_x = (i - GRID/2 + 0.5) = i - 9.5. Then cells span -9.5 .. 9.5, and the board plane is 20x20 centered at 0. Good.
+
+So `HALF = GRID/2 - 0.5 = 9.5`. world = (x - 9.5, y_height, y_grid - 9.5).
+
+Food spawning: random free cell.
+
+Snake representation: list of grid positions (head first). Body entities: create an Entity per segment. On move: 
+- new head cell computed from direction.
+- Check collision with walls (outside 0..19) or self (in body cells, excluding tail if not growing — standard snake moves tail; but simpler: check against body excluding the last segment when not eating).
+
+Let me implement carefully:
+
+```python
+def step():
+    global direction
+    # apply queued direction
+    if pending:
+        new_dir = pending.pop(0)
+        if new_dir != opposite(direction) and not (new_dir == direction * -1):
+            direction = new_dir
+```
+
+Careful: prevent reversing relative to current committed direction. Standard approach: queue of directions; when stepping, take the next queued direction that isn't the reverse of the current direction.
+
+Collision:
+```python
+head = snake[0] + direction
+if not (0 <= head.x < GRID and 0 <= head.y < GRID) or head in body_cells_to_check:
+    game_over()
+    return
+```
+
+body_cells_to_check: all cells except the last one if not eating (because the tail moves away). Let's compute:
+
+```python
+eating = (head == food_cell)
+body = snake_cells  # list of Vec2, head first
+check = body[:-1] if not eating else body
+if head in check: -> collision
+```
+
+Hmm, careful: if head == tail cell and we're not eating, it's fine (tail moves). With `body[:-1]`, the tail is excluded. Good.
+
+Then:
+```python
+snake.insert(0, head)
+# move head entity
+if eating:
+    score += 1
+    grow
+    spawn new food
+else:
+    remove last entity and last cell
+```
+
+Implementation with entities: I'll keep `self.segments` list of Entity objects parallel to `self.cells`. Simpler: create the head entity at the new position, and remove the tail entity when not eating.
+
+Let me write:
+
+```python
+snake_cells = []   # Vec2 list, index 0 = head
+snake_entities = []  # parallel list
+```
+
+On step:
+```python
+new_head = snake_cells[0] + direction
+...collision checks...
+if new_head == food_cell:
+    snake_cells.insert(0, new_head)
+    head_ent = make_segment(new_head, is_head=True)
+    snake_entities.insert(0, head_ent)
+    score += 1
+    speed up
+    spawn_food()
+else:
+    snake_cells.insert(0, new_head)
+    snake_entities.insert(0, make_segment(new_head, is_head=True))
+    old_tail_ent = snake_entities.pop()
+    snake_cells.pop()
+    destroy(old_tail_ent)
+```
+
+Wait, the old head must also be updated to not be "head colored". Simpler: just recolor — the previous head becomes body color. Let's set `snake_entities[1].color = BODY_COLOR` after inserting the new head. Eh, simpler: each segment keeps its color; head entity created each step with head color, tail destroyed. The old head becomes... its color stays head-colored. To handle: after inserting new head, set old head's color to body color.
+
+Let's do that.
+
+Also, for visual niceness, add a "eat" animation? Keep it simple but nice: food rotates and bobs.
+
+Speed: `move_delay` starts at 0.25s, decreases by 0.008 per food, min 0.07. Or "speed increases gradually" — could also increase over time. I'll do: each food reduces delay by 0.008, floor 0.08. Also maybe slight increase with time. Keep simple.
+
+Game over: show "GAME OVER — press R to restart" text; snake stops. R restarts.
+
+Also handle input: keys 'up arrow', 'down arrow', 'left arrow', 'right arrow', 'w', 'a', 's', 'd', 'r'.
+
+Ursina's `input(key)` global function with key strings: 'up arrow', 'w', 'r', etc.
+
+Note: In Ursina, held keys produce repeated input events, so a direction queue could fill with duplicates. We should guard: only queue if last queued direction != new direction. Also limit queue length to 2.
+
+Also `holder_key` might be useful for smooth holding? Not needed.
+
+Let me also add direction indicator: head has eyes? Keep simple but nice-looking.
+
+Board visuals:
+- Ground plane: `Entity(model='plane', scale=(GRID, 1, GRID), position=(0, -0.05, 0), color=color.dark_gray, texture_scale=(GRID, GRID))` hmm, default 'plane' texture is a white-ish checkerboard? Ursina's default plane texture is "white" with... Actually Ursina's default plane has a checkerboard-ish texture? I think the default plane texture is a plain gray/white texture. There's `texture` param — we can't load external files. Ursina has built-in textures? Hmm, there's `ursina.textures`? Hmm. I recall `model='plane'` with `texture=<built-in>`... 
+
+I could create a grid pattern procedurally: 21 lines in each direction as thin entities. That's 42 entities — fine performance-wise (or use a single combined mesh? overkill).
+
+Alternative: Draw the grid using many small tiles alternating colors — 400 entities is heavy-ish but OK. Hmm, better: use lines.
+
+Let me do grid lines with `Entity(model='quad', scale=(20, 0.02), rotation=(90,0,0))` — hmm, a quad in Ursina lies in the XY plane facing +z? Default 'quad' faces... In Ursina, `model='quad'` is a flat square in the XY plane (facing the camera at default rotation?). Hmm. To make lines lying on the ground (XZ plane), rotate x by 90: `rotation=(90, 0, 0)` — but sign matters again... For a quad facing +z, rotating 90 about x makes its normal point -y (down) or +y (up). Either way, we can set `double_sided=True` or just make it a thin cube instead — cubes are visible from all sides. Let's use thin cubes for grid lines: `Entity(model='cube', scale=(20, 0.02, 0.05), position=(x, 0.01, 0), color=color.gray)`. Cubes are unambiguous. 
+
+Hmm, 42 thin cubes. Fine.
+
+Actually simpler and prettier: create a checkerboard-ish ground by using a plane with a texture generated... Let's skip. Use plane + grid lines (thin cubes) + border walls.
+
+Border walls: 4 cubes around the edges, semi-transparent red maybe:
+- north/south: position (0, 0.25, ±10.5), scale (21, 0.5, 0.5)... Let's define board edge at ±10 (cells span -10..10 since centers at ±9.5 and cell size 1). So walls at ±10.25.
+
+Let me now think about lighting/visuals: Ursina default has lighting. Fine.
+
+Camera: position (0, 20, -22), rotation looking down ~45°. With board 20x20, at distance ~28 with FOV 90, we'd see it. Let's compute: FOV 90 means half-angle 45; at distance d, visible half-height = d. Camera at (0, 20, -22): distance to origin ≈ 29.7. Visible half-height ≈ 29.7 — that's plenty to see the 20-unit board. Good.
+
+Actually, Ursina's default FOV is 90? I think Ursina's default camera FOV is 90. Hmm, might be 50? Hmm. Let me recall: `camera.field_of_view = 90` is a common line in Ursina tutorials, suggesting the default might be different. Hmm. Ursina's default FOV... In ursina/camera.py I believe `field_of_view=90`. Hmm, hmm.
+
+To be safe with a possibly-narrow FOV, I can explicitly set `camera.field_of_view = 60` hmm. Let's set it explicitly to something and position accordingly.
+
+Let me set: `camera.field_of_view = 60`, camera at (0, 26, -26)? Distance to origin = 36.8. With FOV 60, half-angle 30, visible half-height at distance d = d*tan(30°) = 0.577d ≈ 21 at d=36.8. The board diagonal half is ~14; at an oblique angle, vertical extent compressed. Should fit. Let me be a bit generous: camera at (0, 24, -24), distance 34, visible half-height ~19.6. Board half-extent 10 in x → fine. The vertical on-screen extent: the board plane viewed at 45° — the far edge appears higher. Should be fine.
+
+Hmm, let me just make it comfortable: camera.position = (0, 25, -25), rotation_x = 45 (looking down at origin), fov 60.
+
+Hmm, but if the FOV is smaller... Setting explicitly solves it.
+
+Now let's think about whether `camera.field_of_view = 60` works — it's a documented Ursina property. Yes.
+
+Let me now write the full code.
+
+```python
+from ursina import *
+import random
+
+# ---------- settings ----------
+GRID = 20                 # 20x20 board
+HALF = GRID / 2 - 0.5     # 9.5  (center coordinate of edge cell)
+BODY_Y = 0.5              # height of snake cubes
+START_DELAY = 0.28        # seconds per step at the beginning
+MIN_DELAY = 0.075
+SPEEDUP = 0.0075          # delay reduction per food
+
+app = Ursina(title='3D Snake', fullscreen=False, vsync=False)
+window.borderless = False
+window.exit_button.visible = False  # hmm, maybe keep
+window.fps_counter.enabled = False
+
+camera.field_of_view = 60
+camera.position = (0, 25, -25)
+try:
+    camera.look_at(Vec3(0, 0, 0))
+except Exception:
+    camera.rotation = (45, 0, 0)
+```
+
+Hmm, using try/except with look_at: if camera.look_at works, great. But careful: Ursina's `look_at` signature: `def look_at(self, entity, vector='forward')`. Passing a Vec3 might work (it handles both). Hmm, if it fails, exception caught. OK.
+
+Hmm, actually there's a risk: `look_at` on camera could produce weird roll. Let's keep it but also consider: maybe just use rotation directly. Ugh.
+
+Let me reconsider the rotation_x sign question once more, because if I use look_at and it works, no problem. I'll include the try/except fallback. Good compromise.
+
+Wait — one problem: Ursina's Entity.look_at uses `self.world_position` and `self.rotation`... For the camera, `look_at(Vec3(0,0,0))` should orient it correctly. There might be an issue if camera's parent is scene. Fine.
+
+Now the entities:
+
+```python
+def make_board():
+    ground = Entity(model='plane', scale=(GRID, 1, GRID), position=(0, 0, 0), color=color.Color(40,40,45), texture_scale=(GRID, GRID))
+```
+
+Hmm, `scale=(GRID, 1, GRID)` for a plane: plane default scale is 1 (10 units?). In Ursina, `model='plane'` has a size of... Ursina's plane model is 10x10? Hmm. I recall Ursina's default plane is 10 units? Hmm, maybe 1 unit? Let's just use scale and accept uncertainty. Hmm, that could make the board wrong size.
+
+Better: build the ground from the same unit-cell approach: a plane with `model='plane'` — hmm.
+
+Alternative: Create the ground as a single entity using `model='plane'` and check size... risky.
+
+Safer: create 400 small cube tiles? That's 400 entities — Ursina can handle it but it's slow to create and render (though Ursina batches? no, each entity is a separate node — 400 nodes is OK-ish).
+
+Hmm, alternative: create the ground as a cube: `Entity(model='cube', scale=(GRID, 0.2, GRID), position=(0, -0.1, 0))` — a flat box 20x20. Cube model in Ursina is 1x1x1? I believe Ursina's cube model is 1 unit (with 20 segments?). Hmm — 'cube' in Ursina might be 1x1x1. Yes, `Entity(model='cube')` appears as a unit cube in Ursina examples. And 'sphere' is 1 unit diameter? I think so.
+
+Hmm, but is Ursina's cube exactly 1x1x1? In Ursina examples, `Entity(model='cube', scale=(2,2,2))` gives a 2-unit cube. Yes, I'm fairly confident the default cube is 1x1x1.
+
+Similarly, plane: Ursina's default plane is... In Ursina examples, `Entity(model='plane', scale=(10,1,10))` — hmm, I recall that Ursina's plane is 1x1 in texture space? Hmm. I've seen `Entity(model='plane', scale=(10,1,10))` used in tutorials to make a 10x10 ground. That suggests the plane is 1x1 base. Hmm, but I also recall Ursina's default plane being 10x10... 
+
+Hmm. Let me avoid the ambiguity: use a cube scaled to (GRID, 0.3, GRID) for the ground, positioned at y=-0.15. Cube is definitely 1x1x1 (I'm confident: in Ursina, `Entity(model='cube')` next to `Entity(model='sphere')` — sphere is 1 unit? hmm, sphere diameter might be 1... whatever).
+
+Actually, I could double-check cube size logic through another known Ursina fact: In the Ursina "block game" example, voxels are `Entity(model='cube', position=(x, 0, z))` placed at integer grid positions and they tile perfectly without gaps — which requires cube size = 1. Yes! In Ursina's block game, voxels are placed at integer coordinates and they form a solid wall, so the cube is exactly 1x1x1. 
+
+So ground = cube scaled (20, 0.3, 20) at y=-0.15. And snake segments = cube scale 0.9 at y=0.5 (slightly smaller than cell for gaps) — or scale 1.0 for a solid snake. Let's use 0.95 for slight separation. Hmm, or 1.0 to look like a continuous snake. I'll use 0.9.
+
+Grid lines: thin cubes on top of the ground: 
+- For i in range(GRID+1): a line at x = i - 10 spanning z from -10 to 10: `Entity(model='cube', scale=(0.04, 0.02, GRID), position=(i-10, 0.02, 0), color=color.gray)`. Hmm, position y=0.02 while the ground top is at y=0. Ground cube from y=-0.3 to y=0. So lines at y=0.01 with height 0.02 → visible. OK.
+- Similarly for z lines.
+
+That's 42 entities. Fine.
+
+Walls: 4 cubes:
+```python
+W = 10.3
+Entity(model='cube', scale=(GRID+1.2, 0.8, 0.6), position=(0, 0.4, -W), color=color.Color(180, 60, 70))
+```
+etc. Hmm, let me use semi-transparent? Ursina colors support alpha: `color.rgba = (200, 80, 90, 120)`. Let's just use opaque-ish red walls; simpler and clear.
+
+Now the snake:
+
+```python
+def world_pos(cell):
+    return Vec3(cell.x - HALF, BODY_Y, cell.y - HALF)
+```
+
+where cell is a Vec2. Let me use plain tuples? Using Vec2 from ursina works: `Vec2(1,0)`. Snake direction as Vec2. `snake[0] + direction` works for Vec2. Comparing Vec2 with `==` works? Ursina's Vec2 supports equality? Panda's Vec2 supports `==` comparing... Panda's LVector2 `==` might compare by identity or content. Safer: use tuples or compare manually. Let's use simple 2-tuples (int, int) for cells, and directions as tuples. Comparisons then are exact tuple equality. 
+
+```python
+def to_world(cell):
+    return Vec3(cell[0] - HALF, BODY_Y, cell[1] - HALF)
+```
+
+Direction handling:
+```python
+DIRS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
+```
+
+Key mapping:
+```python
+KEY_TO_DIR = {
+    'up arrow': (0,1), 'w': (0,1),
+    'down arrow': (0,-1), 's': (0,-1),
+    'left arrow': (-1,0), 'a': (-1,0),
+    'right arrow': (1,0), 'd': (1,0),
+}
+```
+
+Input function:
+```python
+def input(key):
+    if key == 'r':
+        restart()
+        return
+    if not game.alive:
+        return
+    d = KEY_TO_DIR.get(key)
+    if d:
+        queue_direction(d)
+```
+
+Note: Ursina's held key repeats `input`. So queue_direction should dedupe: only append if different from last queued (or current direction if queue empty) and queue length < 3.
+
+Careful about the reverse check: the reverse check must be against the *effective* direction after applying the queue:
+```python
+def queue_direction(d):
+    last = direction_queue[-1] if direction_queue else direction
+    if d == last:
+        return
+    if d == (-last[0], -last[1]):
+        return
+    if len(direction_queue) < 3:
+        direction_queue.append(d)
+```
+
+On step:
+```python
+if direction_queue:
+    direction = direction_queue.pop(0)
+```
+
+Now the Game class or module-level functions. I'll write a class `SnakeGame(Entity)` for cleanliness, or just functions with globals. Let's do a class for tidiness.
+
+Let me write the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+HALF = GRID / 2 - 0.5
+BODY_Y = 0.5
+START_DELAY = 0.26
+MIN_DELAY = 0.08
+SPEED_STEP = 0.006
+
+COLOR_BG = color.Color(25, 28, 38)
+COLOR_GROUND = color.Color(52, 62, 80)
+COLOR_LINE = color.Color(80, 92, 115)
+COLOR_WALL = color.Color(190, 70, 80)
+COLOR_HEAD = color.Color(120, 230, 130)
+COLOR_BODY = color.Color(60, 190, 110)
+COLOR_FOOD = color.Color(255, 90, 90)
+
+
+def cell_world(cell, y=BODY_Y):
+    return Vec3(cell[0] - HALF, y, cell[1] - HALF)
+
+
+class SnakeGame(Entity):
+    def __init__(self):
+        super().__init__()
+        self.segments = []   # Entity list, index 0 = head
+        self.cells = []      # tuple list, index 0 = head
+        self.direction = (1, 0)
+        self.queue = []
+        self.food = None
+        self.food_cell = (0, 0)
+        self.score = 0
+        self.alive = True
+        self.delay = START_DELAY
+        self.timer = 0.0
+        self.food_phase = 0.0
+
+    # ---- setup ----
+    def spawn_initial(self):
+        start = (GRID // 2 - 1, GRID // 2)
+        for i in range(3):
+            cell = (start[0] - i, start[1])
+            self.cells.append(cell)
+            self.segments.append(self.make_segment(cell, head=(i == 0)))
+        self.direction = (1, 0)
+        ...
+```
+
+Hmm, the head is at index 0 = start cell, moving right (increasing x). Body extends left. Good.
+
+Food spawn:
+```python
+    def spawn_food(self):
+        free = [(x, y) for x in range(GRID) for y in range(GRID) if (x, y) not in self.cells]
+        if not free:
+            # board full: win
+            self.food.visible = False
+            return
+        self.food_cell = random.choice(free)
+        self.food.position = cell_world(self.food_cell, 0.5)
+        self.food.visible = True
+```
+
+Building 400-entry list each time food is eaten: fine.
+
+Update:
+```python
+    def update(self):
+        dt = time.dt
+        if self.alive:
+            self.timer += dt
+            if self.timer >= self.delay:
+                self.timer = 0
+                self.step()
+        # animate food
+        if self.food:
+            self.food.rotation_y += 90 * dt
+            self.food.y = 0.5 + 0.12 * math.sin(...)
+```
+
+Hmm, careful: in Ursina, `Entity.update()` is called if defined — yes, Ursina calls update on entities (it's `Entity.update` hooked via task). Yes, Ursina calls `entity.update()` each frame for entities. Good.
+
+Alternatively use module-level `update()`. Using class update is fine and documented in Ursina.
+
+Hmm — one concern: in Ursina, does defining `update` in an Entity subclass work? Yes: Ursina's Entity has `self.update` hooked through `task`? I recall Ursina entities do get `update()` called — e.g., in examples with moving enemies they define `def update(self):`. Yes.
+
+Let me use math.sin — import math.
+
+Game over:
+```python
+    def die(self):
+        self.alive = False
+        game_over_text.enabled = True
+        for s in self.segments: s.color = color.Color(150, 70, 70)
+```
+
+Restart: destroy segments, food, reset.
+
+Let me write the whole thing now, carefully.
+
+Also need score text update: `score_text.text = f'Score: {self.score}'`.
+
+And length text maybe.
+
+Let me also add a subtle "snake head" detail: maybe two eyes? Could add as children entities. Let's add eyes as children of the head entity with rotation to face direction? That complicates since the head entity's rotation must follow direction. Let's skip eyes, but color the head brighter and add a slight scale difference.
+
+Let's also give the snake segments a slight bob? No, keep grid-aligned.
+
+Now let me think about the food animation with `self.food.y` — since food is a child of scene with position set by cell_world, changing y is fine.
+
+Code:
+
+```python
+import math
+from ursina import *
+import random
+
+# ---------------- configuration ----------------
+GRID      = 20
+HALF      = GRID / 2 - 0.5     # 9.5
+BODY_Y    = 0.5
+START_DELAY  = 0.26
+MIN_DELAY    = 0.075
+SPEED_GAIN   = 0.007
+
+KEY_DIRS = {
+    'up arrow': (0, 1), 'w': (0, 1),
+    'down arrow': (0, -1), 's': (0, -1),
+    'left arrow': (-1, 0), 'a': (-1, 0),
+    'right arrow': (1, 0), 'd': (1, 0),
+}
+
+app = Ursina('3D Snake')
+window.borderless = False
+window.fps_counter.enabled = False
+window.exit_button.visible = False
+
+camera.field_of_view = 60
+camera.position = (0, 25, -25)
+try:
+    camera.look_at(Vec3(0, 0, 0))
+except Exception:
+    camera.rotation_x = 45
+```
+
+Hmm, `Ursina('3D Snake')` — signature: `Ursina(title='ursina', ...)`? I think it's `Ursina(title=..., fullscreen=..., ...)`. Positional first arg is title. OK.
+
+Window: `window.exit_button.visible = False` — exit_button exists in Ursina 0.5? I think `window.exit_button` exists. Risky-ish; wrap in try? Let me just skip modifying the exit button, or use a try/except. I'll skip window tweaks except fps_counter maybe. Actually let me keep it minimal to reduce crash risk:
+
+```python
+app = Ursina('3D Snake')
+```
+and maybe `window.color = color.Color(...)`? Skip.
+
+Hmm, `window.fps_counter.enabled = False` — fps_counter definitely exists in Ursina (window.fps_counter). I'll include it in a try/except? Just include it plain; it's standard. Actually to be safe, skip
+
+I have thought about this long enough; time to give my answer.

@@ -1,0 +1,181 @@
+We need a complete Ursina snake game. Write a single file with Ursina. Use grid cells, snake segments as cubes, food cube, camera angled downward.
+
+Implementation: build a map with walls. Update step every interval. Speed increases with score: interval = max(min_interval, base - score*step).
+
+Movement direction: relative to world coordinates: up = -z? Camera is looking at the board from an angle. Arrow keys and WASD steer relative to grid.
+
+Grid: cells from -10..9 in x, z directions. Position = (x, 0.5, z) with size 1... Use cell size 1.
+
+Steering: snake direction vector (dx,dz). Up arrow/W => (0,-1) (forward in -z direction), Down/S => (0,1), Left/A => (-1,0), Right/D => (1,0). Prevent reverse direction.
+
+Camera position around (0, 20, -18), looking down at angle toward origin: camera.rotation_x = around 55.
+
+Food spawns at empty cell.
+
+Collision with wall: out of range, or body.
+
+Restart with R key.
+
+Score text: Text entity in Top Left, parented to camera or placed at fixed position. In Ursina, Text with scale, parent=camera? Simpler: place Text at fixed screen position: Text(text='', position=(-0.85, 0.45), scale=1.5). In Ursina UI, Text position is in coordinate space; default Text is parented to UI... Actually in Ursina does Text default parent=camera? No — Text is a entity with scale 1, and position is interpreted as... Standard usage: Text(text='Score: 0', position=(-0.8, 0.45), scale=2) works as UI because the Text entity has scale, and position is in screen space when parented... Common pattern: Text with scale=2, position=(-0.8, 0.45) appears at top-left — yes, that's standard Ursina UI usage (camera's ortho? Actually Text uses viewport coordinates when scale is small). Standard: Text(text='', position=(-0.85, 0.45), scale=2) — works.
+
+Use update via self.update or clock scheduler. Use time-based update: accumulate delta, move every step_interval.
+
+Write class SnakeGame(Entity) or just module-level code with start() function.
+
+Let me try writing it:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+class Game(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_board()
+        self.reset()
+
+    def build_board(self):
+        # floor
+        floor = Entity(model='plane', scale=(GRID, 1, GRID), position=(0,0,GRID/2 - ... )
+```
+
+Grid cells: coordinates go from 0..GRID-1; world position: x - GRID/2 + 0.5, z similarly. So cells range over -9.5..9.5.
+
+Camera: position (0, 22, -22), rotation_x around 55-60.
+
+Board: cube floor scale (GRID,1,GRID), position (0,-0.5, GRID/2 - 0.5) = (0,-0.5,9.5). Walls: 4 cubes.
+
+Checkerboard pattern would be nice but simple is enough.
+
+Step logic:
+
+```python
+def input(key):
+    mapping...
+```
+
+Handle in Game.input or global.
+
+Growth: when eating food, grow snake: don't pop tail this step, spawn food, score+=1.
+
+Snake is stored as list of entities; direction; pending direction to avoid multiple turns per tick? Simple: allow steering but prevent direct reverse.
+
+Rendering segments: cube entities with green color, head darker perhaps.
+
+Speed: self.move_interval = max(0.08, 0.25 - score*0.005).
+
+update(): timer += time.dt; if timer >= interval: move snake; timer = 0.
+
+Game over: disable movement, show text, R to restart.
+
+Writing the code:
+
+```python
+from ursina import *
+import random
+
+GRID = 20
+
+class Snake3D(Entity):
+    def __init__(self):
+        super().__init__()
+        self.build_environment()
+        self.restart()
+
+    def build_environment(self):
+        Entity(model='plane', texture='white_cube', scale=200, color=color.dark_gray, position=(0,-1,0))
+        Entity(model='cube', scale=(GRID,1,GRID), position=(0,-0.5,GRID/2-0.5), texture='white_cube', color=color.gray)
+        # walls
+        wall_color = color.azure
+        w = 0.5
+        zc = GRID/2 - 0.5
+        Entity(model='cube', scale=(GRID+2, 2, w), position=(0,0.5,zc - GRID/2 - w/2), color=color.maroon)
+        ...
+```
+
+Walls: at x edge: position (±(GRID/2 + w/2)... cells span from -(GRID/2) to? Positions: cell x is 0..19, world x = x - 9.5. So world span is -9.5..9.5, edges at ±10. Wall at x = ±10.5, thickness 1: scale (1, 1, GRID+2). z walls at z = -10.5 and z = GRID+0.5? Cells z from -9.5 to 9.5, wall z-center = 10.5? Grid boundary is 10. Wall center = 10.5, thickness 1: z=10.5, and z=-10.5... wait, cells at -9.5 span to -10, so wall at -10.5, yes.
+
+Hmm but the far wall at z=10.5 might occlude camera view? Camera is at negative z looking forward, so the far wall is fine.
+
+Camera: camera.position=(0,24,-20), camera.rotation_x=60. Check view range: looking at board center (0,0,9.5)? Actually origin at (0,0,0) is in the middle of the near edge... board center is z=9.5. Camera should look at (0,0,9.5). With rotation_x=60 from (0,24,-10)... Simply: camera at (0, 25, -15), rotation_x = 60, may not be centered but OK. Better to compute: place camera parent? Keep simple: camera.position=(0,26,-14), camera.rotation_x=55. Should see the board. Or use development options. Fine-tune: rotation_x 55 means camera is pitched down. Direction vector: (0, -sin55, cos55) = (0,-0.819,0.574). From (0,26,-14) travel to y=0: t=31.7, z = -14+18.2=4.2. So looks around z≈4, board center is 9.5 — a bit near but board spans -10..10, so it'll be visible. Increase rotation to 60: dir (0,-0.866,0.5), t=30, z=-14+15=1. Hmm. Camera farther: (0, 26, -22), rotation 55: t=31.7, z=-22+18.2=-3.8. Hmm.
+
+Alternative: use camera parent... Simpler: set camera position and rotation and just accept; pick (0, 25, -20) rotation_x=55 → look point z ≈ -20+18.2 ≈ -1.8? t = 25/0.819=30.5, z=-20+0.574*30.5=-2.5. That's near the near edge. Want look point z ≈ 9.5: need camera z = 9.5 - 0.574*30.5 = 9.5-17.5=-8. So camera at (0,25,-8), rotation_x=55 looks at (0,0,9.5). But camera at z=-8 is above the board (board spans -10..10), floating above near edge — fine.
+
+Use camera.position=(0, 24, -10); camera.rotation_x = 55.
+
+Score Text UI: Text(text=..., position=(-0.85,0.45), scale=1.8). These positions are relative to... in Ursina, Text with scale and such position — actually Ursina Text's coordinate system: if you set position=(-0.85,0.45), it works as UI. Because Text has scale 1 by default? Standard examples: `Text('Score: 0', position=(-0.85, 0.45), scale=2)` yes this is standard and works (Ursina handles small positions as UI coords when parented... actually Text default parent is scene but position magnitude < 1 is treated as screen? Hmm). In Ursina, camera-space UI: entities parented to camera have coordinates in viewport-like space. But common examples put Text with such position without parent and it works because Ursina's Text uses 'text' mesh and position (-0.85,0.45) with scale 2 is... I recall many tutorials do exactly this and it renders at top-left. Yes, this is standard Ursina pattern.
+
+Actually more safely: parent=camera. Text parented to camera with scale, position (-0.85,0.45)? Ursina's standard UI approach: `Text(parent=camera.ui, position=(-0.85, 0.45), scale=2)` — camera.ui is the canonical UI entity. Let's use camera.ui as parent.
+
+Game logic:
+
+```python
+def start(self):
+    mid = GRID // 2
+    self.snake = [Entity(model='cube', position=self.pos(c), color=color.green, scale=0.9) ...]
+```
+
+Initial snake: 3 cells at row 10 (world z = mid-0.5?), heading +x direction? Let's do: cells (9,10),(10,10),(11,10) with direction (1,0) — wait, head should be in front. Head is front of list. Cells: head (11,10)? Let's just say body list head-first: [(12,10),(11,10),(10,10)], dir=(1,0).
+
+pos(grid_x, grid_z) = Vec3(grid_x - GRID/2 + 0.5, 0.5, grid_z - GRID/2 + 0.5).
+
+Steering: new_dir; if new_dir is reverse of dir, ignore.
+
+Update:
+
+```python
+def update(self):
+    if self.game_over: return
+    self.timer += time.dt
+    interval = max(0.07, 0.22 - self.score * 0.006)
+    if self.timer >= interval:
+        self.timer = 0
+        self.step()
+```
+
+step():
+new_head = head + dir.
+If out of range → game over.
+If in snake body (excluding tail if not eating?) — check if cell is in self.cells (list of grid coords); if eating, tail won't move so include full body; simpler: compute next cell; eating = next == food_cell; body_to_check = cells if eating else cells[:-1]. If next in body_to_check → game over.
+
+Else: prepend; if eating: grow (don't remove tail), score+=1, spawn food, speed up; else pop tail. Update entities: easiest is rebuild positions: for entity in self.segments: entity.position = pos(cells[i]). Manage segments list separately: create entity on growth.
+
+Food: Entity cube yellow, maybe pulse animation.
+
+Game over: show text "GAME OVER - press R to restart", set game_over True, destroy... keep snake.
+
+restart(): clear entities, reset score text.
+
+input:
+
+```python
+def input(self, key):
+    dirs = {'up':(0,-1),'w':(0,-1),'down':(0,1),'s':(0,1),'left':(-1,0),'a':(-1,0),'right':(1,0),'d':(1,0)}
+    if key in dirs and not self.game_over:
+        nd = dirs[key]
+        if (nd[0] + self.dir[0], nd[1] + self.dir[1]) != (0,0) ... 
+```
+
+Reverse check: nd == -dir.
+
+Note: 'up' key with arrows: Ursina's key names are 'up arrow'? In Ursina, arrow keys are 'up arrow', 'down arrow', 'left arrow', 'right arrow'. Yes. Include both.
+
+Also 'r' for restart.
+
+Food spawn: free cells = all cells not in snake. random.choice.
+
+Run: app = Ursina(); window.title; game = Snake3D(); app.run().
+
+Camera: camera.position=(0,24,-10)? Also set camera.rotation_y = 0 (looking +z). Fine.
+
+Add lights too: Ursina has default directional light. Fine.
+
+Write full code.
+
+Maybe add subtle checkerboard texture on floor — skip or use simple color.
+
+Edge case: pending direction — allow queue of direction changes; keep simple, apply immediately, reverse check against current dir. Multiple presses within one tick could allow 180 turn via two quick turns (right then up) — acceptable.
+
+Let me write it.

@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanban Board</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #f0f2f5; margin: 0; color: #1e293b; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; background: #1e293b; color: #fff; }
+  h1 { font-size: 1.2rem; margin: 0 16px 0 0; }
+  header input, header select, header button { padding: 6px 10px; border: none; border-radius: 6px; font-size: .9rem; }
+  header button { background: #3b82f6; color: #fff; cursor: pointer; }
+  header button:hover { background: #2563eb; }
+  .hint { font-size: .75rem; opacity: .7; margin-left: auto; }
+  main { display: flex; gap: 12px; padding: 12px; min-height: calc(100vh - 66px); }
+  .column { flex: 1; background: #e2e8f0; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; min-width: 250px; }
+  .col-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 8px; }
+  .count { background: #1e293b; color: #fff; border-radius: 12px; padding: 2px 10px; font-size: .8rem; }
+  .add-col-btn { background: none; border: 1px dashed #64748b; color: #475569; border-radius: 6px; padding: 6px; cursor: pointer; font-size: .85rem; margin-top: 8px; }
+  .add-col-btn:hover { background: #cbd5e1; }
+  .col-body { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 80px; border-radius: 6px; }
+  .col-body.drag-over { outline: 2px dashed #3b82f6; outline-offset: 3px; }
+  .card { background: #fff; border-radius: 6px; padding: 8px 10px; box-shadow: 0 1px 3px rgba(0,0,0,.15); cursor: grab; border-left: 4px solid #94a3b8; }
+  .card:focus { outline: 2px solid #3b82f6; outline-offset: 2px; }
+  .card.hidden { display: none; }
+  .card.dragging { opacity: .4; }
+  .card.overdue { border-left-color: #ef4444; background: #fef2f2; }
+  .card-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .badge { font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: #94a3b8; color: #fff; text-transform: uppercase; }
+  .prio-high .badge { background: #ef4444; }
+  .prio-medium .badge { background: #f59e0b; }
+  .prio-low .badge { background: #22c55e; }
+  .card h3 { margin: 2px 0; font-size: .95rem; }
+  .card p { margin: 2px 0; font-size: .82rem; color: #475569; white-space: pre-wrap; }
+  .due { font-size: .75rem; color: #475569; margin-top: 4px; }
+  .overdue-flag { color: #dc2626; font-weight: 700; }
+  .card-actions { margin-left: auto; display: flex; gap: 4px; }
+  .card-actions button { background: none; border: none; cursor: pointer; font-size: .85rem; padding: 2px 4px; border-radius: 4px; }
+  .card-actions button:hover { background: #e2e8f0; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
+  .overlay.hidden { display: none; }
+  .modal { background: #fff; padding: 18px; border-radius: 8px; width: 340px; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+  .modal h2 { margin: 0 0 12px; font-size: 1.05rem; }
+  .modal label { display: block; font-size: .8rem; font-weight: 600; margin: 10px 0 3px; }
+  .modal input, .modal select, .modal textarea { width: 100%; padding: 7px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-size: .9rem; }
+  .modal textarea { resize: vertical; min-height: 60px; }
+  .modal-buttons { display: flex; gap: 8px; margin-top: 14px; }
+  .modal-buttons button { padding: 7px 14px; border: none; border-radius: 6px; cursor: pointer; }
+  .btn-save { background: #3b82f6; color: #fff; }
+  .btn-cancel { background: #e2e8f0; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (max-width: 800px) { main { flex-direction: column; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kanban Board</h1>
+  <input id="filterText" type="search" placeholder="Filter by text…" aria-label="Filter cards by text">
+  <select id="filterPriority" aria-label="Filter cards by priority">
+    <option value="">All priorities</option>
+    <option value="high">High</option>
+    <option value="medium">Medium</option>
+    <option value="low">Low</option>
+  </select>
+  <button id="addBtn" type="button">+ Add card (N)</button>
+  <span class="hint">Card: Enter=edit, Del=delete, Alt+←/→=move column, ↑/↓=reorder</span>
+</header>
+<main>
+  <section class="column" data-col="todo">
+    <div class="col-head"><span>To do</span><span class="count" id="count-todo">0</span></div>
+    <div class="col-body" id="body-todo"></div>
+    <button class="add-col-btn" type="button" data-addcol="todo">+ Add card</button>
+  </section>
+  <section class="column" data-col="doing">
+    <div class="col-head"><span>Doing</span><span class="count" id="count-doing">0</span></div>
+    <div class="col-body" id="body-doing"></div>
+    <button class="add-col-btn" type="button" data-addcol="doing">+ Add card</button>
+  </section>
+  <section class="column" data-col="done">
+    <div class="col-head"><span>Done</span><span class="count" id="count-done">0</span></div>
+    <div class="col-body" id="body-done"></button></div>
+    <button class="add-col-btn" type="button" data-addcol="done">+ Add card</button>
+  </section>
+</main>
+
+<div class="overlay hidden" id="overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle">Add card</h2>
+    <form id="cardForm">
+      <label for="fTitle">Title *</label>
+      <input id="fTitle" required maxlength="80">
+      <label for="fDesc">Description</label>
+      <textarea id="fDesc" maxlength="500"></textarea>
+      <label for="fPriority">Priority</label>
+      <select id="fPriority">
+        <option value="high">High</option>
+        <option value="medium" selected>Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <label for="fDue">Due date</label>
+      <input id="fDue" type="date">
+      <input type="hidden" id="fId"><input type="hidden" id="fCol">
+      <div class="modal-buttons">
+        <button type="submit" class="btn-save">Save</button>
+        <button type="button" class="btn-cancel" id="cancelBtn">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="status" class="visually-hidden" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  var KEY = 'kanban-board-v1';
+  var COLS = ['todo', 'doing', 'done'];
+  var LABELS = { todo: 'To do', doing: 'Doing', done: 'Done' };
+
+  var cards = load();
+  var draggedId = null;
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { var p = JSON.parse(raw); if (Array.isArray(p)) return p; }
+    } catch (e) {}
+    return [];
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(cards)); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function todayISO() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function announce(msg) { document.getElementById('status').textContent = msg; }
+
+  /* ---------- Rendering ---------- */
+  function render(focusId) {
+    COLS.forEach(function (col) {
+      var body = document.getElementById('body-' + col);
+      body.innerHTML = '';
+      cards.filter(function (c) { return c.col === col; }).forEach(function (c) {
+        body.appendChild(makeCard(c));
+      });
+    });
+    applyFilters();
+    if (focusId) {
+      var el = document.querySelector('[data-id="' + focusId + '"]');
+      if (el) el.focus();
+    }
+  }
+
+  function makeCard(c) {
+    var el = document.createElement('div');
+    var isOverdue = c.due && c.col !== 'done' && c.due < todayISO();
+    el.className = 'card prio-' + c.priority + (isOverdue ? ' overdue' : '');
+    el.draggable = true;
+    el.tabIndex = 0;
+    el.dataset.id = c.id;
+    el.setAttribute('aria-label',
+      c.title + ', priority ' + c.priority +
+      (c.due ? ', due ' + c.due : '') + (isOverdue ? ', overdue' : '') +
+      ', column ' + LABELS[c.col]);
+
+    var dueHtml = '';
+    if (c.due) {
+      dueHtml = '<div class="due">📅 ' + esc(c.due) +
+        (isOverdue ? ' <span class="overdue-flag">⚠ Overdue</span>' : '') + '</div>';
+    }
+    el.innerHTML =
+      '<div class="card-head"><span class="badge">' + esc(c.priority) + '</span>' +
+      '<span class="card-actions">' +
+      '<button type="button" data-act="edit" aria-label="Edit card">✏️</button>' +
+      '<button type="button" data-act="del" aria-label="Delete card">🗑️</button>' +
+      '</span></div>' +
+      '<h3>' + esc(c.title) + '</h3>' +
+      (c.desc ? '<p>' + esc(c.desc) + '</p>' : '') +
+      dueHtml;
+
+    el.addEventListener('dragstart', function (e) {
+      draggedId = c.id;
+      el.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', c.id);
+    });
+    el.addEventListener('dragend', function () {
+      draggedId = null;
+      el.classList.remove('dragging');
+      document.querySelectorAll('.col-body').forEach(function (b) { b.classList.remove('drag-over'); });
+      syncFromDOM();
+      render(c.id);
+      announce('Card moved.');
+    });
+    el.addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      if (btn.dataset.act === 'edit') openModal(c.id);
+      else deleteCard(c.id);
+    });
+    el.addEventListener('keydown', function (e) { onCardKey(e, c); });
+    return el;
+  }
+
+  /* ---------- Filters ---------- */
+  function applyFilters() {
+    var text = document.getElementById('filterText').value.trim().toLowerCase();
+    var prio = document.getElementById('filterPriority').value;
+    var counts = { todo: 0, doing: 0, done: 0 };
+    cards.forEach(function (c) {
+      var el = document.querySelector('[data-id="' + c.id + '"]');
+      if (!el) return;
+      var matchText = !text ||
+        (c.title + ' ' + (c.desc || '')).toLowerCase().indexOf(text) !== -1;
+      var matchPrio = !prio || c.priority === prio;
+      var visible = matchText && matchPrio;
+      el.classList.toggle('hidden', !visible);
+      if (visible) counts[c.col]++;
+    });
+    COLS.forEach(function (col) {
+      document.getElementById('count-' + col).textContent = counts[col];
+    });
+  }
+
+  document.getElementById('filterText').addEventListener('input', applyFilters);
+  document.getElementById('filterPriority').addEventListener('change', applyFilters);
+
+  /* ---------- Drag & drop (columns + within column) ---------- */
+  function getAfterEl(container, y) {
+    var els = Array.prototype.slice.call(container.querySelectorAll('.card:not(.hidden)'));
+    for (var i = 0; i < els.length; i++) {
+      var r = els[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) return els[i];
+    }
+    return null;
+  }
+
+  COLS.forEach(function (col) {
+    var body = document.getElementById('body-' + col);
+    body.addEventListener('dragover', function (e) {
+      if (!draggedId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      body.classList.add('drag-over');
+      var el = document.querySelector('[data-id="' + draggedId + '"]');
+      if (!el) return;
+      var after = getAfterEl(body, e.clientY);
+      if (after == null) body.appendChild(el);
+      else body.insertBefore(el, after);
+    });
+    body.addEventListener('dragleave', function (e) {
+      if (!body.contains(e.relatedTarget)) body.classList.remove('drag-over');
+    });
+    body.addEventListener('drop', function (e) { e.preventDefault(); });
+  });
+
+  function syncFromDOM() {
+    var map = {};
+    cards.forEach(function (c) { map[c.id] = c; });
+    var newCards = [];
+    COLS.forEach(function (col) {
+      document.getElementById('body-' + col)
+        .querySelectorAll('.card').forEach(function (el) {
+          var c = map[el.dataset.id];
+          if (c) { c.col = col; newCards.push(c); }
+        });
+    });
+    cards = newCards;
+    save();
+  }
+
+  /* ---------- CRUD ---------- */
+  var overlay = document.getElementById('overlay');
+  var form = document.getElementById('cardForm');
+
+  function openModal(cardId, col) {
+    var c = cardId ? cards.find(function (x) { return x.id === cardId; }) : null;
+    document.getElementById('modalTitle').textContent = c ? 'Edit card' : 'Add card';
+    document.getElementById('fId').value = c ? c.id : '';
+    document.getElementById('fCol').value = c ? c.col : (col || 'todo');
+    document.getElementById('fTitle').value = c ? c.title : '';
+    document.getElementById('fDesc').value = c ? c.desc : '';
+    document.getElementById('fPriority').value = c ? c.priority : 'medium';
+    document.getElementById('fDue').value = c ? c.due : '';
+    overlay.classList.remove('hidden');
+    document.getElementById('fTitle').focus();
+  }
+  function closeModal() { overlay.classList.add('hidden'); }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var id = document.getElementById('fId').value;
+    var col = document.getElementById('fCol').value;
+    var data = {
+      title: document.getElementById('fTitle').value.trim(),
+      desc: document.getElementById('fDesc').value.trim(),
+      priority: document.getElementById('fPriority').value,
+      due: document.getElementById('fDue').value
+    };
+    if (!data.title) return;
+    if (id) {
+      var c = cards.find(function (x) { return x.id === id; });
+      if (c) Object.assign(c, data);
+      announce('Card updated.');
+    } else {
+      cards.push(Object.assign({ id: uid(), col: col }, data));
+      announce('Card added to ' + LABELS[col] + '.');
+    }
+    save();
+    closeModal();
+    render(id || cards[cards.length - 1].id);
+  });
+  document.getElementById('cancelBtn').addEventListener('click', closeModal);
+  overlay.addEventListener('click', function (e) { if (e.target === overlay) closeModal(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !overlay.classList.contains('hidden')) closeModal();
+  });
+
+  function deleteCard(id) {
+    var c = cards.find(function (x) { return x.id === id; });
+    cards = cards.filter(function (x) { return x.id !== id; });
+    save();
+    render();
+    announce('Card "' + (c ? c.title : '') + '" deleted.');
+  }
+
+  document.getElementById('addBtn').addEventListener('click', function () { openModal(null, 'todo'); });
+  document.querySelectorAll('[data-addcol]').forEach(function (btn) {
+    btn.addEventListener('click', function () { openModal(null, btn.dataset.addcol); });
+  });
+  document.addEventListener('keydown', function (e) {
+    var tag = (document.activeElement.tagName || '').toLowerCase();
+    if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !['input', 'textarea', 'select'].includes(tag) &&
+        overlay.classList.contains('hidden')) {
+      e.preventDefault();
+      openModal(null, 'todo');
+    }
+  });
+
+  /* ---------- Keyboard movement ---------- */
+  function onCardKey(e, c) {
+    if (e.key === 'Enter') { e.preventDefault(); openModal(c.id); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteCard(c.id); return; }
+
+    var el = document.querySelector('[data-id="' + c.id + '"]');
+    if (!el) return;
+
+    if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      var idx = COLS.indexOf(c.col) + (e.key === 'ArrowRight' ? 1 : -1);
+      if (idx < 0 || idx >= COLS.length) return;
+      var newCol = COLS[idx];
+      var body = document.getElementById('body-' + newCol);
+      body.appendChild(el);
+      c.col = newCol;
+      syncFromDOM();
+      render(c.id);
+      announce('Card moved to ' + LABELS[newCol] + '.');
+      return;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      var siblings = Array.prototype.slice.call(
+        document.getElementById('body-' + c.col).querySelectorAll('.card:not(.hidden)'));
+      var i = siblings.indexOf(el);
+      if (e.key === 'ArrowUp' && i > 0) {
+        e.preventDefault();
+        el.parentNode.insertBefore(el, siblings[i - 1]);
+        syncFromDOM(); render(c.id);
+        announce('Card moved up.');
+      } else if (e.key === 'ArrowDown' && i < siblings.length - 1) {
+        e.preventDefault();
+        el.parentNode.insertBefore(el, siblings[i + 1].nextSibling);
+        syncFromDOM(); render(c.id);
+        announce('Card moved down.');
+      }
+    }
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

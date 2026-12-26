@@ -1,0 +1,110 @@
+The user wants a complete playable 3D Snake game in Python using Ursina engine. Need output only Python code in one ```python block, no explanation.
+
+Need ensure code is correct. Let's design.
+
+Ursina: from ursina import Ursina, Entity, Text, color, camera, window, held_keys? Need know API. Ursina has `from ursina import *`. Entities: Entity(model='cube', color=..., position=..., scale=...). Text(text=..., position=..., scale=..., color=...). Camera: `camera.position = (0, 20, -10); camera.rotation_x = 45` maybe. Grid 20x20. Use grid coordinates x,z from -9.5 to 9.5? Cell size 1. Board centered at origin. Grid cells: i,j in 0..19, world x = i - 9.5, z = j - 9.5 (or j - 9.5). Camera looking down at angle from south: position (0, 18, -14), rotation_x ~ 55? In Ursina, camera rotation_x positive looks down? Typically `camera.rotation_x = 45` tilts down. Use `camera.position=(0,20,-12); camera.rotation_x=60`.
+
+Game logic: snake list of (x,z) cells, head first. Direction vector. Step timer: interval decreases from 0.18 to min 0.06 as score increases. On update, accumulate time; when >= interval, move.
+
+Input: arrow keys and WASD. Use `key_pressed` event? Ursina has `key_pressed(key)` global function. Keys: `keys.left`, `keys.right`, `keys.up`, `keys.down`, `keys.a`, etc. In Ursina, `from ursina import keys`. key_pressed(key): if key in (keys.left, keys.a): set dir (-1,0) etc. Need prevent reversing: new dir not opposite of current dir.
+
+Food spawn random free cell not occupied by snake. Snake grows: append tail cell (or don't pop). Score increments.
+
+Game over: when new head hits wall or self. Show game over text, R restarts. Restart resets snake, score, speed, food.
+
+Rendering: create board plane? Use Entity(model='plane', scale=(20,1,20), color=color.dark_gray, position=(0,-0.5,0)). Grid lines maybe skip or use Text? Could add grid via many thin entities but okay. Keep simple: board plane plus border entities. Snake segments: maintain list of Entity cubes; on move, update positions; add/remove. Simpler: each frame after step, rebuild snake entities? Rebuilding every step is okay but could be inefficient; fine. Better: keep entities list; on move, pop tail entity if not growing, update positions.
+
+Implementation details:
+- `snake = [(9,9),(8,9),(7,9)]` head at (9,9), dir (1,0).
+- `dir = (1,0)`.
+- `pending_dir` to avoid reversal within same step? Since steps are discrete, set dir directly but validate not opposite of current dir. If key pressed between steps, store `next_dir`; apply at step. Simpler: in key_pressed, compute new_dir; if not opposite of current dir and not same, set dir immediately. Since steps discrete, immediate is fine but could allow 180 within same interval if two keys pressed quickly (e.g., left then right while moving right). To avoid, store `queued_dir` and apply at step. Use `queued_dir` initialized to dir; on key press, if not opposite of queued_dir, set queued_dir. At step, dir = queued_dir.
+
+- Food: `food_pos`, `food_entity`.
+- Score text: `score_text.text = f'Score: {score}'`.
+- Game over text entity hidden initially.
+- Restart: reset all.
+
+Update loop: `dt` from update(dt). `step_timer += dt`; if not game_over and step_timer >= interval: step_timer = 0; move().
+
+Interval: `interval = max(0.06, 0.18 - score*0.005)` maybe. Speed increases gradually.
+
+Move:
+```
+def move():
+    global snake, dir, score, food_pos, game_over
+    dir = queued_dir
+    hx,hz = snake[0]
+    nx,nz = hx+dir[0], hz+dir[1]
+    if nx<0 or nx>=GRID or nz<0 or nz>=GRID or (nx,nz) in snake:
+        game_over = True
+        game_over_text.visible = True
+        return
+    snake.insert(0,(nx,nz))
+    if (nx,nz)==food_pos:
+        score += 1
+        score_text.text = ...
+        spawn_food()
+        # grow: don't pop
+    else:
+        snake.pop()
+    update_snake_entities()
+```
+Need update entities: ensure len(snake_entities)==len(snake). If grew, add new entity at head. Then set positions for all. If popped, remove last entity.
+
+Simpler: after move, reconcile:
+```
+while len(snake_entities) < len(snake):
+    e = Entity(model='cube', color=color.lime, scale=0.9, position=cell_pos(snake[-1]))
+    snake_entities.append(e)
+while len(snake_entities) > len(snake):
+    snake_entities.pop().destroy()
+for e,(x,z) in zip(snake_entities, snake):
+    e.position = cell_pos((x,z))
+```
+Head color different? Could color head brighter. Set snake_entities[0].color = color.yellow maybe.
+
+cell_pos((x,z)): `(x - 9.5, 0, z - 9.5)`.
+
+Food entity: cube scale 0.7 color red, position cell_pos, maybe rotate in update for animation.
+
+Board: plane at y=-0.5 scale (20,1,20). Border: 4 thin boxes around edges.
+
+Camera: `camera.position = (0, 22, -13); camera.rotation_x = 55`. Need ensure board visible. Ursina camera default rotation_x=0 looks along -z? Actually Ursina camera looks toward -z by default? In Ursina, camera default position (0,0,-?) Hmm. Common Ursina examples: `camera.position = (0, 10, -10); camera.rotation_x = 45`. Yes.
+
+Text: `Text(text='Score: 0', position=(-8, 2, -9), scale=2, color=color.white)`? Text in 3D world; position y maybe 1. Better use `Text(..., position=(-8, 1, -9), scale=2)`. Or use `Text` with `parent=camera`? Simpler world text above board.
+
+Game over text: `Text(text='GAME OVER\nPress R to restart', position=(0,1,0), scale=3, color=color.red, origin=(0,0))` visible=False.
+
+Restart on R: in key_pressed, if key == keys.r and game_over: reset(). Also allow R anytime? Requirement R to restart; allow when game over, maybe also anytime. Fine.
+
+Reset: snake = [(9,9),(8,9),(7,9)]; dir=(1,0); queued_dir=(1,0); score=0; game_over=False; step_timer=0; remove snake entities; snake_entities=[]; spawn_food(); update score text; game_over_text.visible=False.
+
+spawn_food: free cells = all cells not in snake; random.choice; food_pos; food_entity.position=cell_pos; food_entity.visible=True.
+
+Food entity created once at start; on reset, reposition.
+
+Update: rotate food: `food_entity.rotation_y += dt*3`.
+
+Need `from ursina import Ursina, Entity, Text, color, camera, keys, window`. `app = Ursina()`. `app.run()`.
+
+Key handling: `def key_pressed(key):` global. Use `keys.left` etc. In Ursina, `keys` is a set-like object; `keys.left` exists. WASD: `keys.w`, `keys.a`, `keys.s`, `keys.d`. Also `keys.up`, `keys.down`, `keys.left`, `keys.right`.
+
+Prevent reversal: `if (nx,nz) != (-queued_dir[0], -queued_dir[1]): queued_dir = (nx,nz)`. Also ignore same? same fine.
+
+Edge: initial queued_dir=(1,0); pressing left would be opposite -> ignored. Good.
+
+Game over: stop moving; maybe keep food rotating. R resets.
+
+Also handle `keys.r`.
+
+Need ensure no explanation, only code block.
+
+Let's write code carefully.
+
+Potential Ursina API: `Entity(model='cube', ...)` works. `Text` default `origin=(0,0)`? Fine.
+
+`window.borderless`? Not needed.
+
+Add grid lines: maybe use `Entity(model='plane', scale=(20,1,20), color=color.dark_gray, position=(0,-0.5,0))` and border boxes. Good enough.
+
+Let's produce final.

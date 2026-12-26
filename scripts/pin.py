@@ -68,8 +68,11 @@ def list_versions():
         print(f"{stack:<11} upstream {upstream}   {e['repo']}")
         for name, pin in pins.items():
             mark = {True: "installed", False: "", None: "see make check"}[installed(stack, name)]
-            dflt = "default" if name == e["default"] else ""
+            dflt = "default" if name == c.default_pin(stack) else ""
             print(f"  {pin['version']:<12} {name:<18} {dflt:<8} {mark}")
+        if built := e.get("build"):  # the default where it has been built (common.default_pin)
+            there = built == c.default_pin(stack)
+            print(f"  {'main':<12} {built:<18} {'default' if there else '':<8} {'installed' if there else f'newer than the release: make build-{stack}'}")
         if pins and tag_version(upstream.split()[0]).lstrip("v") not in {p["version"].lstrip("v") for p in pins.values()} \
                 and e["how"] in ("archive", "basalt") and not upstream.startswith("unknown"):
             print(f"  newer upstream: make pin-{stack} VERSION={upstream.split()[0]}")
