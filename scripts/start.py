@@ -9,6 +9,7 @@
   python scripts/start.py daily --listen 0.0.0.0           # other devices may connect, with the key it prints
   python scripts/start.py daily --engine-args="--spec 4"   # extra engine flags, after the preset's own
   python scripts/start.py daily --version latest           # another installed Basalt
+  python scripts/start.py muse --think 8192                # at most 8,192 thinking tokens before the answer; off: answer directly; free: no limit
   python scripts/start.py daily --idle 60                  # unload the model after an hour without a request (default 15 minutes; 0: never)
 """
 
@@ -56,6 +57,20 @@ class Preset(NamedTuple):
 # Bonsai and Ornith think for as long as they may: 15 of 24 answers with reasoning on held no code after 24,000 tokens. With this limit all 24 did
 # (2026-12-25, BIBLE B-405).
 THINK = "--reasoning-budget 8192"
+
+
+# A model cut off at its limit can go on thinking in its answer (MiniCPM5: 3 of 12 programs at 8,192 tokens, both Tetris answers at 2,048). With this
+# sentence, which llama.cpp then adds, it mostly doesn't (2026-12-26, B-412). Muse on Basalt never did, with nothing added.
+CLOSING = "\n\nI have thought about this long enough; time to give my answer.\n"
+
+
+def think_flags(engine, think):
+    """The engine's flags for --think: off, free, or a number of tokens. A request that asks for its own reasoning effort still gets it."""
+    if not re.fullmatch(r"off|free|[1-9]\d*", think):
+        common.die(f"THINK is off, free, or a number of tokens, not {think!r}")
+    if engine == "basalt":
+        return {"off": "--reasoning-effort none", "free": "--reasoning-budget-tokens 0"}.get(think, f"--reasoning-budget-tokens {think} --reasoning-wrap-up bare")
+    return {"off": "--reasoning off --reasoning-effort none", "free": "--reasoning-budget -1"}.get(think, f"--reasoning-budget {think}")
 
 
 def gguf(model, stack="llamacpp"):
@@ -222,6 +237,7 @@ def main():
     p.add_argument("--engine-args", default="")
     p.add_argument("--version", default="", help="another installed Basalt for this preset: latest (the newest pinned), or a "
                                                  "build's short commit")
+    p.add_argument("--think", default="", help="off, free, or the most tokens the model may think before it answers (default: the preset's own)")
     p.add_argument("--idle", type=float, default=15, help="minutes without a request before the model leaves memory (0: never)")
     a = p.parse_args()
     if a.list:
@@ -239,6 +255,11 @@ def main():
     if a.idle:
         flags += f" {IDLE_FLAG[engine]} {round(a.idle * 60)}"
         print(f"  unloads after {a.idle:g} minutes without a request; the next one loads it again (IDLE=0 keeps it loaded)")
+    if a.think:
+        flags += " " + think_flags(engine, a.think)
+        if a.think.isdigit() and engine != "basalt":
+            os.environ["LLAMA_ARG_THINK_BUDGET_MESSAGE"] = CLOSING
+        print(f"  thinking: {a.think}" + (" tokens at most" if a.think.isdigit() else "") + ", for requests that don't say")
     if a.version:
         options = with_version(a.preset, options, a.version)
         print(f"  on {options[options.index('--runtime') + 1]} (the preset's own: {common.default_pin('basalt')})")

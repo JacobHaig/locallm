@@ -191,64 +191,35 @@ the PC to themselves for hours.
 | HTTP 400 on a long prompt | it's longer than the context window | a shorter prompt, `gmake long` (360K tokens), or `gmake million-ssd` (1M; reads the SSD) |
 | It doesn't start at all | | `gmake check`, then read the last lines in the server's window |
 
-## Which setup fits a machine (`make fit`)
+## Which model for what you can spare (`make dashboard`, `make fit`)
 
-`make fit` lists the setups measured here that fit this PC as it is right now, fastest first, with the command to start
-the fastest. "Fits" means a benchmark of that setup started with no more free VRAM than you have (0.25 GiB of slack: a
-start can't choose what the desktop holds), you have the RAM it needed, your GPU generation is one its engine supports,
-and it read **no model weights from the SSD** while writing (the files it read per generated token are measured in every
-run). The RAM a run needed is all it started with when it sized itself to what it found (Basalt placing experts in RAM),
-and otherwise what it took plus 2 GiB. For another machine, give its numbers:
+`gmake dashboard` opens a page with every setup measured here: 32 of them, 7 models. Say what you accept and the rest disappears:
 
-```
-make fit ARGS='--vram 8.5 --ram 7 --sm 86'   # free VRAM and available RAM in GiB; GPU: 86 = RTX 30, 89 = RTX 40, 120 = RTX 50
-make fit ARGS='--all'                         # everything measured, and why each one doesn't fit
-make fit ARGS='--machines'                    # per machine (a 5090, a 5080 with 32 or 16 GB of RAM, a 3080 10 GB), the fastest setup of each model
-```
+- how much **video memory**, **RAM** and **CPU** it may take (the CPU slider appears once the runs that measure it are done);
+- how fast it must write, and which leaderboard score it needs;
+- reasoning on, off, or either; how many of 12 whole programs it must finish; how long a prompt it must hold;
+- the card: RTX 50, an older RTX, or AMD.
 
-On 2026-12-21 the strict table ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1604-other-machines-memory-on-this-5080-only-muse-glimmer-stq-30-passes-at-69-toks-no-qwen4-setup-passes-with-85-gib-of-vram-or-7-gib-of-ram))
-had L0xRE (Qwen4, 92 write tok/s) and Muse Glimmer STQ 3.0 (69) for this PC, only Muse for a 5080 with 16 GB of RAM, and
-nothing yet for a 3080 10 GB or a busy desktop. By 19:45 the smaller models had joined it: for this PC Muse Glimmer STQ 2.5
-(297) and Inkling 2 Mini (236), for a 5080 with 16 GB of RAM Muse STQ 2.5 and 3.0, and for a 12 GB RTX 5070 Inkling at 64K
-(122); v0.11.0 on 2026-12-23 wrote 298 and 267 on this PC (Inkling at its lowest reasoning effort: it can't be switched off) ([BENCHMARKS](BENCHMARKS.md#2026-12-21-1945-on-a-10-gb-class-card-only-inkling-2-mini-loads-122-write-toks-at-64k-no-ssd-muse-needs-more-vram)).
-On 2026-12-22 00:54 a 3080 10 GB with 32 GB of RAM got a row: L0xRE with `--n-cpu-moe 32` (the experts of 32 layers
-in RAM, sized from the GGUF's layer table) at 70 write tok/s; llama.cpp set up the same way made Windows page
-([BENCHMARKS](BENCHMARKS.md#2026-12-22-0054-qwen4-on-a-10-gb-card-memory-held-l0xre-keeps-the-ssd-out-at-70-write-toks-with---n-cpu-moe-32-llamacpp-pages)).
-The check then counted a program's own file reads only. Counting page faults too (04:26), L0xRE reads ~30 KiB per
-generated token from the SSD there (its n-gram table, read on demand through a mapping), so the 3080 row is empty again
-([BENCHMARKS 04:26](BENCHMARKS.md#2026-12-22-0426-with-page-faults-counted-l0xre-reads-30-kib-per-generated-token-from-the-ssd-and-fails-full-card-or-10-gb-llamacpp-read-nothing-on-a-warm-cache)).
-llama.cpp reads its table the same way with none of it in its own counters (05:47,
-[BENCHMARKS](BENCHMARKS.md#2026-12-22-0547-llamacpps-default-reads-its-n-gram-table-from-the-ssd-with-none-of-it-in-its-counters-its-passes-are-undone)),
-so for llama.cpp and L0xRE only `--lazy-mode off` (the table read once at load and kept in RAM) can pass. On this PC
-llama.cpp does, with its prompt cache off too, from 21.5 GiB of RAM available: 118 write tok/s, 18% of `make
-daily` ([BENCHMARKS 06:37](BENCHMARKS.md#2026-12-22-0637-with-the-n-gram-table-held-in-ram-and-its-prompt-cache-off-llamacpp-keeps-the-ssd-out-from-215-gib-available-at-118-write-toks-l0xre-needs-24)):
+The memory is what the setup **takes** at its peak, so 13.5 GiB allowed leaves out one that takes 13.6. The four boxes name the fastest, the highest scored, the
+quickest to a whole program and the smallest of what is left, each with the command that starts it. "Free right now" fills in what this PC has free at that moment.
+The list at the bottom says what each other setup misses by. The filters are in the page's address, so a view can be bookmarked. The same page without this PC's free memory is
+[docs/dashboard.html](dashboard.html).
 
-    python scripts/serve.py --stack llamacpp
-
-`serve.py` adds the two flags itself. With less RAM they make Windows page. L0xRE needs ~24 GiB that way. A 10 GB card puts more
-experts in RAM, so it needs more (not measured).
-
-A pass has to hold: if another start of the same setup read weights from the SSD with as much memory or more, the setup
-doesn't fit. A run that made Windows write to the page file (256 MiB or more during its tests) fails too: that is the SSD
-taking writes because RAM ran out.
-
-Basalt with its 10.7 GiB n-gram table on the SSD (the `-ssd` presets) reads about 30 KiB per generated token and writes nothing. That is
-not model weights, but it is the SSD: `make fit` counts it as a miss unless you add `--allow-table`. Keeping that table in RAM pushes part
-of the NVFP4 pack onto the SSD on a 32 GB PC (measured 2026-12-21, [BENCHMARKS](BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd));
-`daily`'s smaller pack leaves room for it.
-
-On 2026-12-23 the RTX 3080 10 GB with 32 GB of RAM got a row again: Inkling 2 Mini as a GGUF on llama.cpp, 63 write tok/s in 8 GiB of the card, with 18 GiB of RAM
-available ([BENCHMARKS](BENCHMARKS.md#2026-12-23-1025-a-model-for-a-10-gb-card-without-basalt-inkling-2-mini-on-llamacpp-63-write-toks-in-8-gib-of-vram-nothing-off-the-ssd)). It is a smaller
-model than Qwen4 and always thinks a little. One long test of it on the whole RTX 5080 ended in a blue screen in the NVIDIA driver (cause not known, BIBLE B-391). On such a PC:
+`gmake fit` is the same list in the terminal:
 
 ```
-make install-llamacpp VERSION=b13649 MODEL=inkling2-mini-gguf-iq4xs     # 16.2 GB
-make fit                                                               # prints the command that starts it
+gmake fit                                  # what this PC has free now
+gmake fit VRAM=10 RAM=12 REASONING=off     # at most 10 GiB of the card and 12 GiB of RAM, answers without reasoning
+gmake fit VRAM=8.5 RAM=16 CARD=older       # an RTX 20, 30 or 40; CARD=amd for an AMD card
 ```
 
-Smaller machines are measured by holding memory on this one (a 10 GB card, a 16 GB-RAM PC); those rows say "(held)" and
-their speeds are still this RTX 5080's. A card bigger than this one (a 5090) can't be imitated, so its row only lists
-what fit here.
+**What the numbers can and can't say.** Every speed is from this PC (RTX 5080 16 GB, Core Ultra 9 285K, 32 GB of RAM). The memory a setup takes is about the same on another card; the speed isn't. Nothing
+was measured on an AMD card, and the install targets fetch only the NVIDIA builds so far. Models too big for 16 GB are missing, so a 24 or 32 GB card could run more than the page shows. None of
+the setups reads the SSD while it runs. The scores are Artificial Analysis' for the full-size models, thinking without a limit.
+
+**How long it may think** is a setting of every preset: `gmake muse THINK=off`, `THINK=2048`, `THINK=8192` or `THINK=free`. Muse and Inkling can't stop thinking completely: `off` is their lowest level.
+
+To add a setup: measure it with `matrix.py`, then name the run in `config/setups.json`. `python scripts/setups.py` lists the results no setup uses yet.
 
 ## Setting it up on another PC
 

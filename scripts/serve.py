@@ -36,10 +36,12 @@ GUARD_RC = {"load": 71, "reads": 72, "paging": 73, "chunk": 75}  # exit codes wh
 MODEL = {"basalt": "basalt-stq-2.5-v3", "qwen4fast": "qwen4fast-iq3xxs", "strata": "strata-balanced-v3"}  # others: gguf-iq4xs
 STACKS = ("basalt", "llamacpp", "prism", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata", "flyx")
 # How llama.cpp drafts for a model whose GGUF has no drafter of its own: (the pin that holds one, its type, tokens per round), or None.
-GGUF_DRAFTER = {"minicpm5-15b-q4km": ("minicpm5-15b-dspark", "draft-dspark", "7"), "ornith15-9b-q6k": None, "nanbeige43-3b-q6k": None}
+GGUF_DRAFTER = {"minicpm5-15b-q4km": ("minicpm5-15b-dspark", "draft-dspark", "7"), "ornith15-9b-q6k": None, "nanbeige43-3b-q6k": None,
+                "muse15-gguf-iq2s": ("muse15-gguf-iq2s", "draft-dflash", "15"), "muse15-gguf-iq3xxs": ("muse15-gguf-iq2s", "draft-dflash", "15"),
+                "mistral5-nano-gguf-iq2xxs": None}
 # Small models that sit on the card whole (the user, 2026-12-25: half of what `daily` takes): every layer there, one conversation at a time
 # (llama.cpp's automatic four slots take more of the card), and no --fit, which would move layers to the CPU instead of saying no.
-WHOLE_ON_CARD = {"bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k"}
+WHOLE_ON_CARD = {"bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k", "muse15-gguf-iq2s", "muse15-gguf-iq3xxs"}
 
 
 def basalt_memory_flags(mode, extra):
@@ -229,7 +231,7 @@ def llamacpp(a, model):
         draft += ["--moe-cache-fit", "--moe-cache-cpu-share", "0.95"]
     if a.model in GGUF_DRAFTER:
         pin, kind, n_max = GGUF_DRAFTER[a.model] or (None, "none", "0")
-        draft = ["--spec-type", kind] + (["-md", c.model_file(pin)] if pin else [])
+        draft = ["--spec-type", kind] + (["-md", c.model_file(pin, "dflash-")] if pin else [])
     if a.model.startswith("bonsai"):  # its maker's setting for RTX 50 cards (presets/llama.cpp/mtp-cuda.json in the model's repo)
         draft += ["--spec-draft-p-min", "0.1"]
     if a.model in WHOLE_ON_CARD:

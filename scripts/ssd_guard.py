@@ -134,7 +134,7 @@ def stop(kind, why):
     """Stop the server; returns `kind`, why it was stopped."""
     then = ("A smaller prompt chunk (--prefill) borrows fewer slots: `make daily` starts again with one." if kind == "chunk"
             else "Free RAM (close apps; `make check` lists what holds it) and start it again, or use a setup that needs "
-                 "less RAM (`make fit`).")
+                 "less memory (`make fit`).")
     print(f"\nSSD guard: {why}.\nSSD guard: stopping the server. {then}", flush=True)
     common.stop_servers()
     return kind

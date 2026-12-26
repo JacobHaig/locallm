@@ -55,12 +55,12 @@ def readings():
 
 
 class Watch:
-    """Follow memory from now until end(). `lowest` is what the test left at its fullest; `peak` the most this repo's server itself held, with the
-    CPU use of every other program meanwhile (% of all cores); `why` says why the server was stopped, or is None."""
+    """Follow memory from now until end(). `lowest` is what the test left at its fullest; `peak` the most this repo's server itself held, with its own
+    mean CPU use and that of every other program meanwhile (% of all cores); `why` says why the server was stopped, or is None."""
 
     def __init__(self, log=print, read=readings, stop=common.stop_servers, poll_s=POLL_S, server=True):
         self.lowest, self.why = {"ram_gib": None, "vram_mib": None}, None
-        self.peak, self._server = {"ram_mib": 0, "vram_mib": 0, "shared_vram_mib": 0, "others_cpu_pct": None}, server
+        self.peak, self._server = {"ram_mib": 0, "vram_mib": 0, "shared_vram_mib": 0, "cpu_pct": None, "others_cpu_pct": None}, server
         self._log, self._read, self._stop, self._poll = log, read, stop, poll_s
         self._done = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -77,6 +77,7 @@ class Watch:
                 self.peak["ram_mib"] = max(self.peak["ram_mib"], used)
                 if cpu >= cpu0:  # 0 once the server has ended
                     busy, every = common.cpu_busy_s()
+                    self.peak["cpu_pct"] = round(100 * (cpu - cpu0) / max(1, every - all0), 1)
                     self.peak["others_cpu_pct"] = round(100 * max(0, busy - busy0 - (cpu - cpu0)) / max(1, every - all0))
                 if polls % GPU_EVERY == 0:
                     gpu = common.gpu_mib(pids) or {}

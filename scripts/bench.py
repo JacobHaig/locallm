@@ -124,6 +124,7 @@ THINK_SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20}
 TOKENS_PER_RECORD = 24.4  # measured on Qwen4's tokenizer for the prefill record line below
 TOKENS_PER_MODULE = 668  # measured on Qwen4's tokenizer: 46 modules + task = 30,904 tokens
 MAX_TOKENS = {"game": (16384, 28000), "agent": (6144, 24000), **dict.fromkeys(BUILDS, (16384, 28000))}  # (reasoning off, on); other workloads use --max-tokens
+lowest_effort = "none"  # what "reasoning off" asks for; matrix.py sets it for a model whose template has no "none"
 LONGCTX_PICKS = (0.1, 0.5, 0.9)  # where in the document the records to copy out start
 LONGCTX_RUN = 20  # records copied from each place: 60 lines, ~1,500 tokens
 LONGCTX_MAX_TOKENS = 3072
@@ -156,8 +157,8 @@ def stream_chat(base_url, model, prompt, max_tokens, thinking, timeout, thoughts
     else:
         body["temperature"] = 0.0
         # "none", not "off": llama.cpp hands a template only the levels it lists, and Inkling's lists "none" (effort 0; it still
-        # thinks a little, by its card). "off" left it at its default effort of 0.9 (BIBLE B-388).
-        body["reasoning_effort"] = "none"
+        # thinks a little, by its card). "off" left it at its default effort of 0.9 (BIBLE B-388). Muse's GGUF lists nothing below "low".
+        body["reasoning_effort"] = lowest_effort
         body["chat_template_kwargs"] = {"enable_thinking": False}
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",

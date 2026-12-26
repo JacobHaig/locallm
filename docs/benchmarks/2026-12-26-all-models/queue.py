@@ -1,0 +1,75 @@
+"""The models that were only looked at before, and what the dashboard (`make dashboard`) still lacked (the user, 2026-12-26: "you also listed a whole bunch of
+other models that I don't know if we've ever actually looked at ... make sure the rest of those benchmarks are completed as well").
+
+  python scripts/awake.py python docs/benchmarks/2026-12-26-all-models/queue.py [groups] [--dry-run]
+
+Every model gets the ten prompts of B-398, two runs each, on the newest engines. "off": no reasoning (Muse and Inkling: their lowest level), 768 tokens at
+most in the four short tasks, with prompt reads. "8k": at most 8,192 thinking tokens, as in B-412, so that models can be compared with reasoning on.
+
+cpu    the CPU use of the presets, which no earlier run recorded: three tasks, one run
+new    Muse Glimmer 1.5 as GGUF (two sizes), for any card llama.cpp runs on; Inkling 2 Mini in two smaller files; Mistral 5 Nano, a 95B model at 2 bits, split
+       between the card and RAM
+main   Basalt main cd8df28 against the release v0.11.0 on Qwen4 (`daily`, two alternating starts each) and on Muse
+gaps   the ten prompts for two setups that only had the six tasks: Muse STQ 3.0, and Qwen4 on llama.cpp (needs 21.5 GiB of RAM free)
+"""
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "scripts"))
+from jobs import job, main  # noqa: E402
+
+MAIN, RELEASE, LLAMA = "basalt-cd8df28", "basalt-v0.11.0", "llamacpp-b13721"  # the newest of each on 2026-12-26 11:12
+TASKS = "prose,code,struct,edit,game,agent,tetris,kanban,api,bugfix"
+SENTENCE = {"LLAMA_ARG_THINK_BUDGET_MESSAGE": "\n\nI have thought about this long enough; time to give my answer.\n"}
+ONE_CARD = "-c 65536 -fitt 1024 --moe-cache-mib 0"  # Inkling as the preset runs it: whole on the card
+DAILY = "--vision off --ram-reserve-mib 1024 --prefill 2048"  # as in B-398
+MUSE_8K = "--answer-room 0 --reasoning-wrap-up bare --reasoning-budget-tokens 8192"
+
+
+def run(group, name, config, runtime, flags, ram, vram, *args, env=None):
+    return job(group, name, ram, vram, "matrix.py", "--configs", config, "--runtime", runtime, "--tag", f"@{name}", f"--engine-args={flags}", "--merge", *args, env=env)
+
+
+def off(group, name, config, runtime, flags, ram, vram, reads="32768,120000"):
+    return run(group, f"{name}-off", config, runtime, flags, ram, vram, "--workloads", TASKS, "--reasoning", "off", "--runs", "2", "--prefill", reads)
+
+
+def on8k(group, name, config, runtime, flags, ram, vram):
+    budget = "" if "--reasoning-budget" in flags else " --reasoning-budget 8192"
+    return run(group, f"{name}-8k", config, runtime, flags + budget, ram, vram, "--workloads", TASKS, "--reasoning", "on", "--runs", "2", "--no-prefill",
+               "--max-tokens", 8192 + 768, env=SENTENCE if budget else None)
+
+
+def cpu(name, config, runtime, flags, ram, vram):
+    return run("cpu", f"cpu-{name}", config, runtime, flags, ram, vram, "--workloads", "code,game,agent", "--reasoning", "off", "--runs", "1", "--no-prefill")
+
+
+def both(name, config, flags, ram, vram, reads):
+    return [f("new", name, config, LLAMA, flags, ram, vram, *r) for f, r in ((off, (reads,)), (on8k, ()))]
+
+
+JOBS = [
+    cpu("ornith", "ornith:long", LLAMA, "", 5, 10.0),
+    cpu("nanbeige", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
+    cpu("minicpm", "minicpm:long", LLAMA, "", 5, 13.0),
+    cpu("inkling", "inkling-gguf3x:long", LLAMA, ONE_CARD, 5, 13.0),
+    cpu("bonsai", "bonsai:long", "", "", 5, 14.5),
+    cpu("inkling-basalt", "inkling:long", MAIN, "", 17.5, 13.7),
+    *both("muse-iq2s", "muse-gguf2:long", "", 6, 13.0, "32768,120000"),
+    off("main", "muse", "muse25:long", MAIN, "", 7.5, 14.5),
+    *both("inkling-ora", "inkling-ora:64k", ONE_CARD, 5, 12.0, "32768,60000"),
+    *both("muse-iq3xxs", "muse-gguf3:long", "", 6, 13.8, "32768,120000"),
+    *both("inkling-q2kxl", "inkling-q2:64k", ONE_CARD, 5, 12.5, "32768,60000"),
+    on8k("main", "muse", "muse25:long", MAIN, MUSE_8K, 7.5, 14.5),
+    *(run("main", f"daily-{v}-{i}", "stq25:long", rt, DAILY, 18.2, 13.7, "--workloads", TASKS, "--runs", "2", "--prefill", "32768,120000")
+      for i in (1, 2) for v, rt in (("main", MAIN), ("release", RELEASE))),
+    *both("mistral5", "mistral5:64k", "-fitt 1024", 17, 13.5, "32768,60000"),
+    off("gaps", "muse3", "muse3:long", MAIN, "", 7.5, 13.5),
+    on8k("gaps", "muse3", "muse3:long", MAIN, MUSE_8K, 7.5, 13.5),
+    off("gaps", "qwen4-llamacpp", "llamacpp:h2h", LLAMA, "-fitt 2048", 21.5, 13.5, "32768,60000"),
+]
+
+if __name__ == "__main__":
+    main(HERE, JOBS, sys.argv[1:])

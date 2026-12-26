@@ -8,6 +8,9 @@ numbers into pinned, hash-checked install and serve scripts, plus a benchmark su
 
 **Want to use it? → [docs/GUIDE.md](docs/GUIDE.md)**: `gmake daily`, then chat at <http://127.0.0.1:8090>.
 
+**Which model? → `gmake dashboard`** ([docs/dashboard.html](docs/dashboard.html)): say how much video memory, RAM and CPU you are willing to give, how fast it must write, which leaderboard
+score it needs and whether it may reason, and see what fits, with the command that starts it. `gmake fit VRAM=10 RAM=12` is the same in the terminal.
+
 ## Speed on this PC (as of 2026-12-25)
 
 **In one line:** `gmake daily` writes at **679 write tok/s / 601 total tok/s** with reasoning off and **499 / 463** with it on (average
@@ -267,7 +270,7 @@ scripts/doctor.py         read-only machine check
 scripts/install.py        pinned, hash-verified install of an engine + model
 scripts/serve.py          start any engine in any mode
 scripts/ssd_guard.py      stops a server that reads its model from the SSD
-scripts/fit.py            which measured setup fits a machine
+scripts/setups.py         the measured setups to choose from (config/setups.json); dashboard.py: the page; fit.py: the same as a list
 scripts/pin.py            pin a new engine release or model (URL and SHA-256)
 scripts/strata_setup.py   save Strata's settings for one context size
 scripts/build_basalt.py   build Basalt's main branch from source (no system CUDA install); build_betelgeuse.py: Betelgeuse
@@ -280,9 +283,11 @@ scripts/ballast.py        hold RAM to simulate a busier desktop (vram_ballast.py
 scripts/save_reports.py   refresh the copies of reports 1-11 (posted on PR #1) in docs/reports/
 scripts/common.py         shared helpers
 config/pins.json          every download, pinned
+config/setups.json        the setups on the dashboard, and the result each comes from
 config/sweeps/            engine-flag sweeps
 wsl/tensorfold.sh         optional TensorFold FITQ stack under WSL2
 docs/GUIDE.md             how to use it every day
+docs/dashboard.html       every measured setup, filtered by the memory, speed and score you accept
 docs/ROADMAP.md           the whole plan: done, now, next, waiting on decisions, watching
 docs/STACKS.md            the research, the posted claims, and what they measured here
 docs/LANDSCAPE.md         every engine, quant, drafter, knob and claim considered, with status

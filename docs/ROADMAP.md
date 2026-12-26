@@ -31,7 +31,7 @@ measures better at equal accuracy.
 | Accuracy | full sets, off / on: MATH-500 462 / 497 of 500, HumanEval 148 / 160 of 164, AIME 16 / 26 (mean of 3) of 30. NVFP4: 472 / 498, 152 / 158, 12 / 29 | B-373, B-374, B-381; 2026-12-21 17:14 |
 | Long-prompt recall | 97% at ~135K tokens (1 run of 10 invented a block of 20 records), 85% at ~272K, 76% at ~346K. NVFP4 on v0.7.3: 94% there, 77% at 556K, a third at 1.02M | 2026-12-22 20:20, 16:38; B-384 |
 | Next engine that passes the rule | llama.cpp with its table in RAM: 118 / 111 write / total tok/s from 21.5 GiB available | 2026-12-22 06:37 |
-| Smaller models, for a PC in use | `gmake muse` is the pick; presets `minicpm`, `bonsai`, `inkling`, `ornith`; unloaded after 15 idle minutes. Next: thinking limits for `muse` and `minicpm`, a smaller Inkling | [Report 16](reports/16-2026-12-25-0757.md), [17](reports/17-2026-12-26-0432.md) |
+| Smaller models, for a PC in use | `gmake muse` is the pick; presets `minicpm`, `bonsai`, `inkling`, `ornith`; unloaded after 15 idle minutes. `gmake dashboard` compares them all. It needs 13.9 GiB of the card; a smaller file is queued | [Report 16](reports/16-2026-12-25-0757.md), [17](reports/17-2026-12-26-0432.md) |
 | What limits it most | VRAM held by other apps (every expert must fit the card) and RAM at start (the table plus a copy of the experts: ~18.2 GiB) | TUNING §1, §1b |
 
 On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 → 423, JSON 125 → 538, edit 133 → 758 tok/s, prompt reading
@@ -82,8 +82,19 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 ## Phase 2: now
 
 ```
-gmake queue                  # all of it; gmake queue ONLY=speed runs one part (docs/benchmarks/2026-12-25-small-models/queue.py)
+gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (docs/benchmarks/2026-12-26-all-models/queue.py)
 ```
+
+**The 2026-12-26 queue: every model on the dashboard** (the user: "make sure the rest of those benchmarks are completed as well"). Same ten prompts, reasoning off and at most 8,192 thinking tokens (B-416).
+
+| Step | Why | State |
+|---|---|---|
+| `make dashboard` | pick a model by the memory, speed, score and reasoning one accepts | **done** (B-414) |
+| `cpu`: the presets' CPU use | the dashboard's CPU slider; no run recorded it | waits for the PC |
+| `new`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL, Mistral 5 Nano | Muse in ~11 to 12 GiB of the card (estimate) would fit beside the user's programs, and on cards without Basalt | downloading |
+| `main`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | built |
+| `gaps`: whole programs on Muse STQ 3.0 and Qwen4 on llama.cpp | two setups lack them on the page | waits; the second needs 21.5 GiB of RAM free |
+| AMD, and cards over 16 GB | the page can only say what fits, not how fast | needs such a card |
 
 **The 2026-12-25 queue: smaller models** (the user, 2026-12-25: `daily` turns the PC into "a dedicated inferencing machine"). `daily` holds 12.8 GiB of the card and
 17.0 of RAM; the target is ~15 GiB in all, most of it on the card, with room left there for the desktop. `make check` passes before every start (B-392).

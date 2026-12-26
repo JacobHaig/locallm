@@ -204,6 +204,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   engine's file name and stays (BIBLE B-401). Every Basalt model logs "MiB of VRAM free with everything loaded" when its load ends; only Qwen4 logs prompt slots.
 - Bonsai and Ornith need `--reasoning-budget` with reasoning on, or they think past any limit (B-405). MiniCPM5 cut off at a limit thinks on in its answer: give llama.cpp a closing sentence too (`LLAMA_ARG_THINK_BUDGET_MESSAGE`, B-412).
   Muse can't switch reasoning off ("none" is its level `low`), and Basalt ends thinking early to keep a quarter of the output for the answer unless `--answer-room 0`. To compare models with reasoning on, give them the same token limit. `muse` picks its window by the free video memory (`start.window_for`, B-403).
+- llama.cpp and Muse: the template has no level below `low`, so "none" would run it at `xhigh`; `matrix.py` configs for it carry `lowest_effort: "low"`.
 - To tell whether a server pages, read the per-process counters (`\Process(*)\Page Faults/sec`, `IO Read Bytes/sec`):
   the machine-wide `Pages Input/sec` also counts the user's own work (Go test runs read 2–6 MB/s each and fault
   ~12,000 pages/s; 2026-12-15 00:35). llama.cpp-based servers need `--load-mode none` here: with mmap the mapped
@@ -212,13 +213,14 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 ## Commands
 
 ```
-gmake | gmake models | gmake daily|muse [DRY=1] [IDLE=15] | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="queue-6"]   # `make` on Linux; docs/GUIDE.md
+gmake | gmake models | gmake daily|muse [DRY=1] [IDLE=15] [THINK=off|8192|free] | gmake stop | gmake check | gmake claude DIR=path | gmake queue [ONLY="cpu"]   # `make` on Linux; docs/GUIDE.md
 gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=docs/benchmarks/<run>   # ARGS="..." adds the script's flags
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
 python scripts/start.py long            # 360K window, off the SSD, ~20 GiB of RAM available
 python scripts/start.py low-ram-ssd | million-ssd   # the only setups that may read the model from the SSD
 python scripts/doctor.py
-python scripts/fit.py [--vram 8.5 --ram 7 --sm 86] [--allow-table] [--all]   # make fit: the measured setup that fits a machine, no weights on the SSD
+gmake dashboard | gmake fit [VRAM=10 RAM=12 REASONING=off CARD=older]    # every measured setup by the memory, speed and score you accept (docs/dashboard.html)
+python scripts/setups.py                               # its rows, and results no setup in config/setups.json uses yet
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
 python scripts/install.py --stack basalt --version v0.8.0 --skip-model   # a pinned version (make install-basalt VERSION=v0.8.0 MODEL=none)
 python scripts/pin.py --list | python scripts/pin.py <engine> latest      # make versions | make pin-<engine> VERSION=latest
@@ -247,6 +249,7 @@ python scripts/report.py docs/benchmarks/<dir>/matrix.json [--extra docs/benchma
 | `scripts/` | start (presets), ssd_guard, claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, save_reports, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
+| `config/setups.json`, `docs/dashboard.html` | the setups offered on the dashboard: each names its results in `docs/benchmarks/`. After a benchmark lands, add it there and run `python scripts/dashboard.py` (it rewrites the page) |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |
 | `docs/TUNING.md` | Windows / VRAM / RAM / GPU tuning, and the RTX "unlock" options |
 | `docs/BENCHMARKS.md` | dated results and the progress table |

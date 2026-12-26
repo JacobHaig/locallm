@@ -19,7 +19,7 @@ ARGS ?=
 LISTEN ?= 127.0.0.1
 ## a folder: the project for `claude`, the run for `scrub`
 DIR ?= .
-## parts of the benchmark queue: ONLY="queue-6 queue-8"
+## parts of the benchmark queue: ONLY="cpu new"
 ONLY ?=
 ## DRY=1 prints the command instead of running it (servers, queue)
 DRY ?=
@@ -27,6 +27,13 @@ DRY ?=
 VERSION ?= latest
 ## minutes without a request before a preset's model leaves memory; the next request loads it again (0: never)
 IDLE ?= 15
+## how long a model may think before it answers: off, free, or a number of tokens (THINK=8192); left out: the preset's own
+THINK ?=
+## what `fit` may use: GiB of video memory and of RAM (VRAM=10 RAM=12; left out: what is free now), REASONING=off or on, CARD=rtx50, older or amd
+VRAM ?=
+RAM ?=
+REASONING ?=
+CARD ?=
 ## the preset `make install` installs for: daily (long runs the same), or low-ram-ssd / million-ssd (another model, 34.4 GB)
 PRESET ?= daily
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
@@ -39,7 +46,7 @@ PRESETVERSION = $(if $(filter command,$(origin VERSION)),--version '$(VERSION)')
 MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MODEL)))
 
 .DEFAULT_GOAL := help
-.PHONY: help $(PRESETS) strict models stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
+.PHONY: help $(PRESETS) qwen4 strict models dashboard stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
 	selftest scrub
 
 help:
@@ -48,11 +55,19 @@ help:
 ##@ Servers -- one model at a time, at http://127.0.0.1:8090; starting another takes its place; Ctrl+C or `make stop` ends it
 
 $(PRESETS): ##
-	@$(PY) scripts/start.py $@ --listen $(LISTEN) --idle $(IDLE) --engine-args='$(ARGS)' $(PRESETVERSION) $(DRYRUN)
+	@$(PY) scripts/start.py $@ --listen $(LISTEN) --idle $(IDLE) --think '$(THINK)' --engine-args='$(ARGS)' $(PRESETVERSION) $(DRYRUN)
+
+qwen4: daily ## Qwen4 35B, the same as daily
 
 strict: daily ## the old name of daily
 
 ##@ Everyday
+
+dashboard: ## every measured model in the browser: say what video memory, RAM, speed and score you accept, see what fits
+	@$(PY) scripts/dashboard.py --open
+
+fit: ## the same as a list here: make fit VRAM=10 RAM=12 REASONING=off (left out: what is free on this PC now)
+	@$(PY) scripts/fit.py --vram '$(VRAM)' --ram '$(RAM)' --reasoning '$(REASONING)' --card '$(CARD)' $(ARGS)
 
 models: ## every model you can start, the memory each needs, and which fit now
 	@$(PY) scripts/start.py --list
@@ -65,9 +80,6 @@ check: ## free VRAM, RAM and disk, which apps hold them, what is installed
 
 claude: ## Claude Code on the running server: make claude DIR=path
 	@$(PY) scripts/claude_local.py --dir '$(DIR)' $(ARGS)
-
-fit: ## which measured setup fits this PC without weights on the SSD; another PC: ARGS='--vram 8.5 --ram 7 --sm 86'
-	@$(PY) scripts/fit.py $(ARGS)
 
 ##@ Measure -- against the running server; numbers depend on free RAM, see `make check`
 
@@ -84,7 +96,7 @@ averages: ## overall speed of every committed benchmark: mean write and total to
 	@$(PY) scripts/averages.py
 
 queue: ## the benchmarks still to run: starts its own servers, hours, only while nobody uses the PC and `make check` passes
-	@$(PY) docs/benchmarks/2026-12-25-small-models/queue.py $(ONLY) $(DRYRUN)
+	@$(PY) docs/benchmarks/2026-12-26-all-models/queue.py $(ONLY) $(DRYRUN)
 
 ##@ Install and build -- downloads pinned in config/pins.json, into %LOCALAPPDATA%\locallm (~/.local/share/locallm on Linux)
 

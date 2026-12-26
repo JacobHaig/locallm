@@ -258,9 +258,10 @@ def no_ssd_args(stack, args, model=None):
     return " ".join([*(f for f in NO_SSD_FLAGS.get(stack, ()) if last_flag(args, f.split()[0]) is None), args]).strip()
 
 
-def model_file(name):
-    """Path of a pinned model's main file."""
-    return os.path.join(MODELS, name, *next(iter(PINS["models"][name]["files"])).split("/"))
+def model_file(name, prefix=""):
+    """Path of a pinned model's main file, or of its file whose name starts with `prefix` (a drafter beside the model) if it has one."""
+    files = list(PINS["models"][name]["files"])
+    return os.path.join(MODELS, name, *next((f for f in files if prefix and f.startswith(prefix)), files[0]).split("/"))
 
 
 STALL_S = 300  # a model download that writes nothing for this long is stopped (`hf` hung twice on 2026-12-21)
