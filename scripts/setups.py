@@ -37,7 +37,7 @@ def taken(s):
     before = s["vram_used_before_mib"]
     if peak := s.get("peak"):
         card = peak["vram_mib"]
-        if not s.get("pc_in_use") and s.get("lowest", {}).get("vram_mib") is not None:  # nobody used the PC: what filled up was the server
+        if not s.get("pc_in_use") and (peak.get("others_cpu_pct") or 0) < 25 and s.get("lowest", {}).get("vram_mib") is not None:  # what filled up was the server
             card = max(card, s.get("vram_total_mib", CARD_MIB) - DRIVER_MIB - s["lowest"]["vram_mib"] - before)
         return card / 1024, peak["ram_mib"] / 1024, True
     low = min(x["ram_free_mib"] for x in (s["after_load"], s.get("at_end")) if x)
@@ -74,7 +74,7 @@ def command(setup, think, cfg):
     flags = cfg.get("engine_args", "")
     for given in (*c.NO_SSD_FLAGS.get(cfg["stack"], ()), r"--reasoning-budget \d+"):  # serve.py adds the first ones itself
         flags = re.sub(given, "", flags)
-    flags = " ".join([*flags.split(), *([] if think == "free" else [start.think_flags(cfg["stack"], think)])])
+    flags = " ".join([*flags.split(), *([] if think == "free" else [start.think_flags(cfg["stack"], think, cfg["model"])])])
     return f"python scripts/serve.py --stack {cfg['stack']} --model {cfg['model']} --mode {cfg['mode']}" + (f' --engine-args="{flags}"' if flags else "")
 
 
@@ -109,7 +109,7 @@ def rows():
                 "id": f"{setup['id']}-{think}", "model": model["name"], "maker": model["maker"], "file": setup["file"], "engine": ENGINES[cfg["stack"]],
                 "version": s["runtime"].split("-", 1)[-1], "rtx50": c.PINS["engines"][cfg["stack"]].get("min_sm", 0) >= 120, "on": on, "think": think,
                 "card": round(card, 1), "ram": round(ram, 1), "peak": peak, "cpu": cpu_use(setup), "context": setup["context"],
-                "needs": [preset.vram_gib, preset.ram_gib] if preset else None, "download_gb": round(pin["bytes"] / 1e9, 1),
+                "needs": setup.get("needs") or ([preset.vram_gib, preset.ram_gib] if preset else None), "download_gb": round(pin["bytes"] / 1e9, 1),
                 "write": round(avg["write"]), "total": round(avg["total"]), "tasks": {t: round(modes[t]["median"]["decode_tps"]) for t in bench.ALL},
                 "code": code_answers(modes), "reads": read, "scores": model.get("scores", {}).get("on" if on else "off", {}),
                 "full_scores": model.get("scores", {}).get("on", {}), "source": model.get("source"), "model_note": model.get("note"), "note": setup.get("note"),

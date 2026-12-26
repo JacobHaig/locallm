@@ -258,6 +258,11 @@ def no_ssd_args(stack, args, model=None):
     return " ".join([*(f for f in NO_SSD_FLAGS.get(stack, ()) if last_flag(args, f.split()[0]) is None), args]).strip()
 
 
+def lowest_effort(model):
+    """What "reasoning off" asks llama.cpp for: its template drops a level it doesn't know and thinks at its highest instead (Muse knows no "none")."""
+    return PINS["models"][model].get("lowest_effort", "none")
+
+
 def model_file(name, prefix=""):
     """Path of a pinned model's main file, or of its file whose name starts with `prefix` (a drafter beside the model) if it has one."""
     files = list(PINS["models"][name]["files"])

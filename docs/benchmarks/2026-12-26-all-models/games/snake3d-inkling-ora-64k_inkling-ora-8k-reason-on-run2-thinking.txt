@@ -1,0 +1,483 @@
+The user wants a complete playable 3D Snake game using Ursina engine. Requirements:
+- 20x20 grid board
+- camera looking down at an angle
+- arrow keys and WASD steer
+- food cube spawns at random free cell
+- snake grows when eats
+- game over when hits wall or itself, R to restart
+- score shown on screen
+- speed increases gradually
+
+Output only Python code in one ```python block, no explanation.
+
+Let me write this carefully using Ursina API. Ursina: `from ursina import *`. Use `Entity`, `Sky`, `Button`, etc.
+
+Design:
+- Grid size N=20. Coordinates: cell (x,z) where x in 0..19, z in 0..19. World position: (x - N/2 + 0.5, 0, z - N/2 + 0.5).
+- Camera: `camera.position = (0, 20, -12)` looking at origin, angle. Use `camera.rotation_x = ...`? In Ursina, camera looks down; we can set position and rotation_x ~ 60 degrees? Actually rotation_x negative looks down. Let's set `camera.position = (0, 22, -14)` and `camera.rotation_x = -60` roughly. Or use `look_at`. In update, `camera.look_at(0,0,0)` maybe. Simpler: set camera.position and rotation_x.
+
+Snake movement: step-based on timer. Speed increases gradually: step interval decreases from 0.2s to min 0.06s.
+
+Game loop:
+- snake: list of grid positions, head first.
+- direction, next_direction (avoid immediate reversal).
+- food: position, Entity cube.
+- score entity: Text.
+- Game over: show message entity, R restarts.
+
+Movement logic:
+```
+def step():
+    head = snake[0]
+    new_head = (head[0]+dx, head[1]+dz)
+    if out of bounds or new_head in snake: game_over()
+    else:
+        snake.append(new_head)  # grow tentatively? Standard: move head, remove tail unless eat.
+```
+Standard: compute new_head; check bounds/self; if food at new_head: grow (append, no removal), score++, spawn new food; else remove tail.
+
+Rendering: create entities for each segment. Easiest: maintain a list of segment entities; on step, reposition. To handle growth, create new entity when length increases.
+
+Grid board: create a ground plane, grid lines. Use 20x20 grid lines as thin boxes or a plane with texture. Simpler: draw lines using small thin Entities (plane rotated). Or use `Entity('plane', scale=(20,1,20), color=...)` plus grid lines as 21 thin strips along x and z.
+
+Walls: 4 boxes around board edges to visualize boundaries.
+
+Camera angle: `camera.position = (0, 24, -13); camera.rotation_x = -55`? In Ursina, camera default rotation_x=0 looks along -z. Looking down at angle: rotation_x negative tilts down. Set `camera.rotation_x = -60`. Actually camera rotation_x ~ -55 might work. Alternatively set `camera.position = (0, 18, -12)` and in update `camera.look_at(0, 0, 1)`. Ursina Entity has `.look_at()`? I think camera has look_at. Safer to use rotation_x.
+
+Fog/background: Sky color.
+
+Text: `Text(text=..., position=(0, 14, -14)?)` Actually screen text: `Text(screen=True, text='Score: 0', position=(0, 0.9))`? Ursina Text screen position uses (x,y) in screen coords: `position=(0, 0.9)` maybe. In Ursina, screen-space text: `Text(text='Score', screen=True, scale=1.5, position=(0, 0.9))`? I recall screen text positions are in [-1,1] coords? Actually Ursina Text with screen=True: position is in screen space, y from -1 bottom to 1 top? Let me think. In Ursina examples: `Text(text='Hi', position=(0, 0.8), screen=True)`? Hmm.
+
+Common Ursina usage: `Text(text='Score: 0', position=(0, 0.9), scale=2, color=color.white, screen=True)`. I've seen `screen=True, position=(0,0.8)`. Yes.
+
+Input: `key_down.WASD`, arrow keys. In Ursina, `key_down.up`, `key_down.left`, etc. Also `key_down.w`? Keyboard keys: `key_down.a`, etc. For WASD, Ursina supports `key_down.a`, `key_down.w`? I believe yes: `key_down.up`, `key_down.left`, `key_down.right`, `key_down.down`, `key_down.w`... Ursina has key_down.space etc. WASD keys should be `key_down.w`, `key_down.a`, `key_down.s`, `key_down.d`. Yes.
+
+Timer: `t = 0` in update, `t += time.dt`, when t >= interval: step(), t = 0.
+
+Restart: key_down.r when game_over.
+
+Game over message: Text screen=True center.
+
+Food cube: Entity('cube', scale=0.7, color=color.red, position=...). Maybe pulse with time.
+
+Snake segments: cubes. Head slightly different color (green vs darker). Keep list of entities; head index 0.
+
+Movement direction stored as (dx,dz). Next direction queued to avoid two moves per step reversing.
+
+Let's write code:
+
+```python
+from ursina import *
+
+N = 20
+CELL = 1.0
+HALF = N / 2.0
+
+window.title = "3D Snake"
+window.size = (1000, 800)
+window.fps_max = 60
+
+Sky(color=color.rgba(0.08, 0.1, 0.14, 1))
+
+# camera
+camera.position = (0, 26, -14)
+camera.rotation_x = -62
+```
+
+Hmm rotation_x: camera looks along -z by default? Ursina camera default looks toward -z. rotation_x negative pitches down. Actually in Ursina, `camera.rotation_x = -45` tilts downward? I've seen `camera.rotation_x = -30` in examples to look slightly down. Actually typical top-down: position (0,20,0), rotation_x=-90. So -60 looks at angle. Fine. Maybe set `camera.rotation_x = -55`.
+
+Board ground: Entity('plane', scale=(N, 1, N), position=(0, -0.1, 0), color=color.rgba(0.15,0.18,0.22,1)).
+
+Grid lines: for i in range(N+1): thin plane strips. Use `Entity('plane', scale=(N,1,0.06), position=(0,0.01,i - HALF), rotation_x=90)`? A plane is horizontal? In Ursina, 'plane' is a flat quad in x-z? Plane default is in x-y plane facing +z? Actually Ursina 'plane' is a horizontal quad in x-z plane? Let me recall: Ursina Entity 'plane' creates a quad lying in the x-z plane (like ground). I believe plane in Ursina is horizontal (facing up). Yes, `Entity('plane', scale=(10, 1, 10))` is ground. So grid lines: scale=(N,1,0.08), position=(0, 0.02, i - HALF). Color light gray, alpha 0.25.
+
+Walls: 4 boxes height 1: position z = ±(HALF + 0.3) etc. scale=(N+0.6, 1, 0.6).
+
+Colors.
+
+Snake entities created dynamically.
+
+State:
+```python
+snake = []  # list of (x,z) grid coords, head first
+dirs = ...
+```
+
+Functions:
+```python
+def cell_pos(x, z):
+    return (x - HALF + 0.5, 0.5, z - HALF + 0.5)
+```
+
+Entities: `snake_entities = []`. `spawn_food()` picks random free cell not occupied.
+
+Game start function resets everything.
+
+Game over: flag, show Text entity.
+
+Update: 
+```python
+def update():
+    if game_over:
+        if key_down.r: start()
+        return
+    t += time.dt
+    if t >= interval:
+        t = 0
+        step()
+    # animate food pulse
+```
+
+Step function:
+```python
+def step():
+    global snake, score, ...
+    dx, dz = next_dir
+    head_x, head_z = snake[0]
+    nx, nz = head_x + dx, head_z + dz
+    if nx < 0 or nx >= N or nz < 0 or nz >= N:
+        game_over(); return
+    if (nx, nz) in snake:
+        game_over(); return
+    snake.insert(0, (nx, nz))
+    if (nx, nz) == food:
+        score += 1
+        interval = max(0.06, 0.22 * (0.96 ** score))  # gradual increase
+        spawn_food()
+        # grow: no tail removal
+    else:
+        snake.pop()
+    update_entities()
+```
+
+update_entities: create entity for new head or reposition all.
+
+Entities management: keep `snake_entities` list. When length increases, create new Entity('cube', scale=0.85, position=cell, color...). For rendering, head brighter.
+
+Simpler: each frame in step, rebuild? Rebuilding cubes each step (0.06s min) would be okay but GC heavy. Manage list.
+
+```python
+def update_entities():
+    while len(snake_entities) < len(snake):
+        e = Entity('cube', scale=0.8, color=color.lime)
+        snake_entities.append(e)
+    for i, (x, z) in enumerate(snake):
+        e = snake_entities[i]
+        e.position = cell_pos(x, z)
+        e.color = color.lime if i == 0 else color.rgba(0.1,0.5,0.2,1)
+    # remove extras
+    while len(snake_entities) > len(snake):
+        snake_entities.pop().destroy()
+```
+
+Food entity similar.
+
+Game over function: set flag, create message text, stop snake? Keep rendering.
+
+Text: score_text = Text(text='Score: 0', screen=True, position=(0, 0.92), scale=1.6, color=color.white). Hmm screen y position: in Ursina screen coords, y=0 is center? I've used `position=(0, 0.9)` and it appears near top. Actually I recall Ursina screen text: y from -1 (bottom) to 1 (top)? Let me think. In Ursina docs: "screen=True" means position is in screen space, with x from -1 to 1 and y from -1 to 1? Actually I recall examples: `Text(text='...', screen=True, position=(0, 0.8))` appearing near top. Yes I've seen this. I'll use that.
+
+Center message: position=(0, 0), scale=3, color=color.red, text 'GAME OVER\nPress R to restart'. Newline in text supported? Probably yes. Use 'GAME OVER - Press R to restart'.
+
+Input handling: 
+```python
+def input(key):
+    if key.name == 'left' or key.name == 'a': set_dir(-1, 0)
+    elif key.name == 'right' or key.name == 'd': set_dir(1, 0)
+    elif key.name == 'up' or key.name == 'w': set_dir(0, 1)  # up = forward (away from camera, -z?) 
+    elif key.name == 'down' or key.name == 's': set_dir(0, -1)
+```
+Note camera looks from +z? camera position (0,26,-14) looking toward origin from z=-14 side, so up on screen = -z direction. So 'up' should move snake toward -z: dir (0,-1). And 'down' toward +z: (0,+1). Since camera at z=-14 looking at origin, screen up is world -z (away from camera). Yes: camera at z=-14, looking toward +z direction actually (from z=-14 toward origin at 0). Looking at origin from z=-14 means facing +z direction. Screen up is world +z? Hmm.
+
+Camera at (0, 26, -14), looking at origin. The camera faces direction (0, -26, 14) normalized — downward and toward +z. Screen up corresponds to... camera's up vector is projected. With rotation_x, camera faces -z? Ursina camera default faces -z (like looking at negative z). If camera.position z = -14 and it faces -z, it would face away from board. Hmm.
+
+Better: camera at (0, 26, +14) looking at origin faces -z direction (toward origin from z=+14 side). Then screen up = world -z (far side of board). So up = (0,-1). Let's set camera position (0, 26, 14)? Wait camera at z=+14 looking toward origin means facing -z direction, which is the default camera facing. rotation_x tilts down. That matches Ursina default camera orientation. Good: camera.position=(0,24,13), rotation_x = -? Default camera rotation_x=0 faces horizontal -z. To look down at the board, rotation_x should be negative? In Ursina, rotation_x = -60 tilts the camera downward (looking down)? Let me recall: rotation_x positive rotates up? In Ursina, rotation_x positive tilts camera up? Common usage `camera.rotation_x = -30` to look down. Yes I'm fairly confident negative rotation_x looks down.
+
+So camera at (0, 24, 13), rotation_x = -55, facing origin-ish. Screen up = -z. up key = (0,-1). Good.
+
+set_dir: 
+```python
+def set_dir(dx, dz):
+    global next_dir, dir_
+    if game_over: return
+    if (dx, dz) != (-dir_[0], -dir_[1]) and (dx, dz) != next_dir:
+        next_dir = (dx, dz)
+```
+Prevent reversal based on current committed dir (or queued next). Using next_dir for validation is more permissive (allows quick turns). Use both: reject if equals opposite of dir_ (current actual) — standard reject if equals opposite of current direction. Also allow change to next_dir. Simplest:
+```python
+def set_dir(dx, dz):
+    if (dx, dz) == (-dir_[0], -dir_[1]):
+        return
+    next_dir = (dx, dz)
+```
+Good enough.
+
+Grid coordinate mapping: x from -1..N-1? Use 0..N-1 with world pos = x - HALF + 0.5.
+
+Initial snake: centered, e.g., head at (10,10), segments at (9,10),(8,10). dir = (1,0). next_dir = (1,0).
+
+Interval: start 0.22, min 0.05. interval = max(0.05, 0.22 - score * 0.008)? "speed increases gradually" — could do interval = max(0.05, 0.22 * 0.97 ** score). That's exponential decay, gradual. Fine.
+
+Score text update after each eat.
+
+Game over: stop updating snake movement but keep scene; maybe show message. R restarts.
+
+Restart: destroy existing entities (snake entities, food, message), reset state, rebuild food entity, score text.
+
+Structure code with an init/reset function.
+
+Let's also add a subtle animation: food bobbing: food_entity.y = 0.5 + sin(time.time*5)*0.15. Also rotate food.
+
+Message entity stored globally; destroyed on restart.
+
+Write full code:
+
+```python
+from ursina import *
+
+N = 20
+HALF = N / 2.0
+
+window.title = "3D Snake"
+window.size = (1100, 850)
+window.fps_max = 60
+
+Sky(color=color.rgba(0.06, 0.09, 0.13, 1))
+
+camera.position = (0, 24, 13)
+camera.rotation_x = -55
+
+# board
+ground = Entity('plane', scale=(N, 1, N), position=(0, -0.15, 0), color=color.rgba(0.13, 0.16, 0.20, 1), texture=None, double_sided=False)
+for i in range(N + 1):
+    p = i - HALF
+    Entity('plane', scale=(N, 1, 0.07), position=(0, 0.0, p), color=color.rgba(0.35, 0.42, 0.52, 0.55))
+    Entity('plane', scale=(0.07, 1, N), position=(p, 0.0, 0), color=color.rgba(0.35, 0.42, 0.52, 0.55))
+
+# walls
+wall_color = color.rgba(0.3, 0.35, 0.45, 1)
+wall_h = 1.2
+Entity('cube', scale=(N + 0.6, wall_h, 0.6), position=(0, wall_h/2, -(HALF + 0.3)), color=wall_color)
+Entity('cube', scale=(N + 0.6, wall_h, 0.6), position=(0, wall_h/2,  (HALF + 0.3)), color=wall_color)
+Entity('cube', scale=(0.6, wall_h, N + 0.6), position=(-(HALF + 0.3), wall_h/2, 0), color=wall_color)
+Entity('cube', scale=(0.6, wall_h, N + 0.6), position=( (HALF + 0.3), wall_h/2, 0), color=wall_color)
+
+score_text = Text(text='Score: 0', screen=True, position=(0, 0.92), scale=1.8, color=color.white, background=False)
+msg_text = None
+
+state = {...}
+```
+
+Globals with functions. Use module-level variables.
+
+Food spawn:
+```python
+def random_free_cell():
+    occupied = set(snake)
+    for _ in range(1000):
+        x = randint(0, N - 1)
+        z = randint(0, N - 1)
+        if (x, z) not in occupied:
+            return (x, z)
+    return None  # board full -> game over? handle
+```
+
+Spawn food creates/reuses entity.
+
+Food entity created once and repositioned; destroy at game over? Keep it.
+
+Game over: msg text created once at reset? Create at game over, destroy on restart.
+
+Code:
+
+```python
+snake = []
+dir_ = (1, 0)
+next_dir = (1, 0)
+food = None
+score = 0
+interval = 0.22
+step_timer = 0.0
+game_over = False
+snake_entities = []
+food_entity = None
+
+def cell_world(x, z):
+    return (x - HALF + 0.5, 0.5, z - HALF + 0.5)
+
+def reset():
+    global snake, dir_, next_dir, score, interval, step_timer, game_over, food, snake_entities, food_entity, msg_text
+    for e in snake_entities: e.destroy()
+    snake_entities = []
+    if msg_text: msg_text.destroy(); msg_text = None
+    if food_entity: food_entity.destroy(); food_entity = None
+    snake = [(10, 10), (9, 10), (8, 10)]
+    dir_ = (1, 0); next_dir = (1, 0)
+    score = 0
+    interval = 0.22
+    step_timer = 0.0
+    game_over = False
+    score_text.text = 'Score: 0'
+    spawn_food()
+
+def spawn_food():
+    global food, food_entity
+    occupied = set(snake)
+    cells = [(x, z) for x in range(N) for z in range(N) if (x, z) not in occupied]
+    if not cells:
+        # board full
+        game_over_msg()
+        return
+    food = random.choice(cells)
+    if food_entity is None:
+        food_entity = Entity('cube', scale=0.75, color=color.red, position=cell_world(*food))
+    else:
+        food_entity.position = cell_world(*food)
+
+def game_over_msg():
+    global game_over, msg_text
+    game_over = True
+    if msg_text is None:
+        msg_text = Text(text='GAME OVER  -  Press R to restart', screen=True, position=(0, 0.1), scale=3, color=color.red, background=False)
+    # also hide food? keep
+```
+
+Hmm game_over_msg should set game_over True and create text. In step, after game over, text created. Note board full case: game_over_msg().
+
+step():
+```python
+def step():
+    global snake, dir_, next_dir, score, interval, food
+    dir_ = next_dir
+    head_x, head_z = snake[0]
+    nx = head_x + dir_[0]; nz = head_z + dir_[1]
+    if nx < 0 or nx >= N or nz < 0 or nz >= N:
+        game_over_msg(); return
+    if (nx, nz) in snake:
+        game_over_msg(); return
+    snake.insert(0, (nx, nz))
+    if (nx, nz) == food:
+        score += 1
+        interval = max(0.05, 0.22 * (0.965 ** score))
+        score_text.text = f'Score: {score}'
+        spawn_food()  # may trigger game over if board full
+        # growth handled since we inserted and didn't remove
+    else:
+        snake.pop()
+    sync_entities()
+```
+
+Note spawn_food may set game_over True and board full — then step continues sync_entities fine.
+
+sync_entities:
+```python
+def sync_entities():
+    global snake_entities
+    while len(snake_entities) < len(snake):
+        snake_entities.append(Entity('cube', scale=0.82, color=color.lime, position=cell_world(0,0)))
+    while len(snake_entities) > len(snake):
+        snake_entities.pop().destroy()
+    for i, (x, z) in enumerate(snake):
+        e = snake_entities[i]
+        e.position = cell_world(x, z)
+        e.color = color.lime if i == 0 else color.rgba(0.05, 0.45, 0.16, 1)
+```
+
+input:
+```python
+def input(key):
+    if key.name == 'r' and game_over:
+        reset(); return
+    if game_over: return
+    name = key.name
+    if name in ('left', 'a'): next_dir = (-1, 0)
+    elif name in ('right', 'd'): next_dir = (1, 0)
+    elif name in ('up', 'w'): next_dir = (0, -1)
+    elif name in ('down', 's'): next_dir = (0, 1)
+    # validate
+    if (next_dir[0], next_dir[1]) == (-dir_[0], -dir_[1]):
+        return
+```
+Wait: validation should happen before assigning. Do:
+```python
+def input(key):
+    name = key.name
+    if name == 'r':
+        if game_over: reset()
+        return
+    if game_over: return
+    nd = None
+    if name in ('left','a'): nd = (-1,0)
+    elif name in ('right','d'): nd = (1,0)
+    elif name in ('up','w'): nd = (0,-1)
+    elif name in ('down','s'): nd = (0,1)
+    if nd is None: return
+    if nd == (-dir_[0], -dir_[1]): return
+    next_dir = nd
+```
+Issue: reversal validation uses dir_ (committed). If user presses left then right quickly between steps, next_dir gets overwritten to right without checking against the just-queued left. E.g., dir=(1,0). press left -> rejected (opposite). press up -> next_dir=(0,-1). press down -> nd=(0,1); check vs dir_=(1,0): not opposite, so next_dir=(0,1) — but that reverses the queued up! Should validate against next_dir, not dir_. Standard approach: validate against next_dir? Actually you can't reverse against queued direction mid-frame. Validate: if nd == opposite of next_dir, ignore. That prevents immediate reversal of queued move. Use next_dir for validation. But then pressing left then right while dir=(1,0): left rejected (opposite of next_dir=(1,0)). Good. press up then down: up sets next_dir=(0,-1); down: nd=(0,1) opposite of next_dir -> rejected. Good. press up then left: left nd=(-1,0), opposite of next_dir=(0,-1)? No -> accepted. Good.
+
+Use next_dir validation.
+
+update:
+```python
+def update():
+    if game_over:
+        return
+    step_timer += time.dt
+    if step_timer >= interval:
+        step_timer = 0.0
+        step()
+    if food_entity:
+        food_entity.y = 0.55 + sin(time.time * 6) * 0.18
+        food_entity.rotation_y += time.dt * 2
+```
+Note food_entity.position y is 0.5 set at spawn; setting .y modifies position y only — yes Entity.position y assignment works. But setting food_entity.y sets position.y. Fine.
+
+Game over should also stop food animation? Fine to continue.
+
+Edge: game_over triggered inside step via spawn_food (board full). sync_entities still called. Fine.
+
+reset() also needs msg_text handling — defined. Also reset score_text.
+
+One subtlety: in reset, snake = [(10,10),(9,10),(8,10)] and dir_ (1,0). Food spawn uses snake — fine.
+
+Score text position: screen y 0.92 near top. Should be fine.
+
+Wall height 1.2 with snake cubes height 0.82 at y=0.5; board half 10. Camera (0,24,13) rotation_x -55. Let me estimate coverage: distance to origin ~ sqrt(24²+13²) ≈ 27.3. Vertical FOV? Ursina default fov? Probably 60 degrees. At distance 27, vertical coverage ~ 2*tan(30°)*27 ≈ 31. Board is 20 — fits. Horizontal similar. Good.
+
+Maybe set camera.rotation_x = -60. Fine.
+
+Double-check Ursina key names: 'up','down','left','right' — key.name for arrow keys in Ursina: 'up', 'down', 'left', 'right'. I believe that's correct (key.name returns like 'up'). WASD: 'w','a','s','d'. 'r'. Yes.
+
+Text screen position: I've seen `position=(0, 0.8)` with screen=True. I'm fairly confident. Alternatively use `screen=True, position=(0, 0.9)`. Good.
+
+Text background default False? Text default background might be True with gray box. Set background=False.
+
+Sky: `Sky(color=color.rgba(...))` — Sky accepts color? Sky(color=color.black)? I think Sky accepts color. Yes: `Sky(color=color.azure)` works.
+
+Grid plane rotation: Ursina plane default faces up? In Ursina, Entity('plane') creates a flat horizontal quad (in x-z plane)? Let me recall precisely. Ursina's 'plane' is a plane with normal +z by default? Hmm. In Ursina, `Entity('plane', scale=(10,10))` — examples use `rotation_x = -90` to lay flat? Actually I've seen ground usage: `Entity('plane', scale=(10, 1, 10), color=color.green, rotation_x=-90)`? Hmm.
+
+Let me think. In Ursina, plane default lies in the x-y plane facing +z (like a billboard facing viewer). To make a ground plane, rotation_x = 90 or -90 is common. Actually I recall from Ursina docs: "plane" is a flat entity that faces +z, and `rotation_x=-90` makes it lie flat. Examples: `Entity('plane', scale=(2,2), rotation_x=-90, color=...)` for floor. Yes, that's common. So I'll use rotation_x=-90 for ground and grid lines, with scale=(N, 1, N)? If rotation_x=-90, the plane's local y axis maps to z. scale=(N,1,N)? A plane is 2D; scale=(w, h) where local x and local y. With rotation_x=-90, local y becomes world -z (or +z). So scale=(N, N, 1)? To make ground 20x20: Entity('plane', scale=(N, N), rotation_x=-90, position=(0,-0.15,0)). Hmm but scale has 3 components allowed. Simplest: use 'cube' for ground? A ground cube: Entity('cube', scale=(N, 0.2, N), position=(0,-0.1,0)). That's guaranteed horizontal. Use cube for ground. Grid lines: thin cubes: Entity('cube', scale=(N, 0.05, 0.07), position=(0, 0.03, p), color=...). Guaranteed. Walls cubes. Snake cubes. Food cube. Ground cube. Clean and avoids plane uncertainty. 
+
+Ground: Entity('cube', scale=(N, 0.3, N), position=(0, -0.16, 0), color=...). Good.
+
+Grid lines color rgba(0.4,0.45,0.55,0.5) with alpha — color alpha works.
+
+Now the reset function: needs to be callable at start. Call reset() after definitions.
+
+One more: sync_entities when snake shrinks — destroy entities that were popped. Popping while iterating list fine.
+
+Also when game over, snake stays rendered; food animation continues (food_entity not destroyed). Fine.
+
+Message position (0,0.1) screen — center-ish. Good.
+
+Potential issue: `time.time` — Ursina has `time.time` (global elapsed). Yes: `time.time`.
+
+randint from ursina? `random.choice` needs `import random`. Ursina exposes `randint`? Use `from random import choice, randint`.
+
+Let me also ensure the game starts with a running timer. Call reset() at module end.
+
+Double check score interval: 0.22 * 0.965**score, min 0.05. At score 50: 0.22*0.965^50 ≈ 0.22*0.162 ≈ 0.036 -> min 0.05. Good.
+
+Also
+
+I have thought about this long enough; time to give my answer.

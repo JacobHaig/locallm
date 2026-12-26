@@ -76,9 +76,9 @@ CONFIGS = {
     "minicpm:long": {"stack": "llamacpp", "model": "minicpm5-15b-q4km", "mode": "long", "prefill": [32768, 120000]},
     "nanbeige:long": {"stack": "llamacpp", "model": "nanbeige43-3b-q6k", "mode": "long", "prefill": [32768, 120000]},
     "inkling-gguf3x:long": {"stack": "llamacpp", "model": "inkling2-mini-gguf-iq3xxs", "mode": "long", "prefill": [32768, 120000]},
-    # The models that were only looked at before (2026-12-26). Muse's GGUF has no reasoning level below "low"
-    "muse-gguf2:long": {"stack": "llamacpp", "model": "muse15-gguf-iq2s", "mode": "long", "lowest_effort": "low", "prefill": [32768, 120000]},
-    "muse-gguf3:long": {"stack": "llamacpp", "model": "muse15-gguf-iq3xxs", "mode": "long", "lowest_effort": "low", "prefill": [32768, 120000]},
+    # The models that were only looked at before (2026-12-26)
+    "muse-gguf2:long": {"stack": "llamacpp", "model": "muse15-gguf-iq2s", "mode": "long", "prefill": [32768, 120000]},
+    "muse-gguf3:long": {"stack": "llamacpp", "model": "muse15-gguf-iq3xxs", "mode": "long", "prefill": [32768, 120000]},
     "inkling-ora:64k": {"stack": "llamacpp", "model": "inkling2-mini-ora-2.6", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
     "inkling-q2:64k": {"stack": "llamacpp", "model": "inkling2-mini-gguf-q2kxl", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
     "mistral5:64k": {"stack": "llamacpp", "model": "mistral5-nano-gguf-iq2xxs", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
@@ -294,7 +294,7 @@ def main():
         # The no-SSD rule (the user, 2026-12-22): no way around it here. serve.py refuses a setup that keeps weights on the SSD, and
         # its guard stops one that reads or pages while it is measured.
         cfg["engine_args"] = common.no_ssd_args(cfg["stack"], f"{cfg.get('engine_args', '')} {a.engine_args}".strip(), cfg["model"])
-        bench.lowest_effort = cfg.get("lowest_effort", "none")
+        bench.lowest_effort = common.lowest_effort(cfg["model"])
         key = base + a.tag
         slug = key.replace(":", "-").replace("@", "_")
         logpath = os.path.join(a.out, f"server-{slug}.log")

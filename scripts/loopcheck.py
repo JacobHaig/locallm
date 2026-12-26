@@ -61,7 +61,7 @@ def main():
     p.add_argument("--max-wait-min", type=float, default=0)
     a = p.parse_args()
     cfg, name = matrix.CONFIGS[a.config], a.name or a.config
-    bench.lowest_effort = cfg.get("lowest_effort", "none")
+    bench.lowest_effort = common.lowest_effort(cfg["model"])
     slug = name.replace(":", "-").replace("@", "-")
     need_vram = memcheck.vram_needed_gib() if a.min_free_vram_gib is None else a.min_free_vram_gib
     if not memcheck.check(a.min_free_ram_gib, need_vram, a.max_wait_min, lambda s: print(s, flush=True)):

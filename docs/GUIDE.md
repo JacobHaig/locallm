@@ -51,10 +51,11 @@ Only one server runs at a time, always at port 8090.
 | **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~18.2 GiB; 19.5, 21.5 or 23 for faster long prompts |
 | `long` | the same with a 360K window, for prompts of 256K to 350K tokens; it misses more details the longer they are | **never** | 368,640 | ~20 GiB |
 | **`muse`** | Muse Glimmer 1.5: the one to try when the PC has other work. 13.9 GiB of the card must be free, 14.5 for the whole window; about half of `daily`'s writing speed; ahead of Qwen4 on the public leaderboards | **never** | up to 135,168: 81,920 with 14.2 GiB of the card free, 40,960 with 13.9 (it prints which) | ~7.5 GiB |
+| **`muse-gguf`** | Muse in a smaller file, for when other programs hold the card, and for NVIDIA cards older than the RTX 50. It takes 9.8 GiB of the card and writes 72 tok/s; with 13 GiB free it adds its drafter and writes about 180 | **never** | 65,536 | ~7 GiB |
 | `minicpm` | MiniCPM5 15B: the fastest small one, low on the leaderboards; 13.2 GiB of the card | **never** | 131,072 | ~5 GiB |
 | `bonsai` | Ternary Bonsai 2.5 27B; 14.5 GiB of the card. Its reasoning stops at 8,192 tokens, or it would think past any limit | **never** | 131,072 | ~5 GiB |
-| `inkling` | Inkling 2 Mini: it always thinks a little; 14.5 GiB of the card | **never** | 65,536 | ~5 GiB |
-| `ornith` | Ornith 1.5 9B: leaves the most of the card free (needs 10.0 GiB). Its reasoning stops at 8,192 tokens too | **never** | 131,072 | ~5 GiB |
+| `inkling` | Inkling 2 Mini (the Ora 2.6bpw file since 2026-12-26): it always thinks a little; 11.5 GiB of the card must be free | **never** | 65,536 | ~5 GiB |
+| `ornith` | Ornith 1.5 9B: takes the least of the card (needs 10.0 GiB free). Its reasoning stops at 8,192 tokens too | **never** | 131,072 | ~5 GiB |
 | `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
 | `million-ssd` | the same pack with image input, for prompts past 350K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
 
