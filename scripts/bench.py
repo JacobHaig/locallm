@@ -555,6 +555,11 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
                         os.makedirs(save_dir, exist_ok=True)
                         with open(os.path.join(save_dir, f"{name}{tag}-run{i + 1}.{BUILDS[name][0]}"), "w", encoding="utf-8") as f:
                             f.write(code)
+                if name == "game" or name in BUILDS:  # a model cut off by a thinking limit may think on in its answer (MiniCPM5, 2026-12-26)
+                    r["beside_code_chars"] = len(text) - len(code)
+                    if save_dir and r["beside_code_chars"] > 2000:
+                        with open(os.path.join(save_dir, f"{name}{tag}-run{i + 1}-answer.txt"), "w", encoding="utf-8") as f:
+                            f.write(text)
                 rs.append(r)
         if not rs:
             log(f"{name:<10} no run finished: left out")

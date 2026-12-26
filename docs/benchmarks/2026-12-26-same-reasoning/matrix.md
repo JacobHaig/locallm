@@ -4,11 +4,17 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 |---|---|---:|---:|---:|---|
 | muse25:long@muse-8k | on | 279 | 271 | 6/6 | yes (0 KiB/token) |
 | minicpm:long@minicpm-8k | on | 375 | 369 | 6/6 | yes (0 KiB/token) |
+| muse25:long@muse-8k-release | on | 268 | 259 | 6/6 | yes (0 KiB/token) |
+| muse25:long@muse-2k | on | 288 | 270 | 6/6 | yes (0 KiB/token) |
+| minicpm:long@minicpm-2k | on | 360 | 347 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | muse25:long@muse-8k | on | 322 | 234 | 352 | 322 | 213 | 9613 (8192) | 45s | 2/2 | 98 / 355 |
 | minicpm:long@minicpm-8k | on | 411 | 365 | 443 | 402 | 332 | 10366 (8190) | 31s | 2/2 | 85 / 245 |
+| muse25:long@muse-8k-release | on | 335 | 189 | 327 | 340 | 202 | 9259 (7917) | 46s | 2/2 | 97 / 338 |
+| muse25:long@muse-2k | on | 255 | 227 | 342 | 367 | 260 | 4048 (2048) | 16s | 2/2 | 96 / 347 |
+| minicpm:long@minicpm-2k | on | 323 | 345 | 448 | 371 | 374 | 15420 (2047) | 43s | 2/2 | 86 / 250 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -16,6 +22,9 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | muse25:long@muse-8k | on | 22,059 | 3,635 | 231 | 206 | 61 | 6.1s | 57s | 11645 (8192) | 2/2 |
 | minicpm:long@minicpm-8k | on | 24,017 | 7,210 | 301 | 272 | 55 | 3.3s | 35s | 9477 (7572) | 2/2 |
+| muse25:long@muse-8k-release | on | 22,058 | 2,632 | 218 | 188 | 55 | 8.4s | 62s | 11564 (8192) | 2/2 |
+| muse25:long@muse-2k | on | 22,058 | 3,642 | 278 | 204 | 115 | 6.1s | 23s | 4676 (2048) | 2/2 |
+| minicpm:long@minicpm-2k | on | 24,017 | 7,233 | 297 | 230 | 92 | 3.3s | 15s | 3436 (2047) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|

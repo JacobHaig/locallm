@@ -1,0 +1,159 @@
+The user wants a complete playable 3D Snake game in Python using Ursina. Requirements:
+- single file
+- 20x20 grid board, top-down camera at angle
+- arrow keys and WASD
+- food cube spawns at random free cell
+- snake grows when eats
+- game over on wall/self collision, R to restart
+- score shown
+- speed increases gradually
+
+I need to write the code only in one python block, no explanation.
+
+Let me design it.
+
+Ursina basics:
+```python
+from ursina import *
+app = Ursina()
+```
+
+Grid: 20x20. Let me make it 20x20 or maybe a bit smaller for performance. 20x20 = 400 cubes is fine.
+
+Use a list of Vec3 positions for the snake. Each segment is a cube. To avoid creating 400+ GameObjects, we can create one cube per segment using `Entity(model='cube', position=..., scale=1)`. Actually 400 cubes is okay but could be heavy. Alternatively use a single grid texture but keep simple.
+
+Let's use `Entity(model='cube', color=..., scale=(0.9,0.9), position=pos)` for each segment. 400 cubes, fine.
+
+Better: build the board as a plane with grid? No, let's just use cubes.
+
+Snake movement: store positions as list of (x,y) with coordinates from -9.5 to 9.5 (20 cells). Or absolute coordinates. Let's use integer cells: (0..19, 0..19) mapped to world position x = cx - 10, y = cy - 10, z = 0. Or keep z = 0.5 for visibility.
+
+Camera: look at (0,0,0) from angle: `camera.position = Vec3(15, 15, 15); camera.look_at(Vec3(0,0,0))` or set via `camera.look_at`. In Ursina, camera.look_at(target). Also use OrbitCamera? Not needed.
+
+Speed: use `time.sleep(0.12)` then decrease over time. Or use a timer based on time elapsed. Use `pause` maybe. Simpler: use `invoke` or just `time.sleep(speed)`. But Ursina uses `time.sleep`? There's `time.sleep` from Python. Ursina has `time.sleep` too? Ursina has `ursina.time.sleep`? Actually Ursina provides `time` module wrapper; simplest: `import time` and use `time.sleep(speed)`. But Ursina's `time.sleep` exists as `time.sleep` from `ursina`. Let's just import time.
+
+Actually Ursina has its own `time` module, but Python's `time` module works fine with Ursina as long as we don't use Ursina's `time.sleep`. Use `import time`.
+
+Update loop: `update()` in Ursina is called every frame. We can use `update()` to handle movement. But `time.sleep` in update might be problematic since Ursina updates via `loop` and may not like sleep. Better to use `invoke` with delay, or use `time.dt`. Let's use a frame-based approach:
+
+```python
+def update():
+    if game_over: return
+    if abs(time.unscaled_delta_time - dt) ...
+```
+
+Simpler: use `invoke(update_snake, delay=speed)`? That could pile up. Or use a counter.
+
+Cleanest: use `time.dt` and a variable `move_interval`. In `update()`, check `time.unscaled_delta_time >= move_interval`. But Ursina's `update()` is called at the frame rate. That works.
+
+Actually Ursina's `update()` is called each frame. We can do:
+
+```python
+def update():
+    global move_timer
+    move_timer += time.unscaled_delta_time
+    if not game_over and move_timer >= move_interval:
+        move_timer -= move_interval
+        move_snake()
+```
+
+Hmm, but time.unscaled_delta_time may be fine. Let's use `time.dt` (delta time in seconds). Ursina's `time.dt` is the unscaled delta time. Use that.
+
+Speed: start 0.12s per move, decrease by 0.0005 per growth? Or increase speed gradually: `move_interval = max(0.04, 0.15 - score * 0.002)`? Let's do: `move_interval = max(0.04, 0.12 - score * 0.0015)`.
+
+Food: spawn at random free cell.
+
+Game over: when hits wall or itself. Also maybe floor? Only wall and self.
+
+Score display: use `Text(text=..., position=(-0.7, 0.4), scale=2)`.
+
+R to restart: `Input.press` or `keys`? Use `Input('r', repeat=True, callback=restart)`.
+
+Restart: reset snake, food, score, game_over.
+
+Camera: `camera.position = Vec3(12, 12, 12)`, `camera.look_at(Vec3(0,0,0))`. Also maybe add a ground: `Entity(model='plane', scale=(21,21), texture='white_cube', color=color.light_gray)`. Actually the cubes will cover the ground. We can set ground slightly below.
+
+Let's write code.
+
+```python
+import random
+import Ursina
+from ursina import *
+from ursina.prefabs.first_person_controller import FirstPersonController  # not needed
+```
+
+Just import ursina.
+
+```python
+app = Ursina()
+```
+
+Colors: `color.white`, `color.red`, `color.green`, etc.
+
+Board size 20x20.
+
+Snake initial: length 3, placed at center, horizontal.
+
+Let's define grid cells: `CELL = 1`, `SIZE = 20`, origin at center: `center = (SIZE-1)/2 = 9.5`. So world coords: `x = col - 9.5`, `y = row - 9.5`.
+
+Snake positions as list of (col, row) integers. Initial: [(10,10), (9,10), (8,10)]? Let's use center (9,9)? With 0-indexed 0..19, center is 9.5. Let's use integer positions: initial head at (9,9), body at (8,9), (7,9). Then move.
+
+Actually easier: initial positions as world Vec3: `[Vec3(-1,0,0.5), Vec3(0,0,0.5), Vec3(1,0,0.5)]` for head at (1,0,0.5), etc. Let's use integer grid coordinates in world space: x from -9.5 to 9.5.
+
+Let me use:
+
+```python
+SIZE = 20
+OFFSET = (SIZE - 1) / 2  # 9.5
+def pos(col, row):
+    return Vec3(col - OFFSET, row - OFFSET, 0.5)
+```
+
+Snake as list of Vec3.
+
+Direction: Vec3(1,0,0) right, (0,1,0) down? Let's define directions: up = (0,1,0) in screen? Doesn't matter. Let's use:
+- up: (0, 1, 0)
+- down: (0, -1, 0)
+- left: (-1, 0, 0)
+- right: (1, 0, 0)
+
+WASD and arrow keys map to these.
+
+Input handling in `Input`:
+
+```python
+def on_input(key):
+    global direction
+    if key in ('left','a') and not (key in ('right','d')):
+        direction = Vec3(-1,0,0)
+    ...
+```
+
+But we need to avoid reversing. Simple approach: maintain direction; on key press, set new direction if not opposite.
+
+```python
+def on_input(key):
+    global direction
+    if key in ('left','a'):
+        if direction.y != -1:  # not moving down
+            direction = Vec3(-1,0,0)
+    elif key in ('right','d'):
+        if direction.y != 1:
+            direction = Vec3(1,0,0)
+    elif key in ('up','w'):
+        if direction.x != -1:
+            direction = Vec3(0,1,0)
+    elif key in ('down','s'):
+        if direction.x != 1:
+            direction = Vec3(0,-1,0)
+```
+
+Hmm, the condition: if currently moving right (x=1), can't go left. If currently moving down (y=-1), can't go up. Let's do:
+
+```python
+if key in ('left','a'):
+    if not direction.x == 1:
+        direction = Vec3(-1,0,0)
+```
+
+But if direction is (0,1) (up), left is allowed. If direction is (0,-1) (down), left is allowed. If direction is (1,0) (right), left not allowed. If direction is (-1,0) (left), left not allowed (

@@ -1,0 +1,264 @@
+The user wants a complete 3D Snake game in Python using Ursina. Let me write it carefully.
+
+Requirements:
+- Single file
+- Ursina engine
+- 20x20 grid board, top-down angle camera
+- Arrow keys and WASD
+- Food cube spawns at random free cell
+- Snake grows on eat
+- Game over on wall or self collision
+- R to restart
+- Score on screen
+- Speed increases gradually
+
+Let me write the code.
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+
+GRID_SIZE = 20
+CELL_SIZE = 1.0
+
+class SnakeGame:
+    def __init__(self):
+        self.reset()
+    
+    def reset(self):
+        self.snake = [(10, 10), (9, 10), (8, 10)]
+        self.direction = (1, 0)
+        self.pending_direction = (1, 0)
+        self.score = 0
+        self.speed = 8
+        self.game_over = False
+        self.won = False
+        self.spawn_food()
+        # build entities
+        self.clear_scene()
+        ...
+```
+
+Hmm, let's think about the architecture. Ursina entities.
+
+I'll create:
+- A grid background (ground) - maybe a plane with texture or just a series of colored cubes. Simpler: create a grid of cubes for the board. 20x20 = 400 cubes. That's fine.
+- Snake segments as scaled cubes.
+- Food cube.
+- Score text UI.
+
+Let's do it.
+
+For the grid, create 20x20 cubes, each with a slightly different shade, positioned at (x-10, 0, z-10). Use a checkerboard pattern.
+
+For the camera: an Entity withPersppectiveCamera, positioned at (15, 15, 20), rotation.
+
+Let's write.
+
+```python
+import random
+from ursina import *
+
+app = Ursina()
+
+GRID = 20
+CELL = 1.0
+PADDLE = 0.1  # maybe not needed
+
+# ---------- Board ----------
+ground = None
+
+def build_ground():
+    global ground
+    entities = []
+    for x in range(GRID):
+        for z in range(GRID):
+            color = color.white if (x + z) % 2 == 0 else color.dark_gray
+            cube = Entity(
+                model='cube',
+                origin=(-0.5, -0.5, 0.5),
+                position=(x - GRID/2 + 0.5, -0.45, z - GRID/2 + 0.5),
+                scale=(CELL, 0.1, CELL),
+                color=color,
+                collider='box',
+            )
+            entities.append(cube)
+    ground = Entity(children=entities)
+    return ground
+```
+
+Hmm, using box colliders on 400 cubes would be heavy but okay-ish. Actually collider='box' on each might be slow but Ursina handles it. Maybe skip colliders on ground; just visual.
+
+Actually, let's keep it simple without colliders on ground — collision is handled in code.
+
+Snake segments: Entity with model='cube', scale=(1,1,1), position, color green.
+
+Let's write the game loop with `update()` function.
+
+For movement: on input, change pending_direction. In update, if not game over, apply direction each frame based on speed.
+
+Better: use a timer / fixed timestep. Let's use `self.tick` counter.
+
+```python
+class Game:
+    def __init__(self):
+        self.reset()
+        build_ground()
+        self.spawn_food()
+        self.build_snake()
+        self.score_text = None
+        self.over_text = None
+        self.setup_input()
+        self.update()
+    
+    def reset(self):
+        self.snake = [(GRID//2, GRID//2), (GRID//2-1, GRID//2), (GRID//2-2, GRID//2)]
+        self.dir = (1, 0)
+        self.pending = (1, 0)
+        self.score = 0
+        self.speed = 8
+        self.tick = 0
+        self.game_over = False
+        self.won = False
+```
+
+Hmm, `won` not necessary.
+
+Input setup:
+
+```python
+def setup_input(self):
+    def handle_press(key, mod):
+        global ...
+```
+
+Using self.input:
+
+```python
+self.input = self.handle_input
+```
+
+Let's write:
+
+```python
+    def handle_input(self, key):
+        if self.game_over:
+            if key == 'r' or key == 'space':
+                self.reset()
+                self.build_snake()
+                self.spawn_food()
+            return
+        if key in ('left arrow', 'a') and self.pending != (0,1):
+            self.pending = (-1, 0)
+        elif key in ('right arrow', 'd') and self.pending != (1,1):
+            self.pending = (1, 0)
+        elif key in ('up arrow', 'w') and self.pending != (1,0):
+            self.pending = (0, 1)
+        elif key in ('down arrow', 's') and self.pending != (-1,0):
+            self.pending = (0, -1)
+```
+
+Wait, need to handle opposite directions. Simpler: check the current dir isn't opposite to proposed. Since pending could be updated multiple times in one tick, we should check against self.dir (the actual direction), not pending.
+
+```python
+        if key == 'left arrow' or key == 'a':
+            if self.dir != (0, 1):
+                self.pending = (-1, 0)
+        ...
+```
+
+But if pending is (1,0) and player presses left, we set pending to (-1,0). Good.
+
+But we should also prevent reversing. The dir check handles it: dir is (1,0), left arrow gives (-1,0) which is not opposite... wait opposite of (1,0) is (-1,0). So pressing left when dir is right would reverse. We should prevent that. Let me check: if dir == (1,0), left arrow shouldn't be allowed. So condition: `if self.dir != (0,1)` — no, that allows left when going right.
+
+Better:
+
+```python
+        if key in ('left arrow','a') and self.dir != (0,1):
+            self.pending = (-1,0)
+```
+
+Hmm, that allows left when going up (dir=(0,1))? No, left is fine when going up. When going right (dir=(1,0)), left should be blocked. `self.dir != (0,1)` is True for dir=(1,0), so it would allow. Wrong.
+
+Correct: block if new dir is opposite of current dir:
+
+```python
+        def try_dir(d):
+            if d == (-self.dir[0], -self.dir[1]):
+                return False
+            return True
+```
+
+Then:
+
+```python
+        if key in ('left arrow','a'):
+            if try_dir((-1,0)): self.pending = (-1,0)
+```
+
+That works. Note: pending might be same as current dir already, no harm.
+
+Now the update:
+
+```python
+    def update(self):
+        self.tick += frame_time_total * self.speed  # hmm
+```
+
+Better: use a fixed tick interval.
+
+```python
+    def update(self):
+        if not self.game_over:
+            self.tick += time.time() - self.last_time
+            self.last_time = time.time()
+            if self.tick >= 1.0 / self.speed:
+                self.tick = 0
+                self.step()
+```
+
+Hmm, time.time() calls. Let's just use a simple approach:
+
+```python
+    def update(self):
+        if self.game_over:
+            return
+        self.step_timer += time.delta_time
+        if self.step_timer >= 1.0/self.speed:
+            self.step_timer = 0
+            self.step()
+```
+
+Ursina's update() has `time.delta_time`. Yes.
+
+step():
+
+```python
+    def step(self):
+        self.dir = self.pending
+        head = self.snake[0]
+        nx = head[0] + self.dir[0]
+        nz = head[1] + self.dir[1]
+        # wall collision
+        if not (0 <= nx < GRID and 0 <= nz < GRID):
+            self.game_over = True
+            return
+        new_head = (nx, nz)
+        # self collision (tail will move unless growing)
+        grow = self.eating
+        # check
+        if new_head in self.snake[:-1] if not grow else new_head in self.snake:
+            ...
+```
+
+Let's restructure: compute new head, check wall, check body.
+
+```python
+        if new_head in self.snake:
+            self.game_over = True
+            return
+```
+
+Careful: when growing, the tail doesn't move, so the tail cell is still occupied. So checking `new_head in self.snake` is correct in both cases: if not growing, tail moves away so the current tail position is free; if growing, tail stays. Hmm, but if

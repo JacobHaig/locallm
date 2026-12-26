@@ -13,6 +13,8 @@ B-398, two runs each. The short tasks may write the limit + 768 tokens, the agen
 equal8k   at most 8,192 thinking tokens (what the presets `bonsai` and `ornith` have); Muse on Basalt's newest main and on the release
 equal2k   at most 2,048
 free      no limit for either
+said      added at 03:41: MiniCPM5 again with both limits and Basalt's closing sentence at the limit. Without one it went on thinking in its answer in 3 of 12
+          programs at 8,192 tokens, and at 2,048 both Tetris answers never got to the code. Muse did neither.
 """
 
 import os
@@ -25,6 +27,7 @@ from jobs import job, main  # noqa: E402
 MAIN, RELEASE, LLAMA = "basalt-1ba35fe", "", "llamacpp-b13718"  # the newest of each on 2026-12-26 02:40
 TASKS = "prose,code,struct,edit,game,agent,tetris,kanban,api,bugfix"
 FREE = 28000
+SENTENCE = {"LLAMA_ARG_THINK_BUDGET_MESSAGE": "\n\nI have thought about this long enough; time to give my answer.\n"}
 
 
 def muse(limit):
@@ -35,9 +38,9 @@ def minicpm(limit):
     return f"--reasoning-budget {limit}" if limit else ""
 
 
-def run(group, name, config, runtime, flags, ram, vram, limit):
+def run(group, name, config, runtime, flags, ram, vram, limit, env=None):
     return job(group, name, ram, vram, "matrix.py", "--configs", config, "--runtime", runtime, "--tag", f"@{name}", f"--engine-args={flags}", "--merge",
-               "--workloads", TASKS, "--reasoning", "on", "--runs", "2", "--no-prefill", "--max-tokens", limit + 768 if limit else FREE)
+               "--workloads", TASKS, "--reasoning", "on", "--runs", "2", "--no-prefill", "--max-tokens", limit + 768 if limit else FREE, env=env)
 
 
 def pair(group, name, limit):
@@ -50,6 +53,7 @@ JOBS = [
     run("equal8k", "muse-8k-release", "muse25:long", RELEASE, muse(8192), 7.5, 14.5, 8192),
     *pair("equal2k", "2k", 2048),
     *pair("free", "free", 0),
+    *(run("said", f"minicpm-{n}-said", "minicpm:long", LLAMA, minicpm(limit), 5, 12.8, limit, SENTENCE) for n, limit in (("8k", 8192), ("2k", 2048))),
 ]
 
 if __name__ == "__main__":
