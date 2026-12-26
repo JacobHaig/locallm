@@ -1,0 +1,687 @@
+The user wants a complete, playable 3D Snake game in Python using Ursina. I need to output only the Python code in one ```python block, no explanation.
+
+Let me design the game:
+- 20x20 grid board
+- Camera looking down at an angle
+- Arrow keys and WASD steer
+- Food cube spawns at random free cell
+- Snake grows when eating
+- Game over on wall or self collision
+- R to restart
+- Score shown on screen
+- Speed increases gradually
+
+Ursina API:
+- from ursina import *
+- app = Ursina()
+- Entity, Color, etc.
+- camera.look_at, camera.pos
+- Input handling via input() function or keys held
+- update() for game loop
+- Text entity for score
+
+Let me plan:
+
+Grid size: 20x20. Cell size 1.0 (or 1 unit). Board from -10 to 10 maybe.
+
+Snake as list of positions (tuples of x,y).
+
+Direction: initially (1, 0) right.
+
+Movement: step every fixed time interval. Use time step.
+
+Food: random free position.
+
+Collision: wall at x = ±10.5? Let's define board bounds: x from -9.5 to 9.5 if cell size 1, or just use 20 cells with indices 0..19, positions (i-9.5, j-9.5).
+
+Let me use 20x20 grid, cell size = 1.0. Center at (0,0). Cell (0,0) center at (-9.5, -9.5), cell (19,19) center at (9.5, 9.5). Walls at x = ±10.0? Actually if cells are at ±9.5, the wall would be at ±10.0. Let's check: moving to x=10.5 would be outside. Hmm, let's think: if head position x in [-9.5, 9.5] when on board, moving in +x from 9.5 to 10.5 means it went off board. So collision when abs(x) > 9.5? Actually if x becomes 10.5 that's outside. But the head moves in steps of 1. So from 9.5 to 10.5, we check if 10.5 > 9.5 => off board. But wait, what about exactly 10.0? That's not on a cell center. Let's just check if abs(pos[0]) > 9.5 or abs(pos[1]) > 9.5 for wall collision. Actually since movement is in integer cell steps offset by 0.5, head positions are always at half-integer coordinates. So off board when abs > 9.5.
+
+Better: define board half-size = 10. Cells centers at i-9.5 for i in 0..19. So range [-9.5, 9.5]. Off board when abs(x) > 9.5 or abs(y) > 9.5.
+
+Self collision: check if head position (excluding tail) is in snake body. But careful with growing: when growing, we don't remove tail. Standard approach: compute new head; if new head in snake body (excluding tail if not growing), collision. Then append new head; if not eating, pop tail. Actually simpler: 
+- new_head = head + dir
+- if new_head in snake[:-1] (body excluding tail) -> collision (if not growing)
+- Actually if growing, tail won't be removed, so tail position is still there. Hmm.
+
+Standard: if new_head in snake (all body), collision, unless it's the tail and we're not growing? Let's do: if new_head in snake body (all except possibly tail) -> collision. Then if eating, grow (don't pop tail), else pop tail.
+
+Actually the typical: after computing new_head, check if new_head in snake (excluding tail because tail will move). If not eating, tail will be removed so it's safe. If eating, tail stays. So:
+
+if eating:
+    snake.append(new_head)
+else:
+    snake.pop()  # remove tail
+    snake.append(new_head)
+
+collision_check: if new_head in snake[:-1] (body excluding tail) -> collision. But if eating, we should also check new_head in snake (including tail)? Actually if eating, tail is not removed, so new_head could be at old tail position which is valid (since tail will move? no, tail doesn't move). Hmm, actually when eating, tail doesn't move, so the old tail position remains occupied. So if new_head == old tail, it's a collision only if... actually no, if new_head equals old tail position and we're eating, the snake is growing, so new_head is appended, but the old tail is still there. So new_head would be a duplicate position -> collision! Actually no: the head moves to new_head, and tail stays. So new_head could equal old tail, but then two body parts at same position. That's a collision. So generally: check if new_head in snake (all positions). If yes, game over. Except when the tail is going to move (not eating), then tail will be vacated, so new_head == old tail is okay (snake moves forward). So:
+
+if not eating and new_head in snake: collision (tail hasn't moved yet, so it's occupied)
+if eating and new_head in snake: collision (tail stays)
+
+So simplified: if eating: if new_head in snake: collision. else: if new_head in snake[:-1]: collision (tail will move).
+
+Actually let's just do: if new_head in snake: collision check, but if not eating and new_head == snake[-1]: it's fine (tail moves). So:
+
+if eating:
+    if new_head in snake: game over
+else:
+    if new_head in snake[:-1]: game over  # tail will move, so it's free
+
+That works.
+
+Now movement timing: use time variable. Let's use a fixed update interval. speed increases gradually: maybe speed = base + level * increment. Or reduce time interval.
+
+Let's use:
+- base interval = 0.15 seconds at level 1
+- each level adds 0.005 seconds? Or use a speed factor.
+
+Simpler: speed_factor increases. Update interval = 0.12 - level * 0.005, clamped.
+
+Let me use:
+level = score (since score starts at 0, grows). Actually score = len(snake) - initial_length. Let's define score = len(snake) - 3 initially? Or just score = len(snake). Let's do score = len(snake) - 1 (initial length 1? let's say initial length 3, score starts at 3? or 0). Requirement says score shown. Let's just use score = len(snake) - initial_length. Let's set initial_length = 3, so score starts at 0. Or simply score = len(snake). Either is fine. I'll use score = len(snake) - 3.
+
+Speed: update_interval = 0.15 - min(level, 20) * 0.005. level = score.
+
+Actually let's make it: speed = 5 + score  (steps per second), interval = 1/speed. That's simple. Speed increases linearly.
+
+Let's use update_interval = 1.0 / (5 + score). At score 0, interval 0.2s. At score 20, interval 1/25 = 0.04s. That's fine.
+
+Let me write code:
+
+```python
+from ursina import *
+import random
+import math
+
+# Initialize Ursina
+app = Ursina()
+
+# Board settings
+CELL_SIZE = 1.0
+GRID_SIZE = 20
+BOUND = (GRID_SIZE - 1) / 2  # 9.5
+
+# Colors
+BACKGROUND_COLOR = color.rgb(30, 30, 50)
+GRID_COLOR = color.rgb(60, 60, 80)
+SNAKE_HEAD_COLOR = color.rgb(100, 255, 100)
+SNAKE_BODY_COLOR = color.rgb(50, 200, 50)
+FOOD_COLOR = color.rgb(255, 80, 80)
+TEXT_COLOR = color.rgb(255, 255, 255)
+
+# Screen text for score
+score_text = None
+gameover_text = None
+
+# Snake
+snake = [(0, 0), (1, 0), (2, 0)]  # initial positions, head first
+direction = (1, 0)
+next_direction = (1, 0)
+
+# Food
+food_pos = None
+food_entity = None
+
+# Game state
+game_over = False
+paused = False
+level = 0
+score = 0
+update_interval = 0.2
+score_text_entity = None
+
+def spawn_food():
+    global food_pos
+    free_cells = []
+    for x in range(-GRID_SIZE//2 + 0.5? ...)
+```
+
+Hmm, coordinates: let's use integer grid but positions as floats. Cell centers: x in range(-9.5, 9.5, 1) => -9.5, -8.5, ..., 9.5. That's 20 values. Range: range(-10, 10) gives -10..9, not right. Let's do: for i in range(GRID_SIZE): x = i - 9.5. So i=0 => -9.5, i=19 => 9.5. Good.
+
+Free cells check: convert position to grid index: ix = round(x + 9.5)? Actually x = ix - 9.5 => ix = x + 9.5. Since x is at half-integer, ix = x + 9.5 is integer. So free if (int(round(ix)), int(round(iy))) not in snake grid positions.
+
+Let's store snake positions as floats for rendering, but also have a set of grid indices for collision.
+
+Let me store snake as list of (x, y) floats. For collision checking, use grid indices: (round(x + 9.5), round(y + 9.5)).
+
+Actually let's just store grid indices as integers in the snake list, and convert to floats when rendering. E.g., snake = [(0,0), (1,0), (2,0)] as grid indices where 0 is center. Then position = (x - 9.5, y - 9.5)? Wait if center is (0,0) grid index, position = (0 - 9.5, 0 - 9.5)? No. Let's define grid indices from -10 to 9 for x, y. Center at (0,0) means grid index (0,0) => position (0,0)? Let's just use float positions directly.
+
+Simpler: snake positions are floats. To get grid index: gx = int(round(x + 9.5)), gy = int(round(y + 9.5)). Range -10..9? Let's check: x=9.5 => round(19) = 19? Wait 9.5 + 9.5 = 19. That's wrong. Hmm.
+
+Let's redefine: x ranges from -9.5 to 9.5 in steps of 1. So x+9.5 ranges from 0 to 19. So grid index = int(round(x + 9.5)) gives 0..19. Good. Center x=0 => index 9.5? round(0+9.5)=10. Hmm center should be index 9 or 10? For 20 cells, center is between 9 and 10. Let's just say center index is 9.5. So no issue, just use float positions directly.
+
+Let me use integer grid coordinates from 0 to 19 for x and y. Position float = (x - 9.5, y - 9.5). So (9,9) => ( -0.5, -0.5 )? Wait x=9 => 9-9.5 = -0.5. x=19 => 9.5. So range [-9.5, 9.5]. Center (9.5, 9.5) doesn't exist. Actually (0,0) index => (-9.5, -9.5) is corner. Hmm, let's just say index i from 0 to 19, position = i - 9.5. So i=0 => -9.5, i=19 => 9.5. Center is between i=9 and i=10. That's fine, snake head starts at i=9? Let's just pick start positions: head at (9, 9) => ( -0.5, -0.5 ). Body at (8,9) => (-1.5, -0.5), etc. That's fine. Actually let's start head at (10, 10) => (0.5, 0.5). Doesn't matter.
+
+Let me just use floats for snake positions. For collision, I'll use a set of tuples of rounded positions. But floating point equality could be an issue. Since all positions are at half-integers, they're exactly representable? Half-integers like 0.5 are exactly representable in binary floating point. Yes, 0.5, 1.5, etc. are exact. So tuple equality works fine.
+
+Actually let's avoid floating point issues by storing grid indices as integers. snake as list of (gx, gy) integers from 0 to 19. Position = (gx - 9.5, gy - 9.5). Collision check: new_head in snake (as integers). That's clean.
+
+So:
+
+snake = [(9, 9), (8, 9), (7, 9)]  # head first, grid indices 0..19
+direction = (1, 0)  # in grid steps
+next_direction = (1, 0)
+
+Actually direction in grid steps: (1,0) means move right (gx increases). Let's define gx from 0 (left) to 19 (right). So (1,0) moves right. Initial head at (9,9) facing right, body at (8,9) and (7,9) behind. That works.
+
+Movement: new_head = (snake[0][0] + dir[0], snake[0][1] + dir[1]).
+
+Food spawn: pick random gx, gy in 0..19 not in snake.
+
+Collision: if new_head in snake: check tail condition.
+
+Let's write:
+
+```python
+def check_collision(new_head):
+    if new_head in snake:
+        if not eating:  # tail will move
+            if new_head in snake[:-1]:
+                return True
+        else:
+            return True  # tail stays
+    return False
+```
+
+Actually simpler: 
+- if eating: collision if new_head in snake
+- else: collision if new_head in snake[:-1]
+
+Because if not eating, tail moves away, so new_head can be at snake[-1].
+
+Let me implement:
+
+```python
+if eating:
+    if new_head in snake:
+        game_over = True
+else:
+    if new_head in snake[:-1]:
+        game_over = True
+```
+
+That's clean.
+
+Now rendering: create entities for each snake segment. Each segment is a cube at position (gx-9.5, gy-9.5, 0). Camera at (20, 20, 15) looking at (0,0,0) with angle.
+
+Let's set camera position and rotation:
+camera.pos = (25, 25, 15)
+camera.look_at(Vector(0,0,0))
+
+Or use camera.set_look_at. Actually Ursina: camera.look_at(Vector(0,0,0)) works. Or camera.look_at(vec(0,0,0)).
+
+Let's use:
+camera.position = Vec3(25, 25, 15)
+camera.look_at(Vec3(0, 0, 0))
+
+For the board: maybe draw a grid. Could draw lines. Let's add a grid of cubes or just lines. Simple: draw a grid using entities.
+
+For simplicity, we can draw a grid of thin cubes or lines. Let's draw lines for grid.
+
+Actually Ursina has `Grid` component? Not sure. We can create `Entity(models='grid', color=...)`. There's a `grid` model in Ursina. Let's use:
+grid_entity = Entity(model='grid', color=color.rgb(80,80,100), scale=(20,20), position=(0,0,0))
+But that's 2D. For 3D, we can use `models='cube'` for each cell, or use lines.
+
+Let's use `lines` model or just create thin cubes. Actually for a nice 3D board, we can create 400 small cubes with no color (or dark color). That's a lot of entities but fine.
+
+Alternatively, use a `Grid` component if available. In Ursina, there's `Grid` component? Let me recall: Ursina has `Grid` component from `ursina.components.grid`. Hmm, not sure. There's `Entity(model='grid', ...)`. The 'grid' model creates a 2D grid of lines in the XY plane. That works for a board.
+
+Let's use:
+board = Entity(model='grid', color=color.rgb(50,50,70), thickness=0.1, scale=(20,20), position=(0,0,0))
+
+But 'grid' model might have a size parameter. Let's check Ursina docs: Entity(model='grid', size=1). Actually the 'grid' model has a `size` attribute? I think `Entity(model='grid', color=..., scale=(20,20))` works.
+
+Alternatively, manually create lines. Let's do a simple approach: create a floor with lines. Or just skip the board and rely on snake and food. But requirement says "20x20 grid board". So we should show grid lines.
+
+Let's use `Entity(model='grid', color=..., thickness=0.05, scale=(20,20))`. I think that works.
+
+Actually in Ursina, `model='grid'` creates a grid with size determined by `scale`. Let's just try.
+
+For food: create a cube with color red.
+
+For score text: use `Text(text='Score: 0', ...)` or `ui.Text`. In Ursina, `Text` creates a UI element. We can use `Text(text='Score: 0', position=(-0.5, 0.5), scale=2, color=..., original_scale=1)`. Actually `Text` is for screen text. Let's use `ui.Text`? Ursina has `Text` class. Let's use:
+
+```python
+score_text = Text(text='Score: 0', position=(-0.6, 0.4), scale=2, color=color.white, origin=('left', 'bottom'))
+```
+
+For game over text:
+```python
+gameover_text = Text(text='GAME OVER\nPress R to restart', position=(0, 0), scale=2, color=color.red, origin=('center', 'center'), text_line_spacing=1)
+```
+
+Now input handling:
+```python
+def input(key):
+    global ...
+    if game_over:
+        if key == 'r' or key == 'r_click':
+            restart()
+        return
+    if key in ('w', 'up'):
+        if not (direction == (0, -1) or direction == (0, 1)):  # prevent reverse
+            next_direction = (0, -1)
+    elif key in ('s', 'down'):
+        if not (direction == (0, -1) or direction == (0, 1)):
+            next_direction = (0, 1)
+    elif key in ('a', 'left'):
+        if not (direction == (1, 0) or direction == (-1, 0)):
+            next_direction = (-1, 0)
+    elif key in ('d', 'right'):
+        if not (direction == (1, 0) or direction == (-1, 0)):
+            next_direction = (1, 0)
+```
+
+Wait, I need to be careful with the reverse check. Let me use a set of allowed directions. Actually simpler: check if new direction is opposite of current direction. But current direction might have changed via next_direction. Let's use next_direction.
+
+Actually let's just handle it simply:
+
+```python
+def input(key):
+    global next_direction
+    if game_over:
+        if key == 'r':
+            restart()
+        return
+    if key == 'up' or key == 'w':
+        if next_direction != (0, 1):
+            next_direction = (0, 1)
+    elif key == 'down' or key == 's':
+        if next_direction != (0, -1):
+            next_direction = (0, -1)
+    elif key == 'left' or key == 'a':
+        if next_direction != (-1, 0):
+            next_direction = (-1, 0)
+    elif key == 'right' or key == 'd':
+        if next_direction != (1, 0):
+            next_direction = (1, 0)
+```
+
+This allows rapid direction changes but prevents 180-degree turns. Actually this doesn't prevent 180-degree turns fully because next_direction could be set to opposite of current direction if you press left then right quickly. But that's minor. Let's do a proper check.
+
+Better: use current direction for reverse check:
+
+```python
+def input(key):
+    global next_direction
+    if game_over:
+        if key == 'r':
+            restart()
+        return
+    if key == 'up' or key == 'w':
+        if next_direction != (0, 1):
+            next_direction = (0, 1)
+    elif ...
+```
+
+Hmm. Let's just do: when moving, we set direction = next_direction. The reverse check should be against current direction. But since we process input each frame, next_direction might have been set multiple times. Let's keep it simple and just check against current direction.
+
+Actually, standard approach: 
+```python
+def input(key):
+    global direction, next_direction
+    if game_over:
+        if key == 'r':
+            restart()
+        return
+    if key == 'w' or key == 'up':
+        if next_direction != (0, -1):  # prevent reverse
+            next_direction = (0, -1)
+    ...
+```
+
+Wait, I'm confusing myself. Let's define direction as the current movement direction. next_direction as the pending direction. On each input, set next_direction to the new direction if not opposite of current direction.
+
+```python
+def input(key):
+    global next_direction
+    if game_over:
+        if key == 'r':
+            restart()
+        return
+    if key in ('w', 'up'):
+        if next_direction != (0, 1) and direction != (0, -1):
+            next_direction = (0, 1)
+    elif key in ('s', 'down'):
+        if next_direction != (0, -1) and direction != (0, 1):
+            next_direction = (0, -1)
+    elif key in ('a', 'left'):
+        if next_direction != (-1, 0) and direction != (1, 0):
+            next_direction = (-1, 0)
+    elif key in ('d', 'right'):
+        if next_direction != (1, 0) and direction != (-1, 0):
+            next_direction = (1, 0)
+```
+
+This prevents 180-degree turns. Good enough.
+
+Now update function:
+
+```python
+def update():
+    global snake, food_pos, food_entity, score, game_over, next_direction, update_interval, direction
+    if game_over:
+        return
+    # Apply direction change
+    direction = next_direction
+    # Move
+    head = snake[0]
+    new_head = (head[0] + direction[0], head[1] + direction[1])
+    eating = False
+    if new_head == food_pos:
+        eating = True
+        score += 1
+        # update score text
+        score_text.text = f'Score: {score}'
+        # increase speed
+        update_interval = max(0.04, 1.0 / (5 + score))
+        # maybe spawn food
+    else:
+        # will move tail
+        pass
+    
+    if eating:
+        snake.insert(0, new_head)
+        # spawn new food
+        spawn_food()
+    else:
+        snake.insert(0, new_head)
+        snake.pop()
+    
+    # Check collisions
+    if new_head[0] < 0 or new_head[0] >= GRID_SIZE or new_head[1] < 0 or new_head[1] >= GRID_SIZE:
+        game_over = True
+        # show game over text
+        return
+    if new_head in snake[:-1] if not eating else new_head in snake:
+        game_over = True
+        return
+    # Update food if needed (already spawned)
+```
+
+Wait, the collision check with eating: if eating, snake now includes new_head at the end (since we appended). So new_head in snake is true (itself). We need to check before appending or check properly.
+
+Let me restructure:
+
+```python
+def update():
+    global snake, food_pos, food_entity, score, game_over, next_direction, update_interval, direction
+    if game_over:
+        return
+    direction = next_direction
+    head = snake[0]
+    new_head = (head[0] + direction[0], head[1] + direction[1])
+    
+    eating = (new_head == food_pos)
+    
+    # Check wall collision
+    if new_head[0] < 0 or new_head[0] >= GRID_SIZE or new_head[1] < 0 or new_head[1] >= GRID_SIZE:
+        game_over = True
+        return
+    
+    # Check self collision
+    if eating:
+        if new_head in snake:
+            game_over = True
+            return
+    else:
+        if new_head in snake[:-1]:
+            game_over = True
+            return
+    
+    # Move snake
+    snake.insert(0, new_head)
+    if eating:
+        score += 1
+        score_text.text = f'Score: {score}'
+        update_interval = max(0.04, 1.0 / (5 + score))
+        spawn_food()
+    else:
+        snake.pop()
+        update_interval = max(0.04, 1.0 / (5 + score))  # speed increases gradually even without eating? "speed increases gradually" could mean as score increases. Let's increase on eating.
+```
+
+Speed increase: "speed increases gradually" - could be on eating. Let's increase update_interval each time we eat. Actually if we increase only on eating, then speed only changes when eating. That's fine and gradual. Or increase every frame based on score. Let's increase on eating.
+
+Actually, let's increase speed every time we eat:
+
+```python
+if eating:
+    score += 1
+    score_text.text = f'Score: {score}'
+    update_interval = max(0.04, 1.0 / (5 + score))
+    spawn_food()
+```
+
+And if not eating, keep current interval (which may have been set when last eating or initial).
+
+Initial update_interval = 0.2.
+
+Now spawn_food:
+
+```python
+def spawn_food():
+    global food_pos, food_entity
+    while True:
+        gx = random.randint(0, GRID_SIZE - 1)
+        gy = random.randint(0, GRID_SIZE - 1)
+        if (gx, gy) not in snake:
+            food_pos = (gx, gy)
+            break
+    # create food entity
+    if food_entity:
+        food_entity.destroy()
+    food_entity = Entity(model='cube', color=FOOD_COLOR, scale=(0.6, 0.6, 0.6), position=(food_pos[0] - 9.5, food_pos[1] - 9.5, 0.5))
+```
+
+Wait, food should be at z=0.5 so it's above the board. Board is at z=0. Let's set food z=0.5.
+
+Snake segments: we need to update their positions. Since we're using a list of entities, we can update them each frame.
+
+Let's create snake entities at init:
+
+```python
+snake_entities = []
+for (gx, gy) in snake:
+    e = Entity(model='cube', color=SNAKE_BODY_COLOR, scale=(0.8, 0.8, 0.8), position=(gx - 9.5, gy - 9.5, 0))
+    snake_entities.append(e)
+```
+
+Then in update, update positions:
+
+```python
+for i, e in enumerate(snake_entities):
+    e.position = (snake[i][0] - 9.5, snake[i][1] - 9.5, 0)
+```
+
+But this is O(n) each frame, fine for 20 segments.
+
+Head entity: different color.
+
+Let's create head as separate entity with SNAKE_HEAD_COLOR.
+
+Actually, we can just have all segments same color or differentiate head. Let's differentiate.
+
+```python
+# Head
+head_entity = Entity(model='cube', color=SNAKE_HEAD_COLOR, scale=(0.8, 0.8, 0.8), position=(snake[0][0]-9.5, snake[0][1]-9.5, 0))
+# Body
+body_entities = []
+for (gx, gy) in snake[1:]:
+    e = Entity(model='cube', color=SNAKE_BODY_COLOR, scale=(0.8, 0.8, 0.8), position=(gx-9.5, gy-9.5, 0))
+    body_entities.append(e)
+```
+
+But when snake grows, we need to add new body entity. When it shrinks (not applicable here since we only grow), we'd remove.
+
+Actually, let's simplify: just create a single entity per segment and update. For growing, add new entity. For shrinking (tail removal), destroy tail entity.
+
+Let's do:
+
+```python
+snake_entities = []
+# initial
+for i, (gx, gy) in enumerate(snake):
+    color = SNAKE_HEAD_COLOR if i == 0 else SNAKE_BODY_COLOR
+    e = Entity(model='cube', color=color, scale=(0.8,0.8,0.8), position=(gx-9.5, gy-9.5, 0))
+    snake_entities.append(e)
+```
+
+In update, when moving:
+- insert new head position
+- if not eating: destroy snake_entities.pop() and remove from list
+- if eating: create new entity for new head
+
+Actually easier: update positions of all existing entities, then if eating add new entity for new head, else remove tail entity.
+
+Let's restructure:
+
+```python
+def update():
+    global snake, food_pos, food_entity, score, game_over, next_direction, update_interval, direction
+    if game_over:
+        return
+    direction = next_direction
+    head = snake[0]
+    new_head = (head[0] + direction[0], head[1] + direction[1])
+    
+    eating = (new_head == food_pos)
+    
+    # Wall collision
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    
+    # Self collision
+    if eating:
+        if new_head in snake:
+            game_over = True
+            return
+    else:
+        if new_head in snake[:-1]:
+            game_over = True
+            return
+    
+    # Move
+    snake.insert(0, new_head)
+    
+    if eating:
+        score += 1
+        score_text.text = f'Score: {score}'
+        update_interval = max(0.04, 1.0 / (5 + score))
+        spawn_food()
+    else:
+        # Remove tail
+        tail = snake.pop()
+        # find and destroy tail entity
+        # ... 
+```
+
+This is getting complicated. Let's use a simpler approach: rebuild all snake entities every frame? That's inefficient but for 20 segments it's fine. Actually destroying and recreating each frame is messy.
+
+Better: maintain a list of entities parallel to snake positions. Update positions, add/remove as needed.
+
+Let's do:
+
+```python
+# Global lists
+snake_positions = [(9,9), (8,9), (7,9)]  # head first
+snake_entities = []  # parallel list
+
+def init_snake():
+    global snake_entities
+    snake_positions = [(9,9), (8,9), (7,9)]
+    snake_entities = []
+    for i, (gx, gy) in enumerate(snake_positions):
+        color = SNAKE_HEAD_COLOR if i == 0 else SNAKE_BODY_COLOR
+        e = Entity(model='cube', color=color, scale=(0.8,0.8,0.8), position=(gx-9.5, gy-9.5, 0))
+        snake_entities.append(e)
+```
+
+In update:
+```python
+def update():
+    global snake_positions, snake_entities, food_pos, food_entity, score, game_over, next_direction, update_interval, direction
+    if game_over:
+        return
+    direction = next_direction
+    head = snake_positions[0]
+    new_head = (head[0] + direction[0], head[1] + direction[1])
+    
+    eating = (new_head == food_pos)
+    
+    # Wall
+    if not (0 <= new_head[0] < GRID_SIZE and 0 <= new_head[1] < GRID_SIZE):
+        game_over = True
+        return
+    
+    # Self
+    if eating:
+        if new_head in snake_positions:
+            game_over = True
+            return
+    else:
+        if new_head in snake_positions[:-1]:
+            game_over = True
+            return
+    
+    # Update positions: move all entities
+    # Actually we need to shift: new head at front, old head becomes body, etc.
+    # Let's just update each entity to its new position.
+    
+    # Insert new head position
+    snake_positions.insert(0, new_head)
+    
+    # Update existing entities to new positions (shift)
+    # Actually, we can just update positions based on snake_positions.
+    # But we need to add new entity for new head if eating, else remove tail entity.
+    
+    if eating:
+        score += 1
+        score_text.text = f'Score: {score}'
+        update_interval = max(0.04, 1.0 / (5 + score))
+        spawn_food()
+        # Add new head entity
+        gx, gy = new_head
+        color = SNAKE_HEAD_COLOR
+        e = Entity(model='cube', color=color, scale=(0.8,0.8,0.8), position=(gx-9.5, gy-9.5, 0))
+        snake_entities.insert(0, e)
+    else:
+        # Remove tail entity
+        tail_entity = snake_entities.pop()
+        tail_pos = snake_positions.pop()
+        # tail_entity.destroy()  # optional, but we can keep it? Actually we popped from snake_positions but not entity. Let's destroy.
+        # Actually we need to pop from both.
+        # Let's do: snake_positions.pop() and snake_entities.pop() and destroy.
+        pass
+```
+
+Hmm, I'm mixing up. Let's carefully do:
+
+```python
+# Before move:
+# snake_positions[0] is head, snake_positions[-1] is tail.
+# new_head = head + dir.
+# If eating: new length = old length + 1. We add new_head to front, keep tail.
+# If not eating: new length = old length. We add new_head to front, remove tail.
+
+# So:
+# snake_positions.insert(0, new_head)
+# if eating: create new head entity, insert at front of snake_entities.
+# else: remove last entity (tail) and last position (tail).
+```
+
+Let's implement:
+
+```python
+    # Insert new head position
+    snake_positions.insert(0, new_head)
+    
+    if eating:
+        # Create new head entity
+        gx, gy = new_head
+        e = Entity(model='cube', color=SNAKE_HEAD_COLOR, scale=(0.8,0.8,0.8), position=(gx-9.5, gy-9.5, 0))
+        snake_entities.insert(0, e)
+        # Update score etc.
+        score += 1
+       
