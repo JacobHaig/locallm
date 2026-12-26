@@ -83,10 +83,10 @@ JOBS = [
     on8k("card", "muse-iq2s-nodraft", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 12, 10.5, limit=2048),
     off("card", "muse", "muse25:long", MAIN, "", 12.5, 14.3),
     on8k("card", "muse", "muse25:long", MAIN, MUSE_8K, 12.5, 14.3),
-    *both("card", "muse-iq3xxs", "muse-gguf3:long", "", 12, 13.0, "32768,120000"),
+    *both("card", "muse-iq3xxs", "muse-gguf3:long", "", 12, 14.0, "32768,120000"),  # takes 13.4; with 13.5 free the guard stopped it at 18:04
     *both("card", "inkling-q2kxl", "inkling-q2:64k", ONE_CARD, 10, 12.5, "32768,60000"),
-    off("card", "muse-iq2s-128k", "muse-gguf2:long", LLAMA, "", 12, 12.3),
-    loops("card", "muse-iq2s", "muse-gguf2:long", "-c 65536", 12, 12.3),
+    off("card", "muse-iq2s-128k", "muse-gguf2:long", LLAMA, "", 12, 13.2),
+    loops("card", "muse-iq2s", "muse-gguf2:long", "-c 65536", 12, 12.8),
     cpu("ornith", "ornith:long", LLAMA, "", 5, 10.0),
     cpu("nanbeige", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
     cpu("minicpm", "minicpm:long", LLAMA, "", 5, 13.0),

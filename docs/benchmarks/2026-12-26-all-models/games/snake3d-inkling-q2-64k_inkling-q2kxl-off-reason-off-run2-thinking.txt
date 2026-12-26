@@ -1,0 +1,117 @@
+The user wants a complete playable 3D Snake game in Python using Ursina. Need output only Python code in one ```python block, no explanation.
+
+Need ensure code is correct. Let's design.
+
+Ursina engine: pip install ursina. Need know API. Ursina is a simple 3D engine. Common usage:
+
+from ursina import Ursina, Entity, camera, window, held_keys, time
+app = Ursina()
+
+Entities: Entity(model='cube', color=..., position=(x,y,z), scale=...). Camera: camera.position = (0, -? , ?), camera.look_at(...). Actually Ursina camera: camera.position = (0, -10, 10); camera.look_at(0,0,0)? Need recall.
+
+Ursina API: 
+from ursina import Ursina, Entity, camera, window, held_keys, time
+app = Ursina()
+player = Entity(model='cube', color=color.green, position=(0,0,0))
+camera.position = (0, -5, 5)
+camera.look_at(0,0,0)
+
+In Ursina, camera.look_at(entity) or camera.look_at(position). I think camera.look_at(0,0,0) works? There is camera.look_at(entity). Safer: camera.look_at(board) maybe.
+
+Grid 20x20. Use coordinates: x from -9.5 to 9.5? Let's define cell size 1, board from -10 to 10? Use grid indices 0..19, world position = (i - 9.5, j - 9.5, 0) maybe. Camera looking down at angle: position (0, -14, 12), look_at (0,0,0).
+
+Snake: list of cells (i,j). Head at front. Direction vector. Each step, new head = head + dir. Check wall: new head outside 0..19 -> game over. Check self: new head in body (excluding tail? Standard: if new head equals any body cell except tail cell that will move away? Simpler: check against current body cells; if eating, tail stays. To avoid false self-collision when moving into tail cell that will vacate, can exclude tail cell when not eating. But simpler: check against body excluding tail if not eating. Let's implement properly:
+- new_head = head + dir
+- if out of bounds -> game over
+- body_set = set(body)
+- tail = body[-1]
+- if new_head in body_set and new_head != tail: game over (unless new_head == tail and not eating? Actually if new_head == tail, tail will move away, so it's legal). If new_head == tail, legal (tail vacates). If new_head == tail and food? no.
+- if new_head == food: grow (don't remove tail), score++, spawn food, speed increase.
+- else: remove tail.
+
+Movement step timing: step_time decreases gradually. Use time.dt accumulation. In update(): if not game_over: timer += dt; if timer >= step_time: timer=0; step(). step_time = max(0.08, 0.25 - score*0.01) maybe.
+
+Input: held_keys? Use on_key_down for arrows/WASD. Ursina: def update(): if held_keys['up']: ... But arrow keys: held_keys['up']? Ursina uses held_keys with keys like 'up','down','left','right','w','a','s','d','r'. I think held_keys['up'] works. Also on_key_down(key). Use on_key_down for direction and R.
+
+Need prevent reversing direction: if new dir == -current_dir, ignore.
+
+Entities: board: Entity(model='cube', scale=(20,20,0.5), color=..., position=(0,0,-0.25)). Grid lines? Could add grid via Entity? Keep simple: board plus maybe border. Food: Entity(model='cube', color=color.red, scale=0.6, position=...). Snake segments: create Entity per segment, update positions. Simpler: maintain list of Entity objects; on step, update positions; when grow, add new Entity.
+
+Score display: Ursina has Text? from ursina import Text? I recall Ursina has `Text` entity? Actually Ursina has `Text`? There is `Text` in ursina? I think Ursina has `Text` class? Let's recall: Ursina examples use `Text(text='...', position=(0,0,0), scale=...)`? Hmm. Ursina has `Text`? I know Ursina has `Entity`, `camera`, `window`, `time`, `held_keys`, `color`, `scene`, `mouse`, `audio`. Text: I believe Ursina has `Text` class (from ursina import Text). Yes, Ursina has Text: `Text(text='Hello', position=(0,0,0), scale=2, color=color.white)`. I'll use it. If not, fallback? Can't fallback easily. I'll trust Text exists.
+
+Camera looking down at angle: camera.position = (0, -16, 14); camera.look_at(0,0,0). In Ursina, camera.look_at(0,0,0) maybe accepts position tuple. I think camera.look_at(entity) or camera.look_at(position). Use camera.look_at(board) where board is Entity. That's safe.
+
+Need ensure game over screen: Text showing "Game Over - press R". Score text.
+
+Restart: reset body to center, dir right, score 0, step_time reset, spawn food, remove/recreate entities. Simpler: create snake entities fresh each restart. Keep list; on restart, delete old entities (entity.destroy()) and recreate.
+
+Ursina Entity destroy: entity.destroy(). Yes.
+
+Food spawn: random free cell not in body. Use random.choice(free_cells).
+
+Speed: step_time = max(0.07, 0.28 - score * 0.012).
+
+Let's write code carefully.
+
+Coordinates: cell_to_world(i,j): x = i - 9.5, y = j - 9.5, z = 0.5? Board top at z=0? Let's set board position z=-0.25 with scale z=0.5, top at z=0. Snake segments scale 0.8, position z=0.4. Food scale 0.6 z=0.4.
+
+Camera: position (0, -18, 16), look_at board. Board 20x20, camera distance ~ sqrt(18^2+16^2)=24, angle ~41 deg down. Good.
+
+Update loop:
+def update():
+    if game_over: return
+    timer += time.dt
+    if timer >= step_time:
+        timer = 0
+        step()
+
+on_key_down(key):
+    if key == 'r': restart(); return
+    if game_over: return
+    map: 'up'/'w' -> (0,1); 'down'/'s' -> (0,-1); 'left'/'a' -> (-1,0); 'right'/'d' -> (1,0)
+    if new_dir != (-dir[0], -dir[1]): dir = new_dir
+
+Note: dir is tuple; current_dir variable.
+
+step():
+    head = body[0]
+    new_head = (head[0]+dir[0], head[1]+dir[1])
+    if new_head[0]<0 or >=20 or new_head[1]<0 or >=20: game_over=True; update texts; return
+    tail = body[-1]
+    if new_head in body and new_head != tail: game_over=True; return
+    eating = new_head == food
+    body.insert(0, new_head)
+    if eating:
+        score += 1
+        step_time = max(0.07, 0.28 - score*0.012)
+        spawn_food()
+        # add entity
+        seg = Entity(model='cube', color=color.green, scale=0.8, position=cell_to_world(*new_head))
+        snake_entities.append(seg)  # order: head first? We'll keep snake_entities aligned with body.
+    else:
+        body.pop()
+        snake_entities.pop()
+    # update positions
+    for ent, cell in zip(snake_entities, body):
+        ent.position = cell_to_world(*cell)
+    update score text
+
+Wait: snake_entities order should match body order (head first). On grow, insert new entity at front: snake_entities.insert(0, seg). On normal step, pop tail entity (last). Then zip. Good.
+
+But when eating, body grows by 1, entities grow by 1. Good.
+
+game_over text: set score_text.text = f'Score: {score}'; game_over_text.visible = True.
+
+Restart: destroy snake entities and food entity; reset body = [(9,9),(8,9),(7,9)]? dir=(1,0). score=0, step_time=0.28, timer=0, game_over=False. Create entities. spawn food. Update texts.
+
+Initial: create board, border maybe. Add border entities? Could add 4 border cubes. Keep simple: board + maybe a slightly larger darker base. Fine.
+
+Text positions: score text at top of screen? In 3D world, place Text at (0, -11, 2)? Camera looks from y=-18 toward origin; text at y=-11 (near camera side) z=2 might be visible. Alternatively use window? Ursina Text in world. Place score text at (0, -12, 1) scale 1.5. Game over text at (0,0,3) scale 2.
+
+Need ensure Text import: from ursina import Ursina, Entity, Text, camera, window, time, held_keys, color. I'll include Text.
+
+Potential issue: `camera.look_at(board)` — board Entity. Fine.
+
+Also `window.title = 'Snake'`.
+
+Let's write final code. Ensure no explanation outside code block.

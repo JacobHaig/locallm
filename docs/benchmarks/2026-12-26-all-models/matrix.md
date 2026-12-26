@@ -20,6 +20,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@daily-release-2 | off | 618 | 497 | 6/6 | yes (0 KiB/token) |
 | stq25:long@daily-release-2 | on | 462 | 415 | 6/6 | yes (0 KiB/token) |
 | inkling-ora:64k@inkling-ora-quiet-off | off | 178 | 166 | 6/6 | yes (0 KiB/token) |
+| inkling-q2:64k@inkling-q2kxl-off | off | 177 | 165 | 6/6 | yes (0 KiB/token) |
+| muse-gguf2:long@muse-iq2s-128k-off | off | 197 | 174 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -41,6 +43,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | stq25:long@daily-release-2 | off | 275 | 574 | 639 | 904 | 628 | 2157 (0) | 4s | 2/2 | 92 / 234 |
 | stq25:long@daily-release-2 | on | 268 | 396 | 577 | 668 | 401 | 10099 (7961) | 25s | 2/2 | 95 / 249 |
 | inkling-ora:64k@inkling-ora-quiet-off | off | 128 | 185 | 165 | 218 | 182 | 4470 (3058) | 25s | 2/2 | 82 / 237 |
+| inkling-q2:64k@inkling-q2kxl-off | off | 128 | 174 | 178 | 219 | 195 | 3857 (2548) | 20s | 2/2 | 80 / 237 |
+| muse-gguf2:long@muse-iq2s-128k-off | off | 70 | 158 | 246 | 332 | 187 | 1820 (320) | 10s | 2/2 | 86 / 261 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -79,6 +83,8 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | inkling-ora:64k@inkling-ora-quiet-off | off | 30,203 | 3,045 | 192 | 147 | 36 | 9.9s | 42s | 6144 (4624) | 2/2 |
 | muse-gguf2:long@cpu-muse-iq2s-nodraft | off | 22,060 | 2,437 | 65 | 50 | 39 | 9.1s | 40s | 2017 (471) | 1/1 |
 | inkling-ora:64k@cpu-inkling-ora | off | 30,205 | 3,001 | 184 | 142 | 0 | 10.1s | 43s | 6144 (6142) | 0/1 |
+| inkling-q2:64k@inkling-q2kxl-off | off | 30,204 | 2,772 | 167 | 129 | 8 | 10.9s | 48s | 6144 (5764) | 0/2 |
+| muse-gguf2:long@muse-iq2s-128k-off | off | 22,058 | 2,433 | 186 | 98 | 78 | 9.1s | 19s | 1903 (382) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -107,3 +113,7 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@daily-release-2 | 123,697 | 4,290 | 4,300 | 28.8s |
 | inkling-ora:64k@inkling-ora-quiet-off | 25,875 | 3,100 | 3,120 | 8.3s |
 | inkling-ora:64k@inkling-ora-quiet-off | 48,214 | 2,816 | 2,827 | 17.1s |
+| inkling-q2:64k@inkling-q2kxl-off | 25,876 | 3,020 | 3,042 | 8.6s |
+| inkling-q2:64k@inkling-q2kxl-off | 48,214 | 2,767 | 2,777 | 17.4s |
+| muse-gguf2:long@muse-iq2s-128k-off | 26,011 | 2,418 | 2,426 | 10.8s |
+| muse-gguf2:long@muse-iq2s-128k-off | 97,532 | 2,120 | 2,127 | 46.0s |
