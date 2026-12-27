@@ -69,7 +69,9 @@ def main():
     args = f"{cfg.get('engine_args', '')} {a.engine_args}".strip()
     cmd = [sys.executable, os.path.join(common.REPO, "scripts", "serve.py"), "--stack", cfg["stack"], "--model", cfg["model"], "--mode", cfg["mode"],
            "--runtime", a.runtime, "--page-limit-mib", "256", f"--engine-args={args}"]
-    with open(os.path.join(a.out, f"loop-check-{slug}.log"), "w", encoding="utf-8") as log:
+    with open(os.path.join(a.out, f"loop-check-{slug}.log"), "a", encoding="utf-8") as log:  # kept: a run that broke off is explained here, not by its repeat
+        log.write(f"\n== {time.strftime('%Y-%m-%d %H:%M:%S')} {a.modes}\n")
+        log.flush()
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUNBUFFERED": "1"})
         watch = None
         try:
