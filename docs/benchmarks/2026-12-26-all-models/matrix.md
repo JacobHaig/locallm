@@ -24,6 +24,9 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-gguf2:long@muse-iq2s-128k-off | off | 197 | 174 | 6/6 | yes (0 KiB/token) |
 | muse-gguf2:long@muse-iq2s-64k-quiet-off | off | 201 | 177 | 6/6 | yes (0 KiB/token) |
 | muse-gguf2:long@muse-iq2s-nodraft-quiet-off | off | 75 | 71 | 6/6 | yes (0 KiB/token) |
+| muse-l0xre:64k@muse-l0xre-off | off | 235 | 202 | 6/6 | yes (0 KiB/token) |
+| muse-l0xre:64k@muse-l0xre-low-off | off | 234 | 196 | 6/6 | **no**: weights (5 KiB/token) |
+| inkling-ora:64k@inkling-ora-budget0-off | off | 178 | 157 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -49,6 +52,9 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-gguf2:long@muse-iq2s-128k-off | off | 70 | 158 | 246 | 332 | 187 | 1820 (320) | 10s | 2/2 | 86 / 261 |
 | muse-gguf2:long@muse-iq2s-64k-quiet-off | off | 71 | 161 | 250 | 342 | 191 | 1820 (320) | 10s | 2/2 | 88 / 261 |
 | muse-gguf2:long@muse-iq2s-nodraft-quiet-off | off | 77 | 77 | 77 | 76 | 75 | 2074 (384) | 28s | 2/2 | 96 / 347 |
+| muse-l0xre:64k@muse-l0xre-off | off | 118 | 226 | 285 | 327 | 233 | 2139 (666) | 9s | 2/2 | 93 / 272 |
+| muse-l0xre:64k@muse-l0xre-low-off | off | 112 | 225 | 281 | 331 | 228 | 1962 (735) | 9s | 1/1 | 91 / 251 |
+| inkling-ora:64k@inkling-ora-budget0-off | off | 103 | 195 | 184 | 211 | 188 | 1963 (16) | 11s | 2/2 | 82 / 135 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -98,6 +104,11 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@cpu-daily | off | 23,401 | 3,632 | 834 | 333 | 333 | 6.4s | 11s | 3575 (0) | 1/1 |
 | muse-gguf2:long@muse-iq2s-64k-quiet-off | off | 22,057 | 2,451 | 193 | 100 | 78 | 9.0s | 19s | 1880 (416) | 2/2 |
 | muse-gguf2:long@muse-iq2s-nodraft-quiet-off | off | 22,057 | 2,495 | 68 | 52 | 42 | 8.8s | 38s | 1991 (402) | 2/2 |
+| nanbeige:long@cpu-nanbeige-tb2 | off | 27,756 | 3,320 | 62 | 50 | 50 | 8.4s | 44s | 2241 (-) | 0/1 |
+| muse-gguf2:long@cpu-muse-iq2s-nodraft-tb2 | off | 22,059 | 2,455 | 68 | 53 | 41 | 9.0s | 40s | 2138 (492) | 1/1 |
+| muse-l0xre:64k@muse-l0xre-off | off | 22,058 | 1,955 | 220 | 97 | 74 | 12.4s | 22s | 2011 (499) | 2/2 |
+| muse-l0xre:64k@muse-l0xre-low-off | off | 22,058 | 1,732 | 227 | 98 | 74 | 12.7s | 22s | 2196 (530) | 1/1 |
+| inkling-ora:64k@inkling-ora-budget0-off | off | 30,204 | 2,432 | 186 | 101 | 100 | 12.4s | 27s | 2756 (16) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -134,3 +145,21 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse-gguf2:long@muse-iq2s-64k-quiet-off | 48,352 | 2,337 | 2,345 | 20.7s |
 | muse-gguf2:long@muse-iq2s-nodraft-quiet-off | 26,012 | 2,481 | 2,492 | 10.5s |
 | muse-gguf2:long@muse-iq2s-nodraft-quiet-off | 48,353 | 2,384 | 2,392 | 20.3s |
+| muse-l0xre:64k@muse-l0xre-off | 26,012 | 2,533 | 2,539 | 10.3s |
+| muse-l0xre:64k@muse-l0xre-off | 48,352 | 2,581 | 2,588 | 18.8s |
+| muse-l0xre:64k@muse-l0xre-low-off | 48,352 | 2,746 | 2,755 | 17.6s |
+| inkling-ora:64k@inkling-ora-budget0-off | 25,876 | 2,620 | 2,640 | 9.9s |
+
+Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
+
+| Config | Prompt tokens | read tok/s | TTFT | write tok/s (client) | server | drafts accepted | tokens | recall (median) | each run | by place, all runs (10% / 50% / 90%) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| stq25:long@main-recall | longctx_128k | failed: ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host | | | | | | | | |
+
+Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
+
+| Config | Reasoning | Set | right | accuracy | write tok/s | overall tok/s | tokens / answer (think) | hit max_tokens | failed |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| stq25:long@main-evals-off | off | humaneval | 153/164 | 93.3% | 754 | 239 | 166 (0) | 0 | 0 |
+| stq25:long@main-evals-off | off | math500 | 462/500 | 92.4% | 662 | 457 | 302 (0) | 11 | 0 |
+| stq25:long@main-evals-off | off | aime25 | 12/30 | 40.0% | 651 | 586 | 1456 (0) | 4 | 0 |

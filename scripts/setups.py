@@ -21,7 +21,7 @@ import start  # noqa: E402
 PROGRAMS = ("game", "agent", *bench.BUILDS)  # the answers that are a whole program
 DRIVER_MIB = 326  # of the card, held by the driver (BIBLE B-392)
 CARD_MIB = 16303  # sessions before 2026-12-21 didn't record the card's size: all ran on this RTX 5080
-ENGINES = {"basalt": "Basalt", "llamacpp": "llama.cpp", "prism": "PrismML llama.cpp"}
+ENGINES = {"basalt": "Basalt", "llamacpp": "llama.cpp", "prism": "PrismML llama.cpp", "l0xre": "L0xRE"}
 
 
 def results(run, cache={}):  # noqa: B006
@@ -67,14 +67,15 @@ def reads(e):
 
 def command(setup, think, cfg):
     """What starts it: the preset's make target, else serve.py with the flags it was measured with."""
+    lowest = think == "lowest" and cfg["model"].startswith("inkling")  # it still thinks there, and off means none at all (start.think_flags)
     think = "off" if think == "lowest" else think
-    if setup.get("preset"):
+    if setup.get("preset") and not lowest:
         own = re.search(r"--reasoning-budget (\d+)", start.PRESETS[setup["preset"]].flags)
         return f"make {setup['preset']}" + ("" if think == (own[1] if own else "free") else f" THINK={think}")
     flags = cfg.get("engine_args", "")
     for given in (*c.NO_SSD_FLAGS.get(cfg["stack"], ()), r"--reasoning-budget \d+"):  # serve.py adds the first ones itself
         flags = re.sub(given, "", flags)
-    flags = " ".join([*flags.split(), *([] if think == "free" else [start.think_flags(cfg["stack"], think, cfg["model"])])])
+    flags = " ".join([*flags.split(), *([] if think == "free" else ["--reasoning-effort none"] if lowest else [start.think_flags(cfg["stack"], think, cfg["model"])])])
     return f"python scripts/serve.py --stack {cfg['stack']} --model {cfg['model']} --mode {cfg['mode']}" + (f' --engine-args="{flags}"' if flags else "")
 
 

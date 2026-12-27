@@ -93,6 +93,7 @@ JOBS = [
     off("l0xre", "muse-l0xre", "muse-l0xre:64k", L0XRE, "", 10, 11.9, "32768,60000"),  # its makers saw 11.4 at the peak
     on8k("l0xre", "muse-l0xre", "muse-l0xre:64k", L0XRE, "", 10, 11.9),
     off("l0xre", "muse-l0xre-low", "muse-l0xre:64k", L0XRE, "--low-vram on", 10, 11.7, "60000", runs=1),
+    job("l0xre", "loops-muse-l0xre", 10, 11.9, "loopcheck.py", "--config", "muse-l0xre:64k", "--runtime", L0XRE, "--engine-args=", "--name", "muse-l0xre", "--runs", "7"),
     cpu("ornith", "ornith:long", LLAMA, "", 5, 10.0),
     cpu("nanbeige", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
     cpu("minicpm", "minicpm:long", LLAMA, "", 5, 13.0),
@@ -122,10 +123,11 @@ JOBS = [
     off("repeat", "muse-iq2s-64k-quiet", "muse-gguf2:long", LLAMA, "-c 65536", 7, 13.0, "32768,60000"),
     off("repeat", "muse-iq2s-nodraft-quiet", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 7, 10.5, "32768,60000"),
     # Main wrote 7.5% faster on `daily` with the same programs, byte for byte: before it becomes the default, the 694 answers of 2026-12-23 and the 360K window of `long`
-    # Answers, not speed: they may start with 11.9 GiB of the card (the user's programs held 3.6 on 2026-12-27); `daily` itself gets 13.7
+    # Answers, not speed, and short prompts: the accuracy test may start with 11.9 GiB of the card (the user's programs held 3.6 on 2026-12-27); `daily` itself gets 13.7.
+    # Long prompts can't: with 12.1 GiB of the card and 19.3 of RAM the guard stopped main-recall at 135K tokens (07:21), as serve.py had said at start (off the SSD up to ~34K)
     run("default", "main-evals-off", "stq25:long", MAIN, DAILY, 18.1, 11.9, "--workloads", "", "--no-prefill",
         "--evals", "humaneval,math500,aime25", "--reasoning", "off"),
-    run("default", "main-recall", "stq25:long", MAIN, DAILY, 18.1, 11.9, "--workloads", "", "--no-prefill", "--longctx", "131072", "--prefill-runs", "6", "--reasoning", "off"),
+    run("default", "main-recall", "stq25:long", MAIN, DAILY, 18.1, 13.7, "--workloads", "", "--no-prefill", "--longctx", "131072", "--prefill-runs", "6", "--reasoning", "off"),
     run("default", "main-long360", "stq25:max", MAIN, "--ram-reserve-mib 1024 --vision off --prefill 4096 --max-context 368640", 19.5, 13.7, "--workloads", "", "--prefill", "131072,330000",
         "--longctx", "262144,330000", "--reasoning", "off"),
     # Half in RAM, so slow: one answer a prompt
