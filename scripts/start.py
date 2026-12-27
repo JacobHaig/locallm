@@ -90,6 +90,8 @@ PRESETS = {
                    ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --vram-reserve-mib 700 --open", 7.5, 13.9),
     "muse-gguf": Preset("Muse in a smaller file, 64K or 128K context, on any NVIDIA card: from 9.8 GiB of it at 75 write tok/s; with 13 GiB free its drafter makes that ~200",
                         gguf("muse15-gguf-iq2s"), "", 7, 10.5),
+    "muse-l0xre": Preset("Muse in L0xRE's own file, 64K context: 11.2 GiB of the card at 235 write tok/s, RTX 30 cards and newer",
+                         ["--stack", "l0xre", "--model", "muse15-l0xre-low", "--mode", "fast"], "", 5, 11.7),
     "minicpm": Preset("MiniCPM5 15B, 128K context: the fastest small one (420 write tok/s, 294 with reasoning), low on the leaderboards",
                       gguf("minicpm5-15b-q4km"), "", 5, 13.2),
     "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s, 166 with reasoning, which stops at 8,192 tokens",
@@ -105,7 +107,7 @@ PRESETS = {
 }
 # The engines' own idle unload, in seconds. It frees the card and the RAM; the next request loads the model again, which reads its file once
 # (the user, 2026-12-25: "we can unload it if that is an option"). scripts/ssd_guard.py tells that load from a running model that reads.
-IDLE_FLAG = {"basalt": "--idle-unload", "llamacpp": "--sleep-idle-seconds", "prism": "--sleep-idle-seconds"}
+IDLE_FLAG = {"basalt": "--idle-unload", "llamacpp": "--sleep-idle-seconds", "prism": "--sleep-idle-seconds", "l0xre": "--sleep-idle-seconds"}
 RUNNING = os.path.join(common.HOME, "running.json")  # the preset that runs now, and this script's process id
 
 # daily's prompt chunk and RAM reserve by RAM available at start, largest first: (GiB, --prefill, --ram-reserve-mib). Larger

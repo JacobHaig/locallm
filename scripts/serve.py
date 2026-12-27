@@ -166,7 +166,8 @@ def l0xre_pack(a, d):
     os.environ.update(plan["env"], L0XRE_MAP_TOKEN_EMBD="0")
     if not c.WIN:
         os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(os.path.join(d, x) for x in ("bin", "vendor"))
-    return d, [*plan["argv"], "-c", "131072" if a.mode == "long" else "65536", "--load-mode", "none", "--alias", a.model]
+    # The profile reads prompts with 12 threads that only wait for the card: 21% of the CPU, 5% with two, at the same speed (BIBLE B-435)
+    return d, [*plan["argv"], "-c", "131072" if a.mode == "long" else "65536", "-tb", "2", "-tbd", "2", "--load-mode", "none", "--alias", a.model]
 
 
 def l0xre(a, model):
@@ -299,7 +300,7 @@ def main(argv=None):
                   "here does that unless its name says so: `make low-ram-ssd`, or --allow-ssd")
         if c.last_flag(a.engine_args, "--kv-disk"):  # Basalt v0.11.0: the conversation's memory in a file, written while it answers
             c.die("--kv-disk keeps the conversation's memory on the SSD while the model runs, and nothing here does that")
-    if a.api_key_file and a.stack not in ("basalt", "betelgeuse", "llamacpp", "prism"):
+    if a.api_key_file and a.stack not in ("basalt", "betelgeuse", "llamacpp", "prism", "l0xre"):
         c.die(f"an API key is not set up for {a.stack}")
     if a.model not in c.PINS["models"]:
         c.die(f"unknown model '{a.model}'. Known: {', '.join(c.PINS['models'])}")

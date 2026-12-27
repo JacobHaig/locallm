@@ -39,7 +39,7 @@ PRESET ?= daily
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
 MODEL ?=
 # only a preset named *-ssd may read the model from the SSD while it runs (scripts/start.py)
-PRESETS := daily long muse muse-gguf minicpm bonsai inkling ornith low-ram-ssd million-ssd
+PRESETS := daily long muse muse-gguf muse-l0xre minicpm bonsai inkling ornith low-ram-ssd million-ssd
 DRYRUN = $(if $(DRY),--dry-run)
 # only a VERSION given to make itself: the default above is for the install targets, and a preset has its own version
 PRESETVERSION = $(if $(filter command,$(origin VERSION)),--version '$(VERSION)')

@@ -114,6 +114,7 @@ JOBS = [
     cpu("bonsai-tb2", "bonsai:long", "", "", 5, 14.5),
     cpu("nanbeige-tb2", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
     cpu("muse-iq2s-nodraft-tb2", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 5, 10.5),
+    cpu("muse-l0xre-tb2", "muse-l0xre:64k", L0XRE, "-tb 2 -tbd 2", 5, 11.9),  # its profile reads with 12 threads: 21% of the CPU
     cpu("muse", "muse25:long", MAIN, "", 7, 14.0),
     cpu("daily", "stq25:long", MAIN, DAILY, 18.2, 13.7),
     *(run("qwen4", f"daily-{v}-{i}", "stq25:long", rt, DAILY, 18.2, 13.7, "--workloads", TASKS, "--runs", "2", "--prefill", "32768,120000")

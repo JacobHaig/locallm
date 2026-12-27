@@ -109,6 +109,7 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse-l0xre:64k@muse-l0xre-off | off | 22,058 | 1,955 | 220 | 97 | 74 | 12.4s | 22s | 2011 (499) | 2/2 |
 | muse-l0xre:64k@muse-l0xre-low-off | off | 22,058 | 1,732 | 227 | 98 | 74 | 12.7s | 22s | 2196 (530) | 1/1 |
 | inkling-ora:64k@inkling-ora-budget0-off | off | 30,204 | 2,432 | 186 | 101 | 100 | 12.4s | 27s | 2756 (16) | 2/2 |
+| muse-l0xre:64k@cpu-muse-l0xre-tb2 | off | 22,059 | 2,286 | 222 | 111 | 96 | 9.7s | 19s | 2160 (296) | 1/1 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|

@@ -39,7 +39,7 @@ JOBS = [  # name, video memory it needs, command
     ("preset-inkling-off", 11.5, [os.path.join(HERE, "preset_check.py"), "inkling off"]),  # start.py passes the budget of 0 since 23:00; "minimal" was dropped
     # Without its drafter since 23:25 (9.8 GiB of the card instead of 12.2: the user's programs leave 10 to 11); the drafter only guesses ahead, the texts come from the model
     *((f"loops-muse-iq2s-{mode}-{i}", 10.4, loops("muse-iq2s-nodraft", mode, 1)) for mode in ("off", "on") for i in range(1, 7)),
-    *((f"loops-muse-l0xre-{mode}-{i}", 12.4, loops("muse-l0xre", mode, 1, "muse-l0xre:64k", "l0xre-v0.2.3", "", 12.4)) for mode in ("off", "on") for i in range(1, 7)),
+    # L0xRE's pack had its check in queue.py (loops-muse-l0xre, 2026-12-27 07:54)
 ]
 
 
