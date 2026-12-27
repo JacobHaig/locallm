@@ -54,7 +54,7 @@ Only one server runs at a time, always at port 8090.
 | **`muse-gguf`** | Muse in a smaller file, for when other programs hold the card, and for NVIDIA cards older than the RTX 50. It takes 9.8 GiB of the card and writes 75 tok/s; with 13 GiB free it adds its drafter and writes about 200 | **never** | 65,536; 131,072 from 11.1 GiB free without the drafter, from 13.4 with it | ~7 GiB |
 | `minicpm` | MiniCPM5 15B: the fastest small one, low on the leaderboards; 13.2 GiB of the card | **never** | 131,072 | ~5 GiB |
 | `bonsai` | Ternary Bonsai 2.5 27B; 14.5 GiB of the card. Its reasoning stops at 8,192 tokens, or it would think past any limit | **never** | 131,072 | ~5 GiB |
-| `inkling` | Inkling 2 Mini (the Ora 2.6bpw file since 2026-12-26): it always thinks a little; 11.5 GiB of the card must be free | **never** | 65,536 | ~5 GiB |
+| `inkling` | Inkling 2 Mini (the Ora 2.6bpw file since 2026-12-26): it thinks unless started with `THINK=off`; 11.5 GiB of the card must be free | **never** | 65,536 | ~5 GiB |
 | `ornith` | Ornith 1.5 9B: takes the least of the card (needs 10.0 GiB free). Its reasoning stops at 8,192 tokens too | **never** | 131,072 | ~5 GiB |
 | `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
 | `million-ssd` | the same pack with image input, for prompts past 350K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
@@ -218,7 +218,7 @@ gmake fit VRAM=8.5 RAM=16 CARD=older       # an RTX 20, 30 or 40; CARD=amd for a
 was measured on an AMD card, and the install targets fetch only the NVIDIA builds so far. Models too big for 16 GB are missing, so a 24 or 32 GB card could run more than the page shows. None of
 the setups reads the SSD while it runs. The scores are Artificial Analysis' for the full-size models, thinking without a limit.
 
-**How long it may think** is a setting of every preset: `gmake muse THINK=off`, `THINK=2048`, `THINK=8192` or `THINK=free`. Muse and Inkling can't stop thinking completely: `off` is their lowest level.
+**How long it may think** is a setting of every preset: `gmake muse THINK=off`, `THINK=2048`, `THINK=8192` or `THINK=free`. Muse can't stop thinking completely: `off` is its lowest level. Inkling thinks on at its lowest level too, so `THINK=off` cuts it off at once, for every request; its answers are weaker then.
 
 To add a setup: measure it with `matrix.py`, then name the run in `config/setups.json`. `python scripts/setups.py` lists the results no setup uses yet.
 

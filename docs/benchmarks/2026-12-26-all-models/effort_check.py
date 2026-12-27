@@ -44,7 +44,11 @@ for flags in sys.argv[1:]:
                 n = []
                 for _ in range(3):
                     r = post("/v1/chat/completions", max_tokens=4000, **more)
-                    n.append((r["usage"]["completion_tokens"], len(r["choices"][0]["message"].get("content") or "")))
+                    message = r["choices"][0]["message"]
+                    n.append((r["usage"]["completion_tokens"], len(message.get("content") or "")))
+                    with open(os.path.join(HERE, "effort-check-answers.jsonl"), "a", encoding="utf-8") as f:
+                        f.write(json.dumps({"flags": flags, "request": name, "tokens": n[-1][0], "finish": r["choices"][0]["finish_reason"],
+                                            "thinking": message.get("reasoning_content") or "", "answer": message.get("content") or ""}) + "\n")
                 line = f"{flags or '(no flags)':<44} request {name:<16} effort in the prompt {effort}; tokens, answer characters: {n}"
                 log.write(line + "\n")
                 print(line, flush=True)

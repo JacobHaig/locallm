@@ -198,7 +198,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   So `matrix.py` fails llama.cpp and L0xRE without `--lazy-mode off` by placement. To see what a mapping reads, evict the
   file cache (read a bigger file) and time reads of the GGUF (`docs/benchmarks/2026-12-21-basalt-010/cache_probe.py`).
 - llama.cpp passes on only the reasoning efforts a model's template lists: send `"none"`, never `"off"` (it is dropped and the model runs at its
-  default). Inkling can't switch reasoning off: its lowest effort still thinks. A server can also go on writing tokens that carry no text; `bench.py` counts
+  default). Inkling can't switch reasoning off: its lowest effort still thinks (`--reasoning-budget 0` with a closing sentence stops it, `make inkling THINK=off`, B-426). A server can also go on writing tokens that carry no text; `bench.py` counts
   their time as `silent_s`. Before trusting a new model or pack, run the loop check (`scripts/loopcheck.py`, BIBLE B-388).
 - Idle unload (`start.py --idle`, 15 minutes): ask Basalt's `/health` (`loaded`, `loading`) or llama.cpp's `/props` (`is_sleeping`) whether a model is loaded, never the process list: Basalt's launcher has the
   engine's file name and stays (BIBLE B-401). Every Basalt model logs "MiB of VRAM free with everything loaded" when its load ends; only Qwen4 logs prompt slots.

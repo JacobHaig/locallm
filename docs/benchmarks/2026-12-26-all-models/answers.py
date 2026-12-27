@@ -31,10 +31,11 @@ def loops(name, mode, runs):
 
 
 JOBS = [  # name, video memory it needs, command
+    ("inkling-off-budget0-text", 11.5, effort("--reasoning-effort none --reasoning-budget 0")),  # again, with the answers kept: are they answers or thoughts?
     ("inkling-off-budget0", 11.5, effort("--reasoning-effort none --reasoning-budget 0")),
     ("inkling-off-budget512", 11.5, effort("--reasoning-effort none --reasoning-budget 512")),
     ("inkling-off-budget2048", 11.5, effort("--reasoning-effort none --reasoning-budget 2048")),
-    ("inkling-minimal", 11.5, effort("--reasoning-effort minimal")),
+    ("preset-inkling-off", 11.5, [os.path.join(HERE, "preset_check.py"), "inkling off"]),  # start.py passes the budget of 0 since 23:00; "minimal" was dropped
     ("loops-muse-iq2s-off", 12.8, loops("muse-iq2s", "off", 6)),
     *((f"loops-muse-iq2s-on-{i}", 12.8, loops(f"muse-iq2s-{i}", "on", 2)) for i in (1, 2, 3)),
 ]

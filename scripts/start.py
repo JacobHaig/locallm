@@ -65,11 +65,14 @@ CLOSING = "\n\nI have thought about this long enough; time to give my answer.\n"
 
 
 def think_flags(engine, think, model=None):
-    """The engine's flags for --think: off (the model's lowest level), free, or a number of tokens. A request that asks for its own reasoning effort still gets it."""
+    """The engine's flags for --think: off (the model's lowest level), free, or a number of tokens. A request that asks for its own reasoning effort still gets it,
+    except from Inkling with off: it thinks at effort 0 too, so a limit of 0 tokens stops it, for every request (BIBLE B-426)."""
     if not re.fullmatch(r"off|free|[1-9]\d*", think):
         common.die(f"THINK is off, free, or a number of tokens, not {think!r}")
     if engine == "basalt":
         return {"off": "--reasoning-effort none", "free": "--reasoning-budget-tokens 0"}.get(think, f"--reasoning-budget-tokens {think} --reasoning-wrap-up bare")
+    if think == "off" and model and model.startswith("inkling"):
+        return "--reasoning-effort none --reasoning-budget 0"
     lowest = common.lowest_effort(model) if model else "none"
     return {"off": "--reasoning off --reasoning-effort none" if lowest == "none" else f"--reasoning-effort {lowest}", "free": "--reasoning-budget -1"}.get(think, f"--reasoning-budget {think}")
 
@@ -91,7 +94,7 @@ PRESETS = {
                       gguf("minicpm5-15b-q4km"), "", 5, 13.2),
     "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s, 166 with reasoning, which stops at 8,192 tokens",
                      gguf("bonsai25-ptq1", "prism"), THINK, 5, 14.5),
-    "inkling": Preset("Inkling 2 Mini, 64K context, 10.9 GiB of the card: 175 write tok/s, 170 with reasoning; it can't turn reasoning off completely",
+    "inkling": Preset("Inkling 2 Mini, 64K context, 10.9 GiB of the card: 175 write tok/s, 170 with reasoning; it thinks unless you say THINK=off",
                       gguf("inkling2-mini-ora-2.6"), "-c 65536 -fitt 512 --moe-cache-mib 0 -tb 2 -tbd 2", 5, 11.5),
     "ornith": Preset("Ornith 1.5 9B, 128K context: takes the least video memory; 113 write tok/s; reasoning stops at 8,192 tokens",
                      gguf("ornith15-9b-q6k"), THINK, 5, 10.0),
@@ -262,8 +265,8 @@ def main():
         flags += f" {IDLE_FLAG[engine]} {round(a.idle * 60)}"
         print(f"  unloads after {a.idle:g} minutes without a request; the next one loads it again (IDLE=0 keeps it loaded)")
     if a.think:
-        flags += " " + think_flags(engine, a.think, options[options.index("--model") + 1] if "--model" in options else None)
-        if a.think.isdigit() and engine != "basalt":
+        flags += " " + (thinking := think_flags(engine, a.think, options[options.index("--model") + 1] if "--model" in options else None))
+        if re.search(r"--reasoning-budget \d", thinking):
             os.environ["LLAMA_ARG_THINK_BUDGET_MESSAGE"] = CLOSING
         print(f"  thinking: {a.think}" + (" tokens at most" if a.think.isdigit() else "") + ", for requests that don't say")
     if a.version:

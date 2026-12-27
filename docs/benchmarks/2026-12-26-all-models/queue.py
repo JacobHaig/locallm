@@ -42,8 +42,8 @@ def run(group, name, config, runtime, flags, ram, vram, *args, env=None):
     return job(group, name, ram, vram, "matrix.py", "--configs", config, "--runtime", runtime, "--tag", f"@{name}", f"--engine-args={flags}", "--merge", *args, env=env)
 
 
-def off(group, name, config, runtime, flags, ram, vram, reads="32768,120000", runs=2):
-    return run(group, f"{name}-off", config, runtime, flags, ram, vram, "--workloads", TASKS, "--reasoning", "off", "--runs", runs, "--prefill", reads)
+def off(group, name, config, runtime, flags, ram, vram, reads="32768,120000", runs=2, env=None):
+    return run(group, f"{name}-off", config, runtime, flags, ram, vram, "--workloads", TASKS, "--reasoning", "off", "--runs", runs, "--prefill", reads, env=env)
 
 
 def on8k(group, name, config, runtime, flags, ram, vram, limit=8192, runs=2):
@@ -80,6 +80,8 @@ JOBS = [
     *both("card", "inkling-ora", "inkling-ora:64k", ONE_CARD, 10, 11.8, "32768,60000"),
     # Beside the user's programs these two fit: Inkling Ora (10.9 GiB) and Muse without its drafter (9.8 GiB, at a third of the speed)
     off("card", "muse-iq2s-nodraft", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 12, 10.5, "32768,60000"),
+    off("card", "inkling-ora-budget0", "inkling-ora:64k", LLAMA, ONE_CARD + " --reasoning-budget 0", 10, 11.8, "32768", env=SENTENCE),  # "off" for real (B-426)
+    off("card", "muse-iq2s-budget0", "muse-gguf2:long", LLAMA, "-c 65536 --reasoning-budget 0", 10, 12.8, "32768", env=SENTENCE),
     loops("card", "inkling-ora", "inkling-ora:64k", "-fitt 1024 --moe-cache-mib 0", 10, 11.8),
     on8k("card", "muse-iq2s-nodraft", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 12, 10.5, limit=2048),
     off("card", "muse", "muse25:long", MAIN, "", 12.5, 14.3),
