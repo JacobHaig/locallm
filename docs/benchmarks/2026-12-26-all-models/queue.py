@@ -95,12 +95,17 @@ JOBS = [
     cpu("inkling-basalt", "inkling:long", MAIN, "", 17.5, 13.7),
     cpu("muse-iq2s", "muse-gguf2:long", LLAMA, "-c 65536", 5, 11.8),
     cpu("muse-iq2s-nodraft", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 5, 10.5),
+    cpu("muse-iq2s-nodraft-128k", "muse-gguf2:long", LLAMA, "--spec-type none", 5, 11.0),  # the 128K window cost 0.5 GiB with the drafter
     cpu("inkling-ora", "inkling-ora:64k", LLAMA, ONE_CARD, 5, 11.8),
     # llama.cpp used 80% of the CPU while it read a long prompt that the card computes: fewer threads for reading, or threads that don't spin while they wait
     cpu("muse-iq2s-tb2", "muse-gguf2:long", LLAMA, "-c 65536 -tb 2 -tbd 2", 5, 11.8),
     cpu("muse-iq2s-poll0", "muse-gguf2:long", LLAMA, "-c 65536 --poll 0 --poll-batch 0", 5, 11.8),
     cpu("ornith-tb2", "ornith:long", LLAMA, "-tb 2", 5, 10.0),
     cpu("inkling-ora-tb2", "inkling-ora:64k", LLAMA, ONE_CARD + " -tb 2 -tbd 2", 5, 11.8),
+    # serve.py passes -tb 2 since 20:05: the other presets with it
+    cpu("minicpm-tb2", "minicpm:long", LLAMA, "", 5, 13.0),
+    cpu("bonsai-tb2", "bonsai:long", "", "", 5, 14.5),
+    cpu("nanbeige-tb2", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
     cpu("muse", "muse25:long", MAIN, "", 7, 14.0),
     cpu("daily", "stq25:long", MAIN, DAILY, 18.2, 13.7),
     *(run("qwen4", f"daily-{v}-{i}", "stq25:long", rt, DAILY, 18.2, 13.7, "--workloads", TASKS, "--runs", "2", "--prefill", "32768,120000")
@@ -110,8 +115,9 @@ JOBS = [
     off("repeat", "muse-iq2s-64k-quiet", "muse-gguf2:long", LLAMA, "-c 65536", 7, 13.0, "32768,60000"),
     off("repeat", "muse-iq2s-nodraft-quiet", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 7, 10.5, "32768,60000"),
     # Main wrote 7.5% faster on `daily` with the same programs, byte for byte: before it becomes the default, the 694 answers of 2026-12-23 and the 360K window of `long`
-    run("default", "main-evals-off", "stq25:long", MAIN, "--ram-reserve-mib 2048 --vision off --prefill 4096", 18.5, 13.7, "--workloads", "", "--no-prefill",
+    run("default", "main-evals-off", "stq25:long", MAIN, DAILY, 18.1, 13.7, "--workloads", "", "--no-prefill",
         "--evals", "humaneval,math500,aime25", "--reasoning", "off"),
+    run("default", "main-recall", "stq25:long", MAIN, DAILY, 18.1, 13.7, "--workloads", "", "--no-prefill", "--longctx", "131072", "--prefill-runs", "6", "--reasoning", "off"),
     run("default", "main-long360", "stq25:max", MAIN, "--ram-reserve-mib 1024 --vision off --prefill 4096 --max-context 368640", 19.5, 13.7, "--workloads", "", "--prefill", "131072,330000",
         "--longctx", "262144,330000", "--reasoning", "off"),
     # Half in RAM, so slow: one answer a prompt

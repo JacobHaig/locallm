@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kanban Board</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f1f5f9;color:#0f172a;margin:0;padding:20px}
+  h1{margin:0 0 16px}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:18px;background:#fff;padding:14px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  .controls label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+  .controls input,.controls select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;background:#fff}
+  .controls input[type=text]{min-width:220px}
+  button{cursor:pointer;padding:8px 14px;border-radius:6px;border:1px solid #334155;background:#334155;color:#fff;font-size:14px}
+  button:hover{opacity:.9}
+  button.secondary{background:#fff;color:#334155}
+  button.danger{background:#dc2626;border-color:#dc2626}
+  button:focus-visible,input:focus-visible,select:focus-visible,.card:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+  .board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
+  @media(max-width:900px){.board{grid-template-columns:1fr}}
+  .column{background:#e2e8f0;border-radius:10px;padding:12px;min-height:200px}
+  .column h2{margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;font-size:16px}
+  .count{background:#334155;color:#fff;border-radius:999px;padding:2px 9px;font-size:13px}
+  .cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+  .card{background:#fff;border-radius:8px;padding:12px;box-shadow:0 2px 6px rgba(0,0,0,.08);cursor:grab;position:relative}
+  .card.dragging{opacity:.5;cursor:grabbing}
+  .card.drag-over{outline:2px dashed #2563eb}
+  .card.overdue{border-left:5px solid #dc2626;background:#fef2f2}
+  .card h3{margin:0 0 6px;font-size:16px}
+  .card p{margin:0 0 8px;color:#475569;font-size:14px;white-space:pre-wrap}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;margin-bottom:10px}
+  .badge{padding:2px 8px;border-radius:999px;font-weight:600}
+  .badge.high{background:#fee2e2;color:#b91c1c}
+  .badge.medium{background:#fef3c7;color:#92400e}
+  .badge.low{background:#dcfce7;color:#166534}
+  .due{color:#475569}
+  .overdue-badge{background:#dc2626;color:#fff;padding:2px 8px;border-radius:999px;font-weight:700}
+  .actions{display:flex;gap:6px;flex-wrap:wrap}
+  .actions button{padding:6px 10px;font-size:13px}
+  .empty{color:#64748b;font-size:14px;text-align:center;padding:12px}
+  .hint{font-size:13px;color:#64748b;margin-top:14px}
+  dialog{border:none;border-radius:10px;padding:20px;width:min(480px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.2)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog form{display:flex;flex-direction:column;gap:12px}
+  dialog label{font-weight:600;font-size:14px}
+  dialog input,dialog select,dialog textarea{width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px}
+  dialog textarea{min-height:90px;resize:vertical}
+  .dialog-actions{display:flex;gap:8px;justify-content:flex-end}
+  .keyboard-move{font-size:12px;color:#64748b;margin-top:6px}
+</style>
+</head>
+<body>
+<h1>Kanban Board</h1>
+
+<div class="controls" role="search">
+  <div>
+    <label for="textFilter">Filter by text</label>
+    <input id="textFilter" type="text" placeholder="Search title or description..." autocomplete="off">
+  </div>
+  <div>
+    <label for="priorityFilter">Priority</label>
+    <select id="priorityFilter">
+      <option value="all">All priorities</option>
+      <option value="high">High</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+    </select>
+  </div>
+  <button id="addBtn" type="button">+ Add Card</button>
+</div>
+
+<main class="board" id="board" aria-label="Kanban board"></main>
+
+<p class="hint">Drag cards with mouse, or focus a card and use <strong>Alt + ← / →</strong> to move between columns and <strong>Alt + ↑ / ↓</strong> to reorder. <strong>Enter</strong> edits, <strong>Delete</strong> deletes.</p>
+
+<dialog id="cardDialog" aria-labelledby="dialogTitle">
+  <h2 id="dialogTitle">Add Card</h2>
+  <form id="cardForm">
+    <div>
+      <label for="title">Title *</label>
+      <input id="title" type="text" required>
+    </div>
+    <div>
+      <label for="description">Description</label>
+      <textarea id="description" placeholder="Describe the task..."></textarea>
+    </div>
+    <div>
+      <label for="priority">Priority</label>
+      <select id="priority">
+        <option value="high">High</option>
+        <option value="medium" selected>Medium</option>
+        <option value="low">Low</option>
+      </select>
+    </div>
+    <div>
+      <label for="dueDate">Due date</label>
+      <input id="dueDate" type="date">
+    </div>
+    <div>
+      <label for="columnSelect">Column</label>
+      <select id="columnSelect">
+        <option value="todo">To do</option>
+        <option value="doing">Doing</option>
+        <option value="done">Done</option>
+      </select>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="cancelBtn">Cancel</button>
+      <button type="submit" id="saveBtn">Save Card</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const STORAGE_KEY = 'kanbanCards';
+const COLUMNS = [
+  { id: 'todo', title: 'To do' },
+  { id: 'doing', title: 'Doing' },
+  { id: 'done', title: 'Done' }
+];
+
+let cards = [];
+let editingId = null;
+let dragId = null;
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    cards = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(cards)) cards = [];
+  } catch { cards = []; }
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+}
+
+function isOverdue(card) {
+  if (!card.dueDate || card.column === 'done') return false;
+  const today = new Date(); today.setHours(0,0,0,0);
+  return new Date(card.dueDate + 'T00:00:00') < today;
+}
+
+function matchesFilters(card) {
+  const q = document.getElementById('textFilter').value.trim().toLowerCase();
+  const p = document.getElementById('priorityFilter').value;
+  if (p !== 'all' && card.priority !== p) return false;
+  if (q && !(card.title.toLowerCase().includes(q) || (card.description || '').toLowerCase().includes(q))) return false;
+  return true;
+}
+
+function render() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+
+  COLUMNS.forEach(col => {
+    const section = document.createElement('section');
+    section.className = 'column';
+    section.dataset.column = col.id;
+    section.setAttribute('aria-label', col.title);
+
+    const heading = document.createElement('h2');
+    const visible = cards.filter(c => c.column === col.id && matchesFilters(c));
+    const total = cards.filter(c => c.column === col.id).length;
+    heading.innerHTML = '';
+    heading.appendChild(document.createTextNode(col.title + ' '));
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = visible.length + (visible.length !== total ? ` (${total})` : '');
+    count.setAttribute('aria-label', `${visible.length} visible cards, ${total} total`);
+    heading.appendChild(count);
+    section.appendChild(heading);
+
+    const list = document.createElement('ul');
+    list.className = 'cards';
+    list.dataset.column = col.id;
+
+    if (visible.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = 'No cards';
+      list.appendChild(li);
+    }
+
+    visible.forEach(card => {
+      const li = document.createElement('li');
+      li.className = 'card' + (isOverdue(card) ? ' overdue' : '');
+      li.dataset.id = card.id;
+      li.tabIndex = 0;
+      li.draggable = true;
+      li.setAttribute('aria-label', `${card.title}, ${card.priority} priority${card.dueDate ? ', due ' + card.dueDate : ''}${isOverdue(card) ? ', overdue' : ''}`);
+
+      const h3 = document.createElement('h3');
+      h3.textContent = card.title;
+      li.appendChild(h3);
+
+      if (card.description) {
+        const p = document.createElement('p');
+        p.textContent = card.description;
+        li.appendChild(p);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + card.priority;
+      badge.textContent = card.priority.toUpperCase();
+      meta.appendChild(badge);
+      if (card.dueDate) {
+        const due = document.createElement('span');
+        due.className = 'due';
+        due.textContent = 'Due: ' + card.dueDate;
+        meta.appendChild(due);
+      }
+      if (isOverdue(card)) {
+        const ob = document.createElement('span');
+        ob.className = 'overdue-badge';
+        ob.textContent = 'OVERDUE';
+        meta.appendChild(ob);
+      }
+      li.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => openDialog(card));
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'danger';
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.addEventListener('click', () => deleteCard(card.id));
+
+      const leftBtn = document.createElement('button');
+      leftBtn.type = 'button';
+      leftBtn.className = 'secondary';
+      leftBtn.textContent = '← Move';
+      leftBtn.addEventListener('click', () => moveCard(card.id, -1));
+
+      const rightBtn = document.createElement('button');
+      rightBtn.type = 'button';
+      rightBtn.className = 'secondary';
+      rightBtn.textContent = 'Move →';
+      rightBtn.addEventListener('click', () => moveCard(card.id, 1));
+
+      actions.append(editBtn, deleteBtn, leftBtn, rightBtn);
+      li.appendChild(actions);
+
+      const kb = document.createElement('div');
+      kb.className = 'keyboard-move';
+      kb.textContent = 'Alt+←/→ column · Alt+↑/↓ reorder · Enter edit · Delete delete';
+      li.appendChild(kb);
+
+      li.addEventListener('dragstart', e => {
+        dragId = card.id;
+        li.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', card.id);
+      });
+      li.addEventListener('dragend', () => {
+        li.classList.remove('dragging');
+        document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+      });
+      li.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); openDialog(card); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteCard(card.id); }
+        else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); moveCard(card.id, -1); }
+        else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); moveCard(card.id, 1); }
+        else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); reorder(card.id, -1); }
+        else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); reorder(card.id, 1); }
+      });
+
+      list.appendChild(li);
+    });
+
+    section.appendChild(list);
+    board.appendChild(section);
+  });
+
+  // Drop targets: columns and cards
+  document.querySelectorAll('.column').forEach(colEl => {
+    colEl.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    });
+    colEl.addEventListener('drop', e => {
+      e.preventDefault();
+      if (!dragId) return;
+      const targetCard = e.target.closest('.card');
+      if (targetCard && targetCard.dataset.id !== dragId) {
+        moveBefore(dragId, targetCard.dataset.id);
+      } else {
+        moveToColumn(dragId, colEl.dataset.column, true);
+      }
+      dragId = null;
+    });
+  });
+}
+
+function moveToColumn(id, columnId, toEnd = false) {
+  const idx = cards.findIndex(c => c.id === id);
+  if (idx < 0) return;
+  const [card] = cards.splice(idx, 1);
+  card.column = columnId;
+  if (toEnd) cards.push(card);
+  else {
+    const firstIdx = cards.findIndex(c => c.column === columnId);
+    if (firstIdx < 0) cards.push(card); else cards.splice(firstIdx, 0, card);
+  }
+  save(); render();
+}
+
+function moveBefore(id, beforeId) {
+  const moving = cards.find(c => c.id === id);
+  const target = cards.find(c => c.id === beforeId);
+  if (!moving || !target) return;
+  cards = cards.filter(c => c.id !== id);
+  moving.column = target.column;
+  const idx = cards.findIndex(c => c.id === beforeId);
+  cards.splice(idx, 0, moving);
+  save(); render();
+}
+
+function moveCard(id, direction) {
+  const card = cards.find(c => c.id === id);
+  if (!card) return;
+  const idx = COLUMNS.findIndex(c => c.id === card.column);
+  const next = COLUMNS[idx + direction];
+  if (!next) return;
+  moveToColumn(id, next.id, true);
+}
+
+function reorder(id, direction) {
+  const idx = cards.findIndex(c => c.id === id);
+  if (idx < 0) return;
+  const column = cards[idx].column;
+  const siblings = cards.filter((c, i) => c.column === column && i !== idx);
+  // Find position among same-column cards
+  const sameColumnIndices = cards.map((c, i) => c.column === column ? i : -1).filter(i => i >= 0);
+  const pos = sameColumnIndices.indexOf(idx);
+  const targetPos = pos + direction;
+  if (targetPos < 0 || targetPos >= sameColumnIndices.length) return;
+  const targetIdx = sameColumnIndices[targetPos];
+  const [card] = cards.splice(idx, 1);
+  cards.splice(targetIdx > idx ? targetIdx : targetIdx, 0, card);
+  save(); render();
+}
+
+function deleteCard(id) {
+  if (!confirm('Delete this card?')) return;
+  cards = cards.filter(c => c.id !== id);
+  save(); render();
+}
+
+const dialog = document.getElementById('cardDialog');
+const form = document.getElementById('cardForm');
+
+function openDialog(card = null) {
+  editingId = card ? card.id : null;
+  document.getElementById('dialogTitle').textContent = card ? 'Edit Card' : 'Add Card';
+  document.getElementById('saveBtn').textContent = card ? 'Save Changes' : 'Save Card';
+  document.getElementById('title').value = card ? card.title : '';
+  document.getElementById('description').value = card ? (card.description || '') : '';
+  document.getElementById('priority').value = card ? card.priority : 'medium';
+  document.getElementById('dueDate').value = card ? (card.dueDate || '') : '';
+  document.getElementById('columnSelect').value = card ? card.column : 'todo';
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.show();
+  document.getElementById('title').focus();
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const data = {
+    title: document.getElementById('title').value.trim(),
+    description: document.getElementById('description').value.trim(),
+    priority: document.getElementById('priority').value,
+    dueDate: document.getElementById('dueDate').value || null,
+    column: document.getElementById('columnSelect').value
+  };
+  if (!data.title) return;
+  if (editingId) {
+    const card = cards.find(c => c.id === editingId);
+    Object.assign(card, data);
+  } else {
+    cards.push({ id: crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random(), ...data });
+  }
+  save();
+  dialog.close();
+  render();
+});
+
+document.getElementById('cancelBtn').addEventListener('click', () => dialog.close());
+document.getElementById('addBtn').addEventListener('click', () => openDialog());
+document.getElementById('textFilter').addEventListener('input', render);
+document.getElementById('priorityFilter').addEventListener('change', render);
+
+load();
+render();
+</script>
+</body>
+</html>

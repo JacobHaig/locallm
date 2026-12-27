@@ -22,6 +22,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | inkling-ora:64k@inkling-ora-quiet-off | off | 178 | 166 | 6/6 | yes (0 KiB/token) |
 | inkling-q2:64k@inkling-q2kxl-off | off | 177 | 165 | 6/6 | yes (0 KiB/token) |
 | muse-gguf2:long@muse-iq2s-128k-off | off | 197 | 174 | 6/6 | yes (0 KiB/token) |
+| muse-gguf2:long@muse-iq2s-64k-quiet-off | off | 201 | 177 | 6/6 | yes (0 KiB/token) |
+| muse-gguf2:long@muse-iq2s-nodraft-quiet-off | off | 75 | 71 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -45,6 +47,8 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | inkling-ora:64k@inkling-ora-quiet-off | off | 128 | 185 | 165 | 218 | 182 | 4470 (3058) | 25s | 2/2 | 82 / 237 |
 | inkling-q2:64k@inkling-q2kxl-off | off | 128 | 174 | 178 | 219 | 195 | 3857 (2548) | 20s | 2/2 | 80 / 237 |
 | muse-gguf2:long@muse-iq2s-128k-off | off | 70 | 158 | 246 | 332 | 187 | 1820 (320) | 10s | 2/2 | 86 / 261 |
+| muse-gguf2:long@muse-iq2s-64k-quiet-off | off | 71 | 161 | 250 | 342 | 191 | 1820 (320) | 10s | 2/2 | 88 / 261 |
+| muse-gguf2:long@muse-iq2s-nodraft-quiet-off | off | 77 | 77 | 77 | 76 | 75 | 2074 (384) | 28s | 2/2 | 96 / 347 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -85,6 +89,15 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | inkling-ora:64k@cpu-inkling-ora | off | 30,205 | 3,001 | 184 | 142 | 0 | 10.1s | 43s | 6144 (6142) | 0/1 |
 | inkling-q2:64k@inkling-q2kxl-off | off | 30,204 | 2,772 | 167 | 129 | 8 | 10.9s | 48s | 6144 (5764) | 0/2 |
 | muse-gguf2:long@muse-iq2s-128k-off | off | 22,058 | 2,433 | 186 | 98 | 78 | 9.1s | 19s | 1903 (382) | 2/2 |
+| muse-gguf2:long@cpu-muse-iq2s-nodraft-128k | off | 22,059 | 2,528 | 68 | 53 | 39 | 8.7s | 41s | 2181 (587) | 1/1 |
+| muse-gguf2:long@cpu-muse-iq2s-tb2 | off | 22,056 | 2,463 | 206 | 115 | 93 | 9.0s | 20s | 2313 (441) | 1/1 |
+| muse-gguf2:long@cpu-muse-iq2s-poll0 | off | 22,058 | 2,462 | 190 | 107 | 83 | 9.0s | 20s | 2172 (484) | 1/1 |
+| ornith:long@cpu-ornith-tb2 | off | 23,390 | 6,197 | 107 | 92 | 92 | 3.8s | 27s | 2435 (-) | 1/1 |
+| inkling-ora:64k@cpu-inkling-ora-tb2 | off | 30,202 | 3,082 | 200 | 152 | 0 | 9.8s | 40s | 6144 (6142) | 0/1 |
+| muse25:long@cpu-muse | off | 22,059 | 4,077 | 332 | 176 | 132 | 5.4s | 12s | 2024 (506) | 1/1 |
+| stq25:long@cpu-daily | off | 23,401 | 3,632 | 834 | 333 | 333 | 6.4s | 11s | 3575 (0) | 1/1 |
+| muse-gguf2:long@muse-iq2s-64k-quiet-off | off | 22,057 | 2,451 | 193 | 100 | 78 | 9.0s | 19s | 1880 (416) | 2/2 |
+| muse-gguf2:long@muse-iq2s-nodraft-quiet-off | off | 22,057 | 2,495 | 68 | 52 | 42 | 8.8s | 38s | 1991 (402) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -117,3 +130,7 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | inkling-q2:64k@inkling-q2kxl-off | 48,214 | 2,767 | 2,777 | 17.4s |
 | muse-gguf2:long@muse-iq2s-128k-off | 26,011 | 2,418 | 2,426 | 10.8s |
 | muse-gguf2:long@muse-iq2s-128k-off | 97,532 | 2,120 | 2,127 | 46.0s |
+| muse-gguf2:long@muse-iq2s-64k-quiet-off | 26,013 | 2,430 | 2,439 | 10.7s |
+| muse-gguf2:long@muse-iq2s-64k-quiet-off | 48,352 | 2,337 | 2,345 | 20.7s |
+| muse-gguf2:long@muse-iq2s-nodraft-quiet-off | 26,012 | 2,481 | 2,492 | 10.5s |
+| muse-gguf2:long@muse-iq2s-nodraft-quiet-off | 48,353 | 2,384 | 2,392 | 20.3s |

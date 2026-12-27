@@ -85,14 +85,14 @@ PRESETS = {
                    ["--mode", "max"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open", 19.5, 13.7),
     "muse": Preset("Muse Glimmer 1.5, up to 132K context: first of these on the leaderboards; 310 write tok/s, 215 with reasoning",
                    ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --vram-reserve-mib 700 --open", 7.5, 13.9),
-    "muse-gguf": Preset("Muse in a smaller file, 64K context, on any NVIDIA card: 9.8 GiB of it, 72 write tok/s; with 13 GiB free its drafter makes that ~180",
-                        gguf("muse15-gguf-iq2s"), "-c 65536", 7, 10.5),
+    "muse-gguf": Preset("Muse in a smaller file, 64K or 128K context, on any NVIDIA card: from 9.8 GiB of it at 75 write tok/s; with 13 GiB free its drafter makes that ~200",
+                        gguf("muse15-gguf-iq2s"), "", 7, 10.5),
     "minicpm": Preset("MiniCPM5 15B, 128K context: the fastest small one (420 write tok/s, 294 with reasoning), low on the leaderboards",
                       gguf("minicpm5-15b-q4km"), "", 5, 13.2),
     "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s, 166 with reasoning, which stops at 8,192 tokens",
                      gguf("bonsai25-ptq1", "prism"), THINK, 5, 14.5),
     "inkling": Preset("Inkling 2 Mini, 64K context, 10.9 GiB of the card: 175 write tok/s, 170 with reasoning; it can't turn reasoning off completely",
-                      gguf("inkling2-mini-ora-2.6"), "-c 65536 -fitt 512 --moe-cache-mib 0", 5, 11.5),
+                      gguf("inkling2-mini-ora-2.6"), "-c 65536 -fitt 512 --moe-cache-mib 0 -tb 2 -tbd 2", 5, 11.5),
     "ornith": Preset("Ornith 1.5 9B, 128K context: takes the least video memory; 113 write tok/s; reasoning stops at 8,192 tokens",
                      gguf("ornith15-9b-q6k"), THINK, 5, 10.0),
     "low-ram-ssd": Preset("Qwen4 for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
@@ -118,8 +118,9 @@ CHUNKS = [(23.0, 16384, 2048), (21.5, 8192, 2048), (19.5, 4096, 2048), (0.0, 204
 # 6.87 KiB a token (2,136 MiB for 40,960 tokens, 2,299 for 65,536, 2,768 for 135,168), beside 11,842 to 11,981 MiB for the model and its
 # reserve. 100 MiB are left over. Tested at 14.5, 14.2 and 13.9 GiB free on 2026-12-25 (docs/benchmarks/2026-12-25-small-models/window_test.py).
 FULL_WINDOW = {"muse": 135168}
-# With its drafter muse-gguf took 12.2 GiB, without it 9.8, at 180 and 72 write tok/s (2026-12-26): GiB of the card that must be free for it
-DRAFTER_FROM = {"muse-gguf": 13.0}
+# muse-gguf by the GiB of the card that are free: (from, context window, with its drafter). It took 12.7 and 12.2 GiB with the drafter at ~200 write tok/s,
+# 10.4 and 9.8 without it at 75 (2026-12-26, BIBLE B-417)
+STEPS = {"muse-gguf": [(13.4, 131072, True), (13.0, 65536, True), (11.1, 131072, False), (0, 65536, False)]}
 BESIDE_WINDOW_MIB, WINDOW_KIB_PER_TOKEN = 11981 + 1861 + 100, 6.87
 
 
@@ -281,9 +282,11 @@ def main():
             chunks = [f" --max-context {window}"]
             more = f"; close programs that use the card for up to {full:,}" if window < full else ""
             print(f"  {vram} GiB of video memory free: a context window of {window:,} tokens{more}")
-        if vram < DRAFTER_FROM.get(a.preset, 0) and "--spec-type" not in a.engine_args:
-            flags += " --spec-type none"
-            print(f"  {vram} GiB of video memory free: without its drafter, at less than half the speed; from {DRAFTER_FROM[a.preset]} GiB it runs with it")
+        if a.preset in STEPS:
+            _, window, drafter = next(s for s in STEPS[a.preset] if vram >= s[0])
+            flags += f" -c {window}" + ("" if drafter or "--spec-type" in a.engine_args else " --spec-type none")
+            print(f"  {vram} GiB of video memory free: a context window of {window:,} tokens"
+                  + ("" if drafter else f", without its drafter, at less than half the speed (with it from {min(f for f, _, d in STEPS[a.preset] if d)} GiB)"))
         if short := too_little_memory(a.preset, avail, vram):
             explain(a.preset, short, avail, vram)
             if not a.dry_run:

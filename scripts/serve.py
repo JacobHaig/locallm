@@ -237,7 +237,8 @@ def llamacpp(a, model):
     if re.search(r"--spec-type[ =]none", a.engine_args):  # llama.cpp starts a drafter for its -md file whatever --spec-type says
         draft, n_max = [], "0"
     if a.model in WHOLE_ON_CARD:
-        draft += ["-ngl", "99", "-fit", "off", "-np", "1"]
+        # 2 threads for reading: the default of all cores took 74-83% of the CPU for as long as a prompt lasts, 2 take 5-8% at the same speed (BIBLE B-421)
+        draft += ["-ngl", "99", "-fit", "off", "-np", "1", "-tb", "2", *(["-tbd", "2"] if "-md" in draft else [])]
     return d, [os.path.join(d, c.exe("llama-server")), "-m", model, "--host", a.listen, "--port", str(a.port),
                "-c", "131072" if a.mode == "long" else "32768", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
                *draft, *(["--spec-draft-n-max", n_max] if n_max != "0" else []),
