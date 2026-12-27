@@ -27,7 +27,7 @@ def job(group, name, ram_gib, vram_gib, script, *args, env=None):
 
 
 def main(here, jobs, argv, make_room=None):
-    """argv: groups or single jobs by name (all of them without), and --dry-run.
+    """argv: groups or single jobs by name, run in the order given (all of them without, in the order of the list), and --dry-run.
     make_room(): called once, when a job lacks memory and nobody has used the PC for ROOM_IDLE_MIN; closes what the user allowed and returns a line for the log."""
     dry, groups = "--dry-run" in argv, [x for x in argv if x != "--dry-run"]
     state = os.path.join(here, "queue-state.json")
@@ -49,6 +49,7 @@ def main(here, jobs, argv, make_room=None):
         return common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1)
 
     todo = [j for j in jobs if (not groups or j["group"] in groups or j["name"] in groups) and done().get(j["name"]) != 0]
+    todo.sort(key=lambda j: next((i for i, g in enumerate(groups) if g in (j["group"], j["name"])), 0))
     if dry:
         for j in todo:
             print(f"{j['name']:<26} from {j['ram_gib']} GiB of RAM, {j['vram_gib']} of video memory  {j['script']} {' '.join(j['args'])} {j['env'] or ''}")
