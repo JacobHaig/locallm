@@ -3,7 +3,7 @@ Inkling's "off" (effort_check.py), and whether Muse IQ2_S gets stuck in long ans
 
   python docs/benchmarks/2026-12-26-all-models/answers.py [last start, HHMM; 9999: no limit]
 
-Each starts after 5 minutes without the user, with 10 GiB of RAM free, and is stopped at once when the user comes back or less than 6 GiB is free; then
+Each starts after 5 minutes without the user, with 16 GiB of RAM free for a minute and a half, and is stopped at once when the user comes back or less than 6 GiB is free; then
 it is made again later. Finished ones are remembered in answers-state.json.
 """
 import json
@@ -16,7 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "scripts"))
 import common  # noqa: E402
 
-IDLE_S, START_GIB, STOP_GIB = 300, 10, 6
+IDLE_S, START_GIB, STOP_GIB = 300, 16, 6
+CALM_S = 90  # so long must START_GIB be free without a break: the builds take 10 GiB within seconds, and every start loads the model again (eight tries in eleven minutes at 02:00)
 STATE, LOG = os.path.join(HERE, "answers-state.json"), os.path.join(HERE, "answers.log")
 SENTENCE = {"LLAMA_ARG_THINK_BUDGET_MESSAGE": "\n\nI have thought about this long enough; time to give my answer.\n"}
 
@@ -27,7 +28,7 @@ def effort(flags):
 
 def loops(name, mode, runs, config="muse-gguf2:long", runtime="llamacpp-b13721", flags="-c 65536 --spec-type none", vram=10.4):
     return [os.path.join("scripts", "loopcheck.py"), "--config", config, "--runtime", runtime, f"--engine-args={flags}", "--name", name, "--modes", mode,
-            "--runs", str(runs), "--out", HERE, "--min-free-ram-gib", str(START_GIB), "--min-free-vram-gib", str(vram)]
+            "--runs", str(runs), "--out", HERE, "--min-free-ram-gib", "10", "--min-free-vram-gib", str(vram)]
 
 
 JOBS = [  # name, video memory it needs, command
@@ -68,17 +69,19 @@ def main():
     last = sys.argv[1] if len(sys.argv) > 1 else "2359"
     done = json.load(open(STATE, encoding="utf-8")) if os.path.exists(STATE) else []
     todo = [j for j in JOBS if j[0] not in done]
-    tries = {}
+    tries, short = {}, time.time()
     while todo and time.strftime("%H%M") < last:
         ram, vram = common.ram_available_gib(), common.gpu_free_mib() / 1024
         j = todo[0] if todo[0][1] <= vram else None  # in order: the new file after the known one
-        if common.server_pids() or common.input_idle_s() < IDLE_S or ram < START_GIB or not j or common.load_now(3)[1] > 25:
+        short = time.time() if ram < START_GIB else short
+        if time.time() - short < CALM_S or common.server_pids() or common.input_idle_s() < IDLE_S or not j or common.load_now(3)[1] > 25:
             time.sleep(10)
             continue
         say(f"start {j[0]}: {ram} GiB of RAM and {vram:.1f} GiB of video memory free")
         code = run(j[0], j[2])
         say(f"end {j[0]}: {code}")
-        tries[j[0]] = tries.get(j[0], 0) + (code != 0 and isinstance(code, int))
+        short = time.time()
+        tries[j[0]] = tries.get(j[0], 0) + (isinstance(code, int) and code not in (0, 5))  # 5: too little memory, it never started
         if code == 0:
             done.append(j[0])
             with open(STATE, "w", encoding="utf-8") as f:
