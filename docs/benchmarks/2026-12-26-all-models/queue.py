@@ -102,10 +102,11 @@ JOBS = [
     cpu("muse-iq2s-poll0", "muse-gguf2:long", LLAMA, "-c 65536 --poll 0 --poll-batch 0", 5, 11.8),
     cpu("ornith-tb2", "ornith:long", LLAMA, "-tb 2", 5, 10.0),
     cpu("inkling-ora-tb2", "inkling-ora:64k", LLAMA, ONE_CARD + " -tb 2 -tbd 2", 5, 11.8),
-    # serve.py passes -tb 2 since 20:05: the other presets with it
+    # serve.py passes -tb 2 since 20:01: the other presets with it
     cpu("minicpm-tb2", "minicpm:long", LLAMA, "", 5, 13.0),
     cpu("bonsai-tb2", "bonsai:long", "", "", 5, 14.5),
     cpu("nanbeige-tb2", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
+    cpu("muse-iq2s-nodraft-tb2", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 5, 10.5),
     cpu("muse", "muse25:long", MAIN, "", 7, 14.0),
     cpu("daily", "stq25:long", MAIN, DAILY, 18.2, 13.7),
     *(run("qwen4", f"daily-{v}-{i}", "stq25:long", rt, DAILY, 18.2, 13.7, "--workloads", TASKS, "--runs", "2", "--prefill", "32768,120000")
@@ -121,8 +122,9 @@ JOBS = [
     run("default", "main-long360", "stq25:max", MAIN, "--ram-reserve-mib 1024 --vision off --prefill 4096 --max-context 368640", 19.5, 13.7, "--workloads", "", "--prefill", "131072,330000",
         "--longctx", "262144,330000", "--reasoning", "off"),
     # Half in RAM, so slow: one answer a prompt
-    off("mistral", "mistral5", "mistral5:64k", LLAMA, "-fitt 1024", 17, 13.5, "32768", runs=1),
-    on8k("mistral", "mistral5", "mistral5:64k", LLAMA, "-fitt 1024", 17, 13.5, limit=2048, runs=1),
+    # At 20:06 the guard stopped it: 14.7 GiB of RAM and 13.8 of the card for itself, and the user's programs came back beside it
+    off("mistral", "mistral5", "mistral5:64k", LLAMA, "-fitt 1536", 18, 13.7, "32768", runs=1),
+    on8k("mistral", "mistral5", "mistral5:64k", LLAMA, "-fitt 1536", 18, 13.7, limit=2048, runs=1),
     off("gaps", "qwen4-llamacpp", "llamacpp:h2h", LLAMA, "-fitt 2048", 21.5, 13.5, "32768,60000"),
 ]
 

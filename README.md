@@ -37,9 +37,13 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 | **`gmake muse`** | Muse Glimmer 1.5 STQ 2.5, 132K context | 13.2 / 4.4 GiB | 310 / 257 (lowest effort) | 215 / 199 | 2,161 (98K) | **12 / 10** | **31** |
 | `gmake minicpm` | MiniCPM5 15B Q4_K_M, 128K | 12.7 / 1.3 | **420 / 388** | **294 / 288** | 3,695 (97K) | 9 / 11 | 11 (2 December) |
 | `gmake bonsai` | Ternary Bonsai 2.5 27B, 128K; thinks 8,192 tokens at most | 14.2 / 2.1 | 229 / 206 | 169 / 161 | 1,604 (124K) | **12 / 12** | – |
-| `gmake inkling` | Inkling 2 Mini UD-IQ3_XXS, 64K | 13.9 / 1.9 | 166 / 155 (lowest effort) | 162 / 155 | 2,778 (48K) | 8 / 6 | 19 |
+| **`gmake muse-gguf`** | the same Muse in a smaller file (IQ2_S), 128K, on any NVIDIA card; 64K takes 12.2 | 12.7 / 4.1 | 197 / 174 (lowest effort) | 144 / 141 (at most 8,192 thinking tokens) | 2,120 (98K) | 11 / **12** | **31** |
+| the same, when less than 13 GiB are free | without its drafter, 64K; 128K takes 10.4 | 9.8 / 3.5 | 75 / 71 (lowest effort) | 71 / 69 (at most 2,048) | 2,384 (48K) | **12 / 12** | **31** |
+| `gmake inkling` | Inkling 2 Mini Ora 2.6bpw, 64K | 10.9 / 1.9 | 178 / 166 (lowest effort) | 170 / 164 (at most 8,192) | 2,816 (48K) | 10 / **12** | 19 |
 | `gmake ornith` | Ornith 1.5 9B Q6_K, 128K; thinks 8,192 tokens at most | **9.2 / 1.7** | 113 / 109 | 114 / 113 | **4,520** (124K) | **12 / 11** | – |
 | `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K | 13.4 / 17.1 | 664 / 537 | 508 / 443 | 4,326 (124K) | 12 / 12 | 24 |
+
+The two `muse-gguf` rows and `inkling` are from 2026-12-26. Each model here uses 4 to 5% of the CPU (about one of its 24 cores) while it writes; while they read a long prompt, Qwen4, Muse, Inkling and Ornith use 2 to 8%.
 
 Muse and MiniCPM5 did not think equally long in this table. With the same limit, 2026-12-26 ([BENCHMARKS](docs/BENCHMARKS.md)), averages over the four whole programs:
 

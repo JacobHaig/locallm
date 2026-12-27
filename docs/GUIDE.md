@@ -51,7 +51,7 @@ Only one server runs at a time, always at port 8090.
 | **`daily`** | Basalt on the Qwen4 STQ 2.5 v3 pack, text only | **never** | 262,144 tokens | ~18.2 GiB; 19.5, 21.5 or 23 for faster long prompts |
 | `long` | the same with a 360K window, for prompts of 256K to 350K tokens; it misses more details the longer they are | **never** | 368,640 | ~20 GiB |
 | **`muse`** | Muse Glimmer 1.5: the one to try when the PC has other work. 13.9 GiB of the card must be free, 14.5 for the whole window; about half of `daily`'s writing speed; ahead of Qwen4 on the public leaderboards | **never** | up to 135,168: 81,920 with 14.2 GiB of the card free, 40,960 with 13.9 (it prints which) | ~7.5 GiB |
-| **`muse-gguf`** | Muse in a smaller file, for when other programs hold the card, and for NVIDIA cards older than the RTX 50. It takes 9.8 GiB of the card and writes 72 tok/s; with 13 GiB free it adds its drafter and writes about 180 | **never** | 65,536 | ~7 GiB |
+| **`muse-gguf`** | Muse in a smaller file, for when other programs hold the card, and for NVIDIA cards older than the RTX 50. It takes 9.8 GiB of the card and writes 75 tok/s; with 13 GiB free it adds its drafter and writes about 200 | **never** | 65,536; 131,072 from 11.1 GiB free without the drafter, from 13.4 with it | ~7 GiB |
 | `minicpm` | MiniCPM5 15B: the fastest small one, low on the leaderboards; 13.2 GiB of the card | **never** | 131,072 | ~5 GiB |
 | `bonsai` | Ternary Bonsai 2.5 27B; 14.5 GiB of the card. Its reasoning stops at 8,192 tokens, or it would think past any limit | **never** | 131,072 | ~5 GiB |
 | `inkling` | Inkling 2 Mini (the Ora 2.6bpw file since 2026-12-26): it always thinks a little; 11.5 GiB of the card must be free | **never** | 65,536 | ~5 GiB |
@@ -196,7 +196,7 @@ the PC to themselves for hours.
 
 `gmake dashboard` opens a page with every setup measured here: 32 of them, 7 models. Say what you accept and the rest disappears:
 
-- how much **video memory**, **RAM** and **CPU** it may take (the CPU slider appears once the runs that measure it are done);
+- how much **video memory**, **RAM** and **CPU** it may take (while it writes: about one core for every model that sits on the card);
 - how fast it must write, and which leaderboard score it needs;
 - reasoning on, off, or either; how many of 12 whole programs it must finish; how long a prompt it must hold;
 - the card: RTX 50, an older RTX, or AMD.
