@@ -93,6 +93,82 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-26 (20:00): Muse in 9.8 to 12.7 GiB of the card, a smaller Inkling, Basalt main 7.5% faster on Qwen4, and what each model takes of the CPU
+
+**In short.** Muse as a GGUF writes 201 tok/s in 12.2 GiB of the card with its drafter and 75 in 9.8 without, so it fits beside the user's programs (the STQ pack needs 13.9 GiB free). Inkling Ora 2.6bpw takes 10.9 GiB instead of 13.9
+at the same speed. Basalt main cd8df28 writes Qwen4 7.5% faster than v0.11.0 with the same programs byte for byte. A model that sits on the card uses one CPU core while it writes; llama.cpp used 74 to 83% of the CPU while it read,
+and 5 to 8% since it gets two threads for that. Mistral 5 Nano did not finish yet. No run read the SSD.
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last, thinking included; total tok/s = output ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the first output token. Higher is
+better. Card and RAM: the most the server itself held. "Whole" = the code parses or the page is complete, of 12 answers; nobody ran the programs. CPU: the server's share of all 24 cores while it writes or reads one answer.
+
+**Inputs.** [queue.py](benchmarks/2026-12-26-all-models/queue.py), 11:38 to 20:00. The ten prompts of 2026-12-25 (36 to 1,277 tokens; the agent task 22,000 to 30,000), two runs each unless it says one. Reasoning off or lowest: temperature 0; on: temperature 1.0,
+top-p 0.95, top-k 20. Engines: llama.cpp b13721, Basalt v0.11.0 and main cd8df28, PrismML's llama.cpp for Bonsai. "Beside builds" = other sessions used 22 to 58% of the CPU; everything else ran with others at 7 to 17%.
+14.4 to 14.8 GiB of the card and 14 to 20 GiB of RAM were free at the start.
+
+**Reading.**
+
+| Setup | Prompt tokens | Read tok/s | Seconds to the first token |
+|---|---:|---:|---:|
+| Qwen4 STQ 2.5, Basalt main, 256K window | 123,697 | **4,461** | 27.7 |
+| the same on v0.11.0 | 123,697 | 4,291 | 28.8 |
+| Muse STQ 2.5, Basalt main, 132K window (beside builds) | 97,534 | 3,073 | 31.7 |
+| Muse IQ2_S, 128K window | 97,532 | 2,120 | 46.0 |
+| Muse IQ3_XXS, 128K window | 97,532 | 2,091 | 46.6 |
+| Muse IQ2_S without its drafter, 64K window | 48,354 | 2,384 | 20.3 |
+| Inkling Ora 2.6bpw, 64K window | 48,214 | 2,816 | 17.1 |
+| Inkling Q2_K_XL, 64K window | 48,214 | 2,767 | 17.4 |
+
+**Writing and memory.**
+
+| Setup | Reasoning | Card / RAM GiB | Six tasks, write / total tok/s | Four programs, write tok/s | Seconds a code answer (longest) | Whole (of 12) |
+|---|---|---:|---:|---:|---:|---:|
+| **Muse IQ2_S, 64K window** | lowest | 12.2 / 4.0 | **201 / 177** | 247 | 16 (23) | 11 |
+| Muse IQ2_S, 64K window (beside builds) | at most 8,192 | 12.2 / 4.0 | 144 / 141 | 137 | 98 (138) | **12** |
+| Muse IQ2_S, 128K window | lowest | 12.7 / 4.1 | 197 / 174 | 242 | 17 (23) | 11 |
+| **Muse IQ2_S without its drafter, 64K window** | lowest | **9.8 / 3.5** | 75 / 71 | 74 | 48 (93) | **12** |
+| the same (beside builds) | at most 2,048 | 9.8 / 3.5 | 71 / 69 | 70 | 92 (182) | **12** |
+| Muse IQ3_XXS, 128K window | lowest | 13.4 / 4.1 | 194 / 174 | 239 | 19 (23) | **12** |
+| Muse STQ 2.5, Basalt main (beside builds) | lowest | 13.6 / 3.7 | **333 / 285** | 446 | 11 (15) | **12** |
+| the same (beside builds) | at most 8,192 | 13.6 / 3.7 | 301 / 293 | 294 | 52 (64) | **12** |
+| **Inkling Ora 2.6bpw, 64K window** | lowest | **10.9 / 1.9** | 178 / 166 | 211 | 40 (73) | 10 |
+| the same (beside builds) | at most 8,192 | 10.9 / 1.9 | 170 / 164 | 184 | 79 (113) | **12** |
+| Inkling Q2_K_XL, 64K window | lowest | 11.6 / 2.6 | 177 / 165 | 213 | 47 (72) | 8 |
+
+- **The window is cheap on Muse:** 128K takes 0.5 GiB more than 64K with the drafter and 0.6 without.
+- **What shrinks it** (one run, three tasks): the drafter's cache at 8 bits nothing, `-ub 256` 0.3 GiB, a 32K window 0.2 more, no drafter 2.4 GiB for 60% of the speed. Six of 52 layers in RAM: 10.9 GiB at 54 tok/s, worse on both.
+- **Builds next door** took 2 to 11% off Ornith's writing, 2% off Inkling's and ~10% off Muse IQ2_S's with its drafter (180 against 201).
+
+**Basalt main cd8df28 against v0.11.0 on `daily`** (Qwen4 STQ 2.5, two alternating starts each, 19.1 to 20.0 GiB of RAM available):
+
+| | Main | v0.11.0 | Difference |
+|---|---:|---:|---:|
+| Six tasks, reasoning off, write / total tok/s | **669 / 533** | 621 / 501 | +7.5% over the ten prompts (each +4 to +9%) |
+| Six tasks, reasoning on, write / total tok/s | **477 / 419** | 457 / 412 | +4.6% over the ten prompts (sampled) |
+| Programs whole, off / on, of 24 | 24 / 22 | 24 / 23 | |
+| Card / RAM GiB | 13.7 / 17.2 | 13.7 / 17.0 | |
+
+The five programs (game, Tetris, kanban, API, bug fix) with reasoning off are the same byte for byte in all eight answers. The accuracy sets, recall and the 360K window have not run on main yet, so v0.11.0 is still the default.
+
+**CPU** (three tasks, one run; others at 7 to 13%):
+
+| Model | While it writes | While it reads a 22K to 30K-token prompt |
+|---|---:|---:|
+| Qwen4 and Muse on Basalt main | 4% | 5% and 2% |
+| Muse IQ2_S, Inkling Ora, Ornith on llama.cpp | 4% | 74 to 83%; **5 to 8% with `-tb 2`**, at the same read tok/s |
+| MiniCPM5, Nanbeige | 4 to 5% | 77 and 85% (not yet repeated with `-tb 2`) |
+| Bonsai (PrismML's build) | 4% | 46% (the same) |
+| Inkling NVFP4 on Basalt, half its experts in RAM | **70%** | 2% |
+
+The card does the reading; llama.cpp's threads only spun beside it. `--poll 0` changed nothing (75%). `serve.py` passes `-tb 2` for every model that sits whole on the card.
+
+**Accuracy.** Not measured here (the user takes it from the public leaderboards). Inkling Ora in 24 long answers without a limit: 1 stuck, 1 without code (UD-IQ3_XXS: 1 and 3).
+
+**Didn't work.** `inkling THINK=off`: its prompt says effort 0 and it thinks on, 9 of 12 answers were cut off at 4,000 tokens (B-420). Muse IQ3_XXS at 8,192 tokens: stopped by the memory guard with 204 MiB of the card left. Mistral 5
+Nano (95B at 2 bits, split with RAM): 51 to 59 write tok/s on the four short tasks in 13.8 GiB of the card and 14.7 of RAM, then stopped by the guard when the user came back. The last two get another try.
+
+Files: [2026-12-26-all-models](benchmarks/2026-12-26-all-models/) (`matrix.json`, `summary.py` for the table, `games/` for the code, `effort-check.log`, server and console logs).
+
 ## 2026-12-26 (04:31): MiniCPM5 and Muse with the same number of thinking tokens: MiniCPM5 writes a third faster at 8,192, Muse finishes more at 2,048
 
 **In short.** The user asked for both "with the same reasoning". On 2026-12-25 they had different amounts of it. With at most 8,192 thinking tokens each, both finished 12 of 12 programs; MiniCPM5 wrote them at

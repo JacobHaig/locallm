@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-26 04:32** (Eastern; the smaller-models row, the rest is from 2026-12-23).
+plans change. Last updated: **2026-12-26 21:51** (Eastern; the smaller-models row and phase 2, the rest is from 2026-12-23).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
@@ -31,7 +31,7 @@ measures better at equal accuracy.
 | Accuracy | full sets, off / on: MATH-500 462 / 497 of 500, HumanEval 148 / 160 of 164, AIME 16 / 26 (mean of 3) of 30. NVFP4: 472 / 498, 152 / 158, 12 / 29 | B-373, B-374, B-381; 2026-12-21 17:14 |
 | Long-prompt recall | 97% at ~135K tokens (1 run of 10 invented a block of 20 records), 85% at ~272K, 76% at ~346K. NVFP4 on v0.7.3: 94% there, 77% at 556K, a third at 1.02M | 2026-12-22 20:20, 16:38; B-384 |
 | Next engine that passes the rule | llama.cpp with its table in RAM: 118 / 111 write / total tok/s from 21.5 GiB available | 2026-12-22 06:37 |
-| Smaller models, for a PC in use | `gmake muse` is the pick; presets `minicpm`, `bonsai`, `inkling`, `ornith`; unloaded after 15 idle minutes. `gmake dashboard` compares them all. It needs 13.9 GiB of the card; a smaller file is queued | [Report 16](reports/16-2026-12-25-0757.md), [17](reports/17-2026-12-26-0432.md) |
+| Smaller models, for a PC in use | `gmake muse` is the pick; presets `minicpm`, `bonsai`, `inkling`, `ornith`; unloaded after 15 idle minutes. `gmake dashboard` compares them all. It needs 13.9 GiB of the card free; `gmake muse-gguf` is the same model from 10.5, `inkling` starts from 11.5 | [Report 16](reports/16-2026-12-25-0757.md), [17](reports/17-2026-12-26-0432.md) |
 | What limits it most | VRAM held by other apps (every expert must fit the card) and RAM at start (the table plus a copy of the experts: ~18.2 GiB) | TUNING §1, §1b |
 
 On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 → 423, JSON 125 → 538, edit 133 → 758 tok/s, prompt reading
@@ -90,10 +90,13 @@ gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (do
 | Step | Why | State |
 |---|---|---|
 | `make dashboard` | pick a model by the memory, speed, score and reasoning one accepts | **done** (B-414) |
-| `cpu`: the presets' CPU use | the dashboard's CPU slider; no run recorded it | waits for the PC |
-| `new`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL, Mistral 5 Nano | Muse in ~11 to 12 GiB of the card (estimate) would fit beside the user's programs, and on cards without Basalt | downloading |
-| `main`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | built |
-| `gaps`: whole programs on Muse STQ 3.0 and Qwen4 on llama.cpp | two setups lack them on the page | waits; the second needs 21.5 GiB of RAM free |
+| `cpu`: the presets' CPU use | the dashboard's CPU slider; no run recorded it | **done** (B-421), and reading no longer loads the CPU (B-423); three presets to repeat with `-tb 2` |
+| `card`, `fit`, `repeat`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL | Muse beside the user's programs, and on cards without Basalt | **done** (B-417, B-418, B-424): presets `muse-gguf` and a smaller `inkling`. Left: IQ3_XXS and Q2_K_XL with thinking, Muse's loop check |
+| `mistral`: Mistral 5 Nano at 2 bits | the highest leaderboard score of all (33) that might load here | stopped once by the memory guard (B-425); one more try |
+| `qwen4`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | **done**: +7.5% writing, the same programs (B-422) |
+| `default`: the accuracy sets, recall at ~135K and the 360K window on cd8df28 | what a new default has to pass | waits for 18.1 to 19.5 GiB of RAM on a quiet PC |
+| Inkling with `THINK=off` | it thinks on at effort 0 (B-420) | a small thinking budget, `effort_check.py`, 5 minutes |
+| `gaps`: whole programs for Qwen4 on llama.cpp | that setup lacks them on the page | waits for 21.5 GiB of RAM free (the most today was 20.0). Muse STQ 3.0 dropped: IQ2_S without its drafter takes less at the same speed |
 | AMD, and cards over 16 GB | the page can only say what fits, not how fast | needs such a card |
 
 **The 2026-12-25 queue: smaller models** (the user, 2026-12-25: `daily` turns the PC into "a dedicated inferencing machine"). `daily` holds 12.8 GiB of the card and
