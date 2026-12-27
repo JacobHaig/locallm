@@ -27,6 +27,7 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-l0xre:64k@muse-l0xre-off | off | 235 | 202 | 6/6 | yes (0 KiB/token) |
 | muse-l0xre:64k@muse-l0xre-low-off | off | 234 | 196 | 6/6 | **no**: weights (5 KiB/token) |
 | inkling-ora:64k@inkling-ora-budget0-off | off | 178 | 157 | 6/6 | yes (0 KiB/token) |
+| muse-l0xre:64k@muse-l0xre-8k | on | 186 | 182 | 6/6 | yes (1 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -55,6 +56,7 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-l0xre:64k@muse-l0xre-off | off | 118 | 226 | 285 | 327 | 233 | 2139 (666) | 9s | 2/2 | 93 / 272 |
 | muse-l0xre:64k@muse-l0xre-low-off | off | 112 | 225 | 281 | 331 | 228 | 1962 (735) | 9s | 1/1 | 91 / 251 |
 | inkling-ora:64k@inkling-ora-budget0-off | off | 103 | 195 | 184 | 211 | 188 | 1963 (16) | 11s | 2/2 | 82 / 135 |
+| muse-l0xre:64k@muse-l0xre-8k | on | 156 | 170 | 230 | 233 | 161 | 12958 (11476) | 81s | 2/2 | 91 / 184 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -110,6 +112,7 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse-l0xre:64k@muse-l0xre-low-off | off | 22,058 | 1,732 | 227 | 98 | 74 | 12.7s | 22s | 2196 (530) | 1/1 |
 | inkling-ora:64k@inkling-ora-budget0-off | off | 30,204 | 2,432 | 186 | 101 | 100 | 12.4s | 27s | 2756 (16) | 2/2 |
 | muse-l0xre:64k@cpu-muse-l0xre-tb2 | off | 22,059 | 2,286 | 222 | 111 | 96 | 9.7s | 19s | 2160 (296) | 1/1 |
+| muse-l0xre:64k@muse-l0xre-8k | on | 22,058 | 2,526 | 168 | 151 | 33 | 8.8s | 87s | 13190 (10340) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|

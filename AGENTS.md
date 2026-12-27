@@ -204,6 +204,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - Idle unload (`start.py --idle`, 15 minutes): ask Basalt's `/health` (`loaded`, `loading`) or llama.cpp's `/props` (`is_sleeping`) whether a model is loaded, never the process list: Basalt's launcher has the
   engine's file name and stays (BIBLE B-401). Every Basalt model logs "MiB of VRAM free with everything loaded" when its load ends; only Qwen4 logs prompt slots.
 - Bonsai and Ornith need `--reasoning-budget` with reasoning on, or they think past any limit (B-405). MiniCPM5 cut off at a limit thinks on in its answer: give llama.cpp a closing sentence too (`LLAMA_ARG_THINK_BUDGET_MESSAGE`, B-412).
+  L0xRE ignores `--reasoning-budget` (B-436): compare it with others only at the lowest effort or without a limit.
   Muse can't switch reasoning off ("none" is its level `low`), and Basalt ends thinking early to keep a quarter of the output for the answer unless `--answer-room 0`. To compare models with reasoning on, give them the same token limit. `muse` picks its window by the free video memory (`start.window_for`, B-403).
 - Muse as a GGUF: its template has no level below `low`, so "none" would run it at `xhigh`; its pins carry `lowest_effort: "low"` (`common.lowest_effort`). llama.cpp loads a drafter for its `-md` file even with
   `--spec-type none`; `serve.py` leaves the file out then.

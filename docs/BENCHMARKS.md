@@ -93,6 +93,53 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-27 (08:44): Muse on L0xRE writes 235 tok/s in 11.2 GiB of the card, Inkling finishes every program without thinking, and Basalt main is as accurate as v0.11.0
+
+**In short.** L0xRE's own file of Muse takes 1 GiB less of the card than IQ2_S with its drafter, writes 17% faster at the lowest reasoning and finished 12 of 12 programs; 28 long answers held no loop. It ignores a limit on thinking. Inkling Ora without
+thinking finishes 12 of 12 programs instead of 10. Basalt main cd8df28 answers 627 of 694 problems, v0.11.0 626. With 12.1 GiB of the card free, Qwen4 can't read a 135K-token prompt without the SSD, so main's recall is still open. No run that counts read the SSD.
+
+**How to read the numbers.** As in the next section: write tok/s = (output tokens − 1) ÷ seconds from the first to the last; total tok/s = output ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the first output token. Higher is better. Card and RAM:
+the most the server itself held. "Whole" = the code parses or the page is complete, of 12 answers; nobody ran the programs.
+
+**Inputs.** [queue.py](benchmarks/2026-12-26-all-models/queue.py), 07:17 to 08:44, alone on the PC (other programs 4 to 9% of the CPU), 19.0 to 19.8 GiB of RAM and 12.1 of the card free at each start. The same ten prompts, two runs each. Reasoning off or lowest: temperature 0; on: temperature 1.0,
+top-p 0.95, top-k 20. L0xRE v0.2.3 with its profile `glimmer-low`, llama.cpp b13721, Basalt main cd8df28 with `daily`'s flags. Context window 65,536 tokens, Basalt 262,144.
+
+**Reading.**
+
+| Setup | Prompt tokens | Read tok/s | Seconds to the first token |
+|---|---:|---:|---:|
+| Muse Low QSA on L0xRE | 48,352 | 2,581 | 18.8 |
+| the same | 26,012 | 2,533 | 10.3 |
+| Muse IQ2_S on llama.cpp (2026-12-26) | 48,354 / 26,013 | 2,337 / 2,430 | 20.7 / 10.7 |
+| Inkling Ora | 25,878 | 2,620 | 9.9 |
+
+L0xRE's first long prompt after a start is slower: 22,058 tokens took 16.0 s in its very first start (NVIDIA's compiler builds code for the card then), 12.7 and 9.7 s in the next two, 8.7 s once warm.
+
+**Writing and memory.**
+
+| Setup | Reasoning | Card / RAM GiB | Six tasks, write / total tok/s | Four programs, write tok/s | Seconds a code answer (longest) | Whole (of 12) |
+|---|---|---:|---:|---:|---:|---:|
+| **Muse Low QSA on L0xRE** | lowest | **11.2 / 3.1** | **235 / 202** | **288** | **14 (25)** | **12** |
+| the same | on; asked for at most 8,192, used up to 25,819 | 11.2 / 3.1 | 186 / 182 | 176 | 104 (173) | 9 |
+| Muse IQ2_S on llama.cpp (2026-12-26) | lowest | 12.2 / 4.0 | 201 / 177 | 247 | 16 (23) | 11 |
+| the same (beside builds) | at most 8,192 | 12.2 / 4.0 | 144 / 141 | 137 | 98 (138) | **12** |
+| **Inkling Ora 2.6bpw** | off (a limit of 0) | 10.9 / 1.9 | 178 / 157 | 201 | 28 (38) | **12** |
+| the same (2026-12-26) | lowest | 10.9 / 1.9 | 178 / 166 | 211 | 40 (73) | 10 |
+
+**Accuracy: Basalt main cd8df28 against v0.11.0** (Qwen4 STQ 2.5, reasoning off, temperature 0).
+
+| | HumanEval | MATH-500 | AIME 2025 | All |
+|---|---:|---:|---:|---:|
+| main cd8df28 | **153** / 164 | 462 / 500 | 12 / 30 | **627** / 694 |
+| v0.11.0 (2026-12-23) | 148 / 164 | 462 / 500 | **16** / 30 | 626 / 694 |
+| right only on main / only on v0.11.0 | 5 / 0 | 15 / 15 | 2 / 6 | 22 / 21 |
+
+The differences are within chance (sign test p = 0.06, 1.00 and 0.29). Main had 10.3 GiB of the experts on the card, v0.11.0 11.8, so more was computed on the CPU, which is most likely why the texts differ.
+
+**CPU while reading a long prompt**, of all 24 cores, with two threads instead of the default: Nanbeige 6.4% (84.5), Muse IQ2_S without its drafter 5.6% (83.5), Muse on L0xRE 5.0% (19 to 21 with its profile's 12). Writing stays at 4.1 to 4.3%.
+
+**Not run**, for lack of video memory: main's recall and 360K window (13.7 GiB), Mistral 5 Nano (13.7), Muse IQ2_S without thinking (12.8), the CPU figures of MiniCPM5 (13.0) and Bonsai (14.5).
+
 ## 2026-12-26 (20:00): Muse in 9.8 to 12.7 GiB of the card, a smaller Inkling, Basalt main 7.5% faster on Qwen4, and what each model takes of the CPU
 
 **In short.** Muse as a GGUF writes 201 tok/s in 12.2 GiB of the card with its drafter and 75 in 9.8 without, so it fits beside the user's programs (the STQ pack needs 13.9 GiB free). Inkling Ora 2.6bpw takes 10.9 GiB instead of 13.9

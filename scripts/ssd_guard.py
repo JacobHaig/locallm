@@ -9,7 +9,7 @@ get the read watch only. That misses a mapped GGUF (llama.cpp read its n-gram ta
 B-341), so serve.py also refuses the flags that leave the table on the SSD (common.table_on_ssd).
 
 An engine that unloads its model when idle (start.py --idle) reads the file again for the next request. That is a load, not a
-running model that reads (the user, 2026-12-25: "we can unload it if that is an option"): the guard sees the unload (asleep()), waits, and
+running model that reads (the user, 2026-12-25: "we can unload it if that is an option"): the guard sees the unload (model_state()), waits, and
 checks the new load like the first one.
 
   python scripts/ssd_guard.py                # watch a server that is already running, until it stops
@@ -38,6 +38,7 @@ ARM_AFTER_S = 120  # or this long after the API first answers, whatever it reads
 # Basalt answers before it loads, and its reads pause for 10 s and more while it plans (2026-12-22 02:35: the guard armed
 # there and stopped the load), so a Basalt start arms only on its end-of-load log line (load_ended), or this long after answering.
 BASALT_ARM_AFTER_S = 600
+RELOAD_AFTER_S = 30  # an idle unload comes at least a minute after the last request: a load seen sooner than this after the last one is none
 URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
 COVER = re.compile(r"(\d+) of the prompt path's (\d+) lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
@@ -110,9 +111,11 @@ def answers():
         return False
 
 
-def asleep():
-    """Whether the server is up with its model unloaded (idle). Basalt says so in /health and llama.cpp in /props; neither wakes the model nor
-    counts as use. Basalt's process list can't tell: its launcher has the engine's file name and stays (2026-12-25)."""
+def model_state():
+    """"asleep" when the server is up with its model unloaded (idle), "loading" while it loads it again, else "awake". Basalt says so in /health and
+    llama.cpp in /props; neither wakes the model nor counts as use. llama.cpp doesn't answer /props while it loads after a sleep (2026-12-27: a request
+    came half a second after the unload, and the guard took the load for a running model that reads). Basalt's process list can't tell: its launcher
+    has the engine's file name and stays (2026-12-25)."""
     def get(path):
         request = urllib.request.Request(URL.replace("/v1/models", path))
         if os.path.exists(common.API_KEY):
@@ -124,10 +127,15 @@ def asleep():
     try:
         health = get("/health")
         if health.get("service") == "basalt":
-            return health.get("loaded") is False and not health.get("loading")
-        return get("/props").get("is_sleeping") is True
+            return "loading" if health.get("loading") else "asleep" if health.get("loaded") is False else "awake"
     except (urllib.error.URLError, OSError, ValueError, AttributeError):
-        return False
+        return "awake"
+    try:
+        return "asleep" if get("/props").get("is_sleeping") is True else "awake"
+    except TimeoutError:
+        return "loading"
+    except (urllib.error.URLError, OSError, ValueError, AttributeError):
+        return "awake"
 
 
 def stop(kind, why):
@@ -146,7 +154,7 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None, page_limit_mib=0):
     while (end := watch_load(logs_before, limit_mib, done, page_limit_mib)) == "asleep":
         logs_before = engine_logs()
         print("\nSSD guard: the model is unloaded (idle), its memory is free. The next request loads it again.", flush=True)
-        while not done.is_set() and common.server_pids() and asleep():
+        while not done.is_set() and common.server_pids() and model_state() == "asleep":
             time.sleep(POLL_S)
     return end
 
@@ -177,11 +185,13 @@ def watch_load(logs_before, limit_mib, done, page_limit_mib):
     verdict = verdict and load_verdict(text)
     print(f"\nSSD guard: on ({verdict[1] if verdict else 'reads watched'}); stops the server past {limit_mib} MiB read "
           "from files or through page faults.", flush=True)
+    armed = time.time()
     while not done.is_set():
         time.sleep(POLL_S)
         if not common.server_pids():
             return None
-        if asleep():
+        state = model_state()
+        if state == "asleep" or state == "loading" and time.time() - armed > RELOAD_AFTER_S:  # loading: it slept between two looks
             return "asleep"
         io = common.server_io()
         read_mib = (io["read_bytes"] - io0["read_bytes"]) / 2**20
@@ -250,7 +260,7 @@ def selftest():
 
 FAKE = """import http.server, json, os, sys, tempfile, threading, time
 load_mib, pause_s, rate_mib, step_s, sleep_s, port = map(float, sys.argv[1:7])
-sleeping = False
+sleeping, answering = False, threading.Lock()
 path = os.path.join(tempfile.mkdtemp(), "weights")
 with open(path, "wb") as f:
     f.write(os.urandom(2**20) * 16)
@@ -261,13 +271,21 @@ def read(mib):
                 f.seek(0)
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/props":
+            with answering: pass
         self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({"is_sleeping": sleeping}).encode())
     def log_message(self, *a): pass
-threading.Thread(target=http.server.HTTPServer(("127.0.0.1", int(port)), H).serve_forever, daemon=True).start()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", int(port)), H)
+server.handle_error = lambda *a: None  # the guard gives up on a silent /props
+threading.Thread(target=server.serve_forever, daemon=True).start()
 read(load_mib); time.sleep(pause_s)
-if sleep_s:
-    sleeping = True; time.sleep(sleep_s); sleeping = False
-    read(load_mib); time.sleep(pause_s)
+if sleep_s < 0:
+    answering.acquire()
+elif sleep_s:
+    sleeping = True; time.sleep(sleep_s)
+    with answering:
+        read(load_mib); time.sleep(4); sleeping = False
+    time.sleep(pause_s)
 while True:
     read(rate_mib * step_s); time.sleep(step_s)
 """
@@ -278,12 +296,14 @@ CASES = [  # (what the fake does, its arguments, whether the guard must stop it)
     ("reads 30 MiB/s from the start (never rests)", "0 0 30 0.5 0", True),
     ("loads, then 100 KB every 3 s (Basalt at rest)", "1024 0 0.033 3 0", False),
     ("loads, unloads when idle, loads again, rests", "1024 20 0.033 3 10", False),
-    ("loads, unloads, loads again, then reads 40 MiB/s", "1024 20 40 0.5 10", True)]
+    ("loads, unloads, loads again, then reads 40 MiB/s", "1024 20 40 0.5 10", True),
+    ("loads, unloads and loads again between two looks", "1024 44.5 0.033 3 0.3", False),
+    ("loads, then reads 40 MiB/s and its status page hangs", "1024 15 40 0.5 -1", True)]
 
 
 def simulate(case):
     """The guard against one fake server (another port: a real server may hold 8090). It answers HTTP and reads its own file: a load, a
-    pause, for some an idle unload and a second load, then a steady read rate. Returns whether the guard did the right thing."""
+    pause, for some an idle unload and a second load (its /props silent, as llama.cpp's is), then a steady read rate. Returns whether the guard did the right thing."""
     import subprocess
     global URL, ARM_AFTER_S
     port, (name, args, want) = str(8099 + case), CASES[case]

@@ -94,6 +94,9 @@ JOBS = [
     on8k("l0xre", "muse-l0xre", "muse-l0xre:64k", L0XRE, "", 10, 11.9),
     off("l0xre", "muse-l0xre-low", "muse-l0xre:64k", L0XRE, "--low-vram on", 10, 11.7, "60000", runs=1),
     job("l0xre", "loops-muse-l0xre", 10, 11.9, "loopcheck.py", "--config", "muse-l0xre:64k", "--runtime", L0XRE, "--engine-args=", "--name", "muse-l0xre", "--runs", "7"),
+    # L0xRE ignored the limit of 8,192 in muse-l0xre-8k: does it keep one when it doesn't sample on the card? At most 2,048 thinking tokens; the write speed says what that costs
+    run("l0xre", "muse-l0xre-limit", "muse-l0xre:64k", L0XRE, "--no-backend-sampling --reasoning-budget 2048", 10, 11.9, "--workloads", "code,game,bugfix", "--reasoning", "on", "--runs", "1",
+        "--no-prefill", "--max-tokens", "2816", env=SENTENCE),
     cpu("ornith", "ornith:long", LLAMA, "", 5, 10.0),
     cpu("nanbeige", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
     cpu("minicpm", "minicpm:long", LLAMA, "", 5, 13.0),

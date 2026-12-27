@@ -71,6 +71,9 @@ def think_flags(engine, think, model=None):
         common.die(f"THINK is off, free, or a number of tokens, not {think!r}")
     if engine == "basalt":
         return {"off": "--reasoning-effort none", "free": "--reasoning-budget-tokens 0"}.get(think, f"--reasoning-budget-tokens {think} --reasoning-wrap-up bare")
+    if engine == "l0xre" and think not in ("off", "free"):
+        common.die("L0xRE ignores a limit on thinking (asked for 8,192 tokens, it thought for up to 25,800: BIBLE B-436). THINK=off or no THINK works here; "
+                   f"`make muse-gguf THINK={think}` keeps to the limit")
     if think == "off" and model and model.startswith("inkling"):
         return "--reasoning-effort none --reasoning-budget 0"
     lowest = common.lowest_effort(model) if model else "none"

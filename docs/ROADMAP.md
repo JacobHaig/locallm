@@ -96,7 +96,7 @@ gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (do
 | `qwen4`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | **done**: +7.5% writing, the same programs (B-422) |
 | `default`: the accuracy sets, recall at ~135K and the 360K window on cd8df28 | what a new default has to pass | accuracy **done**: 627 of 694, v0.11.0 626 (B-429). Recall and the 360K window wait for 13.7 GiB of the card and 18.1 to 19.5 of RAM on a quiet PC (B-430) |
 | Inkling with `THINK=off` | it thinks on at effort 0 (B-420) | **done**: a thinking limit of 0 tokens (B-426). Its programs that way: 12 of 12, sooner than at its lowest level (B-432). The same on `muse-gguf` waits for 12.8 GiB of the card |
-| `l0xre`: Muse in L0xRE v0.2.3's pack for 12 GB cards (2026-12-26) | its makers measured 11.2 to 11.4 GiB with the drafter, and a smaller loss than IQ2_S; `muse-gguf` takes 12.2 | **done** (B-431, B-434): 11.2 GiB, faster than IQ2_S, no answer stuck: preset `muse-l0xre` |
+| `l0xre`: Muse in L0xRE v0.2.3's pack for 12 GB cards (2026-12-26) | its makers measured 11.2 to 11.4 GiB with the drafter, and a smaller loss than IQ2_S; `muse-gguf` takes 12.2 | **done** (B-431, B-434): 11.2 GiB, faster than IQ2_S, no answer stuck: preset `muse-l0xre`. It ignores a thinking limit (B-436); `muse-l0xre-limit` tries it without sampling on the card, two minutes from 11.9 GiB free |
 | `gaps`: whole programs for Qwen4 on llama.cpp | that setup lacks them on the page | waits for 21.5 GiB of RAM free (the most today was 20.0). Muse STQ 3.0 dropped: IQ2_S without its drafter takes less at the same speed |
 | AMD, and cards over 16 GB | the page can only say what fits, not how fast | needs such a card |
 

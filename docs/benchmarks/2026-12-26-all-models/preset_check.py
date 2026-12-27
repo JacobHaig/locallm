@@ -1,55 +1,55 @@
-"""Starts presets as `make <preset> THINK=...` does and asks one question that says nothing about reasoning: does THINK= hold, and does the answer come?
+"""Starts a preset as a person would (gmake <preset> IDLE=1), asks it twice around its idle unload, and stops it through its own command.
 
-  python docs/benchmarks/2026-12-26-all-models/preset_check.py "muse-gguf off" "muse 2048"
+python docs/benchmarks/2026-12-26-all-models/preset_check.py muse-l0xre [THINK=off]
 """
 import json
-import os
 import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "scripts"))
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "scripts"))
 import common  # noqa: E402
 
-ASK = "Write a Python function that returns the longest palindromic substring of a string in O(n), with a short explanation."
+URL = "http://127.0.0.1:8090"
+
+
+def get(path, body=None, timeout=300):
+    req = urllib.request.Request(URL + path, json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def wait(what, test, seconds):
+    t = time.time()
+    while time.time() - t < seconds:
+        try:
+            if test():
+                print(f"{time.strftime('%H:%M:%S')} {what} after {time.time() - t:.0f} s; {common.gpu_free_mib()} MiB of the card free", flush=True)
+                return
+        except OSError:
+            pass
+        time.sleep(1)
+    raise SystemExit(f"{what}: not within {seconds} s")
 
 
 def ask():
-    body = json.dumps({"model": "x", "messages": [{"role": "user", "content": ASK}], "max_tokens": 12000}).encode()
-    r = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8090/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=300))
-    m = r["choices"][0]["message"]
-    return len(m.get("reasoning_content") or m.get("reasoning") or ""), len(m.get("content") or ""), r["usage"]["completion_tokens"], r["choices"][0]["finish_reason"], "```" in (m.get("content") or "")
+    t = time.time()
+    r = get("/v1/chat/completions", {"messages": [{"role": "user", "content": "Write a Python function that returns the n-th Fibonacci number. Only the code."}], "max_tokens": 9000})
+    m = r["choices"][0]
+    print(f"   answer in {time.time() - t:.1f} s: {r['usage']['completion_tokens']} tokens, {m['finish_reason']}, code {'def ' in m['message']['content']}", flush=True)
 
 
-for case in sys.argv[1:]:
-    preset, _, think = case.partition(" ")
-    extra, _, args = think.partition(" ")
-    with open(os.path.join(HERE, "preset-check.log"), "a", encoding="utf-8") as log:
-        log.write(f"\n== {case}\n")
-        log.flush()
-        p = subprocess.Popen([sys.executable, "-u", "scripts/start.py", preset, "--think", extra, f"--engine-args={args}"], cwd=common.REPO, stdout=log, stderr=subprocess.STDOUT)
-        t = time.time()
-        try:
-            while p.poll() is None:
-                try:
-                    urllib.request.urlopen("http://127.0.0.1:8090/v1/models", timeout=2)
-                    break
-                except OSError:
-                    time.sleep(1)
-            ready, t = time.time() - t, time.time()
-            for _ in range(20):
-                try:
-                    thought, text, tokens, end, code = ask()
-                    break
-                except OSError:
-                    time.sleep(2)
-            s = time.time() - t
-            line = f"{case:<28} ready in {ready:.0f} s; {thought} characters of thought, {text} of answer, {tokens} tokens in {s:.0f} s, {end}, code {code}; {common.gpu_free_mib()} MiB of the card free"
-        finally:
-            common.stop_servers()
-            p.wait(30)
-        log.write(line + "\n")
-        print(line, flush=True)
-    time.sleep(3)
+log = open(Path(__file__).parent / f"preset-check-{sys.argv[1]}.log", "w", encoding="utf-8")
+print(f"{common.gpu_free_mib()} MiB of the card free before")
+p = subprocess.Popen(["gmake", *sys.argv[1:], "IDLE=1"], cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
+try:
+    wait("answers its health check", lambda: p.poll() is not None or get("/health", timeout=3).get("status") == "ok", 120)
+    ask()
+    wait("unloaded itself", lambda: get("/props", timeout=3).get("is_sleeping") is True, 120)
+    ask()  # loads the model again
+finally:
+    subprocess.run(["gmake", "stop"], cwd=REPO)
+    print("the preset's command ended with", p.wait(60), "and servers left:", common.server_pids(), flush=True)

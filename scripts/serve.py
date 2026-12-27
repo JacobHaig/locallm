@@ -163,6 +163,9 @@ def l0xre_pack(a, d):
     if out.returncode:
         c.die(f"L0xRE's launcher: {(out.stderr or out.stdout).strip()[-400:]}")
     plan = json.loads(out.stdout[out.stdout.index("{"):])
+    if "--no-backend-sampling" in a.engine_args:  # ours: the profile samples on the card, which llama.cpp turns off when a thinking limit is set and L0xRE seems not to (B-436)
+        a.engine_args = a.engine_args.replace("--no-backend-sampling", "")
+        plan["argv"].remove("--backend-sampling")
     os.environ.update(plan["env"], L0XRE_MAP_TOKEN_EMBD="0")
     if not c.WIN:
         os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(os.path.join(d, x) for x in ("bin", "vendor"))
