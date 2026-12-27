@@ -82,6 +82,7 @@ CONFIGS = {
     "inkling-ora:64k": {"stack": "llamacpp", "model": "inkling2-mini-ora-2.6", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
     "inkling-q2:64k": {"stack": "llamacpp", "model": "inkling2-mini-gguf-q2kxl", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
     "mistral5:64k": {"stack": "llamacpp", "model": "mistral5-nano-gguf-iq2xxs", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
+    "muse-l0xre:64k": {"stack": "l0xre", "model": "muse15-l0xre-low", "mode": "fast", "prefill": [32768, 60000]},
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "flyx:h2h": {"stack": "flyx", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},

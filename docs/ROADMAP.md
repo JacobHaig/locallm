@@ -96,6 +96,7 @@ gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (do
 | `qwen4`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | **done**: +7.5% writing, the same programs (B-422) |
 | `default`: the accuracy sets, recall at ~135K and the 360K window on cd8df28 | what a new default has to pass | waits for 18.1 to 19.5 GiB of RAM on a quiet PC |
 | Inkling with `THINK=off` | it thinks on at effort 0 (B-420) | a small thinking budget, `effort_check.py`, 5 minutes |
+| `l0xre`: Muse in L0xRE v0.2.3's pack for 12 GB cards (2026-12-26) | its makers measured 11.2 to 11.4 GiB with the drafter, and a smaller loss than IQ2_S; `muse-gguf` takes 12.2 | engine installed, start script and tests ready; the 12.4 GB model downloads when the PC is free |
 | `gaps`: whole programs for Qwen4 on llama.cpp | that setup lacks them on the page | waits for 21.5 GiB of RAM free (the most today was 20.0). Muse STQ 3.0 dropped: IQ2_S without its drafter takes less at the same speed |
 | AMD, and cards over 16 GB | the page can only say what fits, not how fast | needs such a card |
 
@@ -237,11 +238,11 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | What | Why | Trigger to act |
 |---|---|---|
-| Basalt after v0.11.0 | the default engine | a new tag, or main changes kernels / placement |
+| Basalt after v0.11.0 | the default engine; main gained faster prompt reading for Muse (#4322) and Qwen4 changes (#2050, #4324) on 2026-12-27 UTC, after cd8df28 | a new tag, or main changes kernels / placement |
 | qwen4_fast after v0.4.1 | sampling and a prefix cache on main | a release with sampling on Windows |
 | llama.cpp DFlash2 for Qwen4 (PR #33695) | the fallback stack's speed | merged |
 | QEngine 2.3.0 | Windows-native, dynamic DFlash2, 4-bit KV; 240 / 257 tok/s on 16 GB (its own figure) | the user says yes to the download (Phase 4) |
-| Strata after v0.2.38, Betelgeuse after v0.10.1, RustingStrata after v1.8.8 | the closest rivals, all measured here | a version that can keep the n-gram table off the SSD in 32 GB, or a large gain |
+| Strata after v0.2.44, Betelgeuse after v0.10.1, RustingStrata after v1.9.0, L0xRE after v0.2.3 | the closest rivals, all measured here | a version that can keep the n-gram table off the SSD in 32 GB, or a large gain |
 | sergqwer/strata-nvfp4, ik_llama.cpp, ExLlamaV3, aktor-lab fork, TensorFold FITQ | other engines; none beats Basalt on 16 GB by its own numbers | a published 16 GB figure above ours |
 | Packs: EXL3 6.08 bpw (KLD 0.036, 39 GiB), MXFP8 (KLD 0.039), GSQ-RCO IQ3_XXS, FITQ presets, a pack with a `dmtp` section | accuracy above NVFP4 (KLD 0.072), or the DMTP drafter | disk and RAM allow, or a pack with `dmtp` ships |
 | Drafters: incoai long-context DFlash2, diffbot tuned MTP head | better acceptance on long or thinking text | usable from Basalt |

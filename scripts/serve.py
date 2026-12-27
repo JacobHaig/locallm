@@ -39,9 +39,10 @@ STACKS = ("basalt", "llamacpp", "prism", "qwen4fast", "rstrata", "l0xre", "betel
 GGUF_DRAFTER = {"minicpm5-15b-q4km": ("minicpm5-15b-dspark", "draft-dspark", "7"), "ornith15-9b-q6k": None, "nanbeige43-3b-q6k": None,
                 "muse15-gguf-iq2s": ("muse15-gguf-iq2s", "draft-dflash", "15"), "muse15-gguf-iq3xxs": ("muse15-gguf-iq2s", "draft-dflash", "15"),
                 "mistral5-nano-gguf-iq2xxs": None}
+L0XRE_PROFILE = {"muse15-l0xre-low": "glimmer-low"}  # a pack made for L0xRE: the profile in its runtime folder
 # Small models that sit on the card whole (the user, 2026-12-25: half of what `daily` takes): every layer there, one conversation at a time
 # (llama.cpp's automatic four slots take more of the card), and no --fit, which would move layers to the CPU instead of saying no.
-WHOLE_ON_CARD = {"bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k", "muse15-gguf-iq2s", "muse15-gguf-iq3xxs"}
+WHOLE_ON_CARD = {"muse15-l0xre-low", "bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k", "muse15-gguf-iq2s", "muse15-gguf-iq3xxs"}
 
 
 def basalt_memory_flags(mode, extra):
@@ -150,6 +151,24 @@ def strata(a, model):
     return d, [python, os.path.join(d, "strata.py"), "serve", "--profile", cfg, "--host", a.listen, "--port", str(a.port)]
 
 
+def l0xre_pack(a, d):
+    # L0xRE's own packs, with the profile it ships for them. Its launcher works out flags and settings for this card and prints them; the server is
+    # started from here, because the launcher takes no settings and one of the profile's maps the token table, which would then be read from the SSD
+    # while it answers (inferred from its name). --engine-args="--low-vram on" is the launcher's switch for ~250 MiB less of the card.
+    low = re.search(r"--low-vram[ =](\w+)", a.engine_args)
+    a.engine_args = a.engine_args.replace(low[0], "") if low else a.engine_args
+    out = subprocess.run([sys.executable, "-I", os.path.join(d, "launch.py"), "--profile", L0XRE_PROFILE[a.model], "--models-dir", os.path.join(c.MODELS, a.model),
+                          "--no-download", "--no-vision", "--host", a.listen, "--port", str(a.port), "--low-vram", low[1] if low else "auto", "--print-command"],
+                         capture_output=True, text=True)
+    if out.returncode:
+        c.die(f"L0xRE's launcher: {(out.stderr or out.stdout).strip()[-400:]}")
+    plan = json.loads(out.stdout[out.stdout.index("{"):])
+    os.environ.update(plan["env"], L0XRE_MAP_TOKEN_EMBD="0")
+    if not c.WIN:
+        os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(os.path.join(d, x) for x in ("bin", "vendor"))
+    return d, [*plan["argv"], "-c", "131072" if a.mode == "long" else "65536", "--load-mode", "none", "--alias", a.model]
+
+
 def l0xre(a, model):
     # L0xRE-Runtime v0.1.8.1 (a llama.cpp fork, binaries only) through its own launcher and qwen4-512k profile, with our
     # Unsloth shard 1 (shard 2 beside it) and its pinned DFlash2 drafter. The profile places nothing by itself (--fit off):
@@ -159,6 +178,8 @@ def l0xre(a, model):
     # and `-kvo` (KV back on the GPU: q4_0 at 64K fits in the VRAM the profile leaves free) come after the profile's flags.
     root = os.path.join(c.RUNTIME, a.runtime or c.default_pin("l0xre"))
     d = (glob.glob(os.path.join(root, "L0xRE-*")) or [root])[0]  # the archive unpacks to one versioned folder
+    if a.model in L0XRE_PROFILE:
+        return l0xre_pack(a, d)
     draft = os.path.join(c.MODELS, "gguf-dflash2-l0xre")
     extra = ["-c", "147456" if a.mode == "long" else "65536", "--n-cpu-moe", "20", "--load-mode", "none", "-kvo",
              "--reasoning-budget", "-1", "--alias", "qwen4", *a.engine_args.split()]

@@ -18,6 +18,7 @@ repeat  needs a quiet PC: the speeds of the new presets again, because the "card
 qwen4   Basalt main cd8df28 against the release v0.11.0 on `daily`, two alternating starts each
 default Basalt main as the default? The accuracy sets and the 360K window, against the same runs of v0.11.0 on 2026-12-23
 mistral Mistral 5 Nano, a 95B model at 2 bits, split between the card and RAM
+l0xre   Muse in the pack L0xRE v0.2.3 (2026-12-25) made for 12 GB cards, with its drafter: its makers measured 11.2 to 11.4 GiB, muse-iq2s-64k takes 12.2
 gaps    the ten prompts for Qwen4 on llama.cpp, which only had the six tasks (needs 21.5 GiB of RAM free). Muse STQ 3.0 was dropped: Muse IQ2_S without its drafter
         takes 1.6 GiB less of the card at the same speed
 """
@@ -29,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "scripts"))
 from jobs import job, main  # noqa: E402
 
-MAIN, RELEASE, LLAMA = "basalt-cd8df28", "basalt-v0.11.0", "llamacpp-b13721"  # the newest of each on 2026-12-26 11:12
+MAIN, RELEASE, LLAMA, L0XRE = "basalt-cd8df28", "basalt-v0.11.0", "llamacpp-b13721", "l0xre-v0.2.3"  # the newest of each on 2026-12-26 11:12
 TASKS = "prose,code,struct,edit,game,agent,tetris,kanban,api,bugfix"
 SENTENCE = {"LLAMA_ARG_THINK_BUDGET_MESSAGE": "\n\nI have thought about this long enough; time to give my answer.\n"}
 ONE_CARD = "-c 65536 -fitt 1024 --moe-cache-mib 0"  # Inkling as the preset runs it: whole on the card
@@ -87,6 +88,9 @@ JOBS = [
     *both("card", "inkling-q2kxl", "inkling-q2:64k", ONE_CARD, 10, 12.5, "32768,60000"),
     off("card", "muse-iq2s-128k", "muse-gguf2:long", LLAMA, "", 12, 13.2),
     loops("card", "muse-iq2s", "muse-gguf2:long", "-c 65536", 12, 12.8),
+    off("l0xre", "muse-l0xre", "muse-l0xre:64k", L0XRE, "", 10, 12.4, "32768,60000"),
+    on8k("l0xre", "muse-l0xre", "muse-l0xre:64k", L0XRE, "", 10, 12.4),
+    off("l0xre", "muse-l0xre-low", "muse-l0xre:64k", L0XRE, "--low-vram on", 10, 12.0, "60000", runs=1),
     cpu("ornith", "ornith:long", LLAMA, "", 5, 10.0),
     cpu("nanbeige", "nanbeige:long", LLAMA, "-c 65536", 5, 10.5),
     cpu("minicpm", "minicpm:long", LLAMA, "", 5, 13.0),
