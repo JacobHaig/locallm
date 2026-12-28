@@ -332,6 +332,7 @@ def main(argv=None):
     print(f"  API: http://{a.listen}:{a.port}/v1   (Ctrl+C to stop)")
     guard = {} if a.allow_ssd else ssd_guard.start(page_limit_mib=a.page_limit_mib)
     proc = subprocess.Popen(cmd, cwd=d)
+    c.keep_full_speed(proc)
     try:
         rc = proc.wait()
         if guard:

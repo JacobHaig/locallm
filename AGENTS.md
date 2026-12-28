@@ -189,6 +189,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - 2026-12-23 11:09: a blue screen in `nvlddmkm.sys` (0xD1) 44 minutes into a llama.cpp b13649 run with the whole card (BIBLE B-391); writing had been falling for ~8 minutes.
   That run had the fullest card of 129 (~181 MiB free; `daily` never left under 777), which may be the cause (inferred, B-392). llama.cpp may run again under the memory rule above. After a restart, read the System event log (ids 41, 1001) before starting a queue again.
   `nvlddmkm` event 153 alone is not a crash: it comes when a server is cut off while it computes (B-427). End the client first, then the server.
+- Windows build 26300 since 2026-12-28 02:30 (26200 before) runs background programs on the slow cores unless they ask (B-441). `serve.py` asks for every server (`common.keep_full_speed`), and
+  the benchmark scripts for themselves; a new script that measures calls `common.full_speed()` first (children don't inherit it). Compare results within one side of that date until the `cores` jobs have shown they match.
 - Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
 - A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata's
   counter read 0 while its hard faults came to 20 KiB a generated token, its n-gram table (BIBLE B-344). `common.server_io()` also returns the servers'

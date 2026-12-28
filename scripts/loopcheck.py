@@ -47,6 +47,7 @@ def ready(proc):
 
 
 def main():
+    common.full_speed()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", required=True, choices=matrix.CONFIGS)
     p.add_argument("--out", required=True)

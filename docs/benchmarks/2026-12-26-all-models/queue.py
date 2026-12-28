@@ -19,6 +19,8 @@ qwen4   Basalt main cd8df28 against the release v0.11.0 on `daily`, two alternat
 default Basalt main as the default? The accuracy sets and the 360K window, against the same runs of v0.11.0 on 2026-12-23
 mistral Mistral 5 Nano, a 95B model at 2 bits, split between the card and RAM
 l0xre   Muse in the pack L0xRE v0.2.3 (2026-12-25) made for 12 GB cards, with its drafter: its makers measured 11.2 to 11.4 GiB, muse-iq2s-64k takes 12.2
+cores   needs a quiet PC: since Windows build 26300 (2026-12-28) background programs run on the slow cores unless they ask (B-441; common.keep_full_speed does). The same three
+        tasks as cpu-ornith-tb2 and cpu-daily of 2026-12-26, with the fix and without: can results from both sides of the update be compared?
 gaps    the ten prompts for Qwen4 on llama.cpp, which only had the six tasks (needs 21.5 GiB of RAM free). Muse STQ 3.0 was dropped: Muse IQ2_S without its drafter
         takes 1.6 GiB less of the card at the same speed
 """
@@ -54,6 +56,11 @@ def on8k(group, name, config, runtime, flags, ram, vram, limit=8192, runs=2):
 
 def cpu(name, config, runtime, flags, ram, vram):
     return run("cpu", f"cpu-{name}", config, runtime, flags, ram, vram, "--workloads", "code,game,agent", "--reasoning", "off", "--runs", "1", "--no-prefill")
+
+
+def cores(name, config, runtime, flags, ram, vram):
+    return [run("cores", f"cores-{name}-{how}", config, runtime, flags, ram, vram, "--workloads", "code,game,agent", "--reasoning", "off", "--runs", "2", "--no-prefill",
+                env={"LOCALLM_FULL_SPEED": on}) for how, on in (("asked", "1"), ("windows", "0"))]
 
 
 def fit(name, flags):
@@ -119,6 +126,8 @@ JOBS = [
     cpu("muse-iq2s-nodraft-tb2", "muse-gguf2:long", LLAMA, "-c 65536 --spec-type none", 5, 10.5),
     cpu("muse-l0xre-tb2", "muse-l0xre:64k", L0XRE, "-tb 2 -tbd 2", 5, 11.9),  # its profile reads with 12 threads: 21% of the CPU
     cpu("muse", "muse25:long", MAIN, "", 7, 14.0),
+    *cores("ornith", "ornith:long", LLAMA, "-tb 2", 5, 10.0),  # whole on the card
+    *cores("daily", "stq25:long", MAIN, DAILY, 18.2, 13.7),  # part of the model on 15 CPU threads: the one that could suffer
     cpu("daily", "stq25:long", MAIN, DAILY, 18.2, 13.7),
     *(run("qwen4", f"daily-{v}-{i}", "stq25:long", rt, DAILY, 18.2, 13.7, "--workloads", TASKS, "--runs", "2", "--prefill", "32768,120000")
       for i in (1, 2) for v, rt in (("main", MAIN), ("release", RELEASE))),

@@ -585,6 +585,7 @@ def regrade(matrix_path, sets=("math500", "aime25", "humaneval")):
 
 
 def main():
+    common.full_speed()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url", default="http://127.0.0.1:8090/v1")
     p.add_argument("--model", help="model id (default: first from /v1/models)")

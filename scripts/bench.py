@@ -664,6 +664,7 @@ def run_suite(url, model, workloads, runs, max_tokens, game_max_tokens, thinking
 
 
 def main():
+    common.full_speed()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url", default="http://127.0.0.1:8090/v1")
     p.add_argument("--model", help="model id (default: first from /v1/models)")

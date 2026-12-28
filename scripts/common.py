@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 WIN = os.name == "nt"
@@ -666,27 +667,88 @@ def volume_io(path=None):
         return None
 
 
+def _process_list():
+    """(pid, its parent's pid, when it started, hard page faults so far) of every process: Windows' own list, no admin."""
+    size, nt = 1 << 20, ctypes.WinDLL("ntdll")
+    while True:
+        buf, got = ctypes.create_string_buffer(size), ctypes.c_ulong()
+        if nt.NtQuerySystemInformation(5, buf, size, ctypes.byref(got)) & 0xFFFFFFFF != 0xC0000004:  # 5: process list
+            break
+        size *= 2
+    raw, off = buf.raw, 0
+    while True:  # SYSTEM_PROCESS_INFORMATION, x64
+        yield tuple(int.from_bytes(raw[off + at:off + at + n], "little") for at, n in ((0x50, 8), (0x58, 8), (0x20, 8), (0x10, 4)))
+        step = int.from_bytes(raw[off:off + 4], "little")
+        if not step:
+            return
+        off += step
+
+
+def process_tree(root):
+    """The pids of a process and everything it started, on Windows. A pid is reused after its process ends, so a child
+    counts only if it is younger than its parent."""
+    rows = {pid: (parent, born) for pid, parent, born, _ in _process_list()}
+    tree = {root} & rows.keys()
+    while more := {pid for pid, (parent, born) in rows.items() if pid not in tree and parent in tree and born >= rows[parent][1]}:
+        tree |= more
+    return tree
+
+
+class _PowerThrottling(ctypes.Structure):  # PROCESS_POWER_THROTTLING_STATE
+    _fields_ = [("version", ctypes.c_ulong), ("control", ctypes.c_ulong), ("state", ctypes.c_ulong)]
+
+
+def full_speed(pids=None):
+    """Ask Windows to run these processes (default: this one) on the fast cores too. Windows build 26300 (2026-12-28) puts a
+    program started in the background on the slow ones: 6% of its time on a fast core, 100% after this (BIBLE B-441).
+    It holds until the process ends, changes no setting of Windows, and is not inherited: keep_full_speed() follows
+    the children. LOCALLM_FULL_SPEED=0 leaves it to Windows, for a comparison. Linux: nothing to do."""
+    if not WIN or os.environ.get("LOCALLM_FULL_SPEED") == "0":
+        return
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = wintypes.HANDLE
+    want = _PowerThrottling(1, 1, 0)  # we decide about EXECUTION_SPEED, and it stays off
+    for pid in [os.getpid()] if pids is None else pids:
+        h = k.OpenProcess(0x0200, False, pid)  # PROCESS_SET_INFORMATION
+        if h:
+            k.SetProcessInformation(wintypes.HANDLE(h), 4, ctypes.byref(want), ctypes.sizeof(want))
+            k.CloseHandle(wintypes.HANDLE(h))
+
+
+def at_full_speed(pids):
+    """Whether every one of these processes has full_speed() on, read back from Windows; None on Linux or without any."""
+    if not WIN or not pids:
+        return None
+    k, on = ctypes.WinDLL("kernel32"), []
+    k.OpenProcess.restype = wintypes.HANDLE
+    for pid in pids:
+        h, got = k.OpenProcess(0x0200 | 0x0400, False, pid), _PowerThrottling(1)  # ... and PROCESS_QUERY_INFORMATION
+        if h:
+            ok = k.GetProcessInformation(wintypes.HANDLE(h), 4, ctypes.byref(got), ctypes.sizeof(got))
+            on.append(bool(ok) and got.control & 1 == 1 and got.state & 1 == 0)
+            k.CloseHandle(wintypes.HANDLE(h))
+    return all(on) if on else None
+
+
+def keep_full_speed(proc, every_s=2):
+    """full_speed() for a server this script started and all it starts, until it ends: Basalt's engine is a child of its
+    launcher, and a new one after an idle unload."""
+    def run():
+        while proc.poll() is None:
+            full_speed(process_tree(proc.pid))
+            time.sleep(every_s)
+    if WIN:
+        full_speed([proc.pid])
+        threading.Thread(target=run, daemon=True).start()
+
+
 def hard_faults(pids):
     """Hard page faults so far per process: pages read in from a mapped file (a GGUF the engine maps) or the page file,
     which the processes' own read counters don't show on Windows. Each one read at least a 4 KiB page. Windows: the
     HardFaultCount of NtQuerySystemInformation's process list (no admin); Linux: majflt in /proc/<pid>/stat."""
     out = {}
     if WIN:
-        size, nt = 1 << 20, ctypes.WinDLL("ntdll")
-        while True:
-            buf, got = ctypes.create_string_buffer(size), ctypes.c_ulong()
-            if nt.NtQuerySystemInformation(5, buf, size, ctypes.byref(got)) & 0xFFFFFFFF != 0xC0000004:  # 5: process list
-                break
-            size *= 2
-        raw, off = buf.raw, 0
-        while True:  # SYSTEM_PROCESS_INFORMATION, x64: HardFaultCount at 0x10, UniqueProcessId at 0x50
-            pid = int.from_bytes(raw[off + 0x50:off + 0x58], "little")
-            if pid in pids:
-                out[pid] = int.from_bytes(raw[off + 0x10:off + 0x14], "little")
-            step = int.from_bytes(raw[off:off + 4], "little")
-            if not step:
-                return out
-            off += step
+        return {pid: faults for pid, _, _, faults in _process_list() if pid in pids}
     for pid in pids:
         try:
             with open(f"/proc/{pid}/stat") as f:

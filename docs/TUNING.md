@@ -197,6 +197,12 @@ allocation could have. **Option (needs the user's yes; not applied):** a fixed p
 time (54 GB free when idle). Measure before and after: free commit at the start's low point (`commit_free_mib` in
 each session; a 5 s sampler like the one in the journal of 2026-12-14).
 
+## 4b. Fast and slow cores (Windows build 26300, since 2026-12-28)
+
+This CPU has 8 fast and 16 slow cores. Since the update of 2026-12-28 Windows puts a program that was started in the background on the slow ones: 6% of its time on a fast core in
+[our probe](benchmarks/2026-12-28-background-cores/probe.py), 100% once it asks (`SetProcessInformation`, `ProcessPowerThrottling`, control 1, state 0; BIBLE B-441). `serve.py` asks for every
+server it starts, so nothing has to be set. `LOCALLM_FULL_SPEED=0` leaves the choice to Windows.
+
 ## 5. Disk
 
 - Nothing reads the model from the disk while it runs (the user's rule, 2026-12-22), so the disk only decides how long a start takes.

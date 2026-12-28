@@ -225,6 +225,7 @@ def kill_servers(proc=None):
 
 
 def main():
+    common.full_speed()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--configs", default="stq25:long", help="comma list of: " + ",".join(CONFIGS))
     p.add_argument("--workloads", default=",".join(bench.ALL), help="comma list of: " + ",".join(bench.ALL))
@@ -337,6 +338,8 @@ def main():
             entry["load_s"] = round(time.time() - t, 1)
             entry["vram_used_after_load_mib"] = gpu_used_mib()
             entry["after_load"] = session["after_load"] = ram_free_mib()
+            session["windows_build"] = sys.getwindowsversion().build if common.WIN else None
+            session["full_speed"] = common.at_full_speed(common.server_pids())  # off: Windows 26300 picks the slow cores (B-441)
             watch = memcheck.Watch(log)
             logf.flush()
             entry["placement"] = session["placement"] = placement_lines(logpath, 20, logstart)
