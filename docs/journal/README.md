@@ -16,6 +16,7 @@ changed, what was tested, what it measured, what was decided, and what comes nex
 | [2026-12-25](2026-12-25.md) | Smaller models, so the PC stays usable: candidates picked, pinned and queued. `make check` runs before every test. |
 | [2026-12-26](2026-12-26.md) | MiniCPM5 and Muse with the same number of thinking tokens: at 8,192 MiniCPM5 writes a third faster, at 2,048 Muse finishes more, and a limit helps both. Basalt main is faster than v0.11.0 on Muse. Report 17. The dashboard; Muse and Inkling in smaller files; the CPU each model takes; Basalt main 7.5% faster on Qwen4. |
 | [2026-12-27](2026-12-27.md) | `make muse-l0xre`: Muse at 235 write tok/s in 11.2 GiB of the card; Inkling without thinking finishes 12 of 12 programs; Basalt main as accurate as v0.11.0; the SSD guard no longer stops a reload after an idle unload. Muse's small file doesn't get stuck; NVIDIA driver errors come from cutting a server off while it computes. |
+| [2026-12-28](2026-12-28.md) | Eight models deleted by the user's choice (154 GB), with where to download each again. |
 
 ## How to write an entry
 

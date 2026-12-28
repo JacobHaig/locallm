@@ -488,6 +488,7 @@ Everything up to 01:15 ran with the display off, in Modern Standby (B-255, B-260
 | B-437 | 2026-12-27 08:44–08:51 | **`make muse-l0xre` started as a person would, with its idle unload** ([preset_check.py](benchmarks/2026-12-26-all-models/preset_check.py)) | IDLE=1, a short question, the unload, the same question half a second later | Ready in 6 s, answer in 0.9 s, unloaded after 61 s with 12.0 GiB of the card free again. **First try: the SSD guard stopped the server during the reload.** It looks every 2 s and had missed the half second of sleep; llama.cpp and its forks don't answer `/props` while they load, and the guard read that as a running model. Basalt's `loading` had the same gap. Fixed: silence or `loading` more than 30 s after the last load is a reload. Second try: answer in 4.5 s with the reload | FIXED in `ssd_guard.py`: seven simulated servers (two new: this one, and one that reads the SSD while its status page hangs, which is still stopped), 15 self-test cases | [log](benchmarks/2026-12-26-all-models/preset-check-muse-l0xre.log) | an engine with another idle unload |
 | B-438 | 2026-12-27 08:53 | **Older engine versions deleted** (the rule of 2026-12-22) | L0xRE v0.1.8.2 and its download, llama.cpp b13709 and b13718, Basalt main 1ba35fe | ~1.7 GB. Left: Basalt v0.11.0 (default) and cd8df28, llama.cpp b13721, L0xRE v0.2.3. The pins stay, so `make install-<engine> VERSION=` brings any of them back; 1ba35fe has to be built | DONE | [pins.json](../config/pins.json) | – |
 | B-439 | 2026-12-27 23:30 | **Tidied up** (asked for by the coordinating session), after B-438 | Build folders of Basalt and Betelgeuse, archives of llama.cpp b13638 / b13649 / b13709 / b13718, the CUDA 13.0.2 archives already unpacked in `toolchain/`, caches, temp files, local branch `benchmark-suite` | 3.7 GB, C: 168.1 → 171.8 GB free. The next source build starts from nothing (Basalt ~3 min). Corrects the 69 GB offered in the ROADMAP: `strata-balanced-v3` shares its files with `models/strata` (hard links), so both have to go to free 43.2 GB | DONE | [journal](journal/2026-12-27.md) | – |
+| B-440 | 2026-12-28 12:13 | **Eight models deleted** (the user's choice, item 9 in Orca), after B-439 | `strata-balanced-v3` with `strata`, `basalt-stq-4.0`, `inkling2-mini-nvfp4`, `inkling2-mini-gguf-iq4xs`, `inkling2-mini-gguf-iq3s`, `muse15-stq-3.0`, `muse15-gguf-iq3xxs`, `nanbeige43-3b-q6k`; no preset or waiting test uses them | 154.4 GB, C: 250.7 → 405.1 GB free. The results and the pins stay; all 11 presets pass their dry run | DONE | [journal, with where to download each again](journal/2026-12-28.md) | – |
 
 ## Index by subject
 
@@ -518,7 +519,7 @@ IDs can appear under more than one subject.
 - Unsloth UD-IQ4_XS GGUF: B-007, B-008, B-013, B-065 (shard 1 deleted, shard 2 kept), B-244 (shard 1 downloaded again).
 - qwen4_fast IQ3_XXS (GSQ-RCO repack): B-036, B-065 (deleted).
 - Watched or rejected packs: B-013 (UD-Q3_K_XL, UD-Q4_K_XL), B-054 (DjsantiX rejected; MXFP8, EXL3 6.08, GSQ-RCO, FITQ presets), B-057 (GSQ-RCO 1M recipe), B-234.
-- Deletions: B-064, B-065, B-358 (old engine versions), B-380, B-383, B-438 (old engine versions), B-439 (build output, archives).
+- Deletions: B-064, B-065, B-358 (old engine versions), B-380, B-383, B-438 (old engine versions), B-439 (build output, archives), B-440 (eight models).
 
 ### Drafters
 
