@@ -28,6 +28,9 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-l0xre:64k@muse-l0xre-low-off | off | 234 | 196 | 6/6 | **no**: weights (5 KiB/token) |
 | inkling-ora:64k@inkling-ora-budget0-off | off | 178 | 157 | 6/6 | yes (0 KiB/token) |
 | muse-l0xre:64k@muse-l0xre-8k | on | 186 | 182 | 6/6 | yes (1 KiB/token) |
+| muse-l0xre2:64k@muse-l0xre2-off | off | 260 | 232 | 6/6 | yes (4 KiB/token) |
+| muse-l0xre2:64k@muse-l0xre2-8k | on | 213 | 208 | 6/6 | yes (1 KiB/token) |
+| muse-gguf2:long@muse-iq2s-budget0-off | off | 236 | 189 | 6/6 | yes (0 KiB/token) |
 
 | Config | Reasoning | prose | code | struct | edit | game tok/s | game tokens (think) | game time | parses | GPU % / W (game) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -57,6 +60,9 @@ Overall speed: the mean over the six tasks (prose, code, JSON, edit, game, agent
 | muse-l0xre:64k@muse-l0xre-low-off | off | 112 | 225 | 281 | 331 | 228 | 1962 (735) | 9s | 1/1 | 91 / 251 |
 | inkling-ora:64k@inkling-ora-budget0-off | off | 103 | 195 | 184 | 211 | 188 | 1963 (16) | 11s | 2/2 | 82 / 135 |
 | muse-l0xre:64k@muse-l0xre-8k | on | 156 | 170 | 230 | 233 | 161 | 12958 (11476) | 81s | 2/2 | 91 / 184 |
+| muse-l0xre2:64k@muse-l0xre2-off | off | 125 | 243 | 314 | 366 | 288 | 1740 (88) | 6s | 2/2 | 91 / 293 |
+| muse-l0xre2:64k@muse-l0xre2-8k | on | 180 | 171 | 271 | 290 | 181 | 9739 (8207) | 54s | 2/2 | 90 / 301 |
+| muse-gguf2:long@muse-iq2s-budget0-off | off | 68 | 182 | 242 | 389 | 207 | 1761 (15) | 9s | 2/2 | 94 / 272 |
 
 Agent task (read a codebase, write a feature): read = prompt tokens / time to first token, write = output tok/s while streaming, total = output tokens / wall time, answer = visible (non-reasoning) tokens / wall time.
 
@@ -113,6 +119,32 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | inkling-ora:64k@inkling-ora-budget0-off | off | 30,204 | 2,432 | 186 | 101 | 100 | 12.4s | 27s | 2756 (16) | 2/2 |
 | muse-l0xre:64k@cpu-muse-l0xre-tb2 | off | 22,059 | 2,286 | 222 | 111 | 96 | 9.7s | 19s | 2160 (296) | 1/1 |
 | muse-l0xre:64k@muse-l0xre-8k | on | 22,058 | 2,526 | 168 | 151 | 33 | 8.8s | 87s | 13190 (10340) | 2/2 |
+| ornith:long@cores-ornith-asked-1 | off | 23,388 | 6,178 | 107 | 93 | 93 | 3.8s | 29s | 2677 (-) | 1/1 |
+| ornith:long@cores-ornith-windows-1 | off | 23,390 | 6,164 | 107 | 86 | 86 | 3.8s | 19s | 1629 (-) | 1/1 |
+| ornith:long@cores-ornith-asked-2 | off | 23,390 | 6,168 | 107 | 92 | 92 | 3.8s | 28s | 2575 (-) | 1/1 |
+| ornith:long@cores-ornith-windows-2 | off | 23,390 | 6,159 | 107 | 91 | 91 | 3.8s | 26s | 2337 (-) | 1/1 |
+| muse-gguf2:long@cores-muse46-asked-1 | off | 22,059 | 1,689 | 16 | 15 | 12 | 13.1s | 131s | 1931 (374) | 1/1 |
+| muse-gguf2:long@cores-muse46-windows-1 | off | 22,061 | 1,698 | 16 | 14 | 11 | 13.0s | 129s | 1835 (418) | 1/1 |
+| muse-gguf2:long@cores-muse46-asked-2 | off | 22,059 | 1,692 | 17 | 16 | 13 | 13.0s | 124s | 1927 (339) | 1/1 |
+| muse-gguf2:long@cores-muse46-windows-2 | off | 22,058 | 1,687 | 16 | 14 | 10 | 13.1s | 131s | 1827 (470) | 1/1 |
+| muse-gguf2:long@cores-muse46-15t-asked-1 | off | 22,060 | 1,791 | 62 | 45 | 36 | 12.3s | 45s | 2012 (401) | 1/1 |
+| muse-gguf2:long@cores-muse46-15t-windows-1 | off | 22,060 | 1,785 | 58 | 41 | 32 | 12.4s | 42s | 1727 (385) | 1/1 |
+| muse-gguf2:long@cores-muse46-15t-asked-2 | off | 22,062 | 1,792 | 57 | 43 | 32 | 12.3s | 48s | 2045 (521) | 1/1 |
+| muse-gguf2:long@cores-muse46-15t-windows-2 | off | 22,058 | 1,787 | 57 | 43 | 34 | 12.3s | 49s | 2110 (429) | 1/1 |
+| muse-gguf2:long@cores-muse46-24t-asked-1 | off | 22,060 | 1,788 | 69 | 49 | 39 | 12.3s | 42s | 2054 (410) | 1/1 |
+| muse-gguf2:long@cores-muse46-24t-windows-1 | off | 22,058 | 1,787 | 72 | 50 | 41 | 12.3s | 40s | 1993 (356) | 1/1 |
+| minicpm:long@cores-minicpm64-asked-1 | off | 24,019 | 7,209 | 370 | 229 | 229 | 3.3s | 9s | 1991 (-) | 1/1 |
+| minicpm:long@cores-minicpm64-windows-1 | off | 24,020 | 7,166 | 404 | 277 | 277 | 3.4s | 11s | 2946 (-) | 1/1 |
+| minicpm:long@cores-minicpm64-asked-2 | off | 24,018 | 7,170 | 450 | 311 | 311 | 3.3s | 11s | 3349 (-) | 1/1 |
+| minicpm:long@cores-minicpm64-windows-2 | off | 24,019 | 7,222 | 436 | 324 | 324 | 3.3s | 13s | 4179 (-) | 1/1 |
+| bonsai:long@cpu-bonsai-tb2-64k | off | 23,390 | 2,465 | 231 | 140 | 140 | 9.5s | 24s | 3389 (-) | 1/1 |
+| muse-l0xre2:64k@muse-l0xre2-off | off | 22,061 | 3,040 | 228 | 133 | 98 | 7.3s | 17s | 2310 (598) | 2/2 |
+| ornith:long@b13792-ornith | off | 23,390 | 6,149 | 109 | 87 | 87 | 3.8s | 19s | 1641 (-) | 1/1 |
+| minicpm:long@b13792-minicpm-64k | off | 24,020 | 7,176 | 363 | 240 | 240 | 3.3s | 10s | 2374 (-) | 1/1 |
+| muse-gguf2:long@b13792-muse-iq2s | off | 22,058 | 2,453 | 187 | 98 | 76 | 9.0s | 19s | 1850 (423) | 1/1 |
+| muse-l0xre2:64k@muse-l0xre2-8k | on | 22,059 | 3,040 | 188 | 169 | 51 | 7.3s | 70s | 11784 (8206) | 2/2 |
+| inkling-ora:64k@b13792-inkling-ora | off | 30,204 | 3,092 | 202 | 153 | 0 | 9.8s | 40s | 6144 (6142) | 0/1 |
+| muse-gguf2:long@muse-iq2s-budget0-off | off | 22,059 | 2,429 | 326 | 124 | 123 | 9.1s | 15s | 1819 (15) | 2/2 |
 
 | Config | Prompt tokens | Prompt read tok/s (client) | server | TTFT |
 |---|---:|---:|---:|---:|
@@ -153,6 +185,13 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | muse-l0xre:64k@muse-l0xre-off | 48,352 | 2,581 | 2,588 | 18.8s |
 | muse-l0xre:64k@muse-l0xre-low-off | 48,352 | 2,746 | 2,755 | 17.6s |
 | inkling-ora:64k@inkling-ora-budget0-off | 25,876 | 2,620 | 2,640 | 9.9s |
+| muse-l0xre2:64k@muse-l0xre2-off | 26,012 | 3,115 | 3,129 | 8.3s |
+| muse-l0xre2:64k@muse-l0xre2-off | 48,354 | 3,078 | 3,090 | 15.7s |
+| ornith:long@b13792-ornith | 32,961 | 5,976 | 6,004 | 5.5s |
+| minicpm:long@b13792-minicpm-64k | 25,875 | 6,989 | 7,059 | 3.7s |
+| muse-gguf2:long@b13792-muse-iq2s | 26,013 | 2,430 | 2,437 | 10.7s |
+| inkling-ora:64k@b13792-inkling-ora | 25,876 | 3,112 | 3,136 | 8.3s |
+| muse-gguf2:long@muse-iq2s-budget0-off | 26,013 | 2,420 | 2,432 | 10.7s |
 
 Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
 

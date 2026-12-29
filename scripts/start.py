@@ -71,9 +71,6 @@ def think_flags(engine, think, model=None):
         common.die(f"THINK is off, free, or a number of tokens, not {think!r}")
     if engine == "basalt":
         return {"off": "--reasoning-effort none", "free": "--reasoning-budget-tokens 0"}.get(think, f"--reasoning-budget-tokens {think} --reasoning-wrap-up bare")
-    if engine == "l0xre" and think not in ("off", "free"):
-        common.die("L0xRE ignores a limit on thinking (asked for 8,192 tokens, it thought for up to 25,800: BIBLE B-436). THINK=off or no THINK works here; "
-                   f"`make muse-gguf THINK={think}` keeps to the limit")
     if think == "off" and model and model.startswith("inkling"):
         return "--reasoning-effort none --reasoning-budget 0"
     lowest = common.lowest_effort(model) if model else "none"
@@ -93,8 +90,8 @@ PRESETS = {
                    ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --vram-reserve-mib 700 --open", 7.5, 13.9),
     "muse-gguf": Preset("Muse in a smaller file, 64K or 128K context, on any NVIDIA card: from 9.8 GiB of it at 75 write tok/s; with 13 GiB free its drafter makes that ~200",
                         gguf("muse15-gguf-iq2s"), "", 7, 10.5),
-    "muse-l0xre": Preset("Muse in L0xRE's own file, 64K context: 11.2 GiB of the card at 235 write tok/s, RTX 30 cards and newer",
-                         ["--stack", "l0xre", "--model", "muse15-l0xre-low", "--mode", "fast"], "", 5, 11.7),
+    "muse-l0xre": Preset("Muse in L0xRE's own file, 64K context: 11.3 GiB of the card at 260 write tok/s, RTX 30 cards and newer",
+                         ["--stack", "l0xre", "--model", "muse15-l0xre-low-v2", "--mode", "fast"], "", 5, 11.7),
     "minicpm": Preset("MiniCPM5 15B, 128K context: the fastest small one (420 write tok/s, 294 with reasoning), low on the leaderboards",
                       gguf("minicpm5-15b-q4km"), "", 5, 13.2),
     "bonsai": Preset("Ternary Bonsai 2.5 27B, 128K context: 229 write tok/s, 166 with reasoning, which stops at 8,192 tokens",

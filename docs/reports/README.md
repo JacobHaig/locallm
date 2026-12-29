@@ -27,3 +27,4 @@ this index by hand. The dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md)
 | 16 | 2026-12-25 07:57 | [16-2026-12-25-0757.md](16-2026-12-25-0757.md) | – | Report 16: smaller models for a PC that has other work to do |
 | 17 | 2026-12-26 04:32 | [17-2026-12-26-0432.md](17-2026-12-26-0432.md) | – | Report 17: MiniCPM5 and Muse with the same reasoning |
 | 18 | 2026-12-27 08:54 | [18-2026-12-27-0854.md](18-2026-12-27-0854.md) | – | Report 18: a faster Muse in less video memory, and what is still open |
+| 19 | 2026-12-29 03:50 | [19-2026-12-29-0350.md](19-2026-12-29-0350.md) | – | Report 19: a better Muse, newer engines, and what the Windows update did |

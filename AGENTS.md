@@ -189,8 +189,9 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - 2026-12-23 11:09: a blue screen in `nvlddmkm.sys` (0xD1) 44 minutes into a llama.cpp b13649 run with the whole card (BIBLE B-391); writing had been falling for ~8 minutes.
   That run had the fullest card of 129 (~181 MiB free; `daily` never left under 777), which may be the cause (inferred, B-392). llama.cpp may run again under the memory rule above. After a restart, read the System event log (ids 41, 1001) before starting a queue again.
   `nvlddmkm` event 153 alone is not a crash: it comes when a server is cut off while it computes (B-427). End the client first, then the server.
-- Windows build 26300 since 2026-12-28 02:30 (26200 before) runs background programs on the slow cores unless they ask (B-441). `serve.py` asks for every server (`common.keep_full_speed`), and
-  the benchmark scripts for themselves; a new script that measures calls `common.full_speed()` first (children don't inherit it). Compare results within one side of that date until the `cores` jobs have shown they match.
+- Windows build 26300 since 2026-12-28 02:30 (26200 before) runs background programs on the slow cores unless they ask (B-441). llama.cpp and Basalt ask for themselves, so results of llama.cpp from both sides of
+  that date compare (B-442; Qwen4 on Basalt still to be measured, `cores-daily`). `serve.py` asks for the rest of a server (`common.keep_full_speed`); a script that computes on the CPU itself calls `common.full_speed()`.
+- `serve.py` gives a model that sits whole on the card two reading threads. With layers in RAM that costs three quarters of the writing speed (B-443), so it leaves them alone when `-ngl` is given.
 - Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
 - A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata's
   counter read 0 while its hard faults came to 20 KiB a generated token, its n-gram table (BIBLE B-344). `common.server_io()` also returns the servers'
@@ -206,7 +207,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - Idle unload (`start.py --idle`, 15 minutes): ask Basalt's `/health` (`loaded`, `loading`) or llama.cpp's `/props` (`is_sleeping`) whether a model is loaded, never the process list: Basalt's launcher has the
   engine's file name and stays (BIBLE B-401). Every Basalt model logs "MiB of VRAM free with everything loaded" when its load ends; only Qwen4 logs prompt slots.
 - Bonsai and Ornith need `--reasoning-budget` with reasoning on, or they think past any limit (B-405). MiniCPM5 cut off at a limit thinks on in its answer: give llama.cpp a closing sentence too (`LLAMA_ARG_THINK_BUDGET_MESSAGE`, B-412).
-  L0xRE ignores `--reasoning-budget` (B-436): compare it with others only at the lowest effort or without a limit.
+  L0xRE keeps `--reasoning-budget` from v0.3.1 on (B-447); v0.2.3 ignored it (B-436).
   Muse can't switch reasoning off ("none" is its level `low`), and Basalt ends thinking early to keep a quarter of the output for the answer unless `--answer-room 0`. To compare models with reasoning on, give them the same token limit. `muse` picks its window by the free video memory (`start.window_for`, B-403).
 - Muse as a GGUF: its template has no level below `low`, so "none" would run it at `xhigh`; its pins carry `lowest_effort: "low"` (`common.lowest_effort`). llama.cpp loads a drafter for its `-md` file even with
   `--spec-type none`; `serve.py` leaves the file out then.

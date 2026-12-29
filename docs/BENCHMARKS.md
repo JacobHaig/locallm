@@ -93,6 +93,52 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-29 (03:40): a better Muse file on L0xRE at 260 tok/s that keeps a thinking limit, and no harm from the slow cores of the new Windows build
+
+**In short.** L0xRE v0.3.1 with the second version of its Muse file writes 11% faster than its predecessor at the lowest reasoning, reads long prompts 19 to 23% faster, and keeps a limit on thinking, with which it finished 12 of 12 programs. llama.cpp b13792 is
+as fast as b13721 or a little faster. Windows build 26300 puts background programs on the slow cores, but models on llama.cpp write as fast as before the update. Qwen4 and Basalt v0.12.0 did not fit in the free RAM. No run read the SSD.
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last, thinking included; total tok/s = output ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the first output token. Higher is better. Card and RAM: the
+most the server itself held. "Whole" = the code parses or the page is complete, of 12 answers; nobody ran the programs. CPU: the server's share of all 24 cores.
+
+**Inputs.** [queue.py](benchmarks/2026-12-26-all-models/queue.py), 01:49 to 03:40, nobody at the PC (other programs 7 to 10% of the CPU), 15.8 to 17.1 GiB of RAM and 13.0 of the card free at each start. Muse: the same ten prompts as on 2026-12-26, two answers each;
+the others: the code, game and agent prompts, one answer a start. Reasoning off or lowest: temperature 0; on: temperature 1.0, top-p 0.95, top-k 20. Context window 65,536 tokens, Ornith 131,072. Windows build 26300, driver 617.24.
+
+**Reading.**
+
+| Setup | Prompt tokens | Read tok/s | Seconds to the first token |
+|---|---:|---:|---:|
+| **Muse V2 Low QSA on L0xRE v0.3.1** | 48,354 | **3,078** | 15.7 |
+| the same | 26,012 | **3,115** | 8.4 |
+| V1 on v0.2.3 (2026-12-27) | 48,352 / 26,012 | 2,581 / 2,533 | 18.8 / 10.3 |
+| Muse IQ2_S on llama.cpp b13792 | 26,013 | 2,420 to 2,430 | 10.7 |
+
+**Writing and memory.**
+
+| Setup | Reasoning | Card / RAM GiB | Six tasks, write / total tok/s | Four programs, write tok/s | Seconds a code answer (longest) | Whole (of 12) |
+|---|---|---:|---:|---:|---:|---:|
+| **Muse V2 Low QSA on L0xRE v0.3.1** | lowest | 11.3 / 3.1 | **260 / 232** | **302** | 14 (20) | **12** |
+| the same | at most 8,192 | 11.3 / 3.1 | **213 / 208** | **207** | 69 (99) | **12** |
+| V1 on v0.2.3 (2026-12-27) | lowest | 11.2 / 3.1 | 235 / 202 | 288 | 14 (25) | 12 |
+| the same | on; the limit ignored | 11.1 / 3.1 | 186 / 182 | 176 | 104 (173) | 9 |
+| Muse IQ2_S on llama.cpp (2026-12-26) | lowest | 12.2 / 4.0 | 201 / 177 | 247 | 16 (23) | 11 |
+| the same, b13792 | **off** (a limit of 0) | 12.2 / 4.0 | 236 / 189 | 300 | 14 (17) | **12** |
+
+**The slow cores.** Write tok/s on the code / game prompt, two starts each in turn, with the fast cores asked for and as Windows chooses:
+
+| Setup | Asked | Windows' choice | 2026-12-26, build 26200 |
+|---|---:|---:|---:|
+| Ornith, whole on the card | 116.0, 116.3 / 116.1, 116.2 | 114.5, 114.8 / 116.5, 116.6 | 116.0 / 116.6 |
+| MiniCPM5, whole on the card | 412, 415 / 362, 365 | 403, 398 / 370, 371 | 393 / 356 (128K window) |
+| Muse IQ2_S, 6 of 52 layers on 15 CPU threads | 46.7, 46.4 / 52.2, 51.9 | 46.5, 46.5 / 52.1, 51.8 | – |
+| the same on 24 threads | 54.3 / 60.7 | 54.4 / 60.6 | 45.7 / 57.2 (beside builds) |
+
+llama.cpp and Basalt ask Windows for the fast cores themselves (BIBLE B-442). With two threads instead of 15 the split Muse wrote 12 to 14 tok/s: `serve.py` no longer sets two when layers are in RAM (B-443).
+
+**CPU while reading a 22K-token prompt:** MiniCPM5 5.7 to 6.1% (77.0 with the default threads), Bonsai 4.7% (46.2), at the same speeds; writing 4.1 to 4.5%.
+
+**Not run**, for lack of RAM (18.1 to 19.5 GiB needed): Qwen4 with and without the fast cores, Basalt v0.12.0 on `daily`, Mistral 5 Nano. For lack of video memory: Muse on Basalt v0.12.0 (14.3 GiB).
+
 ## 2026-12-27 (08:44): Muse on L0xRE writes 235 tok/s in 11.2 GiB of the card, Inkling finishes every program without thinking, and Basalt main is as accurate as v0.11.0
 
 **In short.** L0xRE's own file of Muse takes 1 GiB less of the card than IQ2_S with its drafter, writes 17% faster at the lowest reasoning and finished 12 of 12 programs; 28 long answers held no loop. It ignores a limit on thinking. Inkling Ora without

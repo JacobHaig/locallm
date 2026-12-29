@@ -200,8 +200,9 @@ each session; a 5 s sampler like the one in the journal of 2026-12-14).
 ## 4b. Fast and slow cores (Windows build 26300, since 2026-12-28)
 
 This CPU has 8 fast and 16 slow cores. Since the update of 2026-12-28 Windows puts a program that was started in the background on the slow ones: 6% of its time on a fast core in
-[our probe](benchmarks/2026-12-28-background-cores/probe.py), 100% once it asks (`SetProcessInformation`, `ProcessPowerThrottling`, control 1, state 0; BIBLE B-441). `serve.py` asks for every
-server it starts, so nothing has to be set. `LOCALLM_FULL_SPEED=0` leaves the choice to Windows.
+[our probe](benchmarks/2026-12-28-background-cores/probe.py), 100% once it asks (`SetProcessInformation`, `ProcessPowerThrottling`, control 1, state 0; BIBLE B-441). The models don't notice: llama.cpp and
+Basalt ask for themselves, and three setups on llama.cpp wrote at the same speed either way and as before the update (B-442). Nothing has to be set. `serve.py` asks for the other parts of a server too;
+`LOCALLM_FULL_SPEED=0` leaves the choice to Windows.
 
 ## 5. Disk
 

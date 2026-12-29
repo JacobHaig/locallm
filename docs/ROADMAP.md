@@ -90,13 +90,14 @@ gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (do
 | Step | Why | State |
 |---|---|---|
 | `make dashboard` | pick a model by the memory, speed, score and reasoning one accepts | **done** (B-414) |
-| `cpu`: the presets' CPU use | the dashboard's CPU slider; no run recorded it | **done** (B-421), and reading no longer loads the CPU (B-423); repeated with `-tb 2` but for MiniCPM5 and Bonsai, which wait for 13.0 and 14.5 GiB of the card (B-433) |
+| `cpu`: the presets' CPU use | the dashboard's CPU slider; no run recorded it | **done** (B-421, B-423, B-433, B-444): 4 to 5% while writing, 2 to 8% while reading a long prompt |
 | `card`, `fit`, `repeat`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL | Muse beside the user's programs, and on cards without Basalt | **done** (B-417, B-418, B-424): presets `muse-gguf` and a smaller `inkling`. Left: IQ3_XXS and Q2_K_XL with thinking |
 | `mistral`: Mistral 5 Nano at 2 bits | the highest leaderboard score of all (33) that might load here | stopped once by the memory guard (B-425); one more try, with 13.7 GiB of the card free |
 | `qwen4`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | **done**: +7.5% writing, the same programs (B-422) |
-| `default`: the accuracy sets, recall at ~135K and the 360K window on cd8df28 | what a new default has to pass | accuracy **done**: 627 of 694, v0.11.0 626 (B-429). Recall and the 360K window wait for 13.7 GiB of the card and 18.1 to 19.5 of RAM on a quiet PC (B-430) |
-| Inkling with `THINK=off` | it thinks on at effort 0 (B-420) | **done**: a thinking limit of 0 tokens (B-426). Its programs that way: 12 of 12, sooner than at its lowest level (B-432). The same on `muse-gguf` waits for 12.8 GiB of the card |
-| `l0xre`: Muse in L0xRE v0.2.3's pack for 12 GB cards (2026-12-26) | its makers measured 11.2 to 11.4 GiB with the drafter, and a smaller loss than IQ2_S; `muse-gguf` takes 12.2 | **done** (B-431, B-434): 11.2 GiB, faster than IQ2_S, no answer stuck: preset `muse-l0xre`. It ignores a thinking limit (B-436); `muse-l0xre-limit` tries it without sampling on the card, two minutes from 11.9 GiB free |
+| `default`: Basalt v0.12.0 (2026-12-28; its notes: Qwen4 writes ~7% faster) on `daily`: speed, the 694 answers, recall at ~135K, the 360K window, and Muse | what a new default has to pass. It holds all of cd8df28, whose own tests (B-422, B-429, B-430) end here | installed; jobs `v012-*` wait for 18.1 to 19.5 GiB of RAM and 13.7 of the card, Muse for 14.3 |
+| `cores-daily`: Qwen4 with and without asking Windows for the fast cores | since Windows build 26300 (B-441); llama.cpp is unaffected (B-442) | waits for 18.2 GiB of RAM |
+| Inkling with `THINK=off` | it thinks on at effort 0 (B-420) | **done**: a thinking limit of 0 tokens (B-426). Its programs that way: 12 of 12, sooner than at its lowest level (B-432). `muse-gguf` the same: 12 of 12, 236 instead of 201 write tok/s (B-450); not a preset yet |
+| `l0xre`: Muse in L0xRE's own file for 12 GB cards | its makers measured 11.2 to 11.4 GiB with the drafter, and a smaller loss than IQ2_S; `muse-gguf` takes 12.2 | **done**: preset `muse-l0xre` (B-431, B-434), since 2026-12-29 on v0.3.1 with the second version of the file: 260 write tok/s in 11.3 GiB, keeps a thinking limit, 12 of 12 programs (B-446 to B-448) |
 | `gaps`: whole programs for Qwen4 on llama.cpp | that setup lacks them on the page | waits for 21.5 GiB of RAM free (the most today was 20.0). Muse STQ 3.0 dropped: IQ2_S without its drafter takes less at the same speed |
 | AMD, and cards over 16 GB | the page can only say what fits, not how fast | needs such a card |
 

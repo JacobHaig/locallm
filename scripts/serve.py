@@ -39,10 +39,10 @@ STACKS = ("basalt", "llamacpp", "prism", "qwen4fast", "rstrata", "l0xre", "betel
 GGUF_DRAFTER = {"minicpm5-15b-q4km": ("minicpm5-15b-dspark", "draft-dspark", "7"), "ornith15-9b-q6k": None, "nanbeige43-3b-q6k": None,
                 "muse15-gguf-iq2s": ("muse15-gguf-iq2s", "draft-dflash", "15"), "muse15-gguf-iq3xxs": ("muse15-gguf-iq2s", "draft-dflash", "15"),
                 "mistral5-nano-gguf-iq2xxs": None}
-L0XRE_PROFILE = {"muse15-l0xre-low": "glimmer-low"}  # a pack made for L0xRE: the profile in its runtime folder
+L0XRE_PROFILE = {"muse15-l0xre-low": "glimmer-low", "muse15-l0xre-low-v2": "glimmer-low"}  # a pack made for L0xRE: the profile in its runtime folder
 # Small models that sit on the card whole (the user, 2026-12-25: half of what `daily` takes): every layer there, one conversation at a time
 # (llama.cpp's automatic four slots take more of the card), and no --fit, which would move layers to the CPU instead of saying no.
-WHOLE_ON_CARD = {"muse15-l0xre-low", "bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k", "muse15-gguf-iq2s", "muse15-gguf-iq3xxs"}
+WHOLE_ON_CARD = {"muse15-l0xre-low", "muse15-l0xre-low-v2", "bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k", "muse15-gguf-iq2s", "muse15-gguf-iq3xxs"}
 
 
 def basalt_memory_flags(mode, extra):
@@ -263,7 +263,9 @@ def llamacpp(a, model):
         draft, n_max = [], "0"
     if a.model in WHOLE_ON_CARD:
         # 2 threads for reading: the default of all cores took 74-83% of the CPU for as long as a prompt lasts, 2 take 5-8% at the same speed (BIBLE B-421)
-        draft += ["-ngl", "99", "-fit", "off", "-np", "1", "-tb", "2", *(["-tbd", "2"] if "-md" in draft else [])]
+        draft += ["-ngl", "99", "-fit", "off", "-np", "1"]
+        if not c.last_flag(a.engine_args, "-ngl"):  # with layers in RAM the CPU does compute them, and checks the drafter's guesses with these threads: 46-60 write tok/s became 12-17
+            draft += ["-tb", "2", *(["-tbd", "2"] if "-md" in draft else [])]
     return d, [os.path.join(d, c.exe("llama-server")), "-m", model, "--host", a.listen, "--port", str(a.port),
                "-c", "131072" if a.mode == "long" else "32768", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
                *draft, *(["--spec-draft-n-max", n_max] if n_max != "0" else []),

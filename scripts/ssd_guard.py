@@ -39,6 +39,7 @@ ARM_AFTER_S = 120  # or this long after the API first answers, whatever it reads
 # there and stopped the load), so a Basalt start arms only on its end-of-load log line (load_ended), or this long after answering.
 BASALT_ARM_AFTER_S = 600
 RELOAD_AFTER_S = 30  # an idle unload comes at least a minute after the last request: a load seen sooner than this after the last one is none
+SAME_LOAD = 0.05  # a reload reads what the first load read, within 1% (12,011 of 12,123 MiB, 2026-12-29: the rest is the program itself)
 URL = "http://127.0.0.1:8090/v1/models"
 BORROW = re.compile(r"the prompt path borrows (\d+) CUDA0 cache slots")
 COVER = re.compile(r"(\d+) of the prompt path's (\d+) lendable slots|RAM budget [\d.]+ GiB: (\d+) of the")
@@ -150,8 +151,8 @@ def stop(kind, why):
 
 def watch(logs_before, limit_mib=LIMIT_MIB, done=None, page_limit_mib=0):
     """Watch the server until it ends, through every unload and load. Returns None, or why the guard stopped it (watch_load)."""
-    done = done or threading.Event()
-    while (end := watch_load(logs_before, limit_mib, done, page_limit_mib)) == "asleep":
+    done, first_load = done or threading.Event(), []
+    while (end := watch_load(logs_before, limit_mib, done, page_limit_mib, first_load)) == "asleep":
         logs_before = engine_logs()
         print("\nSSD guard: the model is unloaded (idle), its memory is free. The next request loads it again.", flush=True)
         while not done.is_set() and common.server_pids() and model_state() == "asleep":
@@ -159,10 +160,10 @@ def watch(logs_before, limit_mib=LIMIT_MIB, done=None, page_limit_mib=0):
     return end
 
 
-def watch_load(logs_before, limit_mib, done, page_limit_mib):
+def watch_load(logs_before, limit_mib, done, page_limit_mib, first_load):
     """Wait for the server to load, check it, then stop it past `limit_mib` read (files and faults). Returns "asleep" once it has unloaded
     its model, None when the server ends, or why the guard stopped it ("load", "chunk": see load_verdict; "reads": it read past the
-    limit; "paging": the page file grew past `page_limit_mib`, when one is given)."""
+    limit; "paging": the page file grew past `page_limit_mib`, when one is given). `first_load`: the MiB the server read for its first load, filled in here."""
     seen, first_up, verdict, basalt = [], None, None, False
     while not done.is_set():  # loading: the read counter climbs at GB/s; the API can answer before it ends (Basalt)
         now, io = time.time(), common.server_io()["read_bytes"]
@@ -179,6 +180,7 @@ def watch_load(logs_before, limit_mib, done, page_limit_mib):
     if verdict and verdict[0] != "ok":
         return stop(*verdict)
     io0, page0, warned = common.server_io(), common.pagefile_used_mib(), False
+    first_load += [] if first_load else [io0["read_bytes"] / 2**20]
     end = time.time() + 20
     while verdict and not FREE.search(text := added(logs_before)) and time.time() < end and not done.is_set():
         time.sleep(1)  # Basalt says how much VRAM is left a few seconds after the slots
@@ -196,6 +198,8 @@ def watch_load(logs_before, limit_mib, done, page_limit_mib):
         io = common.server_io()
         read_mib = (io["read_bytes"] - io0["read_bytes"]) / 2**20
         fault_mib = (io["hard_faults"] - io0["hard_faults"]) * 4 / 1024  # pages of a mapped file or the page file read in
+        if abs(read_mib - first_load[0]) < SAME_LOAD * first_load[0]:  # as much as the first load, since the last look: it unloaded and loaded again in under 4 s
+            return "asleep"
         if read_mib + fault_mib > limit_mib:
             return stop("reads", f"the server read {read_mib:.0f} MiB from files and at least {fault_mib:.0f} MiB through "
                                  "page faults since it loaded")
@@ -259,7 +263,7 @@ def selftest():
 
 
 FAKE = """import http.server, json, os, sys, tempfile, threading, time
-load_mib, pause_s, rate_mib, step_s, sleep_s, port = map(float, sys.argv[1:7])
+load_mib, pause_s, rate_mib, step_s, sleep_s, hold_s, port = map(float, sys.argv[1:8])
 sleeping, answering = False, threading.Lock()
 path = os.path.join(tempfile.mkdtemp(), "weights")
 with open(path, "wb") as f:
@@ -284,21 +288,24 @@ if sleep_s < 0:
 elif sleep_s:
     sleeping = True; time.sleep(sleep_s)
     with answering:
-        read(load_mib); time.sleep(4); sleeping = False
-    time.sleep(pause_s)
+        read(load_mib); time.sleep(hold_s); sleeping = False
+    time.sleep(min(pause_s, 15))
 while True:
     read(rate_mib * step_s); time.sleep(step_s)
 """
 
 
 CASES = [  # (what the fake does, its arguments, whether the guard must stop it)
-    ("loads, rests, then reads 40 MiB/s", "1024 15 40 0.5 0", True),
-    ("reads 30 MiB/s from the start (never rests)", "0 0 30 0.5 0", True),
-    ("loads, then 100 KB every 3 s (Basalt at rest)", "1024 0 0.033 3 0", False),
-    ("loads, unloads when idle, loads again, rests", "1024 20 0.033 3 10", False),
-    ("loads, unloads, loads again, then reads 40 MiB/s", "1024 20 40 0.5 10", True),
-    ("loads, unloads and loads again between two looks", "1024 44.5 0.033 3 0.3", False),
-    ("loads, then reads 40 MiB/s and its status page hangs", "1024 15 40 0.5 -1", True)]
+    ("loads, rests, then reads 40 MiB/s", "1024 15 40 0.5 0 4", True),
+    ("reads 30 MiB/s from the start (never rests)", "0 0 30 0.5 0 4", True),
+    ("loads, then 100 KB every 3 s (Basalt at rest)", "1024 0 0.033 3 0 4", False),
+    ("loads, unloads when idle, loads again, rests", "1024 20 0.033 3 10 4", False),
+    ("loads, unloads, loads again, then reads 40 MiB/s", "1024 20 40 0.5 10 4", True),
+    ("loads, unloads and loads again between two looks", "1024 44.5 0.033 3 0.3 4", False),
+    ("the same, loading in under 2 s", "1024 44.5 0.033 3 0.1 0.3", False),
+    ("the same, a second later", "1024 45.5 0.033 3 0.1 0.3", False),
+    ("the same, then reads 40 MiB/s", "1024 44.5 40 0.5 0.1 0.3", True),
+    ("loads, then reads 40 MiB/s and its status page hangs", "1024 15 40 0.5 -1 4", True)]
 
 
 def simulate(case):
