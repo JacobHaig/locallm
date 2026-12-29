@@ -132,6 +132,13 @@ def flyx_exe(d):
     return hits[0] if hits else os.path.join(d, "bin", exe("flyx"))
 
 
+def own_python(d):
+    """The Python that `uv python install --install-dir <d>/python` put into a runtime folder. A virtual environment won't do on Windows: its python.exe
+    starts the real one from the user's profile, where server_pids() doesn't look."""
+    hits = glob.glob(os.path.join(d, "python", "cpython-*", *(["python.exe"] if WIN else ["bin", "python3"])))
+    return hits[0] if hits else os.path.join(d, "python", exe("python"))
+
+
 def resolve_pin(stack, version="latest"):
     """The pin name for an engine's version ("latest": the newest pinned), or stop with the versions there are."""
     pins = engine_pins(stack)

@@ -103,7 +103,7 @@ queue: ## the benchmarks still to run: starts its own servers, hours, only while
 install: ## everything a preset runs (PRESET=daily: Basalt, its CUDA libraries and the STQ 2.5 v3 pack, about 27 GB)
 	@$(PY) scripts/install.py --preset $(PRESET)
 
-install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast, flyx) and its model; VERSION=, MODEL=none
+install-%: ## an engine (basalt, strata, llamacpp, betelgeuse, rstrata, l0xre, qwen4fast, flyx, fermion) and its model; VERSION=, MODEL=none
 	@$(PY) scripts/install.py --stack $* --version $(VERSION) $(MODELARG)
 
 install-%-latest: ## an engine's newest upstream release: pins it (URL and SHA-256), then installs it; MODEL=none for the engine only

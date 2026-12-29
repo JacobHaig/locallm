@@ -12,6 +12,7 @@ not needed to use Basalt: the releases are what `make daily` runs.
   python scripts/build_basalt.py                                   # main at the pinned commit
   python scripts/build_basalt.py --revert 945cafc --suffix no945   # the same with one commit reverted
   python scripts/build_basalt.py --commit <sha> --models "qwen4exp;inkling2;museglimmer"   # main, three model families
+  python scripts/build_basalt.py --source nest-src --models "qwen4exp;museglimmer"   # Nest-LLM, a fork -> runtime/nest-<short sha>
   python scripts/serve.py --runtime basalt-<short sha>             # serve it
 """
 
@@ -40,29 +41,30 @@ for srcf, rel, _ in package_release.members(root, True):
 
 
 def main():
-    src = c.PINS["runtimes"]["basalt-src"]
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--commit", default=src["commit"])
+    p.add_argument("--source", choices=("basalt-src", "nest-src"), default="basalt-src", help="the pinned repository")
+    p.add_argument("--commit", help="default: the pinned one")
     p.add_argument("--revert", action="append", default=[], help="a commit to revert on top (may be repeated)")
     p.add_argument("--suffix", default="")
     p.add_argument("--jobs", type=int, default=12)
     p.add_argument("--reconfigure", action="store_true")
     p.add_argument("--models", default="qwen4exp", help='model families, ";"-separated (Basalt\'s cmake/models.cmake), or all')
     a = p.parse_args()
+    src, repo = c.PINS["runtimes"][a.source], a.source.removesuffix("-src")
 
     env = c.msvc_env(c.install_cuda13_toolkit())
-    d = os.path.join(c.HOME, "src", "basalt")
-    head = c.checkout(src, d, a.commit, keep=["bin"])
+    d = os.path.join(c.HOME, "src", repo)
+    head = c.checkout(src, d, a.commit or src["commit"], keep=["bin"])
     for r in a.revert:
         c.step(f"Reverting {r}")
         if subprocess.run(["git", "-C", d, "-c", "user.name=locallm", "-c", "user.email=locallm@localhost", "revert",
                            "--no-edit", r]).returncode:
             subprocess.run(["git", "-C", d, "revert", "--abort"])
             c.die(f"git revert {r} failed")
-    name = f"basalt-{head[:7]}" + (f"-{a.suffix}" if a.suffix else "")
+    name = f"{repo}-{head[:7]}" + (f"-{a.suffix}" if a.suffix else "")
     c.ok(f"source at {head}" + (f" with {', '.join(a.revert)} reverted" if a.revert else ""))
 
-    c.cmake_build(d, os.path.join(c.HOME, "build", "basalt"),
+    c.cmake_build(d, os.path.join(c.HOME, "build", repo),
                   ["-DBUILD_TESTING=OFF", f"-DBASALT_MODELS={a.models}", "-DBASALT_PYTHON_ENV=OFF", "-DBASALT_CUDA_RUNPATH=OFF",
                    "-DCMAKE_CUDA_ARCHITECTURES=120"], a.jobs, env, a.reconfigure)
 

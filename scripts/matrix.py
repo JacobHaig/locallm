@@ -84,6 +84,10 @@ CONFIGS = {
     "mistral5:64k": {"stack": "llamacpp", "model": "mistral5-nano-gguf-iq2xxs", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
     "muse-l0xre:64k": {"stack": "l0xre", "model": "muse15-l0xre-low", "mode": "fast", "prefill": [32768, 60000]},
     "muse-l0xre2:64k": {"stack": "l0xre", "model": "muse15-l0xre-low-v2", "mode": "fast", "prefill": [32768, 60000]},  # needs L0xRE v0.3.0 or newer
+    # Found by the owner's agent for posts on X (2026-12-29)
+    "cascade:64k": {"stack": "llamacpp", "model": "cascade3-q2", "mode": "fast", "engine_args": "-c 65536", "prefill": [32768, 60000]},
+    "neutrino:64k": {"stack": "fermion", "model": "neutrino-2", "mode": "fast", "prefill": [32768, 60000]},
+    "swift:long": {"stack": "basalt", "model": "swift-qwen4-iq2s", "mode": "long", "prefill": [32768, 131072]},
     "rstrata:h2h": {"stack": "rstrata", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "l0xre:h2h": {"stack": "l0xre", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
     "flyx:h2h": {"stack": "flyx", "model": "gguf-iq4xs", "mode": "fast", "prefill": [4096, 32768, 60000]},
@@ -244,6 +248,7 @@ def main():
     p.add_argument("--max-wait-min", type=float, default=180, help="wait this long for it; then the config is not run")
     p.add_argument("--load-only", action="store_true", help="start, record placement and memory, stop (no benchmark)")
     p.add_argument("--runs", type=int, default=3)
+    p.add_argument("--thinking-fields", type=json.loads, default={}, help='JSON sent with every request that thinks, for a server that takes its thinking limit there: {"thinking_budget": 8192}')
     p.add_argument("--max-tokens", type=int, default=768, help="output limit of the four short tasks. With reasoning on and a thinking limit N, "
                    "N + 768 leaves every model the same room to answer")
     p.add_argument("--prefill-runs", type=int, default=2)
@@ -297,7 +302,7 @@ def main():
         # The no-SSD rule (the user, 2026-12-22): no way around it here. serve.py refuses a setup that keeps weights on the SSD, and
         # its guard stops one that reads or pages while it is measured.
         cfg["engine_args"] = common.no_ssd_args(cfg["stack"], f"{cfg.get('engine_args', '')} {a.engine_args}".strip(), cfg["model"])
-        bench.lowest_effort = common.lowest_effort(cfg["model"])
+        bench.lowest_effort, bench.thinking_fields = common.lowest_effort(cfg["model"]), a.thinking_fields
         key = base + a.tag
         slug = key.replace(":", "-").replace("@", "_")
         logpath = os.path.join(a.out, f"server-{slug}.log")

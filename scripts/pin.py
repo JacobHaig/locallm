@@ -9,7 +9,7 @@ config/pins.json) so `make install-<engine> VERSION=...` can install it. Guide: 
       --name basalt-stq-4.0     # a model: repo, revision and each file's SHA-256 from Hugging Face (make pin-model ARGS=...)
 
 Only engines that ship as one archive per platform (pins.json "engines" how: archive / basalt) are pinned here; Strata,
-Betelgeuse (built from source) and qwen4_fast are pinned by hand. The SHA-256 comes from GitHub's release API when it
+Betelgeuse (built from source), qwen4_fast and Fermion's runtime (from PyPI) are pinned by hand. The SHA-256 comes from GitHub's release API when it
 publishes one, else from downloading the file. GITHUB_TOKEN, if set, lifts the API's 60 requests per hour.
 """
 
@@ -39,7 +39,7 @@ def api(repo, path):
 
 def installed(stack, name):
     pin = c.PINS["runtimes"][name]
-    if c.PINS["engines"][stack]["how"] in ("archive", "basalt"):
+    if c.PINS["engines"][stack]["how"] in ("archive", "basalt", "pypi"):
         return c.read_stamp(os.path.join(c.RUNTIME, name)) == c.platform_pin(pin, name)["sha256"] if c.WIN or "linux" in pin else False
     if stack == "strata":
         return os.path.exists(os.path.join(c.RUNTIME, "strata", "terminal", pin["terminal"], "strata.py"))
@@ -50,6 +50,10 @@ def latest_release(e):
     """The newest release. GitHub's "latest" skips pre-releases, and llama.cpp publishes every numbered build as one, so
     its "latest" is an older stable tag (v1.2.0 is b13368, older than b13569): engines marked "prereleases" in pins.json
     take the newest release of any kind."""
+    if e["how"] == "pypi":
+        with urllib.request.urlopen(f"https://pypi.org/pypi/{e['repo']}/json", timeout=30) as r:
+            d = json.load(r)
+        return {"tag_name": d["info"]["version"], "published_at": d["urls"][0]["upload_time"]}
     if e.get("prereleases"):
         return api(e["repo"], "releases?per_page=1")[0]
     return api(e["repo"], "releases/latest")

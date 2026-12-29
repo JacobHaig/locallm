@@ -8,7 +8,7 @@
   python scripts/install.py --stack betelgeuse --version v0.10.0   # its two GGUF files; the engine: build_betelgeuse.py
   python scripts/install.py --stack betelgeuse             # v0.10.1's release archive (CUDA 12.4, PTX) and the GGUF files
   python scripts/install.py --stack strata                 # the newest Strata + its Balanced pack; then strata_setup.py
-  python scripts/install.py --stack rstrata | l0xre | qwen4fast
+  python scripts/install.py --stack rstrata | l0xre | qwen4fast | fermion
 
 Versions are the runtime pins whose "stack" names the engine (`make versions`); scripts/pin.py adds one.
 """
@@ -111,6 +111,19 @@ def betelgeuse(pin):
 def flyx(pin):
     archive(pin)
     c.run([c.flyx_exe(os.path.join(c.RUNTIME, pin)), "--version"])
+
+
+def fermion(name):
+    pin, d = c.PINS["runtimes"][name], os.path.join(c.RUNTIME, name)
+    c.step(f"Fermion runtime {pin['version']}")
+    if c.read_stamp(d) == pin["sha256"]:
+        c.ok(f"{d} already there")
+        return
+    need_uv("Fermion's runtime")
+    wheels = [c.download(c.platform_pin(pin, name)), *([c.download(pin["cublas"])] if c.WIN else [])]
+    c.run(["uv", "python", "install", pin["python"], "--install-dir", os.path.join(d, "python"), "--no-bin", *(["--no-registry"] if c.WIN else [])])
+    c.run(["uv", "pip", "install", "--python", c.own_python(d), "--break-system-packages", "--exclude-newer", pin["deps_before"], *wheels])
+    c.write_stamp(d, pin["sha256"])
 
 
 def strata(name):

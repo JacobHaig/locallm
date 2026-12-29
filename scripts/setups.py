@@ -21,7 +21,7 @@ import start  # noqa: E402
 PROGRAMS = ("game", "agent", *bench.BUILDS)  # the answers that are a whole program
 DRIVER_MIB = 326  # of the card, held by the driver (BIBLE B-392)
 CARD_MIB = 16303  # sessions before 2026-12-21 didn't record the card's size: all ran on this RTX 5080
-ENGINES = {"basalt": "Basalt", "llamacpp": "llama.cpp", "prism": "PrismML llama.cpp", "l0xre": "L0xRE"}
+ENGINES = {"basalt": "Basalt", "llamacpp": "llama.cpp", "prism": "PrismML llama.cpp", "l0xre": "L0xRE", "fermion": "Fermion"}
 
 
 def results(run, cache={}):  # noqa: B006

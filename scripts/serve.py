@@ -6,7 +6,7 @@ every stack and mode.
   python scripts/serve.py                                  # Basalt + the STQ 2.5 v3 pack, 256K context
   python scripts/serve.py --runtime basalt-v0.11.0         # another installed Basalt
   python scripts/serve.py --mode fast
-  python scripts/serve.py --stack betelgeuse               # or llamacpp, rstrata, l0xre, strata, qwen4fast
+  python scripts/serve.py --stack betelgeuse               # or llamacpp, rstrata, l0xre, strata, qwen4fast, fermion
   python scripts/serve.py --engine-args="--vision off"     # extra engine flags, appended as they are (the last one wins)
   python scripts/serve.py --dry-run                        # print the command only
 
@@ -33,16 +33,17 @@ import common as c  # noqa: E402
 import ssd_guard  # noqa: E402
 
 GUARD_RC = {"load": 71, "reads": 72, "paging": 73, "chunk": 75}  # exit codes when scripts/ssd_guard.py stopped the server
-MODEL = {"basalt": "basalt-stq-2.5-v3", "qwen4fast": "qwen4fast-iq3xxs", "strata": "strata-balanced-v3"}  # others: gguf-iq4xs
-STACKS = ("basalt", "llamacpp", "prism", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata", "flyx")
+MODEL = {"basalt": "basalt-stq-2.5-v3", "qwen4fast": "qwen4fast-iq3xxs", "strata": "strata-balanced-v3", "fermion": "neutrino-2"}  # others: gguf-iq4xs
+STACKS = ("basalt", "llamacpp", "prism", "qwen4fast", "rstrata", "l0xre", "betelgeuse", "strata", "flyx", "fermion")
 # How llama.cpp drafts for a model whose GGUF has no drafter of its own: (the pin that holds one, its type, tokens per round), or None.
 GGUF_DRAFTER = {"minicpm5-15b-q4km": ("minicpm5-15b-dspark", "draft-dspark", "7"), "ornith15-9b-q6k": None, "nanbeige43-3b-q6k": None,
                 "muse15-gguf-iq2s": ("muse15-gguf-iq2s", "draft-dflash", "15"), "muse15-gguf-iq3xxs": ("muse15-gguf-iq2s", "draft-dflash", "15"),
-                "mistral5-nano-gguf-iq2xxs": None}
+                "mistral5-nano-gguf-iq2xxs": None, "cascade3-q2": ("cascade3-dflash2-m", "draft-dflash", "7")}
 L0XRE_PROFILE = {"muse15-l0xre-low": "glimmer-low", "muse15-l0xre-low-v2": "glimmer-low"}  # a pack made for L0xRE: the profile in its runtime folder
 # Small models that sit on the card whole (the user, 2026-12-25: half of what `daily` takes): every layer there, one conversation at a time
 # (llama.cpp's automatic four slots take more of the card), and no --fit, which would move layers to the CPU instead of saying no.
-WHOLE_ON_CARD = {"muse15-l0xre-low", "muse15-l0xre-low-v2", "bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k", "muse15-gguf-iq2s", "muse15-gguf-iq3xxs"}
+WHOLE_ON_CARD = {"muse15-l0xre-low", "muse15-l0xre-low-v2", "bonsai25-ptq1", "bonsai25-q2", "ornith15-9b-q6k", "minicpm5-15b-q4km", "nanbeige43-3b-q6k", "muse15-gguf-iq2s", "muse15-gguf-iq3xxs",
+                 "cascade3-q2", "neutrino-2"}
 
 
 def basalt_memory_flags(mode, extra):
@@ -91,6 +92,7 @@ def basalt(a, model):
     if os.path.exists(built):
         with open(built, encoding="utf-8-sig") as f:
             print(f"  runtime {os.path.basename(d)}: built from source, {json.load(f)['commit']}")
+    os.environ["NEST_SELF_AWARE"] = "0"  # Nest-LLM, a fork, would tell the model about this PC in every prompt
     cmd = [os.path.join(d, "bin", c.exe("basalt")), "serve", "--model", model, "--gpu", "0", "--host", a.listen,
            "--port", str(a.port), "--vision", "dynamic"]
     if a.allow_ssd and c.has_ngram_table(a.model):  # reads the 10.7 GiB n-gram table from the SSD, row by row
@@ -129,6 +131,17 @@ def flyx(a, model):
     d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("flyx"))
     return d, [c.flyx_exe(d), "serve", model, "--host", a.listen, "--port", str(a.port), "--name", "qwen4",
                "--ctx", "262144" if a.mode == "long" else "65536", "--kv", "fp8", "--ple", "host", "--no-browser", "--no-monitor", "-v"]
+
+
+def fermion(a, model):
+    # Neutrino-2 on its makers' runtime, a Python server with compiled CUDA kernels. Its Python lies in the runtime folder, so the guards see
+    # the server. By itself it writes old conversations (up to 6 GB) and the starts of prompts to the SSD and reads them back, and asks Hugging
+    # Face for a file once per version, which counts its users: all off. One conversation at a time: several would each take their share of the card.
+    d = os.path.join(c.RUNTIME, a.runtime or c.default_pin("fermion"))
+    os.environ.update(FERMION_HOME=os.path.join(d, "home"), FERMION_CONV_SPILL_GB="0", COLLIDER_NO_PREFIX_CACHE="1", HF_HUB_OFFLINE="1", FERMION_NO_UPDATE_CHECK="1",
+                      FERMION_NEUTRINO2_MODEL=model, FERMION_NEUTRINO2_SPEC=c.model_file("neutrino-2-draft"), PYTHONUTF8="1")
+    return d, [c.own_python(d), "-m", "fermion.cli", "serve", "neutrino-2", "--host", a.listen, "--port", str(a.port), "--parallel", "1",
+               "--ctx", "131k" if a.mode == "long" else "65k"]
 
 
 def strata(a, model):
