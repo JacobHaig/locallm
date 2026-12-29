@@ -154,6 +154,8 @@ def problems():
     for f in tracked:
         if not f.startswith("docs/benchmarks/") and os.path.getsize(os.path.join(c.REPO, f)) == 0:
             yield f"files: {f} is empty"
+        if re.fullmatch(r"docs/(archive/)?[^/]+", f) and os.path.basename(f) not in text:
+            yield f"files: nothing mentions {f}"
         if f.endswith(".md"):
             for link in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", read(f)):
                 if not re.match(r"[a-z]+:", link) and not os.path.exists(os.path.join(c.REPO, os.path.dirname(f), link)):
@@ -208,7 +210,8 @@ def delete(pin):
         c.die("a server is running: make stop")
     names = {os.path.normpath(f) for f in c.PINS["models"][pin]["files"]}
     here = {os.path.relpath(os.path.join(d, f), folder) for d, _, files in os.walk(folder) for f in files}
-    if other := sorted(f for f in here - names if not f.startswith(".cache")):
+    ours = (".cache", ".l0xre-verified.json")  # the downloader's leftovers and L0xRE's note of the hashes it checked
+    if other := sorted(f for f in here - names if not f.startswith(ours)):
         c.die(f"{folder} holds files the pin doesn't name: {', '.join(other)}")
     before = shutil.disk_usage(c.HOME).free
     shutil.rmtree(folder)

@@ -83,7 +83,8 @@ the last push of a work item**: it finds missing journal days, Bible rows and in
   (`scripts/jobs.py`). A server started by hand for a test gets the same: `gmake check ARGS='--need-ram 5 --need-vram 11'` first.
 - **Keep the newest version of each engine, not the old ones** (the user, 2026-12-22). When a newer one has been tested and works, move the
   default in `config/pins.json`, delete the older runtime folders and downloads, and drop presets and docs that need them. The pins stay, so
-  an old result can be repeated. A version that beats the newest here is the one to keep, with the reason in its pin.
+  an old result can be repeated. A version that beats the newest here is the one to keep, with the reason in its pin. An engine that no model on the disk needs goes too:
+  Strata, RustingStrata, Betelgeuse, FLYX and qwen4_fast went on 2026-12-29 (B-456); `gmake install-<engine>` brings one back.
 - **Never close or kill the user's apps.** If RAM or VRAM is short, say which apps hold it (`doctor.py`, or the
   process list) and wait or ask. Only stop the servers this repo starts: `gmake stop`, or
   `common.stop_servers()`, which stops processes whose program file is under `<LOCALLM_HOME>/runtime` and nothing else

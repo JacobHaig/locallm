@@ -196,7 +196,7 @@ and any model name. `"reasoning_effort": "none"` skips the thinking. On another 
 | | Default: **Basalt + STQ 2.5 v3** | Fallback: **llama.cpp + UD-IQ4_XS** |
 |---|---|---|
 | Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.11.0, prebuilt Windows x64, RTX 50 only | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b13638 (measured on b13569) |
-| Weights | [florian862-art/…-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt) 2.5 v3, 26.5 GB | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), 32.0 GB |
+| Weights | [florian862-art/…-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt) 2.5 v3, 26.5 GB | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), 32.0 GB; deleted here on 2026-12-29, `make install-llamacpp` fetches it |
 | Speculative decoding | DFlash2 block drafter | MTP head |
 | Placement here | every expert on the card, the lookup table and a copy of the experts in RAM | experts and the lookup table in RAM, the rest on the card |
 | RAM available at start | ~18.2 GiB | 21.5 GiB |

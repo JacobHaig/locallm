@@ -3,10 +3,10 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-29 16:39** (Eastern; what waits in phase 2, the rest is from 2026-12-23 to 2026-12-26). What each model came to: [MODELS](MODELS.md).
+plans change. Last updated: **2026-12-29 16:45** (Eastern; what waits in phase 2, the rest is from 2026-12-23 to 2026-12-26). What each model came to: [MODELS](MODELS.md).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
-on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
+on the card ([GUIDE](GUIDE.md)). The newest version of each engine a model here needs is installed, the others are deleted (B-456), and the
 2026-12-23 queue measures them (Phase 2). [Report 15](reports/15-2026-12-23-1028.md) is the last report.
 
 **The user's rule (2026-12-22): "I never want it" — nothing reads the model from the SSD while it runs.** Loading it once is fine. Exceptions
@@ -226,6 +226,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 | ~~Run llama.cpp on the GPU again after the blue screen of 2026-12-23~~ **answered 2026-12-23 ~11:20: yes, with `make check` passing before every test** (my reading of the answer) | the smaller models, a 10 GB card, Qwen4 on the newest llama.cpp | it could happen again: every run now leaves at least 300 MiB of the card free or is stopped (B-392) |
 | Windows Update restarts at night (active hours or a pause) | a queue can run through the night: it restarted the PC at 02:31 on 2026-12-15 and changed the NVIDIA driver and BIOS | a system setting |
 | ~~Delete models that fail the no-SSD rule or that nothing uses~~ **answered 2026-12-28: all eight** (Strata Balanced v3, STQ 4.0, Inkling NVFP4 / IQ4_XS / IQ3_S, Muse STQ 3.0 / IQ3_XXS, Nanbeige) | 154 GB of disk (405 GB free after) | a re-test downloads them again: [how](journal/2026-12-28.md) (B-440) |
+| Delete `basalt-nvfp4` too (asked 2026-12-29) | 34.4 GB of disk | `make low-ram-ssd` and `make million-ssd`, the two commands that read the SSD, would need the download again |
 | Delete the old `benchmark-suite` branch | one branch fewer (it is fully merged into `main`) | five links in report 11 and its PR comment point at it and would break |
 | Display on the CPU's iGPU (BIOS) | frees the ~1.2 GB dwm holds plus apps' VRAM: more expert-cache slots; writing can gain at most ~10% (the CPU wait), reading more (+10–16% at a 400 / 256 MiB reserve) | a BIOS change, monitor cable to the motherboard |
 | "Prefer no sysmem fallback" for `basalt.exe` (NVIDIA driver setting) | stops silent spill to shared memory under VRAM pressure | driver setting |
