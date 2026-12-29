@@ -23,7 +23,7 @@ import setups  # noqa: E402
 import start  # noqa: E402
 
 DOCS = os.path.join(c.REPO, "docs")
-VERDICTS = ("in use", "to test", "dropped", "on request")  # how a verdict in docs/MODELS.md begins; "on request": kept for a command that is not for every day
+VERDICTS = ("in use", "to test", "dropped")  # how a verdict in docs/MODELS.md begins
 
 
 def read(*path):

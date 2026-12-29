@@ -208,7 +208,7 @@ Basalt ask for themselves, and three setups on llama.cpp wrote at the same speed
 
 - Nothing reads the model from the disk while it runs (the user's rule, 2026-12-22), so the disk only decides how long a start takes.
   `serve.py` passes `--ple-io ram`, which holds the 10.7 GiB n-gram table in RAM; with the STQ 2.5 v3 pack that fits 32 GB, with NVFP4 it
-  doesn't. The `-ssd` presets pass `--ple-io direct`: 4 KiB random reads, ~30 KiB per generated token, so they need an NVMe SSD.
+  doesn't. The `-ssd` presets (deleted 2026-12-29) passed `--ple-io direct`: 4 KiB random reads, ~30 KiB per generated token, so they need an NVMe SSD.
 - Keep models out of OneDrive (the default `%LOCALAPPDATA%\locallm` already is). To use another drive:
   `$env:LOCALLM_HOME = 'D:\locallm'` (set it permanently with `setx LOCALLM_HOME D:\locallm`).
 

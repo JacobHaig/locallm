@@ -4,7 +4,6 @@
   python scripts/start.py muse                             # another model; it takes the place of the one that is running
   python scripts/start.py --list                           # every preset, the memory it needs, and whether it fits now
   python scripts/start.py --stop                           # stop a server this repo started
-  python scripts/start.py low-ram-ssd                      # the only kind that may read the model from the SSD: *-ssd
   python scripts/start.py daily --dry-run                  # print the command only
   python scripts/start.py daily --listen 0.0.0.0           # other devices may connect, with the key it prints
   python scripts/start.py daily --engine-args="--spec 4"   # extra engine flags, after the preset's own
@@ -33,21 +32,19 @@ import serve  # noqa: E402
 # beside other programs it stays at the default here.
 SAFE = "--ram-reserve-mib 2048"
 # The no-SSD rule (the user, 2026-12-22): a preset reads its model from the SSD once, to load it, and never while it runs.
-# serve.py refuses any other setup and its guard (scripts/ssd_guard.py) stops a server that reads anyway. Only a preset whose
-# name ends in "-ssd" may read from it: main() passes serve.py --allow-ssd for those names and no others.
+# serve.py refuses any other setup and its guard (scripts/ssd_guard.py) stops a server that reads anyway. The two presets that were
+# allowed to, low-ram-ssd and million-ssd, went on 2026-12-29 (BIBLE B-457).
 #   daily: the STQ 2.5 v3 pack keeps every expert on the card and its n-gram table sits in RAM (BENCHMARKS 2026-12-21
 #     20:04). The prompt chunk (CHUNKS) borrows few enough expert slots for Basalt's RAM copy to cover them. Vision off: an image
 #     borrows up to 3.53 GiB of slots, more than that copy.
-#   *-ssd: the NVFP4 pack, whose n-gram table (10.7 GiB) fits no 32 GB PC beside its experts: ~30 KiB read per generated token.
-NVFP4 = ["--model", "basalt-nvfp4"]
 
 
 class Preset(NamedTuple):
     what: str
     options: list  # serve.py's
     flags: str  # the engine's
-    ram_gib: float = 0  # that must be free to start: RAM and video memory
-    vram_gib: float = 0
+    ram_gib: float  # that must be free to start: RAM and video memory
+    vram_gib: float
 
 
 # Memory needs. daily had 602 RAM copies to spare at 18.2 GiB of RAM available on 2026-12-23, ~0.6 GiB, with every expert on the card;
@@ -100,10 +97,6 @@ PRESETS = {
                       gguf("inkling2-mini-ora-2.6"), "-c 65536 -fitt 512 --moe-cache-mib 0 -tb 2 -tbd 2", 5, 11.5),
     "ornith": Preset("Ornith 1.5 9B, 128K context: takes the least video memory; 113 write tok/s; reasoning stops at 8,192 tokens",
                      gguf("ornith15-9b-q6k"), THINK, 5, 10.0),
-    "low-ram-ssd": Preset("Qwen4 for 15-18 GiB of RAM available: READS THE SSD, ~30 KiB per generated token", NVFP4 + ["--mode", "long"],
-                          SAFE + " --vision off --open"),
-    "million-ssd": Preset("Qwen4 with 1M context, for prompts past 350K tokens, with image input: READS THE SSD", NVFP4 + ["--mode", "max"],
-                          SAFE + " --resident-budget-gib 10 --conversation-cache-min-free-mib 8192 --open"),
 }
 # The engines' own idle unload, in seconds. It frees the card and the RAM; the next request loads the model again, which reads its file once
 # (the user, 2026-12-25: "we can unload it if that is an option"). scripts/ssd_guard.py tells that load from a running model that reads.
@@ -150,7 +143,7 @@ def explain(name, short, ram_gib, vram_gib):
     for what, apps in (("RAM", doctor.ram_by_app()), ("video memory", doctor.vram_by_app())):
         top = [(n, m) for n, m in apps.most_common(8) if n.lower() not in ("dwm.exe", "memory compression", "svchost.exe")][:5]
         print(f"  most {what + ':':<14}" + ", ".join(f"{n.removesuffix('.exe')} {m / 1024:.1f} GiB" for n, m in top))
-    fits = [n for n, p in PRESETS.items() if p.vram_gib and not too_little_memory(n, ram_gib, vram_gib)]
+    fits = [n for n in PRESETS if not too_little_memory(n, ram_gib, vram_gib)]
     print("Close some of these and run it again (`make check` shows the whole list)"
           + (f", or start one that fits now: {', '.join('make ' + n for n in fits)}." if fits else "."))
 
@@ -191,9 +184,9 @@ def list_presets():
     print(f"Free{' once ' + (now or 'the running server') + ' stops' if pids else ' now'}: {ram} GiB of RAM, {vram} GiB of video memory\n")
     print(f"{'preset':<13}{'RAM':>6}{'video':>7}  {'fits':<16}what it is")
     for name, p in PRESETS.items():
-        short = too_little_memory(name, ram, vram) if p.vram_gib else None
-        fits = "running" if name == now else "-" if short is None else f"{short} GiB short" if short else "yes"
-        print(f"{name:<13}{p.ram_gib or '-':>6}{p.vram_gib or '-':>7}  {fits:<16}{p.what}")
+        short = too_little_memory(name, ram, vram)
+        fits = "running" if name == now else f"{short} GiB short" if short else "yes"
+        print(f"{name:<13}{p.ram_gib:>6}{p.vram_gib:>7}  {fits:<16}{p.what}")
     print("\nRAM and video: GiB that must be free to start. Start one with `make <preset>`: it takes the place of the one that is running.")
 
 
@@ -260,7 +253,7 @@ def main():
         return 0
     if not a.dry_run:
         make_way(a.preset)
-    what, options, flags, needs_ram, _ = PRESETS[a.preset]
+    what, options, flags, _, _ = PRESETS[a.preset]
     print(f"Preset {a.preset}: {what}")
     engine = options[options.index("--stack") + 1] if "--stack" in options else "basalt"
     if a.idle:
@@ -277,27 +270,24 @@ def main():
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
     chunks = [""]
-    if needs_ram:
-        avail, vram = common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1)
-        if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
-            chunks = chunks_for(avail)
-            print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk and RAM reserve; smaller ones if Basalt's RAM copy can't cover it)")
-        if a.preset in FULL_WINDOW and "--max-context" not in a.engine_args:
-            window, full = window_for(a.preset, common.gpu_free_mib()), FULL_WINDOW[a.preset]
-            chunks = [f" --max-context {window}"]
-            more = f"; close programs that use the card for up to {full:,}" if window < full else ""
-            print(f"  {vram} GiB of video memory free: a context window of {window:,} tokens{more}")
-        if a.preset in STEPS:
-            _, window, drafter = next(s for s in STEPS[a.preset] if vram >= s[0])
-            flags += f" -c {window}" + ("" if drafter or "--spec-type" in a.engine_args else " --spec-type none")
-            print(f"  {vram} GiB of video memory free: a context window of {window:,} tokens"
-                  + ("" if drafter else f", without its drafter, at less than half the speed (with it from {min(f for f, _, d in STEPS[a.preset] if d)} GiB)"))
-        if short := too_little_memory(a.preset, avail, vram):
-            explain(a.preset, short, avail, vram)
-            if not a.dry_run:
-                return 1
-    if a.preset.endswith("-ssd"):
-        options = [*options, "--allow-ssd"]
+    avail, vram = common.ram_available_gib(), round(common.gpu_free_mib() / 1024, 1)
+    if a.preset == "daily" and not re.search(r"--prefill(\s|$)", a.engine_args):
+        chunks = chunks_for(avail)
+        print(f"  {avail} GiB RAM available:{chunks[0]} (prompt chunk and RAM reserve; smaller ones if Basalt's RAM copy can't cover it)")
+    if a.preset in FULL_WINDOW and "--max-context" not in a.engine_args:
+        window, full = window_for(a.preset, common.gpu_free_mib()), FULL_WINDOW[a.preset]
+        chunks = [f" --max-context {window}"]
+        more = f"; close programs that use the card for up to {full:,}" if window < full else ""
+        print(f"  {vram} GiB of video memory free: a context window of {window:,} tokens{more}")
+    if a.preset in STEPS:
+        _, window, drafter = next(s for s in STEPS[a.preset] if vram >= s[0])
+        flags += f" -c {window}" + ("" if drafter or "--spec-type" in a.engine_args else " --spec-type none")
+        print(f"  {vram} GiB of video memory free: a context window of {window:,} tokens"
+              + ("" if drafter else f", without its drafter, at less than half the speed (with it from {min(f for f, _, d in STEPS[a.preset] if d)} GiB)"))
+    if short := too_little_memory(a.preset, avail, vram):
+        explain(a.preset, short, avail, vram)
+        if not a.dry_run:
+            return 1
     if not a.dry_run:
         claim(a.preset)
     for i, chunk in enumerate(chunks):

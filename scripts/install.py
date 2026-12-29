@@ -3,7 +3,7 @@
   python scripts/install.py --preset daily                 # what `make install` does: everything `make daily` runs
   python scripts/install.py --stack basalt                 # the newest pinned Basalt + the STQ 2.5 v3 pack, 26.5 GB
   python scripts/install.py --stack basalt --version v0.8.0 --skip-model     # another pinned version, engine only
-  python scripts/install.py --model basalt-nvfp4           # the stock NVFP4 pack, 34.4 GB: for the *-ssd presets
+  python scripts/install.py --model muse15-stq-2.5         # another model for the same engine
   python scripts/install.py --stack llamacpp               # llama.cpp + Unsloth UD-IQ4_XS GGUF
   python scripts/install.py --stack betelgeuse --version v0.10.0   # its two GGUF files; the engine: build_betelgeuse.py
   python scripts/install.py --stack betelgeuse             # v0.10.1's release archive (CUDA 12.4, PTX) and the GGUF files
@@ -146,7 +146,7 @@ def preset_target(name):
 
 
 def preset_model(name):
-    """The model a start.py preset names (`low-ram-ssd`: the NVFP4 pack), or None for the engine's own."""
+    """The model a start.py preset names (`muse`: Muse Glimmer 1.5), or None for the engine's own."""
     opts = start.PRESETS[name].options
     return opts[opts.index("--model") + 1] if "--model" in opts else None
 

@@ -140,8 +140,8 @@ def main():
 
     c.step(f"Disk ({c.HOME})")
     os.makedirs(c.HOME, exist_ok=True)
-    free, need = shutil.disk_usage(c.HOME).free / 2**30, c.PINS["models"]["basalt-nvfp4"]["bytes"] / 2**30 + 3
-    if free < need and not os.path.exists(c.model_file("basalt-nvfp4")):
+    free, need = shutil.disk_usage(c.HOME).free / 2**30, c.PINS["models"]["basalt-stq-2.5-v3"]["bytes"] / 2**30 + 3
+    if free < need and not os.path.exists(c.model_file("basalt-stq-2.5-v3")):
         c.bad(f"{free:.1f} GiB free; the default model needs ~{need:.0f}. Free space or set LOCALLM_HOME to another SSD.")
         problems += 1
     else:

@@ -57,7 +57,7 @@ def basalt_memory_flags(mode, extra):
         c.warn(f"{avail} GiB RAM available. Basalt keeps every expert in RAM from ~{line} GiB; below that it reads some from")
         c.warn("the SSD while generating (measured: 0.4-0.5x code speed at 13.3 GiB). Close RAM-heavy apps before starting.")
         if not vision_off:
-            c.warn("Without image input, --vision off lowers the line by ~1 GiB (make low-ram-ssd).")
+            c.warn("Without image input, --vision off lowers the line by ~1 GiB.")
         c.warn("See docs/TUNING.md section 1b; `make check` lists the apps holding RAM.")
     # A long prompt's KV cache takes the GPU expert cache's last slots; Basalt's RAM copy holds those slots' experts only as
     # far as free RAM at start allowed, and the CPU reads the rest from the SSD while writing (BENCHMARKS 2026-12-14, long
@@ -301,8 +301,8 @@ def main(argv=None):
                                                  "Default: the engine's \"default\" in config/pins.json (Betelgeuse: "
                                                  "the newest source build)")
     p.add_argument("--engine-args", default="", help='extra engine flags: --engine-args="--vision off"')
-    p.add_argument("--allow-ssd", action="store_true", help="let the engine read the model from the SSD while it runs (only the "
-                                                            "start.py presets named *-ssd pass this)")
+    p.add_argument("--allow-ssd", action="store_true", help="let the engine read the model from the SSD while it runs (no "
+                                                            "preset and no benchmark passes this)")
     p.add_argument("--page-limit-mib", type=int, default=0, help="stop the server once the page file has grown this much "
                                                                  "(matrix.py passes it; 0: warn only)")
     p.add_argument("--dry-run", action="store_true", help="print the command only")
@@ -315,7 +315,7 @@ def main(argv=None):
         a.engine_args = c.no_ssd_args(a.stack, a.engine_args, a.model)
         if (where := c.table_on_ssd(a.stack, a.engine_args, a.model)) is not False:
             c.die(f"{a.stack} started this way {'reads' if where else 'may read'} {a.model} from the SSD while it runs, and nothing "
-                  "here does that unless its name says so: `make low-ram-ssd`, or --allow-ssd")
+                  "here does that")
         if c.last_flag(a.engine_args, "--kv-disk"):  # Basalt v0.11.0: the conversation's memory in a file, written while it answers
             c.die("--kv-disk keeps the conversation's memory on the SSD while the model runs, and nothing here does that")
     if a.api_key_file and a.stack not in ("basalt", "betelgeuse", "llamacpp", "prism", "l0xre"):

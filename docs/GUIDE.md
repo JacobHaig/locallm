@@ -57,10 +57,8 @@ Only one server runs at a time, always at port 8090.
 | `bonsai` | Ternary Bonsai 2.5 27B; 14.5 GiB of the card. Its reasoning stops at 8,192 tokens, or it would think past any limit | **never** | 131,072 | ~5 GiB |
 | `inkling` | Inkling 2 Mini (the Ora 2.6bpw file since 2026-12-26): it thinks unless started with `THINK=off`; 11.5 GiB of the card must be free | **never** | 65,536 | ~5 GiB |
 | `ornith` | Ornith 1.5 9B: takes the least of the card (needs 10.0 GiB free). Its reasoning stops at 8,192 tokens too | **never** | 131,072 | ~5 GiB |
-| `low-ram-ssd` | Basalt on the Qwen4 NVFP4 pack, text only | yes, ~30 KiB per generated token | 262,144 | 15 GiB |
-| `million-ssd` | the same pack with image input, for prompts past 350K tokens; it loses details in long prompts, more the longer they are | yes, the same and more on long prompts | 1,048,576 | 19 GiB |
 
-**The rule:** nothing reads the model from the SSD while it runs unless its name ends in `-ssd`. Loading the model at start reads the
+**The rule:** nothing reads the model from the SSD while it runs. Loading the model at start reads the
 file once; that is all. `strict` is the old name of `daily`.
 
 `daily` picks how much of a prompt it reads at a time (the chunk) from the RAM available at start: 16K tokens from 23 GiB, 8K from 21.5,
@@ -73,7 +71,7 @@ Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--spec 32"`: cod
 anything, if you want to see what a preset does or run it yourself.
 
 **The SSD guard.** `serve.py` refuses a setup that would keep part of the model on the SSD, and runs `scripts/ssd_guard.py` beside every
-server that isn't a `-ssd` preset. When the model has loaded, the guard checks that all of it is in RAM and video memory and that Basalt's RAM
+server. When the model has loaded, the guard checks that all of it is in RAM and video memory and that Basalt's RAM
 copy covers the expert slots a prompt chunk borrows. Then it stops the server if it reads more than 256 MiB from files or through page
 faults (pages of a mapped model file, or the page file, read back in). When only the chunk is too big, `daily` starts again with the
 next smaller one (16K, 8K, 4K, 2K). When it stops for good, free RAM or video memory (`gmake check` lists what holds them) and start it
@@ -84,7 +82,7 @@ again. Checked live on 2026-12-22: at 20.5 GiB a 16K start was stopped and came 
 
 ### In the browser
 
-<http://127.0.0.1:8090> has a chat page. `daily` is text only; `million-ssd` also takes images.
+<http://127.0.0.1:8090> has a chat page. The presets are set up for text; none takes images.
 
 ### With Claude Code
 
@@ -189,8 +187,8 @@ the PC to themselves for hours.
 | Slow after opening a game or a video | another program took video memory | close it, restart the server |
 | The answer repeats itself without end | seen here with v0.8.0 and an unreleased build, at temperature 0 | stop the answer and ask again |
 | "port 8090 is in use" | a server is already running | use it, or `gmake stop` |
-| Image input is refused | `daily`, `long` and `low-ram-ssd` run without it: an image needs memory the model's RAM copy uses | `gmake million-ssd` (reads the SSD) |
-| HTTP 400 on a long prompt | it's longer than the context window | a shorter prompt, `gmake long` (360K tokens), or `gmake million-ssd` (1M; reads the SSD) |
+| Image input is refused | no preset is set up for images; for Qwen4 an image needs memory that the model's RAM copy uses | – |
+| HTTP 400 on a long prompt | it's longer than the context window | a shorter prompt, or `gmake long` (360K tokens) |
 | It doesn't start at all | | `gmake check`, then read the last lines in the server's window |
 
 ## Which model for what you can spare (`make dashboard`, `make fit`)

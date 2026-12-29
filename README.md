@@ -18,8 +18,8 @@ of six tasks), reads a **135,186-token prompt in 11.5 to 32 s** (the more RAM is
 llama.cpp, the common engine most people run, writes at 118 / 111 here under the same rule.
 
 **The rule since 2026-12-22:** nothing reads the model from the SSD after it has loaded: no weights, no lookup table, no paging. `serve.py`
-refuses a setup that would, a guard stops a server that does, and every benchmark runs under both. Two presets are allowed to,
-and their names say so: `low-ram-ssd` and `million-ssd`. The default changed because of it: the NVFP4 pack that `daily` ran before
+refuses a setup that would, a guard stops a server that does, and every benchmark runs under both. The two presets that
+were allowed to are gone since 2026-12-29. The default changed because of it: the NVFP4 pack that `daily` ran before
 reads ~30 KiB from the SSD per generated token, and has no room for that table in 32 GB of RAM
 ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
 
@@ -107,7 +107,7 @@ can get before the guard stops the server to keep it off the SSD:
 
 - The longest conversations are the guard's estimates, not measured lengths; it errs on the low side.
 - 4K: the three starts above; 2K: one start, 2026-12-23. 16K: one start; 8K: three; both on v0.10.0, 2026-12-22 ([01:08](docs/BENCHMARKS.md#2026-12-22-0108-make-strict-with-8k-and-16k-prompt-chunks-at-235-gib-available-a-135k-prompt-read-at-9349-and-11715-toks-writing-661--664-which-chunk-fits-follows-free-ram), [04:30](docs/BENCHMARKS.md#2026-12-22-0430-make-strict-live-the-chunk-picked-from-free-ram-and-the-step-down-both-work)).
-- The price of staying off the SSD is here: the NVFP4 pack (`low-ram-ssd`) reads the same prompt in ~6 s with 21 GiB of RAM available.
+- The price of staying off the SSD is here: the NVFP4 pack, deleted since, read the same prompt in ~6 s with 21 GiB of RAM available.
 - A ~243K-token prompt, close to the whole window: 6,344 read tok/s, 38.3 s, nothing read from the SSD (v0.10.0, 4K chunks, 21.4 GiB available).
 - **Past 256K tokens:** `gmake long` has a 360K window and writes as fast; 345,551 tokens: 6,348 read tok/s, 54.4 s, nothing read from the SSD (two starts, 20 GiB available).
 - **Details in long prompts:** asked for 60 records out of ~135K tokens, it copied back 97% on average (v0.10.0 and v0.11.0 alike), but in 1 run of 10 the middle 20 came back with
@@ -158,7 +158,7 @@ Average of the six tasks, reasoning off. "Off the SSD" means the server read not
 | **Basalt v0.11.0 · STQ 2.5 v3** · 256K | 2026-12-23, 3 starts | **679 / 601** | 4,176–11,715 (135K) | **yes** | **`gmake daily`** |
 | Basalt v0.10.0 · STQ 2.5 v3 · 256K | 2026-12-23, 3 starts | 664 / 591 | 6,671 (135K) | yes | replaced by v0.11.0, deleted |
 | Basalt main 807657b · STQ 2.5 v3 · 256K | 2026-12-22, 3 starts | 650 / 578 | 6,513 (135K) | yes | replaced by v0.11.0, deleted |
-| Basalt v0.10.0 · NVFP4 · 256K | 2026-12-22, 5 starts | 573 / 544 | ~21,800 (135K) | no: lookup table | `gmake low-ram-ssd`, `million-ssd` (they run v0.11.0 now, not measured) |
+| Basalt v0.10.0 · NVFP4 · 256K | 2026-12-22, 5 starts | 573 / 544 | ~21,800 (135K) | no: lookup table | deleted 2026-12-29 |
 | Basalt v0.11.0 · Muse Glimmer 1.5 STQ 2.5 · 135K | 2026-12-23 | 298 / 256 | 2,127 (107K) | yes | smaller model, leaves 17 GiB of RAM free; tested |
 | Basalt v0.11.0 · Inkling 2 Mini · 256K | 2026-12-23 | 267 / 256 (lowest effort: its reasoning can't be switched off) | 6,568 (106K) | yes | smaller model; tested |
 | llama.cpp b13649 · Inkling 2 Mini UD-IQ4_XS · 64K, **in 8 GiB of the card** | 2026-12-23 | 63 / 60 (lowest effort) | 2,252 (48K) | yes | for a 10 GB card Basalt doesn't run on (RTX 3080); needs 18 GiB of RAM |

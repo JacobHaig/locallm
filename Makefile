@@ -34,12 +34,11 @@ VRAM ?=
 RAM ?=
 REASONING ?=
 CARD ?=
-## the preset `make install` installs for: daily (long runs the same), or low-ram-ssd / million-ssd (another model, 34.4 GB)
+## the preset `make install` installs for: daily (long runs the same), or another one (PRESET=muse)
 PRESET ?= daily
 ## the model for install-<engine>: a pin from config/pins.json, or none for the engine only (default: the engine's own)
 MODEL ?=
-# only a preset named *-ssd may read the model from the SSD while it runs (scripts/start.py)
-PRESETS := daily long muse muse-gguf muse-l0xre minicpm bonsai inkling ornith low-ram-ssd million-ssd
+PRESETS := daily long muse muse-gguf muse-l0xre minicpm bonsai inkling ornith
 DRYRUN = $(if $(DRY),--dry-run)
 # only a VERSION given to make itself: the default above is for the install targets, and a preset has its own version
 PRESETVERSION = $(if $(filter command,$(origin VERSION)),--version '$(VERSION)')

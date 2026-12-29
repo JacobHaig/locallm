@@ -30,7 +30,7 @@ and where we think those models lie." Journal, Bible, MODELS.md and the raw data
 the last push of a work item**: it finds missing journal days, Bible rows and index entries, broken links, stray empty files, and models without a verdict.
 
 - **Models, one verdict per file.** [`docs/MODELS.md`](docs/MODELS.md) says for every model file ever pinned what it measured, where it ranks, what was *not* measured, and why
-  it is in use, to test, on request or dropped. The row is made the day the file is pinned, the verdict the day it is tested. [`docs/MODEL-RUNS.md`](docs/MODEL-RUNS.md) lists every
+  it is in use, to test or dropped. The row is made the day the file is pinned, the verdict the day it is tested. [`docs/MODEL-RUNS.md`](docs/MODEL-RUNS.md) lists every
   run by model with the command that downloads the file again: `python scripts/records.py runs` rewrites it after each benchmark.
 - **Journal, every day.** Append to `docs/journal/YYYY-MM-DD.md` as work happens (template in
   [`docs/journal/README.md`](docs/journal/README.md)): what was asked, what changed, every test with its conditions and
@@ -75,8 +75,8 @@ the last push of a work item**: it finds missing journal days, Bible rows and in
 - **Nothing reads the model from the SSD while it runs** (the user, 2026-12-22: "I never want it"). Loading it once at start is fine;
   after that no weights, no n-gram table, no paging. The scripts hold the rule, don't work around it: `serve.py` refuses a setup that
   would, `ssd_guard.py` stops a server that does, and **every benchmark runs under both** (`matrix.py` has no switch for it; a stopped start
-  has no result). The only exception is a preset whose name ends in **`-ssd`** (`low-ram-ssd`, `million-ssd`): a new one that needs the SSD gets
-  that ending and says so in its description. Never make one the default, and don't benchmark them.
+  has no result). There is no exception any more: the user had the two presets that read it, `low-ram-ssd` and `million-ssd`, deleted
+  on 2026-12-29 (B-457). Don't make a new one without being asked.
 - **`make check` before every test** (the user, 2026-12-23, after the blue screen: "Every time you do these tests, make sure there's always enough memory by using the
   make check command"). `scripts/memcheck.py` does it: `matrix.py` and `loopcheck.py` run `make check` for the RAM and video memory the test needs and don't start
   without them (exit 5), then stop the server when free RAM stays under 1.5 GiB or free video memory under 300 MiB (exit 3). Queues name both figures per job
@@ -236,7 +236,6 @@ gmake | gmake models | gmake daily|muse [DRY=1] [IDLE=15] [THINK=off|8192|free] 
 gmake bench | gmake bench-read | gmake evals | gmake selftest | gmake scrub DIR=docs/benchmarks/<run>   # ARGS="..." adds the script's flags
 python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the presets (--list)
 python scripts/start.py long            # 360K window, off the SSD, ~20 GiB of RAM available
-python scripts/start.py low-ram-ssd | million-ssd   # the only setups that may read the model from the SSD
 python scripts/doctor.py
 gmake records | gmake disk    # is the record complete? | what takes the disk, what may go
 python scripts/records.py runs | delete MODEL    # rewrite docs/MODEL-RUNS.md after a benchmark | delete a dropped model
