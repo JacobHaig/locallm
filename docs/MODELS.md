@@ -24,7 +24,7 @@ out complete, of 12; nobody ran them, so it doesn't say that they work. Card / R
 | 5 | **Ternary Bonsai 2.5 27B** (`gmake bonsai`) | finishes programs, but fills the card like Muse at a lower speed | 229 | 169 (8,192) | 14.2 + 2.1 | none |
 | 6 | **Ornith 1.5 9B** (`gmake ornith`) | takes the least of the card | 113 | 114 (8,192) | 9.2 + 1.7 | none |
 
-Not placed yet: Swift-Qwen4, Nemotron Cascade 3 and Neutrino-2 (to test). Below all of these: Mistral 5 Nano at 2 bits, and Nanbeige 4.3 3B.
+Not placed yet: Neutrino-2 (to test). Dropped on paper: Swift-Qwen4 and Nemotron Cascade 3. Below all of these: Mistral 5 Nano at 2 bits, and Nanbeige 4.3 3B.
 
 ## Qwen4 35B-A3B (Qwen)
 
@@ -34,7 +34,7 @@ Full accuracy sets on STQ 2.5, off / on: MATH-500 462 / 497 of 500, HumanEval 14
 | File | Verdict | Size GB | Off: write / total | On: write / total | Card / RAM | Reads ~135K tokens at | What we learned |
 |---|---|---:|---:|---:|---:|---:|---|
 | `basalt-stq-2.5-v3` | **in use**: `daily`, `long` | 26.5 | 679 / 601 | 499 / 463 | 13.4 / 17.1 | 6,618 read tok/s | The only Qwen4 file found that keeps everything off the SSD on this PC at full speed: every expert on the card, the table in RAM (B-289, B-372). Costs ~2 points on MATH-500 and HumanEval against NVFP4. With reasoning on it thought to its limit in 15 of 58 games (B-362) |
-| `swift-qwen4-iq2s` | **to test**: needs ~20.6 GiB of RAM free (inferred) | 29.1 | | | | | Qwen4 trained to think less. Its maker claims half the thinking tokens on Terminal-Bench. To measure: seconds to a whole program with reasoning on, against `daily` (B-453) |
+| `swift-qwen4-iq2s` | **dropped**, not tested | 29.1 | | | | | Qwen4 trained to think less. Its maker claims half the thinking tokens on Terminal-Bench. Off the SSD it needs ~20.6 GiB of RAM free (inferred), which this PC doesn't have beside the user's programs (B-459). Not measured: anything. Worth a look with 64 GB of RAM |
 | `basalt-nvfp4` | **dropped**, deleted 2026-12-29 | 34.4 | 568 / 540 | 416 / 405 | 13.7 / 16.7 | 21,635 read tok/s | The most accurate file tested (MATH-500 472 / 498, HumanEval 152 / 158, AIME 12 / 29) and three times as fast at reading, but its table is read from the SSD, ~30 KiB a generated token. The default until 2026-12-22, when the user ruled that out (B-357). These speeds are Basalt v0.10.0's with a capped RAM copy (B-353); main 431e079 reached 626 / 586. The only one that ran with a 1M window here; recall falls to a third there (B-355). It ran the commands `low-ram-ssd` and `million-ssd`, deleted with it (B-457). Worth another look with 64 GB of RAM, where its table fits |
 | `basalt-stq-4.0` | **dropped**, deleted 2026-12-28 | 32.5 | 487 / 442 | 378 / 368 | 13.0 / 15.0 | 8,157 read tok/s | 2 to 9% slower than NVFP4 at writing, 2.3 to 2.6 times slower at reading, and it reads the SSD too (B-302) |
 | `basalt-stq-3.0` | **dropped**, deleted 2026-12-13 | 28.5 | 335 / 328 (5 tasks) | 272 / 264 (5 tasks) | – | – | Slower than NVFP4 on every task on Basalt v0.7.3 (B-030). A second version came out later (next row) |
@@ -111,8 +111,8 @@ Behind Qwen4 on two of three agent tests in its maker's own table; no independen
 
 | File | Verdict | Size GB | Off: write / total | On: write / total | Whole, off / on | Card / RAM | What we learned |
 |---|---|---:|---:|---:|---:|---:|---|
-| `cascade3-q2` | **to test** | 9.7 | | | | | All of it on the card at 2 bits. Its makers' own check of this file: 43 of 50 GSM8K against 48 for the full one (B-453) |
-| `cascade3-dflash2-m` | **to test** with it | 0.3 | | | | | Its drafter; its own card says it helps only greedy code |
+| `cascade3-q2` | **dropped**, not tested | 9.7 | | | | | All of it on the card at 2 bits. Its makers' own check of this file: 43 of 50 GSM8K against 48 for the full one. It would take as much of the card as Muse (~11 GiB, inferred), its posted speeds (163 to 214 tok/s) are below Muse's, and NVIDIA's own table has the full model behind Qwen4 on two of three coding tests (B-459). Not measured: anything |
+| `cascade3-dflash2-m` | **dropped** with it | 0.3 | | | | | Its drafter; its own card says it helps only greedy code |
 
 ## Others
 
