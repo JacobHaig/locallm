@@ -19,12 +19,12 @@ out complete, of 12; nobody ran them, so it doesn't say that they work. Card / R
 |---|---|---|---:|---:|---:|---:|
 | 1 | **Muse Glimmer 1.5** (`gmake muse`, `muse-l0xre`, `muse-gguf`) | the pick while the PC is in use: best score, whole programs, a third of `daily`'s RAM or less | 310 / 260 / 201 | 279 / 213 / 144 (8,192) | 13.2 + 4.4 / 11.3 + 3.1 / 12.2 + 4.0 | 31 |
 | 2 | **Qwen4 35B-A3B** (`gmake daily`, `long`) | the fastest, twice Muse, and the longest context; takes the whole PC | 679 | 499 (free) | 13.4 + 17.1 | 24 |
-| 3 | **MiniCPM5 15B** (`gmake minicpm`) | fastest small one; weak on hard tasks | 420 | 378 (8,192) | 12.7 + 1.3 | 11, now unlisted |
+| 3 | **MiniCPM5 15B** (`gmake minicpm`) | fastest small one; weak on hard tasks, and more than a third of its finished web pages can't start (B-461) | 420 | 378 (8,192) | 12.7 + 1.3 | 11, now unlisted |
 | 4 | **Inkling 2 Mini** (`gmake inkling`) | little memory, both kinds; needs thinking off or a limit to finish | 178 | 170 (8,192) | 10.9 + 1.9 | 19 |
 | 5 | **Ternary Bonsai 2.5 27B** (`gmake bonsai`) | finishes programs, but fills the card like Muse at a lower speed | 229 | 169 (8,192) | 14.2 + 2.1 | none |
 | 6 | **Ornith 1.5 9B** (`gmake ornith`) | takes the least of the card | 113 | 114 (8,192) | 9.2 + 1.7 | none |
 
-Not placed yet: Neutrino-2 (to test). Dropped on paper: Swift-Qwen4 and Nemotron Cascade 3. Below all of these: Mistral 5 Nano at 2 bits, and Nanbeige 4.3 3B.
+Dropped on paper: Swift-Qwen4 and Nemotron Cascade 3. Below all of these: Neutrino-2 (fast, but its code doesn't start), Mistral 5 Nano at 2 bits, and Nanbeige 4.3 3B.
 
 ## Qwen4 35B-A3B (Qwen)
 
@@ -69,7 +69,7 @@ limit. Give it a limit of 8,192 **and** a closing sentence, or it goes on thinki
 
 | File | Verdict | Size GB | Off: write / total | On: write / total | Whole, off / on | Card / RAM | What we learned |
 |---|---|---:|---:|---:|---:|---:|---|
-| `minicpm5-15b-q4km` | **in use**: `minicpm` | 9.1 | 420 / 388 | 378 / 371 (8,192) | 9 / 12 | 12.7 / 1.3 | 11.5 GiB of the card with a 64K window instead of 128K. Whole programs with 2,048 thinking tokens 11, without a limit 7 |
+| `minicpm5-15b-q4km` | **in use**: `minicpm` | 9.1 | 420 / 388 | 378 / 371 (8,192) | 9 / 12 | 12.7 / 1.3 | 11.5 GiB of the card with a 64K window instead of 128K. Whole programs with 2,048 thinking tokens 11, without a limit 7. **"Whole" flatters it: 8 of its 21 whole web pages have a syntax error and can't start; of all other models here together 1 of 184** (without Neutrino-2, B-461) |
 | `minicpm5-15b-dspark` | **in use**: `minicpm`'s drafter | 0.9 | | | | | |
 
 ## Inkling 2 Mini (Thinking Machines)
@@ -80,8 +80,8 @@ A mixture of experts, 3.4B active. Score 19; 5.6% on Terminal-Bench 4.1. It thin
 | File | Verdict | Size GB | Off: write / total | On: write / total | Whole, off / on | Card / RAM | What we learned |
 |---|---|---:|---:|---:|---:|---:|---|
 | `inkling2-mini-ora-2.6` | **in use**: `inkling` | 8.9 | 178 / 157 | 170 / 164 (8,192) | 12 / 12 | 10.9 / 1.9 | Three GiB less of the card than IQ3_XXS at a higher speed. Stuck in 1 of 24 long answers (B-418) |
-| `neutrino-2` | **to test** | 4.8 | | | | | The same model squeezed into 4.8 GB by Fermion, on their own engine only. Their nine tests: 86.97% against 88.01% for the original. ~70 tok/s reported on an RTX 4070. If that holds it is the one to run beside anything (B-453) |
-| `neutrino-2-draft` | **to test** with it | 0.1 | | | | | Its drafter |
+| `neutrino-2` | **dropped** | 4.8 | 277 / 214 | 196 / 192 (4 programs, 8,192) | 1 of 2 / 4 of 4 | 8.7 / 5.9 | The same model squeezed into 4.8 GB by Fermion, on their own engine only. Their nine tests: 86.97% against 88.01% for the original. Very fast and small, and the code is broken: without thinking the 3D game ended in a loop, with it both web pages have a syntax error and can't start, where all 16 of Ora's do (B-460). Not measured: long answers over and over, questions with known answers. A new version of the file would be worth the ten minutes again |
+| `neutrino-2-draft` | **dropped** with it | 0.1 | | | | | Its drafter |
 | `inkling2-mini-gguf-iq3xxs` | **dropped**, deleted 2026-12-29 | 12.2 | 166 / 155 | 162 / 155 (free) | 8 / 6 | 13.9 / 1.9 | The preset until 2026-12-26, replaced by Ora. Half in RAM it takes 9.1 / 8.5 GiB and falls to 45 write tok/s with every core busy (B-398). Stuck in 1 of 24, no code in 3 (B-404). Not measured: a limit of 8,192 |
 | `inkling2-mini-gguf-q2kxl` | **dropped**, deleted 2026-12-29 | 10.2 | 177 / 165 | – | 8 / – | 11.6 / 2.6 | No better than Ora in anything: same speed, 0.7 GiB more of the card, fewer whole programs (B-424). Not measured: with thinking |
 | `inkling2-mini-nvfp4` | **dropped**, deleted 2026-12-28 | 19.6 | 264 / 238 | 247 / 224 (free) | 9 / 7 | 14.4 / 14.6 | The full-quality file on Basalt: the fastest Inkling, and it reads 97K tokens at 6,697 read tok/s, but it takes `daily`'s memory for a third of its programs unfinished. MATH-500 49 / 50, HumanEval 47 / 50 of the first 50 (B-307, B-406) |
@@ -103,7 +103,7 @@ Qwen3.5-9B trained further on coding tasks. No independent score. No drafter, so
 
 | File | Verdict | Size GB | Off: write / total | On: write / total | Whole, off / on | Card / RAM | What we learned |
 |---|---|---:|---:|---:|---:|---:|---|
-| `ornith15-9b-q6k` | **in use**: `ornith` | 7.6 | 113 / 109 | 114 / 113 (8,192) | 12 / 11 | 9.2 / 1.7 | The smallest of the presets, 8.1 GiB with a 64K window (estimate). If Neutrino-2 holds up, this is the one it replaces |
+| `ornith15-9b-q6k` | **in use**: `ornith` | 7.6 | 113 / 109 | 114 / 113 (8,192) | 12 / 11 | 9.2 / 1.7 | The smallest of the presets, 8.1 GiB with a 64K window (estimate). Neutrino-2, which could have replaced it, writes broken code (B-460) |
 
 ## Nemotron Cascade 3 30B-A3B (NVIDIA)
 

@@ -85,8 +85,8 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (docs/benchmarks/2026-12-26-all-models/queue.py)
 ```
 
-**Next, as soon as the user is away** (from 2026-12-29 17:20; [queue](benchmarks/2026-12-29-candidates/queue.py), B-459): short checks of Neutrino-2, Muse on Nest-LLM and Muse on Basalt v0.12.0, about 10 minutes.
-Only what passes gets a longer test. The user: "only models that we think will move the needle". Swift-Qwen4, Cascade 3, Qwen4 on newer engines and llama.cpp b13805 are out.
+**Next, when enough of the card is free** ([queue](benchmarks/2026-12-29-candidates/queue.py), B-459): short checks of Muse on Nest-LLM (13.0 GiB) and on Basalt v0.12.0 (13.9 GiB), 3 minutes each on a quiet PC. Only what passes gets a longer test
+(the user: "only models that we think will move the needle"). Neutrino-2 is done and dropped: fast and small, but its programs don't start (B-460). Swift-Qwen4, Cascade 3, Qwen4 on newer engines and llama.cpp b13805 are out.
 
 **The 2026-12-26 queue: every model on the dashboard** (the user: "make sure the rest of those benchmarks are completed as well"). Same ten prompts, reasoning off and at most 8,192 thinking tokens (B-416).
 

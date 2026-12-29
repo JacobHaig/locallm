@@ -249,6 +249,7 @@ python scripts/strata_setup.py --build balanced|compact --mode fast|long [--runt
 python scripts/serve.py [--mode long|fast|mtp|max] [--engine-args="..."] [--runtime basalt-<sha>] [--dry-run]
 python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp|flyx [--mode fast|long]
 python scripts/awake.py python <queue.py>              # keep the PC out of standby while a queue runs
+python scripts/pagecheck.py [<run folder>]             # can the web pages a model wrote start? (after every new model; needs Node)
 python scripts/scrub.py docs/benchmarks/<dir>          # user paths out of logs, before committing them
 python scripts/scrub.py --stage <file>                 # the same into git's index only, for a file a queue still writes
 python scripts/build_basalt.py [--revert <commit> --suffix <name>]   # Basalt main from source -> runtime/basalt-<sha>

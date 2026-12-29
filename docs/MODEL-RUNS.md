@@ -747,7 +747,10 @@ No run of its own (a drafter, or not tested yet).
 
 4.8 GB, [FermionResearch/Neutrino-2](https://huggingface.co/FermionResearch/Neutrino-2/tree/1c3d929300a9c4629a469b33ca6c247f81939990) at `1c3d9293`: `neutrino-2-server.weights`. Bring it back: `python scripts/install.py --stack fermion --model neutrino-2`
 
-No run of its own (a drafter, or not tested yet).
+| Date | Run | Engine | Off: write / total tok/s | On: write / total tok/s | Off: whole programs | On: whole programs | Read tok/s | Card / RAM GiB | Accuracy |
+|---|---|---|---:|---:|---:|---:|---|---:|---|
+| 2026-12-29 | [neutrino:64k@neutrino-check](benchmarks/2026-12-29-candidates/matrix.json) | fermion-0.3.46 | 277 / 214 | – | – | – | 26K: 6,418 | 8.7 / 5.9 | – |
+| 2026-12-29 | [neutrino:64k@neutrino-think](benchmarks/2026-12-29-candidates/matrix.json) | fermion-0.3.46 | – | 188 / 181 (2 of 6 tasks) | – | – | – | 6.4 / 4.7 | – |
 
 ## swift-qwen4-iq2s
 

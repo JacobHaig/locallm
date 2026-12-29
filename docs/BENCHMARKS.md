@@ -72,6 +72,7 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-25 | llama.cpp b13709 · Inkling 2 Mini UD-IQ3_XXS on the card, DSpark · `inkling` · 64K, 19.2 GiB free, 2 runs; **no SSD reads** | 113 | 149 | 172 | 205 | 177 | 3,201 (26K); 2,778 (48K) | 0.6 GB |
 | 2026-12-25 | llama.cpp b13709 · Ornith 1.5 9B Q6_K · `ornith` · 128K, 19.9 GiB free, 2 runs; **no SSD reads** | 113 | 113 | 115 | 115 | 115 | 5,947 (33K); 4,520 (124K) | 0.6 GB |
 | 2026-12-25 | llama.cpp b13709 · Nanbeige4.3 3B Q6_K · 64K, 19.8 GiB free, 2 runs; **no SSD reads** | 122 | 121 | 120 | 115 | 118 | 3,051 (33K); 2,037 (61K) | 0.6 GB |
+| 2026-12-29 | Fermion 0.3.46 · Neutrino-2, its drafter · 64K, 12.5 GiB free, 1 run, beside a compile; **no SSD reads**; its programs are broken (B-460) | 177 | 292 | 301 | 412 | 240 | 6,418 (26K) | 2.9 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -92,6 +93,45 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-29 (18:11): Neutrino-2 writes 277 tok/s in 8.7 GiB of the card, but its programs don't start
+
+**In short.** Neutrino-2 is Inkling 2 Mini squeezed into 4.8 GB. It writes 56% faster than Inkling's own preset and takes about 2 GiB less of the card. Without thinking its 3D game fell into a loop in the first lines. With thinking all four programs came out
+complete, but neither of its two web pages can start: both have a JavaScript error. All 16 pages of the preset `inkling` start. Dropped. The same check on every page stored here found one more model with that fault: MiniCPM5, 8 of its 21 complete pages.
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last, thinking included; total tok/s = output ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the first output token. Higher is better. Card and RAM: the
+most the server itself held. "Whole" = the page is complete. "Can start" = its script has no syntax error (`node --check`, [pagecheck.py](../scripts/pagecheck.py)); nobody played them.
+
+**Inputs.** [queue.py](benchmarks/2026-12-29-candidates/queue.py), Fermion runtime 0.3.46, context window 65,536 tokens, drafter on, nobody at the PC, a compile with 6 threads beside it (other programs 38 to 46% of the CPU), 12.5 to 17.5 GiB of RAM and 11.6 to 12.8 of the
+card free at the start. One answer a task. Without thinking: the six usual tasks at temperature 0, 343 to 1,023 output tokens. With thinking (`high`, at most 8,192 tokens): four programs, 10,828 to 19,031 output tokens. The first try at 18:01 doesn't count: a test run of
+the game took the RAM and the card beside it, and the guard stopped the server. Nothing was read from the SSD.
+
+**Reading.** 25,898 tokens at **6,418 read tok/s** (4.0 s to the first token), twice as fast as `inkling` (25,875 at 3,100, 8.3 s); the agent task's 30,224 at 4,795 (6.3 s). The runtime's log calls 8,192 tokens of each long prompt cached: it reads those first, within the same request.
+
+**Writing and memory.**
+
+| Setup | Thinking | Card / RAM GiB | Six tasks, write / total tok/s | Four programs, write tok/s | Seconds a program | Whole programs |
+|---|---|---:|---:|---:|---:|---:|
+| Neutrino-2 | off | 8.7 / 5.9 | **277 / 214** | – | 1.5 to 10.5 | 1 of 2 (the game: a loop, ended after 343 tokens) |
+| Neutrino-2 | at most 8,192, used up each time | 6.4 / 4.7 | – | 196 | 57 to 97 | 4 of 4 |
+| `inkling`, Ora 2.6bpw (2026-12-26) | lowest | 10.9 / 1.9 | 178 / 157 | – | 40 | 10 of 12 |
+
+After loading it holds 6.1 GiB of the card; a 30K-token prompt takes that to 8.7.
+
+**Can the pages start?** Every Tetris and Kanban page stored since 2026-12-25, 240 of them ([page-check.txt](benchmarks/2026-12-29-candidates/page-check.txt)):
+
+| Model | Pages | Whole | Can start |
+|---|---:|---:|---:|
+| Muse Glimmer 1.5, all files | 86 | 84 | **84** |
+| Qwen4 (`daily`) | 40 | 40 | 39 |
+| Inkling 2 Mini, all files | 44 | 36 | **36** |
+| Ternary Bonsai 2.5 27B | 20 | 12 | **12** |
+| Ornith 1.5 9B | 12 | 9 | **9** |
+| Nanbeige 4.3 3B | 8 | 3 | 3 |
+| **MiniCPM5 15B** | 28 | 21 | **13** |
+| **Neutrino-2** | 2 | 2 | **0** |
+
+**Not run.** Muse on Nest-LLM needs 13.0 GiB of the card and on Basalt v0.12.0 13.9; 12.3 were free.
 
 ## 2026-12-29 (03:40): a better Muse file on L0xRE at 260 tok/s that keeps a thinking limit, and no harm from the slow cores of the new Windows build
 

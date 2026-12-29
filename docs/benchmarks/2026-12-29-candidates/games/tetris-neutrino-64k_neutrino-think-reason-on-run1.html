@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tetris</title>
+<style>
+  body {
+    background: #101418;
+    color: #e6edf3;
+    font-family: monospace;
+    margin: 0;
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wrap {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    background: #171c24;
+    border: 1px solid #2c3648;
+    border-radius: 10px;
+  }
+  .board {
+    width: 200px;
+    height: 400px;
+    border: 2px solid #37e0ff;
+    border-radius: 8px;
+    background: #0c1014;
+    display: block;
+  }
+  .next {
+    width: 72px;
+    height: 216px;
+    background: #101418;
+    border: 2px solid #2c3648;
+    border-radius: 8px;
+  }
+  .hold {
+    width: 72px;
+    height: 72px;
+    background: #101418;
+    border: 2px solid #2c3648;
+    border-radius: 8px;
+  }
+  .hud {
+    min-height: 180px;
+    text-align: left;
+    font-size: 14px;
+  }
+  .hud .value { color: #ffffff; }
+  .hud .muted { color: #b8c4d4; }
+  button {
+    cursor: pointer;
+    background: #203143;
+    border: 1px solid #3b5b7a;
+    border-radius: 6px;
+    color: #d9e4f4;
+    font-family: monospace;
+    padding: 8px 14px;
+    margin-top: 8px;
+  }
+  button:hover { background: #273b59; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <canvas id="board" class="board" width="200" height="400"></canvas>
+    <div style="font-size:12px;color:#7b8a99;">P pause &nbsp; R restart</div>
+  </div>
+  <div class="panel">
+    <div class="hud">
+      <div><b>Score:</b> <span class="value">0</span></div>
+      <div><b>Lines:</b> <span class="value">0</span></div>
+      <div><b>Level:</b> <span class="value">1</span></div>
+      <div><b>Speed:</b> <span class="value">800 ms</span></div>
+      <div><b>Hold:</b> <canvas id="holdCanvas" class="hold" width="72" height="72"></canvas></div>
+      <div><b>Status:</b> <span class="value">Running</span></div>
+    </div>
+    <div class="hud">
+      <div><b>Next 3</b></div>
+      <canvas id="nextCanvas" class="next" width="72" height="216"></canvas>
+    </div>
+    <button type="button" id="restartBtn">Restart</button>
+  </div>
+</div>
+<script>
+const ROWS = 20, COLS = 10, CELL = 20;
+const DIR = 0;
+const colors = [
+  '#37b5ff', // I
+  '#ffe83b', // O
+  '#ef6a6a', // J
+  '#69df63', // L
+  '#f0c28c', // S
+  '#a873ff', // T
+  '#5cd3a2'  // Z
+];
+
+// Orientation 0 shapes are 4x4 matrices.
+const shapes = [
+  // I
+  [
+    [1,0,0,0],
+    [1,0,0,0],
+    [1,0,0,0],
+    [1,0,0,0]
+  ],
+  // O
+  [
+    [1,1,0,0],
+    [1,1,0,0],
+    [0,0,0,0],
+    [0,0,0,0]
+  ],
+  // J
+  [
+    [1,0,0,0],
+    [1,0,0,0],
+    [1,1,0,0],
+    [0,0,0,0]
+  ],
+  // L
+  [
+    [1,0,0,0],
+    [1,0,0,0],
+    [1,0,0,0],
+    [0,1,0,0]
+  ],
+  // S
+  [
+    [0,1,1,0],
+    [1,1,0,0],
+    [0,0,0,0],
+    [0,0,0,0]
+  ],
+  // T
+  [
+    [1,1,1,0],
+    [0,1,0,0],
+    [0,0,0,0],
+    [0,0,0,0]
+  ],
+  // Z
+  [
+    [1,1,0,0],
+    [0,1,1,0],
+    [0,0,0,0],
+    [0,0,0,0]
+  ]
+];
+
+function rotateMatrix(m) {
+  const out = Array.from({length:4},()=>Array(4).fill(0));
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) out[c][r] = m[r][c];
+  return out;
+}
+function makeRotations(base) {
+  const rots=[base];
+  for (let i=1;i<4;i++) rots.push(rotateMatrix(rots[i-1]));
+  return rots;
+}
+const rotations = shapes.map(makeRotations);
+
+const kickTables = {
+  0: {
+    cw: [[0,0],[0,-1],[-1,0],[-1,-1],[2,0],[2,-1]],
+    ccw: [[0,0],[0,-1],[1,0],[1,-1],[-2,0],[-2,-1]]
+  },
+  1: {
+    cw: [[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]],
+    ccw: [[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]]
+  },
+  2: {
+    cw: [[0,0],[-1,0],[0,-1],[-1,-1],[2,0],[2,-1]],
+    ccw: [[0,0],[1,0],[0,1],[1,1],[-2,0],[-2,1]]
+  },
+  3: {
+    cw: [[0,0],[-1,0],[0,-1],[-1,-1],[2,0],[2,-1]],
+    ccw: [[0,0],[1,0],[0,1],[1,1],[-2,0],[-2,1]]
+  },
+  4: {
+    cw: [[0,0],[-1,0],[0,-1],[-1,-1],[2,0],[2,-1]],
+    ccw: [[0,0],[1,0],[0,1],[1,1],[-2,0],[-2,1]]
+  },
+  5: {
+    cw: [[0,0],[-1,0],[0,-1],[-1,-1],[2,0],[2,-1]],
+    ccw: [[0,0],[1,0],[0,1],[1,1],[-2,0],[-2,1]]
+  },
+  6: {
+    cw: [[0,0],[-1,0],[0,-1],[-1,-1],[2,0],[2,-1]],
+    ccw: [[0,0],[1,0],[0,1],[1,1],[-2,0],[-2,1]]
+  }
+};
+
+const board = Array.from({length:ROWS}, () => Array(COLS).fill(null));
+const held = null;
+let active = null; // {type,rot,x,y}
+let nextQueue = []; // next pieces (not including held)
+let lines = 0, score = 0, level = 1;
+let paused = false, gameOver = false;
+const bag = [];
+const spawnY = -2;
+let tickMs = 800;
+
+function shuffledBag() {
+  const a = [0,1,2,3,4,5,6];
+  for (let i=a.length-1;i>0;i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+function ensureBag() {
+  while (bag.length < 6) bag.push(...shuffledBag());
+}
+
+function nextPieceId() {
+  ensureBag();
+  return bag.shift();
+}
+
+function makePiece(type) {
+  return { type, rot: 0, x: 3, y: spawnY };
+}
+
+function ensureNextThree() {
+  while (nextQueue.length < 3) nextQueue.push(nextPieceId());
+}
+
+function getCells(piece) {
+  const matrix = rotations[piece.type][piece.rot];
+  const cells = [];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (matrix[r][c] === 1) cells.push({ dx: c, dy: r });
+  }
+  return cells;
+}
+
+function cellValid(x,y,cell,cellOccupied) {
+  return x >= 0 && x < COLS && y <= ROWS - 1 && (cellOccupied || y < 0);
+}
+
+function getCellPos(piece) {
+  return getCells(piece).map(cell => ({ x: piece.x + cell.dx, y: piece.y + cell.dy }));
+}
+
+function canPlace(piece) {
+  const cells = getCells(piece);
+  for (const p of cells) {
+    if (p.x < 0 || p.x >= COLS || p.y > ROWS - 1) return false;
+    if (p.y >= 0 && board[p.y][p.x] !== null) return false;
+  }
+  return true;
+}
+
+function move(piece, dx, dy) {
+  const candidate = { type: piece.type, rot: piece.rot, x: piece.x + dx, y: piece.y + dy };
+  return canPlace(candidate);
+}
+
+function tryRotate(piece, dir) {
+  const rot = (piece.rot + dir + 4) % 4;
+  const matrix = rotations[piece.type][rot];
+  const kicks = kickTables[piece.type][dir === 1 ? 'cw' : 'ccw'];
+  for (const [dx,dy] of kicks) {
+    const candidate = { type: piece.type, rot, x: piece.x + dx, y: piece.y + dy };
+    if (canPlace(candidate)) return candidate;
+  }
+  return null;
+}
+
+function clearLine(fullRows) {
+  const usedRows = [];
+  for (let r=0;r<ROWS;r++) {
+    if (board[r].every(cell => cell !== null)) usedRows.push(r);
+  }
+  for (const row of usedRows) board[row].fill(null);
+  // compact
+  for (let i=0;i<ROWS;i++) {
+    board[i].fill(null);
+  }
+  for (let r=ROWS-1;r>=0;r--) {
+    // rebuild from below
+  }
+  // Simpler: build new board by removing full rows
+  const newBoard = Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  const rows = [];
+  for (let r=0;r<ROWS;r++) {
+    if (!usedRows.includes(r)) rows.push(board[r]);
+  }
+  for (let r=ROWS-rows.length;r<ROWS;r++) newBoard[r] = rows.shift();
+  // move leftover rows down to bottom:
+  // rows currently in 'rows'; place them in bottom ROWS-usedRows.length
+  const newRows = [];
+  const sourceRows = [];
+  for (let r=0;r<ROWS;r++) {
+    if (!usedRows.includes(r)) sourceRows.push(board[r]);
+  }
+  for (let i=0;i<ROWS;i++) newRows[i] = Array(COLS).fill(null);
+  // after removing full rows, all other rows shift down by number of full rows
+  // easiest: rebuild from top: iterate bottom up? Let's do reliable reconstruction:
+  const result = Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  let fill = ROWS-1;
+  for (let r=ROWS-1;r>=0;r--) {
+    if (!usedRows.includes(r)) {
+      result[fill] = board[r];
+      fill--;
+    }
+  }
+  for (let r=0;r<ROWS;r++) board[r].fill(null);
+  for (let r=0;r<ROWS;r++) board[r] = result[r].slice();
+  // mark used rows cleared for score only
+  lines += usedRows.length;
+  const count = usedRows.length;
+  const pts = [100,300,800,1200][count-1] || 0;
+  score += pts * level;
+  // handle level
+  if (lines % 10 === 0) {
+    level++;
+    tickMs = Math.max(70, 800 - (level-1)*50);
+  }
+}
+
+function lockPiece(piece) {
+  const cells = getCells(piece);
+  for (const p of cells) {
+    if (p.y >= 0 && p.y < ROWS && p.x >= 0 && p.x < COLS) board[p.y][p.x] = piece.type;
+  }
+  clearLine([]); // called for no full rows? actually clearLine only uses full rows internally
+}
+
+// Better: write lockPiece properly using full clearLine.
+function lockPiece2(piece) {
+  const cells = getCells(piece);
+  for (const p of cells) {
+    if (p.y >= 0 && p.y < ROWS && p.x >= 0 && p.x < COLS) board[p.y][p.x] = piece.type;
+  }
+  clearLine();
+}
+
+function lockPiece() {
+  const piece = active;
+  const cells = getCells(piece);
+  for (const p of cells) {
+    if (p.y >= 0 && p.y < ROWS && p.x >= 0 && p.x < COLS) board[p.y][p.x] = piece.type;
+  }
+  clearLine();
+  active = null;
+}
+
+function clearLine() {
+  let used = [];
+  for (let r=0;r<ROWS;r++) if (board[r].every(v=>v !== null)) used.push(r);
+  if (used.length === 0) return;
+  let scoreBefore = score;
+  for (let i=0;i<used.length;i++) lines += 1; // wait: lines should equal count rows
+  lines += used.length;
+  // rebuild
+  const result = Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  let fill = ROWS - 1;
+  for (let r=ROWS-1;r>=0;r--) {
+    if (!used.includes(r)) {
+      result[fill] = board[r].slice();
+      fill--;
+    }
+  }
+  board.length = 0;
+  for (let r=0;r<ROWS;r++) board.push(result[r].slice());
+  const count = used.length;
+  const pts = [100,300,800,1200][count-1] || 0;
+  score += pts * level;
+  // level speed
+  if (lines % 10 === 0) {
+    level++;
+    tickMs = Math.max(70, 800 - (level-1)*50);
+  }
+}
+
+function spawn() {
+  ensureNextThree();
+  const type = nextQueue.shift();
+  nextQueue.push(nextPieceId());
+  active = makePiece(type);
+  if (!canPlace(active)) {
+    gameOver = true;
+    active = null;
+  }
+}
+
+function hardDrop() {
+  if (!active || paused || gameOver) return;
+  while (move(active, 0, 1)) active.y++;
+  lockPiece();
+  spawn();
+}
+
+function softDrop() {
+  if (!active || paused || gameOver) return;
+  if (move(active, 0, 1)) active.y++;
+  // if moved and now cannot move down? normal game continues.
+  lockPieceIfImpossible();
+}
+
+function lockPieceIfImpossible() {
+  if (!active || paused || gameOver) return;
+  if (!move(active, 0, 1)) {
+    lockPiece();
+    spawn();
+  }
+}
+
+function doRotation(piece, dir) {
+  if (!active || paused || gameOver) return false;
+  const rotated = tryRotate(active, dir);
+  if (rotated) {
+    active.type = rotated.type;
+    active.rot = rotated.rot;
+    active.x = rotated.x;
+    active.y = rotated.y;
+    return true;
+  }
+  return false;
+}
+
+function hold() {
+  if (paused || gameOver) return;
+  if (active) {
+    const oldActive = active;
+    active = null;
+    if (held === null) {
+      held = oldActive.type;
+      // after hold, need new active
+      if (held === null) active = makePiece(nextPieceId()); // never happens
+    } else {
+      active = makePiece(held);
+      held = oldActive.type;
+    }
+    spawn();
+  }
+}
+
+function holdFixed() {
+  if (paused || gameOver) return;
+  if (active) {
+    const oldActive = active;
+    active = null;
+    if (held === null) {
+      held = oldActive.type;
+      // now need a new active from queue; held piece cannot become active immediately
+      nextQueue.push(nextPieceId()); // no, don't
+      const t = nextQueue.shift();
+      nextQueue.push(nextPieceId());
+      active = makePiece(t);
+      if (!canPlace(active)) gameOver = true;
+    } else {
+      active = makePiece(held);
+      held = oldActive.type;
+      if (!canPlace(active)) gameOver = true;
+    }
+  }
+}
+
+function reset() {
+  board.length = 0;
+  for (let r=0;r<ROWS;r++) board.push(Array(COLS).fill(null));
+  lines = 0; score = 0; level = 1;
+  tickMs = 800;
+  bag.length = 0;
+  nextQueue.length = 0;
+  held = null; active = null; gameOver = false; paused = false;
+  ensureBag();
+  active = makePiece(nextPieceId());
+  ensureNextThree();
+  if (!canPlace(active)) gameOver = true;
+}
+
+function tick() {
+  if (paused || gameOver || !active) return;
+  if (move(active,0,1)) {
+    active.y++;
+  } else {
+    lockPiece();
+    spawn();
+  }
+}
+
+function updateHud() {
+  document.getElementById('score');
+}
+
+function drawBoard() {
+  const b = document.getElementById('board');
+  const ctx = b.getContextContext();
+  // background
+  ctx.fillStyle = '#0c1014';
+  ctx.fillRect(0,0,b.width,b.height);
+  // grid lines subtle
+  ctx.strokeStyle = '#1d2533';
+  ctx.lineWidth = 1;
+  for (let i=0;i<=COLS;i++) { ctx.beginPath(); ctx.moveTo(i*CELL,0); ctx.lineTo(i*CELL,b.height); ctx.stroke(); }
+  for (let j=0;j<=ROWS;j++) { ctx.beginPath(); ctx.moveTo(0,j*CELL); ctx.lineTo(b.width,j*CELL); ctx.stroke(); }
+  // filled cells
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    const v = board[r][c];
+    if (v !== null) {
+      drawCell(ctx, c, r, colors[v], 1);
+    }
+  }
+  // ghost
+  if (active && !gameOver) {
+    const ghostY = active.y;
+    while (move({type: active.type, rot: active.rot, x: active.x, y: ghostY},0,1)) ghostY++;
+    if (ghostY > active.y) {
+      const cells = getCells({type: active.type, rot: active.rot, x: active.x, y: ghostY});
+      for (const p of cells) {
+        if (p.y < 0) continue;
+        drawCell(ctx, p.x, p.y, colors[active.type], 0.22);
+      }
+    }
+  }
+  // active piece
+  if (active && !gameOver) {
+    const cells = getCells(active);
+    for (const p of cells) {
+      if (p.y < 0) continue;
+      drawCell(ctx, p.x, p.y, colors[active.type], 1);
+    }
+  }
+  // draw top overlay line (where next pieces spawn) maybe not needed
+}
+
+function drawCell(ctx, x, y, color, alpha) {
+  const px = x*CELL, py = y*CELL;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.fillRect(px, py, CELL, CELL);
+  // subtle border
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.strokeRect(px+0.5, py+0.5, CELL-1, CELL-1);
+}
+
+function drawHeldPiece(ctx) {
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  if (held === null) return;
+  const matrix = rotations[held][0];
+  const scale = 16; // 4x4 cells
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (matrix[r][c]) drawCell(ctx, c, r, colors[held], 1);
+  }
+}
+
+function drawNext(ctx) {
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  for (let i=0;i<3;i++) {
+    const type = nextQueue[i];
+    if (type === null) continue;
+    const matrix = rotations[type][0];
+    const ox = 0, oy = i*72;
+    for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+      if (matrix[r][c]) drawCell(ctx, c, r + i*4, colors[type], 1);
+    }
+  }
+}
+
+function drawNext3(canvas, idx) {
+  const ctx = canvas.getContextContext();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  if (nextQueue[idx] === null) return;
+  const matrix = rotations[nextQueue[idx]][0];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (matrix[r][c]) drawCell(ctx, c, r, colors[nextQueue[idx]], 1);
+  }
+}
+
+function update() {
+  const scoreText = document.getElementById('scoreText') || null;
+  if (document.getElementById('scoreText')) document.getElementById('scoreText').textContent = String(score);
+  // HUD nodes are inside hud div but unnamed, so simple text.
+  // update status via next? Use DOM extraction.
+  document.getElementById('status')?.textContent = gameOver ? 'Game Over' : paused ? 'Paused' : 'Running';
+  document.getElementById('status')?.textContent = gameOver ? 'Game Over' : paused ? 'Paused' : 'Running';
+}
+
+function renderAll() {
+  drawBoard();
+  drawHeldPiece(document.getElementById('holdCanvas').getContextContext());
+  drawNext(document.getElementById('nextCanvas').getContextContext());
+  updateStatus();
+}
+
+function updateStatus() {
+  const s = gameOver ? 'Game Over' : paused ? 'Paused' : 'Running';
+  const statusNode = document.querySelectorAll('.value');
+  statusNode[2]?.textContent = String(level);
+  statusNode[3]?.textContent = String(tickMs) + ' ms';
+  statusNode[0]?.textContent = String(score);
+  statusNode[1]?.textContent = String(lines);
+  document.querySelectorAll('.value').forEach((n)=>{});
+  document.getElementById('status')?.textContent = s;
+}
+
+// I need HUD nodes. They are not id-coded; use children.
+function refreshHud() {
+  const nodes = document.querySelectorAll('.value');
+  const elements = nodes.map(n=>n.textContent);
+  // elements order: score, lines, level, speed, status
+  const scoreNode = document.getElementById('score') || document.querySelector('.value');
+  // Better use separate id assignment by text.
+}
+
+function initHud() {
+  // Let's replace hud values with simpler implementation using existing HTML ids.
+  const hud = document.getElementById('hud');
+  if (hud) {
+    // document.getElementById('hud') doesn't exist, so leave it.
+  }
+}
+
+function updateUI() {
+  // Since markup is static, we use direct ids not defined; we'll use querySelector
+  const hud = document.querySelector('.hud');
+  const nodes = hud.querySelectorAll('.value');
+  const ids = ['score','lines','level','speed','status'];
+  // Need status; we have no separate node; use status from last .value
+  nodes[0].textContent = String(score);
+  nodes[1].textContent = String(lines);
+  nodes[2].textContent = String(level);
+  nodes[3].textContent = String(tickMs) + ' ms';
+  nodes[4].textContent = gameOver ? 'Game Over' : paused ? 'Paused' : 'Running';
+}
+
+function start() {
+  reset();
+  renderAll();
+}
+
+function intervalLoop() {
+  if (paused) return;
+  tick();
+  renderAll();
+  intervalTimer = setTimeout(intervalLoop, tickMs);
+}
+
+function renderAllFixed() {
+  drawBoard();
+  drawHeldPiece(document.getElementById('holdCanvas').getContextContext());
+  drawNext(document.getElementById('nextCanvas').getContextContext());
+  updateUI();
+}
+
+function pressKey(e) {
+  const code = e.code;
+  if (code === 'KeyP') {
+    paused = !paused;
+    renderAllFixed();
+    return;
+  }
+  if (code === 'KeyR') {
+    reset();
+    renderAllFixed();
+    return;
+  }
+  if (paused || gameOver) return;
+  switch (code) {
+    case 'ArrowLeft': case 'KeyA': if (move(active,-1,0)) active.x--; break;
+    case 'ArrowRight': case 'KeyD': if (move(active,1,0)) active.x++; break;
+    case 'ArrowDown': case 'KeyS': softDrop(); break;
+    case 'KeyZ': doRotation(active,1); break;
+    case 'KeyX': doRotation(active,-1); break;
+    case 'Space': hardDrop(); break;
+    case 'Enter': softDrop(); break;
+    case 'KeyC': case 'KeyH': hold(); break;
+  }
+  renderAllFixed();
+}
+
+function renderAllFixed2() {
+  drawBoard();
+  drawHeldPiece(document.getElementById('holdCanvas').getContextContext());
+  drawNext3(document.getElementById('nextCanvas'), 0);
+  drawNext3(document.getElementById('nextCanvas'), 1);
+  drawNext3(document.getElementById('nextCanvas'), 2);
+  updateUI();
+}
+
+function doRotationProper() {
+  const rotated = tryRotate(active, 1);
+  if (rotated) { active.type=rotated.type; active.rot=rotated.rot; active.x=rotated.x; active.y=rotated.y; }
+}
+
+function doRotateCCW() {
+  const rotated = tryRotate(active, -1);
+  if (rotated) { active.type=rotated.type; active.rot=rotated.rot; active.x=rotated.x; active.y=rotated.y; }
+}
+
+let intervalTimer = null;
+
+function schedule() {
+  intervalTimer = setTimeout(intervalLoop, tickMs);
+}
+
+function renderAll2() {
+  drawBoard();
+  drawHeldPiece(document.getElementById('holdCanvas').getContextContext());
+  drawNext(document.getElementById('nextCanvas').getContextContext());
+  updateUI();
+}
+
+// Manage rendering repeatedly using fixed code paths.
+function drawNextFor(ctx, idx) {
+  const type = nextQueue[idx];
+  if (type === null) {
+    ctx.fillStyle = '#101418';
+    ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    return;
+  }
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  const matrix = rotations[type][0];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (matrix[r][c]) {
+      drawCell(ctx, c, r, colors[type], 1);
+    }
+  }
+}
+
+// Use separate next canvas panels via drawNext calls? We only have one next canvas.
+function drawNextPanel(index, ctx) {
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  if (nextQueue[index] === null) return;
+  const matrix = rotations[nextQueue[index]][0];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (matrix[r][c]) drawCell(ctx, c, r, colors[nextQueue[index]], 1);
+  }
+}
+
+// Build next three into the next canvas by dividing vertical into 3 72px zones.
+function drawNext3() {
+  const ctx = document.getElementById('nextCanvas').getContextContext();
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  for (let i=0;i<3;i++) {
+    const type = nextQueue[i];
+    if (type === null) continue;
+    const oy = i*72;
+    const matrix = rotations[type][0];
+    for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+      if (matrix[r][c]) {
+        // draw within this cell area: scale 18px -> 72x72 zone
+        drawCellAt(ctx, c*18, oy + r*18, colors[type], 18);
+      }
+    }
+  }
+}
+
+function drawCellAt(ctx, x, y, color, size) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x,y,size,size);
+}
+
+function drawHeldPieceSimple() {
+  const ctx = document.getElementById('holdCanvas').getContextContext();
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.fillStyle = '#101418';
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  if (held === null) return;
+  const matrix = rotations[held][0];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (matrix[r][c]) {
+      drawCellAt(ctx, c*18, r*18, colors[held], 18);
+    }
+  }
+}
+
+function drawBoardSimple() {
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContextContext();
+  ctx.fillStyle = '#0c1014';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = '#1f2a38';
+  ctx.lineWidth = 1;
+  for (let i=0;i<=COLS;i++) {
+    ctx.beginPath(); ctx.moveTo(i*CELL,0); ctx.lineTo(i*CELL,canvas.height); ctx.stroke();
+  }
+  for (let j=0;j<=ROWS;j++) {
+    ctx.beginPath(); ctx.moveTo(0,j*CELL); ctx.lineTo(canvas.width,j*CELL); ctx.stroke();
+  }
+  // filled
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    if (board[r][c] !== null) drawCellAt(ctx, c*CELL, r*CELL, colors[board[r][c]], CELL);
+  }
+  // ghost
+  if (active && !gameOver) {
+    const ghostY = active.y;
+    while (move({type: active.type, rot: active.rot, x: active.x, y: ghostY},0,1)) ghostY++;
+    if (ghostY > active.y) {
+      const cells = getCells({type: active.type, rot: active.rot, x: active.x, y: ghostY});
+      for (const p of cells) {
+        if (p.y < 0) continue;
+        drawCellAtAlpha(ctx, p.x*CELL, p.y*CELL, colors[active.type], CELL, 0.22);
+      }
+    }
+  }
+  // active
+  if (active && !gameOver) {
+    const cells = getCells(active);
+    for (const p of cells) {
+      if (p.y < 0) continue;
+      drawCellAt(ctx, p.x*CELL, p.y*CELL, colors[active.type], CELL);
+    }
+  }
+}
+
+function drawCellAtAlpha(ctx, x, y, color, size, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.fillRect(x,y,size,size);
+  ctx.globalAlpha = 1;
+}
+
+function updateUI() {
+  const nodes = document.querySelectorAll('.value');
+  nodes[0].textContent = String(score);
+  nodes[1].textContent = String(lines);
+  nodes[2].textContent = String(level);
+  nodes[3].textContent = String(tickMs) + ' ms';
+  nodes[4].textContent = gameOver ? 'Game Over' : paused ? 'Paused' : 'Running';
+}
+
+function renderAll() {
+  drawBoardSimple();
+  drawHeldPieceSimple();
+  drawNext3();
+  updateUI();
+}
+
+function renderAll2() {
+  drawBoardSimple();
+  drawHeldPieceSimple();
+  drawNext3();
+  updateUI();
+}
+
+function run() {
+  reset();
+  renderAll();
+  schedule();
+}
+
+function schedule() {
+  if (gameOver || paused) return;
+  intervalTimer = setTimeout(() => {
+    tick();
+    renderAll();
+    schedule();
+  }, tickMs);
+}
+
+function renderAndSchedule() {
+  renderAll();
+  schedule();
+}
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  reset();
+  renderAll();
+  schedule();
+});
+
+window.addEventListener('keydown', (e) => {
+  const code = e.code;
+  if (['ArrowLeft','ArrowRight','ArrowDown','Space','KeyZ','KeyX','KeyC','KeyH','KeyP','KeyR','Enter','ArrowUp','Space'].includes(code)) e.preventDefault();
+  switch (code) {
+    case 'KeyP':
+      paused = !paused;
+      if (paused) intervalTimer = null;
+      renderAll();
+      if (!paused) schedule();
+      break;
+    case 'KeyR':
+      reset();
+      renderAll();
+      schedule();
+      break;
+    case 'ArrowLeft': case 'KeyA':
+      if (active && move(active,-1,0)) active.x--;
+      renderAll(); break;
+    case 'ArrowRight': case 'KeyD':
+      if (active && move(active,1,0)) active.x++;
+      renderAll(); break;
+    case 'ArrowDown': case 'KeyS': case 'Enter':
+      if (active && move(active,0,1)) active.y++;
+      lockPieceIfImpossible();
+      renderAll(); break;
+    case 'KeyZ':
+      if (active) doRotation(active,1);
+      renderAll(); break;
+    case 'KeyX':
+      if (active) doRotation(active,-1);
+      renderAll(); break;
+    case 'Space':
+      hardDrop();
+      renderAll(); break;
+    case 'KeyC': case 'KeyH':
+      hold();
+      renderAll(); break;
+  }
+});
+
+reset();
+renderAll();
+schedule();
+</script>
+</body>
+</html>
