@@ -4,7 +4,8 @@ A job starts only when no server of this repo runs, nobody has touched the keybo
 run's folder, its RAM and video memory are free, and other programs leave the CPU and the GPU alone (MAX_CPU_PCT, MAX_GPU_PCT); matrix.py and loopcheck.py then run `make check` for the same figures themselves and don't
 start without them (the user, 2026-12-23). The first unfinished job that fits runs next, so a small model can go ahead of one that waits for memory.
 A job that didn't finish, or was stopped by a guard, is made again
-after the others, TRIES times in all. Started again, the queue goes on where it was. With --until 06:15 it starts nothing after that time and ends, whatever is left.
+after the others, TRIES times in all. Started again, the queue goes on where it was. With --until 06:15 it starts nothing after that time and ends, whatever is left;
+it also ends when no job left has had enough memory for GIVE_UP_MIN minutes, so that a lent PC isn't held for nothing.
 """
 
 import json
@@ -16,7 +17,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
-IDLE_MIN, ROOM_IDLE_MIN, TRIES = 5, 15, 3
+IDLE_MIN, ROOM_IDLE_MIN, TRIES, GIVE_UP_MIN = 5, 15, 3, 3
 MAX_CPU_PCT, MAX_GPU_PCT = 60, 25
 EXIT = {3: "stopped by a guard, no result", 4: "incomplete", 5: "not enough memory, not started"}
 
@@ -60,10 +61,10 @@ def main(here, jobs, argv, make_room=None):
         for j in todo:
             print(f"{j['name']:<26} from {j['ram_gib']} GiB of RAM, {j['vram_gib']} of video memory  {j['script']} {' '.join(j['args'])} {j['env'] or ''}")
         return
-    tries, said, room = {}, None, make_room is None
+    tries, said, since, room = {}, None, 0, make_room is None  # said: why it waits, since when
     while todo:
-        if end and time.time() >= end:
-            say("the time is up, not run: " + ", ".join(j["name"] for j in todo))
+        if end and (time.time() >= end or (said or "").startswith("not enough") and time.time() - since >= GIVE_UP_MIN * 60):
+            say(("not enough memory" if time.time() < end else "the time is up") + ", not run: " + ", ".join(j["name"] for j in todo))
             break
         ram, vram = free()
         j = next((j for j in todo if j["ram_gib"] <= ram and j["vram_gib"] <= vram), None)
@@ -80,7 +81,7 @@ def main(here, jobs, argv, make_room=None):
         if why:
             if why != said:
                 say(f"waiting: {why}; {ram} GiB of RAM and {vram} GiB of video memory free, {len(todo)} jobs left")
-                said = why
+                said, since = why, time.time()
             time.sleep(15)
             continue
         said = None
