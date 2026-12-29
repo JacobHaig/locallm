@@ -116,6 +116,7 @@ the last push of a work item**: it finds missing journal days, Bible rows and in
   for something a person runs goes in a category with its `##` line.
 - GNU make here is `gmake` (Strawberry Perl). Makefile recipes use single quotes only: a double quote makes it run Git's
   `sh.exe`, and Ctrl+C then no longer reaches the server (tested 2026-12-15).
+- An engine installed with `uv` shares its files with uv's cache: after deleting it, `uv cache clean <its own packages>`, never the whole cache (the user's).
 - Python 3.14 with `uv`; `hf` CLI; `gh` logged in. Running `basalt.exe` by hand needs the CUDA 13 DLLs on PATH:
   `common.add_cuda13_to_path()`, or start it through `serve.py`.
 - WDDM: `nvidia-smi` shows per-process VRAM as N/A; `doctor.py` reads the GPU Process Memory counters instead
