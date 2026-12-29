@@ -4,7 +4,7 @@ A job starts only when no server of this repo runs, nobody has touched the keybo
 run's folder, its RAM and video memory are free, and other programs leave the CPU and the GPU alone (MAX_CPU_PCT, MAX_GPU_PCT); matrix.py and loopcheck.py then run `make check` for the same figures themselves and don't
 start without them (the user, 2026-12-23). The first unfinished job that fits runs next, so a small model can go ahead of one that waits for memory.
 A job that didn't finish, or was stopped by a guard, is made again
-after the others, TRIES times in all. Started again, the queue goes on where it was.
+after the others, TRIES times in all. Started again, the queue goes on where it was. With --until 06:15 it starts nothing after that time and ends, whatever is left.
 """
 
 import json
@@ -27,8 +27,14 @@ def job(group, name, ram_gib, vram_gib, script, *args, env=None):
 
 
 def main(here, jobs, argv, make_room=None):
-    """argv: groups or single jobs by name, run in the order given (all of them without, in the order of the list), and --dry-run.
+    """argv: groups or single jobs by name, run in the order given (all of them without, in the order of the list), --dry-run, and --until HH:MM.
     make_room(): called once, when a job lacks memory and nobody has used the PC for ROOM_IDLE_MIN; closes what the user allowed and returns a line for the log."""
+    end = None
+    if "--until" in argv:
+        i = argv.index("--until")
+        end = time.mktime((*time.localtime()[:3], *time.strptime(argv[i + 1], "%H:%M")[3:5], 0, 0, 0, -1))
+        end += 86400 * (end <= time.time())  # the next time the clock shows it
+        argv = argv[:i] + argv[i + 2:]
     dry, groups = "--dry-run" in argv, [x for x in argv if x != "--dry-run"]
     state = os.path.join(here, "queue-state.json")
 
@@ -56,6 +62,9 @@ def main(here, jobs, argv, make_room=None):
         return
     tries, said, room = {}, None, make_room is None
     while todo:
+        if end and time.time() >= end:
+            say("the time is up, not run: " + ", ".join(j["name"] for j in todo))
+            break
         ram, vram = free()
         j = next((j for j in todo if j["ram_gib"] <= ram and j["vram_gib"] <= vram), None)
         why = ("HOLD: the PC is lent out" if os.path.exists(os.path.join(here, "HOLD")) else "a server of this repo is running" if common.server_pids()
