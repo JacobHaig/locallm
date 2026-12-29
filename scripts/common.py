@@ -352,6 +352,7 @@ def install_model(name):
     for f, want in m["files"].items():
         check_sha256(path(f), want)
         ok(f)
+    shutil.rmtree(os.path.join(dest, ".cache"), ignore_errors=True)  # what a broken-off download left: 9.2 GB once (BIBLE B-456)
     return dest
 
 

@@ -106,7 +106,7 @@ Every fast stack exploits the same three facts:
   33–47 tok/s decode and 130–1,075 tok/s prefill: a context-length recipe, not a speed one. Basalt's `--mode long`
   on this PC read 259K tokens at 10,308 tok/s; `--mode max` is the 1M test.
 
-## TensorFold FITQ (optional, WSL2)
+## TensorFold FITQ (rejected: Linux only)
 
 - Recipes [aktor-lab/Qwen4-TensorFold-FITQ](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ) (Apache-2.0) over
   engine `aktor-lab/TensorFold@3accfe34` (Zig + CUDA).
@@ -121,7 +121,7 @@ Every fast stack exploits the same three facts:
   has 84 SMs and gets the "legacy" speed policy (the fast one needs >112 SMs).
 - The report's "~2,316 tok/s on a 5090" was not checked here. Per the report itself it was a highly repetitive
   code edit where the drafter accepts nearly everything: a ceiling, not a sustained rate.
-- Wrapper: `wsl/tensorfold.sh check|install|serve|verify [preset]`.
+- Not used here: it would need WSL, which this repo does without (the user, 2026-12-29). The wrapper script went that day; it is in the git history (`581ab02`).
 
 ## LookAtMyQuant
 

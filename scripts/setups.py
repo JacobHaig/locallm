@@ -24,6 +24,13 @@ CARD_MIB = 16303  # sessions before 2026-12-21 didn't record the card's size: al
 ENGINES = {"basalt": "Basalt", "llamacpp": "llama.cpp", "prism": "PrismML llama.cpp", "l0xre": "L0xRE", "fermion": "Fermion"}
 
 
+def verdicts():
+    """{pin: verdict} from the tables of docs/MODELS.md: rows that begin with the pin's name in backticks, the verdict in the second column."""
+    with open(os.path.join(c.REPO, "docs", "MODELS.md"), encoding="utf-8") as f:
+        rows = re.findall(r"^\| `([^`]+)` \| ([^|]+) \|", f.read(), re.M)
+    return {pin: text.strip().replace("**", "") for pin, text in rows}
+
+
 def results(run, cache={}):  # noqa: B006
     if run not in cache:
         with open(os.path.join(c.REPO, "docs", "benchmarks", run, "matrix.json"), encoding="utf-8") as f:
@@ -94,7 +101,7 @@ def cpu_use(setup):
 def rows():
     with open(os.path.join(c.REPO, "config", "setups.json"), encoding="utf-8") as f:
         book = json.load(f)
-    out = []
+    out, said = [], verdicts()
     for setup in book["setups"]:
         model = book["models"][setup["model"]]
         card, ram, peak = (max(x) for x in zip(*(taken(results(run)[key]["sessions"][-1]) for run, key in setup["runs"].values())))  # thinking takes no memory of its own
@@ -109,6 +116,8 @@ def rows():
             avg = bench.averages(modes)
             preset = start.PRESETS.get(setup.get("preset"))
             pin = c.PINS["models"][cfg["model"]]
+            kept = None if not said.get(cfg["model"], "").startswith("dropped") else (
+                f"Its file is not kept here any more (docs/MODELS.md); first download it: python scripts/install.py --stack {cfg['stack']} --model {cfg['model']}")
             out.append({
                 "id": f"{setup['id']}-{think}", "model": model["name"], "maker": model["maker"], "file": setup["file"], "engine": ENGINES[cfg["stack"]],
                 "version": s["runtime"].split("-", 1)[-1], "rtx50": c.PINS["engines"][cfg["stack"]].get("min_sm", 0) >= 120, "on": on, "think": think,
@@ -116,7 +125,7 @@ def rows():
                 "needs": setup.get("needs") or ([preset.vram_gib, preset.ram_gib] if preset else None), "download_gb": round(pin["bytes"] / 1e9, 1),
                 "write": round(avg["write"]), "total": round(avg["total"]), "tasks": {t: round(modes[t]["median"]["decode_tps"]) for t in bench.ALL},
                 "code": code_answers(modes), "reads": read, "scores": model.get("scores", {}).get("on" if on else "off", {}),
-                "full_scores": model.get("scores", {}).get("on", {}), "source": model.get("source"), "model_note": model.get("note"), "note": setup.get("note"),
+                "full_scores": model.get("scores", {}).get("on", {}), "source": model.get("source"), "model_note": model.get("note"), "note": " ".join(filter(None, (setup.get("note"), kept))) or None,
                 "kept": pin.get("quality", {}).get("top1"), "command": command(setup, think, cfg), "preset": setup.get("preset"),
                 "date": s["at"][:10], "evidence": f"docs/benchmarks/{run}/matrix.json", "result": key})
     return out, book

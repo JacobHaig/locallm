@@ -47,7 +47,7 @@ MODELARG = $(if $(filter none,$(MODEL)),--skip-model,$(if $(MODEL),--model $(MOD
 
 .DEFAULT_GOAL := help
 .PHONY: help $(PRESETS) qwen4 strict models dashboard stop check claude fit bench bench-read evals averages queue install versions pin-model build-basalt build-betelgeuse \
-	selftest scrub
+	selftest scrub records disk
 
 help:
 	@$(PY) scripts/make_help.py '$(MAKE)'
@@ -125,7 +125,13 @@ build-basalt: ## Basalt main from source at the pinned commit, ~3 min (Windows; 
 build-betelgeuse: ## the Betelgeuse engine, built from source (Windows)
 	@$(PY) scripts/build_betelgeuse.py
 
-##@ Upkeep -- for the records in docs/
+##@ Upkeep -- for the records in docs/, and the disk
+
+records: ## is the record complete? every day, work item, report and link, and a verdict in docs/MODELS.md for every model
+	@$(PY) scripts/records.py
+
+disk: ## what the models and engines take, which command uses each, and what may go
+	@$(PY) scripts/records.py disk
 
 selftest: ## check the accuracy graders, the no-SSD verdicts and the SSD guard against committed data (no server)
 	@$(PY) scripts/evals.py --selftest

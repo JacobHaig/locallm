@@ -3,7 +3,7 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-26 21:51** (Eastern; the smaller-models row and phase 2, the rest is from 2026-12-23).
+plans change. Last updated: **2026-12-29 16:39** (Eastern; what waits in phase 2, the rest is from 2026-12-23 to 2026-12-26). What each model came to: [MODELS](MODELS.md).
 
 **Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine is pinned and installed, the older ones are deleted, and the
@@ -74,8 +74,8 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
   out of logs.
 - Ready-made presets and a guide for everyday use of Basalt, Betelgeuse and Strata (`make daily`, [GUIDE](GUIDE.md)), each started and
   tried; Claude Code on the local server (`make claude`).
-- Every PowerShell script replaced by a Python one behind a Makefile, so the repo also runs on Linux (the installs were tried in
-  WSL; serving there wasn't). `make` lists the targets by category: servers, everyday, measure (`bench-read` for the
+- Every PowerShell script replaced by a Python one behind a Makefile, so the repo also runs on Linux (the installs were tried on
+  Ubuntu 24.04 in December 2026; serving there wasn't). `make` lists the targets by category: servers, everyday, measure (`bench-read` for the
   ~135K-token read), install and build, upkeep (2026-12-17).
 - Record: journal per day, the Bible, LANDSCAPE, BENCHMARKS, reports 1–12 in `docs/reports/`, working files archived.
 
@@ -85,20 +85,23 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (docs/benchmarks/2026-12-26-all-models/queue.py)
 ```
 
+**Tonight, 2026-12-29 after 23:00** ([queue](benchmarks/2026-12-29-candidates/queue.py), B-453, B-454): Nemotron Cascade 3 with and without its drafter, Neutrino-2, Muse on Nest-LLM, llama.cpp b13805.
+With the user's programs closed (~20.6 GiB of RAM): Swift-Qwen4.
+
 **The 2026-12-26 queue: every model on the dashboard** (the user: "make sure the rest of those benchmarks are completed as well"). Same ten prompts, reasoning off and at most 8,192 thinking tokens (B-416).
 
 | Step | Why | State |
 |---|---|---|
 | `make dashboard` | pick a model by the memory, speed, score and reasoning one accepts | **done** (B-414) |
 | `cpu`: the presets' CPU use | the dashboard's CPU slider; no run recorded it | **done** (B-421, B-423, B-433, B-444): 4 to 5% while writing, 2 to 8% while reading a long prompt |
-| `card`, `fit`, `repeat`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL | Muse beside the user's programs, and on cards without Basalt | **done** (B-417, B-418, B-424): presets `muse-gguf` and a smaller `inkling`. Left: IQ3_XXS and Q2_K_XL with thinking |
-| `mistral`: Mistral 5 Nano at 2 bits | the highest leaderboard score of all (33) that might load here | stopped once by the memory guard (B-425); one more try, with 13.7 GiB of the card free |
+| `card`, `fit`, `repeat`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL | Muse beside the user's programs, and on cards without Basalt | **done** (B-417, B-418, B-424): presets `muse-gguf` and a smaller `inkling`. IQ3_XXS and Q2_K_XL are dropped (B-456) |
+| `mistral`: Mistral 5 Nano at 2 bits | the highest leaderboard score of all (33) that might load here | **dropped** (B-456): 51 to 59 write tok/s for `daily`'s memory, stopped by the memory guard (B-425) |
 | `qwen4`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | **done**: +7.5% writing, the same programs (B-422) |
 | `default`: Basalt v0.12.0 (2026-12-28; its notes: Qwen4 writes ~7% faster) on `daily`: speed, the 694 answers, recall at ~135K, the 360K window, and Muse | what a new default has to pass. It holds all of cd8df28, whose own tests (B-422, B-429, B-430) end here | installed; jobs `v012-*` wait for 18.1 to 19.5 GiB of RAM and 13.7 of the card, Muse for 14.3 |
 | `cores-daily`: Qwen4 with and without asking Windows for the fast cores | since Windows build 26300 (B-441); llama.cpp is unaffected (B-442) | waits for 18.2 GiB of RAM |
 | Inkling with `THINK=off` | it thinks on at effort 0 (B-420) | **done**: a thinking limit of 0 tokens (B-426). Its programs that way: 12 of 12, sooner than at its lowest level (B-432). `muse-gguf` the same: 12 of 12, 236 instead of 201 write tok/s (B-450); not a preset yet |
 | `l0xre`: Muse in L0xRE's own file for 12 GB cards | its makers measured 11.2 to 11.4 GiB with the drafter, and a smaller loss than IQ2_S; `muse-gguf` takes 12.2 | **done**: preset `muse-l0xre` (B-431, B-434), since 2026-12-29 on v0.3.1 with the second version of the file: 260 write tok/s in 11.3 GiB, keeps a thinking limit, 12 of 12 programs (B-446 to B-448) |
-| `gaps`: whole programs for Qwen4 on llama.cpp | that setup lacks them on the page | waits for 21.5 GiB of RAM free (the most today was 20.0). Muse STQ 3.0 dropped: IQ2_S without its drafter takes less at the same speed |
+| `gaps`: whole programs for Qwen4 on llama.cpp | that setup lacks them on the page | **dropped** (B-456): a fifth of `daily`'s speed for more RAM |
 | AMD, and cards over 16 GB | the page can only say what fits, not how fast | needs such a card |
 
 **The 2026-12-25 queue: smaller models** (the user, 2026-12-25: `daily` turns the PC into "a dedicated inferencing machine"). `daily` holds 12.8 GiB of the card and
@@ -111,7 +114,7 @@ gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (do
 | `loops`: 24 long answers each | a small pack can score well and still get stuck (B-388) | the same | **done for the five presets** (B-404); Bonsai and Ornith got a thinking limit (B-405) |
 | ~~Accuracy sets~~ | the user takes quality from the public leaderboards, not from tests here: [read 2026-12-25](benchmarks/2026-12-25-small-models/leaderboards.md) (B-394) | – | dropped |
 | A preset per model that passes | the choice the user asked for. `gmake models`, five presets, swapping and idle unload are in (B-395, B-398) and tested with real servers (B-401, B-409) | – | **done** |
-| Qwen4 on llama.cpp's newest build, `card10-ram` | left over from 2026-12-23 | 21.5 and 15 GiB of RAM | after the above |
+| Qwen4 on llama.cpp's newest build, `card10-ram` | left over from 2026-12-23 | 21.5 and 15 GiB of RAM | dropped 2026-12-29 (B-456) |
 
 Every step runs under the no-SSD rule, on the newest versions. Each run waits by itself until the PC has had no keyboard or mouse input for 5 minutes and other
 programs keep the CPU under 60% and the GPU under 25%, and no server of this repo is running. The first unfinished job that fits the RAM available runs next.

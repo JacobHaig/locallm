@@ -10,7 +10,8 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
    [`docs/ROADMAP.md`](docs/ROADMAP.md) is the whole plan behind that queue (now, next, waiting on the user,
    watching, the larger picture): keep it current when plans change or a phase lands.
 2. Before testing anything, search [`docs/BIBLE.md`](docs/BIBLE.md) (every work item so far, dated, with its
-   result): if it was done, skip it or re-run it as a new dated entry that links the old one.
+   result): if it was done, skip it or re-run it as a new dated entry that links the old one. For a model, read its row in
+   [`docs/MODELS.md`](docs/MODELS.md) first: what it measured, where it stands, why it was kept or dropped.
 3. Skim [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (best numbers so far, with conditions) and
    [`docs/LANDSCAPE.md`](docs/LANDSCAPE.md) (everything considered, and its status).
 4. `git status`, `git log --oneline -10`. Work happens on **`main`** of the private repo `JacobHaig/locallm`: commit and
@@ -22,8 +23,15 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
    before every single run.
 6. `python scripts/doctor.py` (`gmake check`) for free VRAM/RAM/disk and which apps hold VRAM. Numbers depend on these.
 
-## Keep the record (the user asked for this explicitly)
+## Keep the record (the user asked for this explicitly, again on 2026-12-29)
 
+**The record has to stand on its own: models get deleted and can't just be run again.** "We need to make sure we actually have the full history of what we did
+and where we think those models lie." Journal, Bible, MODELS.md and the raw data are written *with* the work, not after it, and **`gmake records` must pass before
+the last push of a work item**: it finds missing journal days, Bible rows and index entries, broken links, stray empty files, and models without a verdict.
+
+- **Models, one verdict per file.** [`docs/MODELS.md`](docs/MODELS.md) says for every model file ever pinned what it measured, where it ranks, what was *not* measured, and why
+  it is in use, to test, on request or dropped. The row is made the day the file is pinned, the verdict the day it is tested. [`docs/MODEL-RUNS.md`](docs/MODEL-RUNS.md) lists every
+  run by model with the command that downloads the file again: `python scripts/records.py runs` rewrites it after each benchmark.
 - **Journal, every day.** Append to `docs/journal/YYYY-MM-DD.md` as work happens (template in
   [`docs/journal/README.md`](docs/journal/README.md)): what was asked, what changed, every test with its conditions and
   result, what was learned, what was decided and why, problems, next steps. Add the day to the journal index.
@@ -85,7 +93,12 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
   handles, never by image name (`python.exe`).
 - **No hardware or system changes without an explicit yes**: clocks, power limits, BIOS, registry (TdrDelay), driver
   settings, page file. Document the option in `docs/TUNING.md`, propose it, measure before and after once approved.
-- **Ask before deleting models** (they are 25–35 GB downloads). Disk on C: is tight; the page file can grow to 40 GB.
+- **Don't waste disk space or downloads** (the user, 2026-12-29: "make sure we're being cautious with the amount of things that we're downloading").
+  Before downloading a model, compare it on paper with the pick in MODELS.md: it must have a chance to be faster, smaller or better, fit this PC, and be testable with the memory that is normally free
+  (Swift-Qwen4 was fetched, 29 GB, for a test that needs the user's programs closed: don't repeat that). One file per model, the one that fits, not three sizes. `gmake disk` shows what is there and what may go.
+- **Delete a model when it isn't good enough or its testing is done** (the same message; before, every deletion was asked for). First its verdict, committed; then
+  `python scripts/records.py delete MODEL`, which refuses a model that a command uses, that isn't *dropped* in MODELS.md, or whose verdict isn't committed. Still ask before deleting one that a command
+  uses, that was never tested, or that isn't in `config/pins.json` (the user's own files). Disk on C: is tight; the page file can grow to 40 GB.
 - Models and runtimes live in `%LOCALAPPDATA%\locallm` (override `LOCALLM_HOME`), never in the repo: it is in OneDrive.
 - Every download is pinned with SHA-256 in `config/pins.json`.
 - Don't put the user's name or email in requests to outside services.
@@ -96,8 +109,7 @@ The repo writes no engine; it pins, installs, serves, benchmarks and documents t
 - Port 8080 belongs to Orca: the server uses **8090**.
 - **Scripts are Python (stdlib) with Makefile targets for what a person runs; they must also run on Linux. No new `.ps1`,
   `.cmd` or `.bat`** (the user, 2026-12-15). Windows-only calls go behind `common.WIN`. `.ps1` names in dated entries are
-  history: same name, now `.py`. Check Linux paths in WSL (`wsl -d Ubuntu-24.04`, 8 GB of RAM: dry runs and installs, no serving),
-  in a throwaway `LOCALLM_HOME`, and shut it down after.
+  history: same name, now `.py`. **No WSL**: nothing may need it (the user, 2026-12-29), and it isn't installed. So Linux paths can't be run here: say "not tried on Linux".
 - The Makefile documents itself: `##@ Name -- note` starts a category, `target: ## text` lists a target, `## text` above
   `NAME ?= value` lists a setting (never a comment on the assignment line: make keeps the space before `#`). A new target
   for something a person runs goes in a category with its `##` line.
@@ -225,6 +237,8 @@ python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the prese
 python scripts/start.py long            # 360K window, off the SSD, ~20 GiB of RAM available
 python scripts/start.py low-ram-ssd | million-ssd   # the only setups that may read the model from the SSD
 python scripts/doctor.py
+gmake records | gmake disk    # is the record complete? | what takes the disk, what may go
+python scripts/records.py runs | delete MODEL    # rewrite docs/MODEL-RUNS.md after a benchmark | delete a dropped model
 gmake dashboard | gmake fit [VRAM=10 RAM=12 REASONING=off CARD=older]    # every measured setup by the memory, speed and score you accept (docs/dashboard.html)
 python scripts/setups.py                               # its rows, and results no setup in config/setups.json uses yet
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
@@ -252,7 +266,7 @@ python scripts/report.py docs/benchmarks/<dir>/matrix.json [--extra docs/benchma
 | Path | What |
 |---|---|
 | `Makefile`, `docs/GUIDE.md` | everyday use: presets, and the walkthrough for the user |
-| `scripts/` | start (presets), ssd_guard, claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, save_reports, common |
+| `scripts/` | start (presets), ssd_guard, claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, records, save_reports, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
 | `config/setups.json`, `docs/dashboard.html` | the setups offered on the dashboard: each names its results in `docs/benchmarks/`. After a benchmark lands, add it there and run `python scripts/dashboard.py` (it rewrites the page) |
@@ -260,6 +274,7 @@ python scripts/report.py docs/benchmarks/<dir>/matrix.json [--extra docs/benchma
 | `docs/TUNING.md` | Windows / VRAM / RAM / GPU tuning, and the RTX "unlock" options |
 | `docs/BENCHMARKS.md` | dated results and the progress table |
 | `docs/LANDSCAPE.md` | every framework, library, quant, drafter and claim considered |
+| `docs/MODELS.md`, `docs/MODEL-RUNS.md` | one verdict per model file, and every run by model (`scripts/records.py`) |
 | `docs/BIBLE.md` | every work item so far, in order, with its outcome and evidence; index by subject; open items |
 | `docs/ROADMAP.md` | the whole plan: done, now, next, waiting on the user, watching, the larger picture |
 | `docs/journal/` | one file per day |

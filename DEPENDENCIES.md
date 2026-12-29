@@ -23,7 +23,8 @@ installed system-wide, and no service or startup task is created.
 | Visual Studio 2022 Build Tools, C++ x64 | building Basalt main or Betelgeuse from source (cl, CMake, Ninja come with it) | only for source builds, Windows only | [visualstudio.microsoft.com](https://visualstudio.microsoft.com/visual-cpp-build-tools/) | not supported yet |
 | Claude Code (`claude`) | `make claude`: Claude Code on the local server | no | [claude.com/claude-code](https://claude.com/claude-code) | same |
 | GitHub CLI (`gh`) | `scripts/save_reports.py` only (old PR comments) | no | `winget install GitHub.cli` | `apt install gh` |
-| WSL with Ubuntu 24.04 | checking the Linux paths from Windows | no | `wsl --install -d Ubuntu-24.04` | – |
+
+WSL is not used and not needed (the user, 2026-12-29).
 
 Programs that come with the system and are only read from: `nvidia-smi` (with the driver), `typeperf` (Windows: GPU
 memory per process for `make check` and the VRAM-hold check). The disk counters come from the system without a program:

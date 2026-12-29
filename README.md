@@ -24,7 +24,7 @@ reads ~30 KiB from the SSD per generated token, and has no room for that table i
 ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-21-0921-the-n-gram-table-in-ram-puts-experts-on-the-ssd)).
 
 Every figure links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); every work item, kept or dropped, is in
-[docs/BIBLE.md](docs/BIBLE.md).
+[docs/BIBLE.md](docs/BIBLE.md). What each model came to, and why it was kept or dropped, is in [docs/MODELS.md](docs/MODELS.md).
 
 ### Smaller models, for a PC you also use
 
@@ -290,7 +290,8 @@ scripts/common.py         shared helpers
 config/pins.json          every download, pinned
 config/setups.json        the setups on the dashboard, and the result each comes from
 config/sweeps/            engine-flag sweeps
-wsl/tensorfold.sh         optional TensorFold FITQ stack under WSL2
+docs/MODELS.md            one verdict per model: what it measured, where it stands, why it was kept or dropped
+docs/MODEL-RUNS.md        every benchmark run by model, and the command that downloads each file again
 docs/GUIDE.md             how to use it every day
 docs/dashboard.html       every measured setup, filtered by the memory, speed and score you accept
 docs/ROADMAP.md           the whole plan: done, now, next, waiting on decisions, watching

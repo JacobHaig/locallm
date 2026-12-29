@@ -245,8 +245,8 @@ SHA-256) so it can be installed.
 Everything goes into `%LOCALAPPDATA%\locallm` (Linux: `~/.local/share/locallm`); set `LOCALLM_HOME` to put it on another
 drive.
 
-**Linux.** The scripts run there, and on Ubuntu 24.04 (under WSL) the Basalt, llama.cpp and Strata downloads installed and
-Basalt found the graphics card. Serving the model on Linux hasn't been tested: WSL here is limited to 8 GB of RAM.
+**Linux.** The scripts are written to run there too. In December 2026 the Basalt, llama.cpp and Strata downloads installed on Ubuntu 24.04 and
+Basalt found the graphics card; nothing newer has been tried, and serving a model on Linux never was. On Windows nothing here needs WSL.
 Betelgeuse's build is Windows-only so far. Basalt's Linux download needs Ubuntu 24.04 or newer, and its documentation warns that
 NVIDIA's 615 driver on Linux makes every answer loop before version 615.71.09.
 

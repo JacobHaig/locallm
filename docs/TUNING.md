@@ -250,12 +250,9 @@ python scripts/serve.py --engine-args="--expert-cache 3500 --vram-reserve-mib 10
 
 The aktor recipe uses 5700–6400 slots with ~14 GB free; scale down with free VRAM and benchmark.
 
-## 8. WSL (only for wsl/tensorfold.sh)
+## 8. WSL (not used)
 
-`%UserProfile%\.wslconfig` caps WSL at `memory=8GB` (deliberately, for parallel builds in another project).
-TensorFold's offload needs ≥24 GiB inside WSL. Raising the cap affects every WSL workload, so it's a trade-off: set
-`memory=26GB`, `wsl --shutdown`, run TensorFold, then put it back. Also install the CUDA **13** toolkit inside WSL
-from NVIDIA's WSL-Ubuntu repo (toolkit only, never a Linux driver package).
+Nothing here needs WSL, and it isn't installed on this PC (checked 2026-12-29). Only TensorFold would have needed it, and that was rejected ([STACKS](STACKS.md#tensorfold-fitq-rejected-linux-only)).
 
 ## 9. More RAM, or Linux? What Basalt's community table can and can't say (proposals only)
 
