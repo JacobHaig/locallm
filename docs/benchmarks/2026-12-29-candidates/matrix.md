@@ -54,3 +54,18 @@ Agent task (read a codebase, write a feature): read = prompt tokens / time to fi
 | stq25:long@v012-daily | 123,698 | 4,479 | 4,487 | 27.6s |
 | stq25:long@v011-daily | 32,971 | 4,209 | 4,225 | 7.8s |
 | stq25:long@v011-daily | 123,694 | 4,341 | 4,349 | 28.5s |
+
+Long context (reasoning off): read the prompt, then copy out 60 of its records from 10%, 50% and 90% of the way in. Recall = share of those 60 lines written word for word.
+
+| Config | Prompt tokens | read tok/s | TTFT | write tok/s (client) | server | drafts accepted | tokens | recall (median) | each run | by place, all runs (10% / 50% / 90%) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| stq25:long@v012-recall | 135,278 | 4,583 | 29.5s | 832 | 827 | 89% | 1563 | 100% | 67% 100% 100% 100% 100% 98% | 100% / 82% / 100% |
+| stq25:max@v012-long360 | 345,572 | 6,606 | 52.3s | 655 | 651 | 89% | 1601 | 75% | 100% 30% 85% 65% | 96% / 39% / 75% |
+
+Accuracy (scripts/evals.py): GSM8K graded on the final number, HumanEval by running its tests on the function written, MATH-500 and AIME 2025 on the last \boxed{} answer. Public sets, likely in the training data: compare modes, not models. Write = median output tok/s per answer; overall = all output tokens / wall time.
+
+| Config | Reasoning | Set | right | accuracy | write tok/s | overall tok/s | tokens / answer (think) | hit max_tokens | failed |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| stq25:long@v012-evals-off | off | humaneval | 148/164 | 90.2% | 1041 | 281 | 174 (0) | 0 | 0 |
+| stq25:long@v012-evals-off | off | math500 | 464/500 | 92.8% | 744 | 474 | 323 (0) | 8 | 0 |
+| stq25:long@v012-evals-off | off | aime25 | 14/30 | 46.7% | 699 | 604 | 1368 (0) | 2 | 0 |
