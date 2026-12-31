@@ -191,9 +191,13 @@ the PC to themselves for hours.
 | HTTP 400 on a long prompt | it's longer than the context window | a shorter prompt, or `gmake long` (360K tokens) |
 | It doesn't start at all | | `gmake check`, then read the last lines in the server's window |
 
-## Which model for what you can spare (`make dashboard`, `make fit`)
+## Every number, and which model for what you can spare (`make dashboard`, `make fit`)
 
-`gmake dashboard` opens a page with every setup measured here: 32 of them, 7 models. Say what you accept and the rest disappears:
+`gmake dashboard` opens a page with everything measured on this PC, in nine sections: **Overview** (the best of your commands in each category), **Pick a model**,
+**Writing speed**, **Long prompts** (reading speed, what free RAM buys, recall), **Memory and CPU**, **Accuracy** (leaderboards, problem sets, whole programs),
+**Engine versions** (new against old), **Model files** (the verdict on each, dropped ones too) and **All runs** (searchable). Tables sort by any column.
+
+Under **Pick a model**, say what you accept and the setups that don't fit disappear:
 
 - how much **video memory**, **RAM** and **CPU** it may take (while it writes: about one core for every model that sits on the card);
 - how fast it must write, and which leaderboard score it needs;

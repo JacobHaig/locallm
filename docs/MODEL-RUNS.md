@@ -190,7 +190,7 @@ Written by `python scripts/records.py runs` from the committed results; don't ed
 | 2026-12-14 | [nvfp4:max@lc695-1](benchmarks/2026-12-14-longctx/matrix.json) | – | – | – | – | – | – | – | – |
 | 2026-12-14 | [nvfp4:max@lc695-2](benchmarks/2026-12-14-longctx/matrix.json) | – | – | – | – | – | – | – | – |
 | 2026-12-14 | [nvfp4:max@lc695-3](benchmarks/2026-12-14-longctx/matrix.json) | – | – | – | – | – | – | – | – |
-| 2026-12-14 | [nvfp4:long@guard-stop](benchmarks/2026-12-14-evals/matrix.json) | – | – | – | – | – | – | – | GSM8K off 314 of 1319; HumanEval off 0 of 164 |
+| 2026-12-14 | [nvfp4:long@guard-stop](benchmarks/2026-12-14-evals/matrix.json) | – | – | – | – | – | – | – | GSM8K off 314 of 1319 (stopped early); HumanEval off 0 of 164 (stopped early) |
 | 2026-12-14 | [nvfp4:long@soak-def](benchmarks/2026-12-14-evals/matrix.json) | – | – | – | – | – | – | – | GSM8K off 677 of 700 |
 | 2026-12-14 | [nvfp4:long@r2](benchmarks/2026-12-14-evals/matrix.json) | – | – | – | – | – | – | – | GSM8K on 242 of 250; HumanEval on 158 of 164 |
 | 2026-12-14 | [nvfp4:fast@r2](benchmarks/2026-12-14-evals/matrix.json) | – | – | – | – | – | – | – | GSM8K on 245 of 250; HumanEval on 160 of 164 |
@@ -243,7 +243,7 @@ Written by `python scripts/records.py runs` from the committed results; don't ed
 | 2026-12-14 | [nvfp4:mtp@mtp-rel-2](benchmarks/2026-12-14-basalt-main-mtp/matrix.json) | – | 463 / 438 | 334 / 326 | – | – | – | – | MATH-500 off 46 of 50; MATH-500 on 50 of 50 |
 | 2026-12-14 | [nvfp4:mtp@mtp-main-2](benchmarks/2026-12-14-basalt-main-mtp/matrix.json) | basalt-8a71034 | 478 / 452 | 363 / 350 | – | – | – | – | MATH-500 off 46 of 50; MATH-500 on 49 of 50 |
 | 2026-12-15 | [nvfp4:long@v0.8.0](benchmarks/2026-12-15-strata-basalt/matrix.json) | basalt-v0.8.0 | 526 / 499 | 377 / 359 | – | – | 33K: 19,085; 135K: 20,006 | – | MATH-500 off 48 of 50; MATH-500 on 50 of 50 |
-| 2026-12-15 | [nvfp4:long@v0.7.3](benchmarks/2026-12-15-strata-basalt/matrix.json) | – | 505 / 472 | 335 / 325 | – | – | 33K: 21,389; 135K: 20,414 | – | MATH-500 off 5 of 50; MATH-500 on 50 of 50 |
+| 2026-12-15 | [nvfp4:long@v0.7.3](benchmarks/2026-12-15-strata-basalt/matrix.json) | – | 505 / 472 | 335 / 325 | – | – | 33K: 21,389; 135K: 20,414 | – | MATH-500 off 5 of 50 (stopped early); MATH-500 on 50 of 50 |
 | 2026-12-15 | [nvfp4:long@v0.8.0-agent135k](benchmarks/2026-12-15-strata-basalt/matrix.json) | basalt-v0.8.0 | 529 / 257 (1 of 6 tasks) | 365 / 251 (1 of 6 tasks) | – | – | – | – | – |
 | 2026-12-15 | [nvfp4:long@v0.7.3-agent135k](benchmarks/2026-12-15-strata-basalt/matrix.json) | – | 98 / 67 (1 of 6 tasks) | 307 / 220 (1 of 6 tasks) | – | – | – | – | – |
 | 2026-12-21 | [nvfp4:long@v0.10.0-place-direct](benchmarks/2026-12-21-basalt-010/matrix.json) | basalt-v0.10.0 | – | – | – | – | – | – | – |
@@ -260,7 +260,7 @@ Written by `python scripts/records.py runs` from the committed results; don't ed
 | 2026-12-21 | [nvfp4:long@v0.10.0-vram8.5-ram7](benchmarks/2026-12-21-basalt-010/matrix.json) **stopped** | basalt-v0.10.0 | – | – | – | – | – | – | – |
 | 2026-12-21 | [nvfp4:long@v0.10.0-pleram](benchmarks/2026-12-21-basalt-010/matrix.json) | basalt-v0.10.0 | 272 / 258 | 160 / 156 | – | – | 33K: 5,360; 135K: 7,703 | 13.5 / 16.5 | – |
 | 2026-12-21 | [nvfp4:long@v0.10.0-loops](benchmarks/2026-12-21-basalt-010/matrix.json) | basalt-v0.10.0 | 492 / 486 (1 of 6 tasks) | – | – | – | – | 13.2 / 15.6 | – |
-| 2026-12-21 | [nvfp4:long@v0.10.0-evals](benchmarks/2026-12-21-basalt-010/matrix.json) | basalt-v0.10.0 | – | – | – | – | – | 13.3 / 17.6 | HumanEval off 152 of 164; MATH-500 off 472 of 500; AIME off 12 of 30; HumanEval on 153 of 164; MATH-500 on 498 of 500; AIME on 13 of 30 |
+| 2026-12-21 | [nvfp4:long@v0.10.0-evals](benchmarks/2026-12-21-basalt-010/matrix.json) | basalt-v0.10.0 | – | – | – | – | – | 13.3 / 17.6 | HumanEval off 152 of 164; MATH-500 off 472 of 500; AIME off 12 of 30; HumanEval on 153 of 164; MATH-500 on 498 of 500; AIME on 13 of 30 (stopped early) |
 | 2026-12-22 | [nvfp4:long@v0.10.0-evals-aime-on](benchmarks/2026-12-21-basalt-010/matrix.json) | basalt-v0.10.0 | – | – | – | – | – | 13.9 / 16.1 | AIME on 29 of 30; HumanEval on 158 of 164 |
 | 2026-12-22 | [nvfp4:long@431e079-daily-1](benchmarks/2026-12-22-basalt-main/matrix.json) | basalt-431e079 | 609 / 573 | 496 / 472 | – | – | 33K: 21,859; 135K: 22,515 | 13.6 / 16.4 | MATH-500 off 45 of 50; HumanEval off 49 of 50; MATH-500 on 50 of 50; HumanEval on 49 of 50 |
 | 2026-12-22 | [nvfp4:long@v0.10.0-daily-1](benchmarks/2026-12-22-basalt-main/matrix.json) | basalt-v0.10.0 | 568 / 540 | 416 / 405 | – | – | 33K: 21,112; 135K: 21,635 | 13.7 / 16.7 | MATH-500 off 46 of 50; HumanEval off 49 of 50; MATH-500 on 50 of 50; HumanEval on 49 of 50 |
@@ -312,11 +312,11 @@ No run of its own (a drafter, or not tested yet).
 |---|---|---|---:|---:|---:|---:|---|---:|---|
 | 2026-12-14 | [llamacpp:h2h](benchmarks/2026-12-14-gguf-h2h/matrix.json) | – | 70 / 67 | 50 / 49 | – | – | – | – | MATH-500 off 48 of 50; MATH-500 on 50 of 50 |
 | 2026-12-14 | [rstrata:h2h](benchmarks/2026-12-14-gguf-h2h/matrix.json) | – | 92 / 84 | 105 / 101 | – | – | 33K: 2,215; 61K: 1,937 | – | MATH-500 off 47 of 50; MATH-500 on 50 of 50 |
-| 2026-12-14 | [l0xre:h2h@first-run-stopped](benchmarks/2026-12-14-gguf-h2h/matrix.json) **stopped** | – | 20 / 17 (1 of 6 tasks) | – | – | – | – | – | MATH-500 off 0 of 50 |
+| 2026-12-14 | [l0xre:h2h@first-run-stopped](benchmarks/2026-12-14-gguf-h2h/matrix.json) **stopped** | – | 20 / 17 (1 of 6 tasks) | – | – | – | – | – | MATH-500 off 0 of 50 (stopped early) |
 | 2026-12-14 | [l0xre:h2h](benchmarks/2026-12-14-gguf-h2h/matrix.json) | – | 97 / 76 (2 of 6 tasks) | 78 / 65 (2 of 6 tasks) | – | – | 33K: 2,997; 61K: 2,990 | – | MATH-500 off 48 of 50; MATH-500 on 50 of 50 |
 | 2026-12-14 | [rstrata:h2h@warm](benchmarks/2026-12-14-gguf-h2h/matrix.json) | – | 140 / 120 (2 of 6 tasks) | – | – | – | – | – | – |
 | 2026-12-15 | [betelgeuse:h2h](benchmarks/2026-12-14-gguf-h2h/matrix.json) | – | 160 / 154 | 120 / 116 | – | – | 33K: 5,768; 61K: 5,906 | – | MATH-500 off 49 of 50; MATH-500 on 50 of 50 |
-| 2026-12-21 | [flyx:h2h@v0.4.1](benchmarks/2026-12-21-basalt-010/matrix.json) | flyx | 118 / 101 | 90 / 76 | – | – | – | 13.1 / 18.9 | MATH-500 off 46 of 50; MATH-500 on 0 of 50 |
+| 2026-12-21 | [flyx:h2h@v0.4.1](benchmarks/2026-12-21-basalt-010/matrix.json) | flyx | 118 / 101 | 90 / 76 | – | – | – | 13.1 / 18.9 | MATH-500 off 46 of 50; MATH-500 on 0 of 50 (stopped early) |
 | 2026-12-21 | [l0xre:h2h@v0.1.8.2](benchmarks/2026-12-21-basalt-010/matrix.json) | l0xre-v0.1.8.2 | 92 / 87 | 79 / 77 | – | – | 33K: 3,045; 61K: 2,983 | 12.2 / 13.0 | MATH-500 off 48 of 50; MATH-500 on 50 of 50 |
 | 2026-12-21 | [llamacpp:h2h@b13569](benchmarks/2026-12-21-basalt-010/matrix.json) | llamacpp-b13569 | 108 / 99 | 103 / 99 | – | – | 33K: 2,216; 61K: 2,222 | 13.0 / 19.7 | MATH-500 off 49 of 50; MATH-500 on 49 of 50 |
 | 2026-12-21 | [betelgeuse:h2h@c4a4d2f-lazyoff](benchmarks/2026-12-21-basalt-010/matrix.json) | betelgeuse-c4a4d2f | 163 / 155 | 123 / 120 | – | – | 33K: 5,612; 61K: 6,112 | 12.7 / 20.3 | MATH-500 off 45 of 50; MATH-500 on 50 of 50 |
@@ -328,7 +328,7 @@ No run of its own (a drafter, or not tested yet).
 | 2026-12-22 | [rstrata:h2h@v1.8.7](benchmarks/2026-12-21-basalt-010/matrix.json) | rustingstrata-v1.8.7 | 151 / 143 | 135 / 132 | – | – | 33K: 3,186; 61K: 3,090 | 14.3 / 21.3 | MATH-500 off 48 of 50; MATH-500 on 49 of 50 |
 | 2026-12-22 | [rstrata:h2h@v1.8.5](benchmarks/2026-12-21-basalt-010/matrix.json) | rustingstrata | 151 / 144 | 134 / 130 | – | – | 33K: 2,936; 61K: 3,021 | 14.3 / 21.6 | MATH-500 off 48 of 50; MATH-500 on 50 of 50 |
 | 2026-12-22 | [flyx:h2h@v0.4.2](benchmarks/2026-12-21-basalt-010/matrix.json) | flyx-v0.4.2 | 119 / 109 | 90 / 81 (5 of 6 tasks) | – | – | 33K: 4,014 | 13.7 / 19.7 | MATH-500 off 46 of 50; MATH-500 on 50 of 50 |
-| 2026-12-22 | [betelgeuse:h2h@v0.10.1](benchmarks/2026-12-21-basalt-010/matrix.json) **stopped** | betelgeuse-v0.10.1 | 114 / 105 (3 of 6 tasks) | – | – | – | – | 12.7 / 9.6 | MATH-500 off 0 of 50 |
+| 2026-12-22 | [betelgeuse:h2h@v0.10.1](benchmarks/2026-12-21-basalt-010/matrix.json) **stopped** | betelgeuse-v0.10.1 | 114 / 105 (3 of 6 tasks) | – | – | – | – | 12.7 / 9.6 | MATH-500 off 0 of 50 (stopped early) |
 | 2026-12-22 | [l0xre:h2h@v0.1.8.2-faults](benchmarks/2026-12-21-basalt-010/matrix.json) | l0xre-v0.1.8.2 | 94 / 89 | 77 / 74 | – | – | 33K: 3,344; 62K: 3,168 | 12.2 / 13.1 | – |
 | 2026-12-22 | [llamacpp:h2h@b13569-faults](benchmarks/2026-12-21-basalt-010/matrix.json) | llamacpp-b13569 | 119 / 110 | 96 / 94 | – | – | 33K: 2,203; 62K: 2,209 | 13.1 / 19.1 | – |
 | 2026-12-22 | [l0xre:h2h@v0.1.8.2-vram8.5-ncm32-faults](benchmarks/2026-12-21-basalt-010/matrix.json) | l0xre-v0.1.8.2 | 70 / 66 | 60 / 58 | – | – | 33K: 2,771 | 13.7 / 17.7 | – |

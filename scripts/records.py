@@ -1,8 +1,8 @@
 """The record of what was tested, and the disk it takes. A model is deleted only once its verdict is written down (the user, 2026-12-29: "we're gonna
 lose a lot of that context once we delete the models and we can't just rerun").
 
-  python scripts/records.py                 # check: journal, Bible, reports, links, a verdict in docs/MODELS.md for every pinned model
-  python scripts/records.py runs            # rewrite docs/MODEL-RUNS.md: every stored benchmark run, by model, with where to download the model again
+  python scripts/records.py                 # check: journal, Bible, reports, links, the dashboard, a verdict in docs/MODELS.md for every pinned model
+  python scripts/records.py runs            # after a benchmark: rewrite docs/MODEL-RUNS.md (every stored run, by model) and docs/dashboard.html
   python scripts/records.py disk            # what is on the disk: size, the command that uses it, the verdict
   python scripts/records.py delete MODEL    # delete one model's files. Refuses when a command uses it, or its verdict isn't committed
 """
@@ -17,6 +17,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench  # noqa: E402
 import common as c  # noqa: E402
+import dashboard  # noqa: E402
+import figures  # noqa: E402
 import matrix  # noqa: E402
 import serve  # noqa: E402
 import setups  # noqa: E402
@@ -63,7 +65,7 @@ def whole(modes):
 
 def accuracy(e):
     names = {"gsm8k": "GSM8K", "humaneval": "HumanEval", "math500": "MATH-500", "aime25": "AIME"}
-    return "; ".join(f"{names.get(k, k)} {mode} {v['correct']} of {v['problems']}" for mode in ("off", "on") for k, v in (e.get(f"evals_{mode}") or {}).items()) or "–"
+    return "; ".join(f"{names.get(k, k)} {mode} {v['correct']} of {v['problems']}" + (" (stopped early)" if v.get("failed_requests") else "") for mode in ("off", "on") for k, v in (e.get(f"evals_{mode}") or {}).items()) or "–"
 
 
 def run_row(run, key, e):
@@ -90,8 +92,7 @@ def runs_page():
     for run in sorted(os.listdir(os.path.join(DOCS, "benchmarks"))):
         if os.path.exists(os.path.join(DOCS, "benchmarks", run, "matrix.json")):
             for key, e in setups.results(run).items():
-                model = (e.get("config") or {}).get("model") or matrix.CONFIGS.get(key.split("@")[0], {}).get("model") or {"basalt": "basalt-stq-3.0"}.get(key.split(":")[0])
-                by_model.setdefault(model or "unknown", []).append(((e.get("sessions") or [{}])[-1].get("at") or run, run_row(run, key, e)))
+                by_model.setdefault(figures.pin_of(key, e) or "unknown", []).append(((e.get("sessions") or [{}])[-1].get("at") or run, run_row(run, key, e)))
     out = ["# Every benchmark run, by model", "",
            "Written by `python scripts/records.py runs` from the committed results; don't edit it. What to think of each model is in [MODELS.md](MODELS.md).", "",
            "**How to read it.** Write and total tok/s: the mean over the six usual tasks (prose, code, JSON, edit, game, agent), reasoning off and on; higher is better. Write counts from the "
@@ -146,6 +147,8 @@ def problems():
     yield from (f"models: {pin} is dropped in docs/MODELS.md, but `make {names[0]}` runs it" for pin, names in used_by().items() if said.get(pin, "").startswith("dropped"))
     if not os.path.exists(os.path.join(DOCS, "MODEL-RUNS.md")) or read("docs", "MODEL-RUNS.md") != runs_page():
         yield "runs: docs/MODEL-RUNS.md is not up to date: python scripts/records.py runs"
+    if read("docs", "dashboard.html") != dashboard.page(**dashboard.data()):
+        yield "dashboard: docs/dashboard.html is not up to date: python scripts/records.py runs"
 
     tracked = [f for f in git("ls-files", "-z").split("\0") if f and os.path.exists(os.path.join(c.REPO, f))]
     folders = sorted({f.split("/")[2] for f in tracked if f.startswith("docs/benchmarks/") and f.count("/") > 2})
@@ -224,7 +227,7 @@ def runs():
     with open(os.path.join(DOCS, "MODEL-RUNS.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(page)
     c.ok("docs/MODEL-RUNS.md written")
-    return 0
+    return dashboard.build()
 
 
 if __name__ == "__main__":

@@ -62,7 +62,7 @@ strict: daily ## the old name of daily
 
 ##@ Everyday
 
-dashboard: ## every measured model in the browser: say what video memory, RAM, speed and score you accept, see what fits
+dashboard: ## every number measured here in the browser, by category, and the models that fit the memory, speed and score you accept
 	@$(PY) scripts/dashboard.py --open
 
 fit: ## the same as a list here: make fit VRAM=10 RAM=12 REASONING=off (left out: what is free on this PC now)

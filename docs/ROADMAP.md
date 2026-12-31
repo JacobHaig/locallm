@@ -92,7 +92,7 @@ and at 346K tokens v0.12.0 is not faster. No more recall runs for that: 10 more 
 
 | Step | Why | State |
 |---|---|---|
-| `make dashboard` | pick a model by the memory, speed, score and reasoning one accepts | **done** (B-414) |
+| `make dashboard` | pick a model by the memory, speed, score and reasoning one accepts | **done** (B-414); since 2026-12-31 every number by category, checked by `gmake records` (B-472) |
 | `cpu`: the presets' CPU use | the dashboard's CPU slider; no run recorded it | **done** (B-421, B-423, B-433, B-444): 4 to 5% while writing, 2 to 8% while reading a long prompt |
 | `card`, `fit`, `repeat`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL | Muse beside the user's programs, and on cards without Basalt | **done** (B-417, B-418, B-424): presets `muse-gguf` and a smaller `inkling`. IQ3_XXS and Q2_K_XL are dropped (B-456) |
 | `mistral`: Mistral 5 Nano at 2 bits | the highest leaderboard score of all (33) that might load here | **dropped** (B-456): 51 to 59 write tok/s for `daily`'s memory, stopped by the memory guard (B-425) |

@@ -13,12 +13,12 @@ out complete, of 12; nobody ran them, so it doesn't say that they work. Card / R
 
 **Verdicts.** *In use*: a command runs it. *To test*: on the disk, waiting. *Dropped*: not needed any more; the files may go.
 
-## Where they stand (2026-12-29)
+## Where they stand (2026-12-31)
 
 | Place | Model | For | Off: write tok/s | On: write tok/s | Card / RAM | Score |
 |---|---|---|---:|---:|---:|---:|
 | 1 | **Muse Glimmer 1.5** (`gmake muse`, `muse-l0xre`, `muse-gguf`) | the pick while the PC is in use: best score, whole programs, a third of `daily`'s RAM or less | 381 / 260 / 201 | 310 / 213 / 144 (8,192) | 12.9 + 3.7 / 11.3 + 3.1 / 12.2 + 4.0 | 31 |
-| 2 | **Qwen4 35B-A3B** (`gmake daily`, `long`) | the fastest, twice Muse, and the longest context; takes the whole PC | 679 | 499 (free) | 13.4 + 17.1 | 24 |
+| 2 | **Qwen4 35B-A3B** (`gmake daily`, `long`) | the fastest, twice Muse, and the longest context; takes the whole PC | 752 | 619 (free) | 13.6 + 17.6 | 24 |
 | 3 | **MiniCPM5 15B** (`gmake minicpm`) | fastest small one; weak on hard tasks, and more than a third of its finished web pages can't start (B-461) | 420 | 378 (8,192) | 12.7 + 1.3 | 11, now unlisted |
 | 4 | **Inkling 2 Mini** (`gmake inkling`) | little memory, both kinds; needs thinking off or a limit to finish | 178 | 170 (8,192) | 10.9 + 1.9 | 19 |
 | 5 | **Ternary Bonsai 2.5 27B** (`gmake bonsai`) | finishes programs, but fills the card like Muse at a lower speed | 229 | 169 (8,192) | 14.2 + 2.1 | none |
@@ -29,7 +29,7 @@ Dropped on paper: Swift-Qwen4 and Nemotron Cascade 3. Below all of these: Neutri
 ## Qwen4 35B-A3B (Qwen)
 
 A mixture of experts with a large n-gram table (10.7 to 11.5 GB) that has to sit in RAM, which is why it takes the whole PC. Score 24 with reasoning, 14 without: use it with reasoning on for hard work.
-Full accuracy sets on STQ 2.5, off / on: MATH-500 462 / 497 of 500, HumanEval 148 / 160 of 164, AIME 2025 16 / 26 of 30 (B-373, B-374, B-381). Copies 97% of 60 records back from ~135K tokens, 85% from ~272K, 76% from ~346K (B-384).
+Full accuracy sets on STQ 2.5, off / on: MATH-500 462 / 497 of 500, HumanEval 148 / 160 of 164, AIME 2025 16 / 26 of 30 on v0.11.0 (B-373, B-374, B-381); 464 / 148 / 14 with reasoning off on v0.12.0 (B-469). Copies 97% of 60 records back from ~135K tokens, 85% from ~272K, 76% from ~346K (B-384).
 
 | File | Verdict | Size GB | Off: write / total | On: write / total | Card / RAM | Reads ~135K tokens at | What we learned |
 |---|---|---:|---:|---:|---:|---:|---|

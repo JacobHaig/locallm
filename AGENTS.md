@@ -32,6 +32,8 @@ the last push of a work item**: it finds missing journal days, Bible rows and in
 - **Models, one verdict per file.** [`docs/MODELS.md`](docs/MODELS.md) says for every model file ever pinned what it measured, where it ranks, what was *not* measured, and why
   it is in use, to test or dropped. The row is made the day the file is pinned, the verdict the day it is tested. [`docs/MODEL-RUNS.md`](docs/MODEL-RUNS.md) lists every
   run by model with the command that downloads the file again: `python scripts/records.py runs` rewrites it after each benchmark.
+- **Dashboard, after every benchmark.** The user wants one page with all the numbers by category, "and I want you to maintain it over time" (2026-12-31). [`docs/dashboard.html`](docs/dashboard.html):
+  name a new setup or a new pair of engine versions in `config/setups.json`, then `python scripts/records.py runs` writes the page. `gmake records` fails while it is out of date. Never edit the page by hand.
 - **Journal, every day.** Append to `docs/journal/YYYY-MM-DD.md` as work happens (template in
   [`docs/journal/README.md`](docs/journal/README.md)): what was asked, what changed, every test with its conditions and
   result, what was learned, what was decided and why, problems, next steps. Add the day to the journal index.
@@ -239,8 +241,8 @@ python scripts/start.py <preset> [--dry-run] [--engine-args="..."]   # the prese
 python scripts/start.py long            # 360K window, off the SSD, ~20 GiB of RAM available
 python scripts/doctor.py
 gmake records | gmake disk    # is the record complete? | what takes the disk, what may go
-python scripts/records.py runs | delete MODEL    # rewrite docs/MODEL-RUNS.md after a benchmark | delete a dropped model
-gmake dashboard | gmake fit [VRAM=10 RAM=12 REASONING=off CARD=older]    # every measured setup by the memory, speed and score you accept (docs/dashboard.html)
+python scripts/records.py runs | delete MODEL    # rewrite docs/MODEL-RUNS.md and docs/dashboard.html after a benchmark | delete a dropped model
+gmake dashboard | gmake fit [VRAM=10 RAM=12 REASONING=off CARD=older]    # every number by category (docs/dashboard.html) | the setups that fit, as a list
 python scripts/setups.py                               # its rows, and results no setup in config/setups.json uses yet
 python scripts/install.py [--stack basalt|llamacpp|qwen4fast|betelgeuse|strata] [--model <pin>]
 python scripts/install.py --stack basalt --version v0.8.0 --skip-model   # a pinned version (make install-basalt VERSION=v0.8.0 MODEL=none)
@@ -268,10 +270,10 @@ python scripts/report.py docs/benchmarks/<dir>/matrix.json [--extra docs/benchma
 | Path | What |
 |---|---|
 | `Makefile`, `docs/GUIDE.md` | everyday use: presets, and the walkthrough for the user |
-| `scripts/` | start (presets), ssd_guard, claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, records, save_reports, common |
+| `scripts/` | start (presets), ssd_guard, claude_local, doctor, install, build_basalt, build_betelgeuse, strata_setup, serve, bench, evals, matrix, sweep, report, ballast, vram_ballast, awake, scrub, records, setups, figures, dashboard, save_reports, common |
 | `config/pins.json` | every runtime and model download, pinned |
 | `config/sweeps/` | engine-flag sweeps run by `scripts/sweep.py` |
-| `config/setups.json`, `docs/dashboard.html` | the setups offered on the dashboard: each names its results in `docs/benchmarks/`. After a benchmark lands, add it there and run `python scripts/dashboard.py` (it rewrites the page) |
+| `config/setups.json`, `docs/dashboard.html` | the dashboard and what is typed in for it: the setups, each with its results in `docs/benchmarks/`, the leaderboard scores, and the pairs of engine versions. The rest comes from the stored results |
 | `docs/STACKS.md` | per-stack facts and the posted claims, checked |
 | `docs/TUNING.md` | Windows / VRAM / RAM / GPU tuning, and the RTX "unlock" options |
 | `docs/BENCHMARKS.md` | dated results and the progress table |
