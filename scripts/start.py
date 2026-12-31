@@ -79,8 +79,9 @@ def gguf(model, stack="llamacpp"):
 
 
 PRESETS = {
-    "daily": Preset("Qwen4, 256K context, text only: the fastest (679 write tok/s, 499 with reasoning), and it takes most of the PC's memory",
+    "daily": Preset("Qwen4, 256K context, text only: the fastest (752 write tok/s, 619 with reasoning), and it takes most of the PC's memory",
                     ["--mode", "long"], SAFE + " --vision off --open", 18.0, 13.7),
+    # long stays on v0.11.0: v0.12.0 missed its recall mark and is no faster at 346K tokens (BIBLE B-470)
     "long": Preset("Qwen4 with 360K context, for prompts of 256K to 350K tokens, text only",
                    ["--mode", "max", "--runtime", "basalt-v0.11.0"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open", 19.5, 13.7),
     "muse": Preset("Muse Glimmer 1.5, up to 132K context: first of these on the leaderboards; 381 write tok/s, 310 with at most 8,192 thinking tokens",

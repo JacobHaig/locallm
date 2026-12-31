@@ -97,6 +97,46 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
 
+## 2026-12-31 (12:56): Qwen4 answers as many problems right on Basalt v0.12.0; `daily` moves to it, recall missed its mark, so `long` stays
+
+**In short.** Qwen4 gets 626 of 694 maths and coding problems right on Basalt v0.12.0, as many as on v0.11.0. `daily` runs on v0.12.0 now. Exact recall from ~135K tokens came to 94.2% over six runs, under the mark of 96 to 97% set before the run. At 346K tokens v0.12.0 is no faster than v0.11.0. So `long`
+stays on v0.11.0, and that version stays installed.
+
+**How to read the numbers.** Right answers: higher is better; the sign test looks only at problems the two versions answered differently, and p under 0.05 would mean more than chance. Recall: of 60 records copied out of a long prompt, the share that is exact. Read tok/s = prompt tokens ÷ seconds to the
+first output token; write tok/s = (output tokens − 1) ÷ seconds from the first to the last.
+
+**Inputs.** [queue.py](benchmarks/2026-12-29-candidates/queue.py), group `switch`, 12:33 to 12:55, nobody at the PC, other programs 9 to 10% of the CPU, 22.3 to 22.8 GiB of RAM and 14.1 to 14.3 of the card free at the starts. STQ 2.5 v3, reasoning off, temperature 0. The problems and the ~135K prompts: `daily`'s
+flags for little RAM (2K chunks, 1,024 MiB reserve, 262,144-token window). The 346K prompts: `long`'s flags (4K chunks, 368,640-token window). The marks were written beside the jobs before they ran. v0.11.0's figures are the stored runs of 2026-12-23. Nothing was read from the SSD. The comparison:
+[compare_switch.py](benchmarks/2026-12-29-candidates/compare_switch.py), [its output](benchmarks/2026-12-29-candidates/compare-switch.txt).
+
+**Accuracy.** Mark: no worse than v0.11.0 beyond chance, for each set and for all. **Passed.**
+
+| Set | v0.11.0 right | v0.12.0 right | Right only on v0.12.0 / only on v0.11.0 | Sign test p | Same text | v0.12.0 write tok/s, median (v0.11.0) |
+|---|---:|---:|---:|---:|---:|---:|
+| HumanEval | 148 of 164 | 148 | 0 / 0 | 1.00 | 164 | 1,041 (952) |
+| MATH-500 | 462 of 500 | 464 | 2 / 0 | 0.50 | 481 | 744 (701) |
+| AIME 2025 | 16 of 30 | 14 | 0 / 2 | 0.50 | 21 | 699 (674) |
+| **All** | **626 of 694** | **626** | 2 / 2 | 1.00 | 666 | |
+
+On the version that got them wrong, all four problems that changed sides break off without a boxed answer. Those are not grading errors.
+
+**Recall and reading of long prompts.**
+
+| Prompt | Version | Runs | Recall, mean | Each run | Read tok/s | Seconds to the first token | Write tok/s |
+|---|---|---:|---:|---|---:|---:|---:|
+| ~135K tokens, 2K chunks | v0.12.0 | 6 | **94.2%** | 67, 100, 100, 100, 100, 98 | 4,587 | 29.5 | 827 |
+| ~135K, 4K chunks | v0.11.0 | 10 | 96.8% | 100, 98, 73, 100, 100, 100, 100, 100, 97, 100 | 6,941 | 19.5 | 797 |
+| ~346K, 4K chunks | v0.12.0 | 4 | **70.0%** | 100, 30, 85, 65 | 6,578 | 52.5 | 658 |
+| ~346K, 4K chunks | v0.11.0 | 5 | 75.7% | 97, 83, 67, 67, 65 | 6,504 | 53.1 | 677 |
+
+- **~135K tokens: the mark was missed.** It asked for 96 to 97% on average with 1 run in 10 losing the middle block. One of the six runs lost it and wrote invented numbers. The mark was badly set for six runs: a single lost block leaves 94.4% at most. It was not changed afterwards.
+- One lost block in six runs is no sign of a loss against one in ten before. Ten more runs on each version could only show a very large difference, so there are none (decided with the coordinating session, 2026-12-31).
+- The ~135K test ran with `daily`'s flags, so the open question is `daily`'s too. Check details that matter in very long prompts, on any version.
+- ~346K tokens: off the SSD, read in 52.5 s (mark: about 54), written at 658 tok/s (mark: about 679, 3% under). One run kept only 30%, the lowest seen at this length; four runs against five say nothing certain.
+- The reading speeds at ~135K don't compare: 2K chunks read slower than 4K by design.
+
+**The normal commands, live.** `gmake muse` (12:32) and `gmake daily` (12:57) on v0.12.0: one short request each, right answers, 314 and 711 write tok/s, stopped again ([log](benchmarks/2026-12-29-candidates/live-starts-v012.log)).
+
 ## 2026-12-31 (10:53): Basalt v0.12.0 writes 14 to 22% faster with Muse and 12% faster with Qwen4, at the same memory
 
 **In short.** Against v0.11.0, the version in use, Basalt v0.12.0 is faster in every average and takes no more memory. Muse gains most: +17 to +22% writing without thinking, +14% with, and it reads long prompts 1.5 to 1.6 times as fast. Qwen4 (`daily`) writes 12% faster
@@ -142,7 +182,7 @@ Over the six usual tasks, the figure used in the other tables: Muse 381 / 320 (3
 **What limits the comparison.** Muse's +22% compares with another day; +17% is the same-day figure. v0.11.0 itself wrote Qwen4 8% faster today (695) than on 2026-12-26 (639 and 644), with 23 instead of 20 GiB of RAM free, so Qwen4's numbers compare within a day only. That also answers what was open
 about Windows build 26300: Qwen4 is not slower on it.
 
-**Accuracy.** Not measured on v0.12.0. Qwen4's answers without thinking are not the same text as on v0.11.0 (main cd8df28's were, on these prompts), so the 694 problems have to run before it becomes `daily`'s version. Also not run: recall at ~135K tokens and the 360K window of `long`.
+**Accuracy.** Measured two hours later: [12:56](#2026-12-31-1256-qwen4-answers-as-many-problems-right-on-basalt-v0120-daily-moves-to-it-recall-missed-its-mark-so-long-stays). At this point not measured on v0.12.0. Qwen4's answers without thinking are not the same text as on v0.11.0 (main cd8df28's were, on these prompts), so the 694 problems have to run before it becomes `daily`'s version. Also not run: recall at ~135K tokens and the 360K window of `long`.
 
 ## 2026-12-29 (18:11): Neutrino-2 writes 277 tok/s in 8.7 GiB of the card, but its programs don't start
 

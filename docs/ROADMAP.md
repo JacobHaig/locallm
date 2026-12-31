@@ -3,9 +3,9 @@
 The whole plan, large picture first: where the project stands, what runs next, what waits on a decision from the
 user, and what is only being watched. The day-to-day queue lives at the end of the latest
 [journal](journal/) entry ("Next"); this file is the map that queue comes from. Update both when work lands or
-plans change. Last updated: **2026-12-29 16:45** (Eastern; what waits in phase 2, the rest is from 2026-12-23 to 2026-12-26). What each model came to: [MODELS](MODELS.md).
+plans change. Last updated: **2026-12-31 12:59** (Eastern; the versions in use; what waits in phase 2 is from 2026-12-29). What each model came to: [MODELS](MODELS.md).
 
-**Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.11.0 on the STQ 2.5 v3 pack with everything in RAM and
+**Status: ready to use, off the SSD since 2026-12-22.** `gmake daily` runs Basalt v0.12.0 (since 2026-12-31) on the STQ 2.5 v3 pack with everything in RAM and
 on the card ([GUIDE](GUIDE.md)). The newest version of each engine a model here needs is installed, the others are deleted (B-456), and the
 2026-12-23 queue measures them (Phase 2). [Report 15](reports/15-2026-12-23-1028.md) is the last report.
 
@@ -25,8 +25,8 @@ measures better at equal accuracy.
 
 | | Now | How we know |
 |---|---|---|
-| Default everywhere (`gmake daily`, `serve.py`, `matrix.py`) | Basalt v0.11.0 · Qwen4 STQ 2.5 v3 · 256K context, text only | [GUIDE](GUIDE.md) |
-| Writing, average of six tasks, write / total tok/s | reasoning off **679 / 601**, on **499 / 463** (3 starts) | 2026-12-23 05:14 |
+| Default everywhere (`gmake daily`, `serve.py`, `matrix.py`) | Basalt v0.12.0 · Qwen4 STQ 2.5 v3 · 256K context, text only (`long`, 360K: v0.11.0) | [GUIDE](GUIDE.md) |
+| Writing, average of six tasks, write / total tok/s | reasoning off **679 / 601**, on **499 / 463** (v0.11.0, 3 starts); v0.12.0 752 / 538 and 619 / 487 against 667 / 487 and 489 / 402 the same day (1 run) | 2026-12-23 05:14, 2026-12-31 10:53 |
 | Reading a ~135K-token prompt | 11.5 s with 23 GiB of RAM available, 14.5 s from 21.5, 20.4 s from 19.5, 32.4 s from 18.2 (NVFP4 took ~6 s, with its table on the SSD) | 2026-12-22 01:08; B-372, B-383 |
 | Accuracy | full sets, off / on: MATH-500 462 / 497 of 500, HumanEval 148 / 160 of 164, AIME 16 / 26 (mean of 3) of 30. NVFP4: 472 / 498, 152 / 158, 12 / 29 | B-373, B-374, B-381; 2026-12-21 17:14 |
 | Long-prompt recall | 97% at ~135K tokens (1 run of 10 invented a block of 20 records), 85% at ~272K, 76% at ~346K. NVFP4 on v0.7.3: 94% there, 77% at 556K, a third at 1.02M | 2026-12-22 20:20, 16:38; B-384 |
@@ -85,9 +85,8 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (docs/benchmarks/2026-12-26-all-models/queue.py)
 ```
 
-**Now: Basalt v0.12.0 for Qwen4** (the user's decision, 2026-12-31; B-463 to B-467). `muse` runs on it. `daily` moves when the 694 problems come out no worse than on v0.11.0, `long` when recall at ~135K and the 360K window hold: group `switch` of the
-[queue](benchmarks/2026-12-29-candidates/queue.py), its bars beside the jobs, ~35 minutes, 18.2 to 19.5 GiB of RAM and 13.7 of the card free. It starts when the coordinating session says the PC is quiet. Then v0.11.0 goes, if nothing needs it. Nest-LLM is as fast with Muse in 0.8 GiB
-less, but has to be built: not adopted. Swift-Qwen4 and Cascade 3 are deleted, untested.
+**Done: Basalt v0.12.0** (the user's decision, 2026-12-31; B-463 to B-471). `muse` and `daily` run on it: Qwen4 gets 626 of the 694 problems right, as on v0.11.0. `long` stays on v0.11.0, which stays installed for it: exact recall at ~135K tokens was 94.2% over 6 runs, under the mark of 96 to 97%,
+and at 346K tokens v0.12.0 is not faster. No more recall runs for that: 10 more on each version could only show a very large difference. Look again at the next release. Nest-LLM is as fast with Muse in 0.8 GiB less, but has to be built: not adopted. Swift-Qwen4 and Cascade 3 are deleted, untested.
 
 **The 2026-12-26 queue: every model on the dashboard** (the user: "make sure the rest of those benchmarks are completed as well"). Same ten prompts, reasoning off and at most 8,192 thinking tokens (B-416).
 
@@ -245,7 +244,7 @@ Nothing here happens without an explicit yes. Each is documented in [TUNING](TUN
 
 | What | Why | Trigger to act |
 |---|---|---|
-| Basalt after v0.11.0 | the default engine; main gained faster prompt reading for Muse (#4322) and Qwen4 changes (#2050, #4324) on 2026-12-27 UTC, after cd8df28 | a new tag, or main changes kernels / placement |
+| Basalt after v0.12.0 | the default engine; its next release also has to show whether `long` can leave v0.11.0 (recall at ~135K and ~346K tokens, B-470) | a new tag, or main changes kernels / placement |
 | qwen4_fast after v0.4.1 | sampling and a prefix cache on main | a release with sampling on Windows |
 | llama.cpp DFlash2 for Qwen4 (PR #33695) | the fallback stack's speed | merged |
 | QEngine 2.3.0 | Windows-native, dynamic DFlash2, 4-bit KV; 240 / 257 tok/s on 16 GB (its own figure) | the user says yes to the download (Phase 4) |

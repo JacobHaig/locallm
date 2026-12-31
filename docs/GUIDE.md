@@ -67,7 +67,7 @@ file once; that is all. `strict` is the old name of `daily`.
 
 Extra engine flags go in `ARGS`, for example `gmake daily ARGS="--spec 32"`: code edits 24% faster, the longest conversation
 ~50,000 tokens shorter. Basalt's flags are described in
-`%LOCALAPPDATA%\locallm\runtime\basalt-v0.11.0\docs`. `gmake daily DRY=1` prints the full command without starting
+`%LOCALAPPDATA%\locallm\runtime\basalt-v0.12.0\docs`. `gmake daily DRY=1` prints the full command without starting
 anything, if you want to see what a preset does or run it yourself.
 
 **The SSD guard.** `serve.py` refuses a setup that would keep part of the model on the SSD, and runs `scripts/ssd_guard.py` beside every
@@ -161,7 +161,7 @@ python scripts/serve.py --runtime basalt-v0.11.0 --model <name in config/pins.js
 A pack has to be added to `config/pins.json` first: `make pin-model ARGS="--hf REPO --files FILE --name NAME"` takes the
 address, revision and SHA-256 from Hugging Face, and `make install-basalt MODEL=NAME` downloads it. Pinned beside
 Qwen4 on 2026-12-21: Inkling 2 Mini (`inkling2-mini-nvfp4`) and Muse Glimmer 1.5 30B (`muse15-stq-3.0`, `-2.5`; these
-need Basalt v0.11.0 or newer; `muse` runs on v0.12.0: `make install-basalt VERSION=v0.12.0 MODEL=muse15-stq-2.5`).
+need Basalt v0.11.0 or newer: `make install-basalt MODEL=muse15-stq-2.5` installs v0.12.0, the default). `long` runs on v0.11.0: `make install-basalt VERSION=v0.11.0 MODEL=none`.
 Anything that exists only as a GGUF file needs llama.cpp (`--stack llamacpp`), and tuned settings of its own.
 
 ## Measure it

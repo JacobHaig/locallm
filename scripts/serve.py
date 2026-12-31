@@ -4,7 +4,7 @@ For daily use start a preset instead: `make daily` (scripts/start.py, docs/GUIDE
 every stack and mode.
 
   python scripts/serve.py                                  # Basalt + the STQ 2.5 v3 pack, 256K context
-  python scripts/serve.py --runtime basalt-v0.11.0         # another installed Basalt
+  python scripts/serve.py --runtime basalt-v0.11.0         # another installed Basalt (`long` runs on it)
   python scripts/serve.py --mode fast
   python scripts/serve.py --stack betelgeuse               # or llamacpp, rstrata, l0xre, strata, qwen4fast, fermion
   python scripts/serve.py --engine-args="--vision off"     # extra engine flags, appended as they are (the last one wins)

@@ -11,11 +11,15 @@ numbers into pinned, hash-checked install and serve scripts, plus a benchmark su
 **Which model? → `gmake dashboard`** ([docs/dashboard.html](docs/dashboard.html)): say how much video memory, RAM and CPU you are willing to give, how fast it must write, which leaderboard
 score it needs and whether it may reason, and see what fits, with the command that starts it. `gmake fit VRAM=10 RAM=12` is the same in the terminal.
 
-## Speed on this PC (as of 2026-12-25)
+## Speed on this PC (as of 2026-12-31)
 
 **In one line:** `gmake daily` writes at **679 write tok/s / 601 total tok/s** with reasoning off and **499 / 463** with it on (average
 of six tasks), reads a **135,186-token prompt in 11.5 to 32 s** (the more RAM is free, the faster), and **never reads the model from the SSD** while it runs. For scale,
 llama.cpp, the common engine most people run, writes at 118 / 111 here under the same rule.
+
+**Faster since 2026-12-31:** `daily` runs on Basalt v0.12.0. On the same day and the same six tasks it wrote **752 / 538** against 667 / 487 on v0.11.0 with reasoning off, and 619 / 487 against 489 / 402 with it on
+(one run each, 2K prompt chunks), and it gets as many problems right: 626 of 694 on both ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-31-1256-qwen4-answers-as-many-problems-right-on-basalt-v0120-daily-moves-to-it-recall-missed-its-mark-so-long-stays)). The line above and the detailed
+tables below are v0.11.0's three starts of 2026-12-23. `long` stays on v0.11.0.
 
 **The rule since 2026-12-22:** nothing reads the model from the SSD after it has loaded: no weights, no lookup table, no paging. `serve.py`
 refuses a setup that would, a guard stops a server that does, and every benchmark runs under both. The two presets that
@@ -28,7 +32,7 @@ Every figure links to its dated section in [docs/BENCHMARKS.md](docs/BENCHMARKS.
 
 ### Smaller models, for a PC you also use
 
-`daily` takes 30.5 GiB of memory (13.4 of the card, 17.1 of RAM). These take 11 to 18, almost all of it on the card. Same ten coding prompts for each, 2026-12-25, two runs a task; averages
+`daily` takes 31.2 GiB of memory (13.6 of the card, 17.6 of RAM). These take 11 to 18, almost all of it on the card. Same ten coding prompts for each, 2026-12-25, two runs a task; averages
 are over the six usual tasks. `gmake models` shows which fit right now, and starting one takes the place of the one that runs
 ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-25-0755-six-smaller-models-on-the-same-ten-coding-prompts-muse-writes-310-toks-in-13-gib-of-the-card-minicpm5-420-and-only-two-finish-their-programs-with-reasoning-on)).
 
@@ -42,12 +46,12 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 | `muse-gguf` when less than 13 GiB are free | without its drafter, 64K; 128K takes 10.4 | 9.8 / 3.5 | 75 / 71 (lowest effort) | 71 / 69 (at most 2,048) | 2,384 (48K) | **12 / 12** | **31** |
 | `gmake inkling` | Inkling 2 Mini Ora 2.6bpw, 64K | 10.9 / 1.9 | 178 / 157 (`THINK=off`) | 170 / 164 (at most 8,192) | 2,816 (48K) | **12 / 12** | 19 |
 | `gmake ornith` | Ornith 1.5 9B Q6_K, 128K; thinks 8,192 tokens at most | **9.2 / 1.7** | 113 / 109 | 114 / 113 | **4,520** (124K) | **12 / 11** | – |
-| `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K | 13.4 / 17.1 | 664 / 537 | 508 / 443 | 4,326 (124K) | 12 / 12 | 24 |
+| `gmake daily` | Qwen4-35B-A3B STQ 2.5, 256K | 13.6 / 17.6 | **752 / 538** | **619 / 487** | 4,479 (124K) | 6 / 6 (of 6) | 24 |
 
 The `muse-gguf` rows are from 2026-12-26, `inkling` without thinking from 2026-12-27, `muse-l0xre` from [2026-12-29](docs/BENCHMARKS.md). Each model here uses 4 to 5% of the CPU (about one of its 24 cores) while it writes, and 2 to 8% while it reads a long prompt.
 
-`muse` runs on Basalt v0.12.0 since 2026-12-31, and its row is from that day. Without a thinking limit it was last measured on v0.11.0: 215 / 199, 10 of 12 programs. `daily` and `long` stay on v0.11.0 until v0.12.0 has passed their accuracy test; it writes `daily` 12% faster
-([BENCHMARKS](docs/BENCHMARKS.md), BIBLE B-464 to B-466).
+`muse` and `daily` run on Basalt v0.12.0 since 2026-12-31, and their rows are from that day (`daily`: one run a task). Without a thinking limit it was last measured on v0.11.0: 215 / 199, 10 of 12 programs. v0.12.0 writes `daily` 12% faster than v0.11.0; `long` stays on v0.11.0
+([BENCHMARKS](docs/BENCHMARKS.md), BIBLE B-464 to B-471).
 
 Finished doesn't mean working: 8 of the 21 web pages MiniCPM5 finished have a JavaScript error and can't start; of the other models' pages 1 of 184 (2026-12-29, BIBLE B-461). Nobody played them.
 
@@ -80,7 +84,7 @@ often on code, JSON and edits than on free prose, so each task gets its own numb
 
 ### Inputs: the setup and the tests
 
-**Setup.** Engine **Basalt v0.11.0** · weights **STQ 2.5 v3 pack** of Qwen4-35B-A3B (26.5 GB: every expert on the card, the 10.7 GiB
+**Setup** of the tables below. Engine **Basalt v0.11.0** (`daily` runs on v0.12.0 since 2026-12-31) · weights **STQ 2.5 v3 pack** of Qwen4-35B-A3B (26.5 GB: every expert on the card, the 10.7 GiB
 lookup table in RAM) · drafter **DFlash2** · mode **`long`**: context window **262,144 tokens**, NVFP4 KV cache · image input off · prompt chunks of 4K
 tokens. Three starts on 2026-12-23 with 20.2 GiB of RAM available and 1.5 GB of VRAM held by other apps; each task run 3 times,
 the median taken, then the mean of the three starts ([BENCHMARKS](docs/BENCHMARKS.md#2026-12-23-0514-basalt-v0110-writes-2-faster-than-v0100-with-the-same-answers-the-default-packs-full-accuracy-what-it-needs-in-memory)).
@@ -115,8 +119,8 @@ can get before the guard stops the server to keep it off the SSD:
 - The price of staying off the SSD is here: the NVFP4 pack, deleted since, read the same prompt in ~6 s with 21 GiB of RAM available.
 - A ~243K-token prompt, close to the whole window: 6,344 read tok/s, 38.3 s, nothing read from the SSD (v0.10.0, 4K chunks, 21.4 GiB available).
 - **Past 256K tokens:** `gmake long` has a 360K window and writes as fast; 345,551 tokens: 6,348 read tok/s, 54.4 s, nothing read from the SSD (two starts, 20 GiB available).
-- **Details in long prompts:** asked for 60 records out of ~135K tokens, it copied back 97% on average (v0.10.0 and v0.11.0 alike), but in 1 run of 10 the middle 20 came back with
-  invented numbers. At ~272K tokens it was 85%, at ~346K 76%.
+- **Details in long prompts:** asked for 60 records out of ~135K tokens, it copied back 97% on average on v0.10.0 and v0.11.0, where in 1 run of 10 the middle 20 came back with
+  invented numbers, and 94% on v0.12.0, 1 run of 6 (too few to tell the versions apart). At ~272K tokens it was 85%, at ~346K 76% (v0.11.0) and 70% (v0.12.0).
   Check details that matter ([BENCHMARKS 20:20](docs/BENCHMARKS.md#2026-12-22-2020-at-135k-tokens-the-default-finds-97-of-the-records-and-invents-a-block-in-1-run-of-10-a-smaller-ram-copy-fails-near-the-full-window)).
 
 ### Results: writing (how fast the answer comes out)
@@ -145,11 +149,11 @@ against 5 of 60 on the NVFP4 pack ([19:32](docs/BENCHMARKS.md#2026-12-22-1932-on
 |---|---:|---:|---:|---:|
 | MATH-500, first 50 | 45 (5 of 5 starts) | 47–50 (5 starts) | 46 | 50 |
 | HumanEval, first 50 | 48 | 49 | 49 | 49 |
-| MATH-500, all 500 | 462 (92.4%) | **497 (99.4%)** | 472 (94.4%) | **498 (99.6%)** |
+| MATH-500, all 500 | 464 (92.8%) | **497 (99.4%)** | 472 (94.4%) | **498 (99.6%)** |
 | HumanEval, all 164 | 148 (90.2%) | **160 (97.6%)** | 152 (92.7%) | 153 and 158 |
-| AIME 2025, 30 hard problems | 16 | 24, 26, 28 (3 runs) | 12 | **29** (1 run) |
+| AIME 2025, 30 hard problems | 14 | 24, 26, 28 (3 runs) | 12 | **29** (1 run) |
 
-The full sets for `daily` are from 2026-12-23: off on v0.10.0 and v0.11.0 (the same 694 answers, letter for letter), on on v0.11.0. The rest is v0.10.0.
+The full sets for `daily`: off on v0.12.0, 2026-12-31 (626 of 694; v0.10.0 and v0.11.0 also 626, with 462, 148 and 16), on on v0.11.0, 2026-12-23. The rest is v0.10.0.
 The STQ 2.5 v3 pack is more compressed: its answers sit further from the full-precision model's (KLD 0.166 against 0.072 for NVFP4). That costs about 2
 points on MATH-500 and HumanEval with reasoning off, nothing measurable on them with it on, and perhaps some of the hardest maths problems (AIME: 26 on average against 29). These sets are public and likely in the training data: they
 compare setups, not models.
@@ -160,7 +164,9 @@ Average of the six tasks, reasoning off. "Off the SSD" means the server read not
 
 | Framework · weights | Measured | Write / total tok/s | Read tok/s (prompt size) | Off the SSD | Status |
 |---|---|---:|---:|---|---|
-| **Basalt v0.11.0 · STQ 2.5 v3** · 256K | 2026-12-23, 3 starts | **679 / 601** | 4,176–11,715 (135K) | **yes** | **`gmake daily`** |
+| **Basalt v0.12.0 · STQ 2.5 v3** · 256K, 2K chunks | 2026-12-31, 1 run | **752 / 538** | 4,587 (135K) | **yes** | **`gmake daily`** |
+| Basalt v0.11.0 · the same, right after it | 2026-12-31, 1 run | 667 / 487 | 4,341 (124K) | yes | the comparison |
+| Basalt v0.11.0 · STQ 2.5 v3 · 256K, 4K chunks | 2026-12-23, 3 starts | 679 / 601 | 4,176–11,715 (135K) | yes | runs `gmake long`; `daily` until 2026-12-31 |
 | Basalt v0.10.0 · STQ 2.5 v3 · 256K | 2026-12-23, 3 starts | 664 / 591 | 6,671 (135K) | yes | replaced by v0.11.0, deleted |
 | Basalt main 807657b · STQ 2.5 v3 · 256K | 2026-12-22, 3 starts | 650 / 578 | 6,513 (135K) | yes | replaced by v0.11.0, deleted |
 | Basalt v0.10.0 · NVFP4 · 256K | 2026-12-22, 5 starts | 573 / 544 | ~21,800 (135K) | no: lookup table | deleted 2026-12-29 |
@@ -186,7 +192,7 @@ this folder (`gmake` is GNU make's name on this PC; on Linux type `make`):
 
 ```
 gmake check        # free RAM and video memory, and what holds them; changes nothing
-gmake daily        # Basalt v0.11.0, 256K context, text only; opens its chat page at http://127.0.0.1:8090
+gmake daily        # Basalt v0.12.0, 256K context, text only; opens its chat page at http://127.0.0.1:8090
 gmake long         # the same with a 360K context, for prompts past 256K tokens; needs ~20 GiB of RAM available
 gmake stop         # or Ctrl+C in its window
 gmake              # every command, by category: servers, everyday, measure, install and build, upkeep
@@ -200,7 +206,7 @@ and any model name. `"reasoning_effort": "none"` skips the thinking. On another 
 
 | | Default: **Basalt + STQ 2.5 v3** | Fallback: **llama.cpp + UD-IQ4_XS** |
 |---|---|---|
-| Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.11.0, prebuilt Windows x64, RTX 50 only | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b13638 (measured on b13569) |
+| Engine | [jesdga95/basalt](https://github.com/jesdga95/basalt) v0.12.0 (`long`: v0.11.0), prebuilt Windows x64, RTX 50 only | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) b13638 (measured on b13569) |
 | Weights | [florian862-art/…-STQ-Basalt](https://huggingface.co/florian862-art/Qwen4-35B-A3B-STQ-Basalt) 2.5 v3, 26.5 GB | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), 32.0 GB; deleted here on 2026-12-29, `make install-llamacpp` fetches it |
 | Speculative decoding | DFlash2 block drafter | MTP head |
 | Placement here | every expert on the card, the lookup table and a copy of the experts in RAM | experts and the lookup table in RAM, the rest on the card |

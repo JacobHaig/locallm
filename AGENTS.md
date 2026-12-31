@@ -149,9 +149,9 @@ the last push of a work item**: it finds missing journal days, Bible rows and in
   with CUDA 13.0.2 redistributables in `%LOCALAPPDATA%\locallm\toolchain` (no system install; the system CUDA is
   12.9) and VS 2022 Build Tools, in ~3 min; `--revert <sha> --suffix x` A/Bs one commit. Main 8a71034 wrote faster
   than v0.7.3 on nearly every task (`long` +1–10%, `mtp` +0–12%) with the same answers (BENCHMARKS 2026-12-14 10:25,
-  11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.11.0 (2026-12-23) is the
-  default since 2026-12-23 (BENCHMARKS 2026-12-23 05:14: +2% writing on v0.10.0, the same 694 answers with reasoning off, the same recall;
-  ~0.4 GiB more RAM needed at start); older versions are removed.
+  11:04); `945cafc` (8-token fused CPU gate/up) alone measured nothing. v0.12.0 is the
+  default since 2026-12-31 (BENCHMARKS 2026-12-31 10:53, 12:56: Muse +17 to +22% writing, Qwen4 +12%, as many of the 694 problems right). `long` stays on v0.11.0, which is why that one is
+  still installed: v0.12.0 missed the recall mark and is no faster at 346K tokens (B-470). Older versions are removed.
   Main's server needs `uv sync` in its runtime folder (pyproject + uv.lock); the build script does it.
 - Engine knobs already swept (2026-12-14, LANDSCAPE "Engine knobs"): keep Basalt's auto CPU pool (15 workers);
   `--adapt-swaps`, `--suffix-draft`, `--spec 6` / `12` don't help. With reasoning on (BENCHMARKS 2026-12-14 08:48),
