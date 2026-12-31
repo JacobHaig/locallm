@@ -1,9 +1,11 @@
 """What is left of the candidates of 2026-12-29 (BIBLE B-453, B-459): only those that could beat what is in use, a short check first.
 
 check     a few minutes each: does it start, the card it takes, write tok/s over the six usual tasks (one answer each, reasoning off), one 32K-token read
+v012      2026-12-31, after both checks passed: Muse and Qwen4 on Basalt v0.12.0 against v0.11.0, the version in use
 muse      the longer test, only if its check passes: on Nest-LLM at most 12.0 GiB of the card with a 40K window (12.6 on Basalt v0.11.0, computed) and at least 295 write tok/s (310);
           on Basalt v0.12.0 at least 5% faster writing or 20% faster reading than v0.11.0
 
+Done on 2026-12-31: check and v012 (BIBLE B-463 to B-465). Nest-LLM passed its check and is not adopted, so the group muse stays unrun.
 Dropped on paper, the jobs are in the git history: Swift-Qwen4 (off the SSD it needs 20.6 GiB of free RAM, more than this PC has beside the user's programs),
 Cascade 3 (2 bits, takes as much of the card as Muse, posted speeds below Muse's, weaker than Qwen4 in NVIDIA's own table) and llama.cpp b13805.
 Done and dropped on 2026-12-29 at 18:11: Neutrino-2, fast and small, with programs that don't start (BIBLE B-460). Its check is in the git history; the four programs with
@@ -19,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "scripts"))
 from jobs import job, main  # noqa: E402
 
-NEST, BASALT = "nest-62af63b", "basalt-v0.12.0"
+NEST, BASALT, IN_USE = "nest-62af63b", "basalt-v0.12.0", "basalt-v0.11.0"
 TASKS = "prose,code,struct,edit,game,agent,tetris,kanban,api,bugfix"
 MUSE = "--kv int8 --vram-reserve-mib 700 --max-context"
 SMALL_DRAFTER = {"BASALT_MUSEGLIMMER_DFLASH_QUANT": "nvfp25_mix", "BASALT_MUSEGLIMMER_DFLASH_GRAPH": "1", "BASALT_MUSEGLIMMER_VERIFY_ROWS": "64", "BASALT_CAND_SMEM": "1"}
@@ -45,6 +47,13 @@ def check(name, config, runtime, flags, ram, vram, env=None):
 JOBS = [
     check("nest-muse", "muse25:long", NEST, f"{MUSE} 40960", 7.5, 13.0, env=SMALL_DRAFTER),
     check("v012-muse", "muse25:long", BASALT, f"{MUSE} 40960", 7.5, 13.9),
+    check("v011-muse", "muse25:long", IN_USE, f"{MUSE} 40960", 7.5, 13.9),   # the version in use, for the comparison (2026-12-31)
+    # Muse on v0.12.0 with the settings of @muse (2026-12-25-small-models) and @muse-8k-release (2026-12-26-same-reasoning), both on v0.11.0: 132K window
+    off("v012", "v012-muse", "muse25:long", BASALT, "", 7.5, 14.0, reads="32768,120000"),
+    on8k("v012", "v012-muse", "muse25:long", BASALT, "--answer-room 0 --reasoning-wrap-up bare --reasoning-budget-tokens 8192", 7.5, 14.3),
+    # Qwen4 on both versions, one after the other: the stored runs of v0.11.0 are from before Windows build 26300
+    *(run("v012", f"{v}-daily", "stq25:long", r, "--vision off --ram-reserve-mib 1024 --prefill 2048", 18.2, 13.7, "--workloads", TASKS, "--runs", 1,
+          "--prefill", "32768,120000") for v, r in (("v012", BASALT), ("v011", IN_USE))),
     off("muse", "nest-muse", "muse25:long", NEST, f"{MUSE} 65536", 7.5, 13.2, env=SMALL_DRAFTER),
     on8k("muse", "nest-muse", "muse25:long", NEST, f"{MUSE} 65536 --answer-room 0 --reasoning-wrap-up bare --reasoning-budget-tokens 8192", 7.5, 13.2, env=SMALL_DRAFTER),
 ]

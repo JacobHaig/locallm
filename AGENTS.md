@@ -204,7 +204,7 @@ the last push of a work item**: it finds missing journal days, Bible rows and in
   That run had the fullest card of 129 (~181 MiB free; `daily` never left under 777), which may be the cause (inferred, B-392). llama.cpp may run again under the memory rule above. After a restart, read the System event log (ids 41, 1001) before starting a queue again.
   `nvlddmkm` event 153 alone is not a crash: it comes when a server is cut off while it computes (B-427). End the client first, then the server.
 - Windows build 26300 since 2026-12-28 02:30 (26200 before) runs background programs on the slow cores unless they ask (B-441). llama.cpp and Basalt ask for themselves, so results of llama.cpp from both sides of
-  that date compare (B-442; Qwen4 on Basalt still to be measured, `cores-daily`). `serve.py` asks for the rest of a server (`common.keep_full_speed`); a script that computes on the CPU itself calls `common.full_speed()`.
+  that date compare (B-442), and Qwen4 on Basalt isn't slower either (B-465). `serve.py` asks for the rest of a server (`common.keep_full_speed`); a script that computes on the CPU itself calls `common.full_speed()`.
 - `serve.py` gives a model that sits whole on the card two reading threads. With layers in RAM that costs three quarters of the writing speed (B-443), so it leaves them alone when `-ngl` is given.
 - Driver 617.24 and BIOS 1.21.0 since 2026-12-15 02:44 (610.60 before): compare engines within one side of that line.
 - A server's own read counter misses pages of a mapped file (a GGUF the engine maps) read back in: RustingStrata's
@@ -250,7 +250,7 @@ python scripts/strata_setup.py --build balanced|compact --mode fast|long [--runt
 python scripts/serve.py [--mode long|fast|mtp|max] [--engine-args="..."] [--runtime basalt-<sha>] [--dry-run]
 python scripts/serve.py --stack strata|betelgeuse|rstrata|l0xre|llamacpp|flyx [--mode fast|long]
 python scripts/awake.py python <queue.py>              # keep the PC out of standby while a queue runs
-python scripts/pagecheck.py [<run folder>]             # can the web pages a model wrote start? (after every new model; needs Node)
+python scripts/pagecheck.py [docs/benchmarks/<run>]             # can the web pages a model wrote start? (after every new model; needs Node)
 python scripts/scrub.py docs/benchmarks/<dir>          # user paths out of logs, before committing them
 python scripts/scrub.py --stage <file>                 # the same into git's index only, for a file a queue still writes
 python scripts/build_basalt.py [--revert <commit> --suffix <name>]   # Basalt main from source -> runtime/basalt-<sha>

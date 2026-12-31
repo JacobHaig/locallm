@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kanban Board</title>
+<style>
+  :root {
+    --bg: #f0f2f5;
+    --col-bg: #e2e6ea;
+    --card-bg: #ffffff;
+    --accent: #4a6cf7;
+    --danger: #d64545;
+    --text: #24292f;
+    --muted: #6b7280;
+    --p-high: #d64545;
+    --p-medium: #e0a520;
+    --p-low: #3a9a5c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  h1 { font-size: 1.4rem; margin: 0 16px 0 0; }
+  input[type="text"], select, button, textarea {
+    font: inherit;
+    padding: 8px 10px;
+    border: 1px solid #c6ccd4;
+    border-radius: 6px;
+    background: #fff;
+  }
+  input:focus, select:focus, button:focus, textarea:focus,
+  .card:focus, .col:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  button { cursor: pointer; background: var(--accent); color: #fff; border: none; }
+  button.secondary { background: #fff; color: var(--text); border: 1px solid #c6ccd4; }
+  .board {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .column {
+    flex: 1;
+    background: var(--col-bg);
+    border-radius: 10px;
+    padding: 12px;
+    min-width: 260px;
+  }
+  .column.drag-over { outline: 2px dashed var(--accent); }
+  .col-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+  .count {
+    background: #fff;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .card-list { min-height: 60px; list-style: none; margin: 0; padding: 0; }
+  .card {
+    background: var(--card-bg);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.12);
+    cursor: grab;
+    position: relative;
+  }
+  .card.dragging { opacity: .4; }
+  .card h3 { margin: 0 0 4px; font-size: 1rem; padding-right: 60px; }
+  .card p { margin: 0 0 6px; font-size: .85rem; color: var(--muted); white-space: pre-wrap; }
+  .meta { display: flex; gap: 8px; align-items: center; font-size: .78rem; }
+  .badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #fff;
+    font-weight: 600;
+  }
+  .badge.high { background: var(--p-high); }
+  .badge.medium { background: var(--p-medium); }
+  .badge.low { background: var(--p-low); }
+  .due { color: var(--muted); }
+  .overdue {
+    border-left: 4px solid var(--danger);
+  }
+  .overdue .due { color: var(--danger); font-weight: 700; }
+  .card-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+  .card-actions button {
+    background: transparent;
+    color: var(--muted);
+    padding: 2px 5px;
+    font-size: .8rem;
+    border-radius: 4px;
+  }
+  .card-actions button:hover { background: #eef1f4; color: var(--text); }
+  .drop-indicator { height: 3px; background: var(--accent); border-radius: 2px; margin: 4px 0; }
+  dialog {
+    border: none;
+    border-radius: 10px;
+    padding: 0;
+    width: 380px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  .dialog-inner { padding: 20px; }
+  .dialog-inner h2 { margin: 0 0 14px; font-size: 1.1rem; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .field label { font-size: .85rem; font-weight: 600; }
+  .dialog-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+  .hint { font-size: .78rem; color: var(--muted); margin-top: 16px; }
+  .hidden { display: none !important; }
+  @media (max-width: 760px) { .board { flex-direction: column; } .column { width: 100%; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📋 Kanban Board</h1>
+  <input type="text" id="filterText" placeholder="Filter by text…" aria-label="Filter cards by text" style="width:200px">
+  <select id="filterPriority" aria-label="Filter by priority">
+    <option value="">All priorities</option>
+    <option value="high">High</option>
+    <option value="medium">Medium</option>
+    <option value="low">Low</option>
+  </select>
+  <button id="addBtn">+ New card</button>
+</header>
+
+<main class="board" id="board">
+  <section class="column" data-col="todo" tabindex="-1" aria-label="To do column">
+    <div class="col-header"><span>To do</span><span class="count" id="count-todo">0</span></div>
+    <ul class="card-list" id="list-todo"></ul>
+  </section>
+  <section class="column" data-col="doing" tabindex="-1" aria-label="Doing column">
+    <div class="col-header"><span>Doing</span><span class="count" id="count-doing">0</span></div>
+    <ul class="card-list" id="list-doing"></ul>
+  </section>
+  <section class="column" data-col="done" tabindex="-1" aria-label="Done column">
+    <div class="col-header"><span>Done</span><span class="count" id="count-done">0</span></div>
+    <ul class="card-list" id="list-done"></ul>
+  </section>
+</main>
+
+<p class="hint">Keyboard: Tab to a card, Enter = edit, Delete/Backspace = delete, Alt+←/→ = move card between columns, Alt+↑/↓ = reorder card.</p>
+
+<dialog id="cardDialog">
+  <form id="cardForm" class="dialog-inner">
+    <h2 id="dialogTitle">New card</h2>
+    <div class="field">
+      <label for="fTitle">Title *</label>
+      <input type="text" id="fTitle" required maxlength="120">
+    </div>
+    <div class="field">
+      <label for="fDesc">Description</label>
+      <textarea id="fDesc" rows="4" maxlength="2000"></textarea>
+    </div>
+    <div class="field">
+      <label for="fPriority">Priority</label>
+      <select id="fPriority">
+        <option value="high">High</option>
+        <option value="medium" selected>Medium</option>
+        <option value="low">Low</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="fDue">Due date</label>
+      <input type="date" id="fDue">
+    </div>
+    <div class="field">
+      <label for="fColumn">Column</label>
+      <select id="fColumn">
+        <option value="todo">To do</option>
+        <option value="doing">Doing</option>
+        <option value="done">Done</option>
+      </select>
+    </div>
+    <div class="dialog-buttons">
+      <button type="button" class="secondary" id="cancelBtn">Cancel</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'kanban-cards-v1';
+  var COLUMNS = ['todo', 'doing', 'done'];
+
+  // ---------- State ----------
+  function loadCards() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var data = JSON.parse(raw);
+        if (Array.isArray(data)) return data;
+      }
+    } catch (e) { /* ignore */ }
+    return [];
+  }
+
+  var cards = loadCards(); // [{id, title, desc, priority, due, column, order}]
+  var editingId = null;
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cards)); } catch (e) {}
+  }
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' +
+      String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0');
+  }
+
+  function isOverdue(card) {
+    return card.due && card.due < todayStr() && card.column !== 'done';
+  }
+
+  // ---------- Rendering ----------
+  function matchesFilters(card) {
+    var text = document.getElementById('filterText').value.trim().toLowerCase();
+    var prio = document.getElementById('filterPriority').value;
+    if (text) {
+      var hay = (card.title + ' ' + card.desc).toLowerCase();
+      if (hay.indexOf(text) === -1) return false;
+    }
+    if (prio && card.priority !== prio) return false;
+    return true;
+  }
+
+  function cardEl(card) {
+    var li = document.createElement('li');
+    li.className = 'card' + (isOverdue(card) ? ' overdue' : '');
+    li.draggable = true;
+    li.dataset.id = card.id;
+    li.tabIndex = 0;
+    var dueHtml = card.due
+      ? '<span class="due">📅 ' + esc(card.due) + (isOverdue(card) ? ' (overdue)' : '') + '</span>'
+      : '';
+    li.innerHTML =
+      '<div class="card-actions">' +
+        '<button type="button" class="edit-btn" aria-label="Edit card">✏️ Edit</button>' +
+        '<button type="button" class="del-btn" aria-label="Delete card">🗑️</button>' +
+      '</div>' +
+      '<h3>' + esc(card.title) + '</h3>' +
+      (card.desc ? '<p>' + esc(card.desc) + '</p>' : '') +
+      '<div class="meta">' +
+        '<span class="badge ' + esc(card.priority) + '">' + esc(card.priority) + '</span>' +
+        dueHtml +
+      '</div>';
+    li.setAttribute('aria-label',
+      'Card: ' + card.title + ', priority ' + card.priority +
+      (card.due ? ', due ' + card.due : '') +
+      (isOverdue(card) ? ', overdue' : '') + '. Press Enter to edit, Delete to remove, Alt+arrow keys to move.');
+    return li;
+  }
+
+  function render() {
+    COLUMNS.forEach(function (col) {
+      var list = document.getElementById('list-' + col);
+      list.innerHTML = '';
+      var colCards = cards
+        .filter(function (c) { return c.column === col; })
+        .sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+      var visible = 0;
+      colCards.forEach(function (card) {
+        if (matchesFilters(card)) {
+          list.appendChild(cardEl(card));
+          visible++;
+        }
+      });
+      document.getElementById('count-' + col).textContent = visible;
+    });
+  }
+
+  // ---------- Drag & drop ----------
+  var draggedId = null;
+
+  function getDragAfterElement(list, y) {
+    var els = Array.prototype.slice.call(list.querySelectorAll('.card:not(.dragging)'));
+    var closest = { offset: -Infinity, element: null };
+    els.forEach(function (el) {
+      var box = el.getBoundingClientRect();
+      var offset = y - box.top - box.height / 2;
+      if (offset < 0 && offset > closest.offset) {
+        closest = { offset: offset, element: el };
+      }
+    });
+    return closest.element;
+  }
+
+  document.querySelectorAll('.card-list').forEach(function (list) {
+    list.addEventListener('dragover', function (e) {
+      e.preventDefault();
+      list.closest('.column').classList.add('drag-over');
+      var after = getDragAfterElement(list, e.clientY);
+      var indicator = list.querySelector('.drop-indicator') || document.createElement('div');
+      indicator.className = 'drop-indicator';
+      if (after == null) list.appendChild(indicator);
+      else list.insertBefore(indicator, after);
+    });
+
+    list.addEventListener('dragleave', function (e) {
+      if (!list.contains(e.relatedTarget)) {
+        list.closest('.column').classList.remove('drag-over');
+        var ind = list.querySelector('.drop-indicator');
+        if (ind) ind.remove();
+      }
+    });
+
+    list.addEventListener('drop', function (e) {
+      e.preventDefault();
+      var column = list.closest('.column').dataset.col;
+      list.closest('.column').classList.remove('drag-over');
+      var ind = list.querySelector('.drop-indicator');
+
+      var card = cards.find(function (c) { return c.id === draggedId; });
+      if (!card) return;
+
+      // Determine index among visible cards in target list
+      var siblings = Array.prototype.slice.call(list.querySelectorAll('.card:not(.dragging)'));
+      var beforeId = null;
+      if (ind && ind.parentNode === list) {
+        var nextEl = ind.nextElementSibling;
+        if (nextEl && nextEl.classList.contains('card')) beforeId = nextEl.dataset.id;
+      }
+
+      card.column = column;
+
+      var colCards = cards
+        .filter(function (c) { return c.column === column && c.id !== card.id; })
+        .sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+
+      // Remove dragged card from old ordering gaps: rebuild orders for target column
+      var insertIndex = colCards.length;
+      if (beforeId) {
+        for (var i = 0; i < colCards.length; i++) {
+          if (colCards[i].id === beforeId) { insertIndex = i; break; }
+        }
+      }
+      colCards.splice(insertIndex, 0, card);
+      colCards.forEach(function (c, idx) { c.order = idx; });
+
+      save();
+      draggedId = null;
+      render();
+    });
+  });
+
+  document.querySelectorAll('.column').forEach(function (colEl) {
+    colEl.addEventListener('dragstart', function (e) {
+      var card = e.target.closest('.card');
+      if (!card) return;
+      draggedId = card.dataset.id;
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', card.dataset.id);
+    });
+    colEl.addEventListener('dragend', function (e) {
+      var card = e.target.closest('.card');
+      if (card) card.classList.remove('dragging');
+      document.querySelectorAll('.drop-indicator').forEach(function (i) { i.remove(); });
+      document.querySelectorAll('.column').forEach(function (c) { c.classList.remove('drag-over'); });
+    });
+  });
+
+  // ---------- Dialog / CRUD ----------
+  var dialog = document.getElementById('cardDialog');
+  var form = document.getElementById('cardForm');
+
+  function openDialog(card) {
+    editingId = card ? card.id : null;
+    document.getElementById('dialogTitle').textContent = card ? 'Edit card' : 'New card';
+    document.getElementById('fTitle').value = card ? card.title : '';
+    document.getElementById('fDesc').value = card ? card.desc : '';
+    document.getElementById('fPriority').value = card ? card.priority : 'medium';
+    document.getElementById('fDue').value = card ? card.due : '';
+    document.getElementById('fColumn').value = card ? card.column : 'todo';
+    dialog.showModal();
+    document.getElementById('fTitle').focus();
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var data = {
+      title: document.getElementById('fTitle').value.trim(),
+      desc: document.getElementById('fDesc').value.trim(),
+      priority: document.getElementById('fPriority').value,
+      due: document.getElementById('fDue').value,
+      column: document.getElementById('fColumn').value
+    };
+    if (!data.title) return;
+
+    if (editingId) {
+      var card = cards.find(function (c) { return c.id === editingId; });
+      if (card) {
+        var columnChanged = card.column !== data.column;
+        Object.assign(card, data);
+        if (columnChanged) card.order = maxOrder(data.column) + 1;
+      }
+    } else {
+      cards.push(Object.assign({ id: uid() }, data, { order: maxOrder(data.column) + 1 }));
+    }
+    save();
+    dialog.close();
+    render();
+  });
+
+  function maxOrder(col) {
+    var max = -1;
+    cards.forEach(function (c) {
+      if (c.column === col && (c.order || 0) > max) max = c.order || 0;
+    });
+    return max;
+  }
+
+  document.getElementById('cancelBtn').addEventListener('click', function () {
+    dialog.close();
+  });
+
+  document.getElementById('addBtn').addEventListener('click', function () {
+    openDialog(null);
+  });
+
+  function deleteCard(id) {
+    cards = cards.filter(function (c) { return c.id !== id; });
+    save();
+    render();
+  }
+
+  document.getElementById('board').addEventListener('click', function (e) {
+    var cardElm = e.target.closest('.card');
+    if (!cardElm) return;
+    var id = cardElm.dataset.id;
+    if (e.target.closest('.edit-btn')) {
+      var card = cards.find(function (c) { return c.id === id; });
+      if (card) openDialog(card);
+    } else if (e.target.closest('.del-btn')) {
+      if (confirm('Delete this card?')) deleteCard(id);
+    }
+  });
+
+  // ---------- Keyboard support ----------
+  document.getElementById('board').addEventListener('keydown', function (e) {
+    var cardElm = e.target.closest('.card');
+    if (!cardElm) return;
+    var id = cardElm.dataset.id;
+    var card = cards.find(function (c) { return c.id === id; });
+    if (!card) return;
+
+    if (e.key === 'Enter' && !e.altKey) {
+      e.preventDefault();
+      openDialog(card);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      if (confirm('Delete this card?')) deleteCard(id);
+    } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' ||
+               e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      var colIdx = COLUMNS.indexOf(card.column);
+      var colCards = cards
+        .filter(function (c) { return c.column === card.column; })
+        .sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+      var pos = colCards.findIndex(function (c) { return c.id === id; });
+
+      if (e.key === 'ArrowLeft' && colIdx > 0) {
+        card.column = COLUMNS[colIdx - 1];
+        card.order = maxOrder(card.column) + 1;
+      } else if (e.key === 'ArrowRight' && colIdx < COLUMNS.length - 1) {
+        card.column = COLUMNS[colIdx + 1];
+        card.order = maxOrder(card.column) + 1;
+      } else if (e.key === 'ArrowUp' && pos > 0) {
+        var tmp = colCards[pos - 1].order;
+        colCards[pos - 1].order = colCards[pos].order;
+        colCards[pos].order = tmp;
+      } else if (e.key === 'ArrowDown' && pos < colCards.length - 1) {
+        var tmp2 = colCards[pos + 1].order;
+        colCards[pos + 1].order = colCards[pos].order;
+        colCards[pos].order = tmp2;
+      } else {
+        return;
+      }
+      save();
+      render();
+      var moved = document.querySelector('.card[data-id="' + id + '"]');
+      if (moved) moved.focus();
+    }
+  });
+
+  // ---------- Filters ----------
+  document.getElementById('filterText').addEventListener('input', render);
+  document.getElementById('filterPriority').addEventListener('change', render);
+
+  // ---------- Init ----------
+  render();
+})();
+</script>
+</body>
+</html>

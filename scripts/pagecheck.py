@@ -3,7 +3,7 @@
 "Whole" in the tables only means that a page is complete. This finds a complete page whose JavaScript has a syntax error, so that nothing on it runs.
 A page that passes can still be wrong: nobody played them. Needs Node (nothing else here does); checks only, runs nothing.
 
-  python scripts/pagecheck.py [folder in docs/benchmarks ...]    # without one: all of them, ~15 s
+  python scripts/pagecheck.py [folder of a run ...]    # without one: all of them, ~15 s
 """
 import collections
 import glob
@@ -31,7 +31,10 @@ def check(numbered, folder):
     return page, (re.findall(r"SyntaxError.*", r.stderr) or ["error"])[0] if r.returncode else ""
 
 
-pages = sorted(p for run in sys.argv[1:] or ["*"] for p in glob.glob(os.path.join(BENCHMARKS, run, "games", "*.html")))
+runs = [os.path.basename(os.path.normpath(x)) for x in sys.argv[1:]] or ["*"]
+pages = sorted(p for run in runs for p in glob.glob(os.path.join(BENCHMARKS, run, "games", "*.html")))
+if not pages:
+    sys.exit(f"no web pages in {', '.join(runs)}: nothing was checked")
 with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(6) as pool:
     results = list(pool.map(lambda p: check(p, tmp), enumerate(pages)))
 rows = collections.defaultdict(list)

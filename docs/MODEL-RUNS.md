@@ -474,6 +474,8 @@ No run of its own (a drafter, or not tested yet).
 | 2026-12-26 | [stq25:long@cpu-daily](benchmarks/2026-12-26-all-models/matrix.json) | basalt-cd8df28 | 753 / 549 (3 of 6 tasks) | – | – | – | – | 13.0 / 15.9 | – |
 | 2026-12-27 | [stq25:long@main-recall](benchmarks/2026-12-26-all-models/matrix.json) **stopped** | basalt-cd8df28 | – | – | – | – | – | 11.3 / 16.8 | – |
 | 2026-12-27 | [stq25:long@main-evals-off](benchmarks/2026-12-26-all-models/matrix.json) | basalt-cd8df28 | – | – | – | – | – | 11.4 / 17.1 | HumanEval off 153 of 164; MATH-500 off 462 of 500; AIME off 12 of 30 |
+| 2026-12-31 | [stq25:long@v012-daily](benchmarks/2026-12-29-candidates/matrix.json) | basalt-v0.12.0 | 752 / 538 | 619 / 487 | 6 of 6 | 6 of 6 | 33K: 4,353; 124K: 4,479 | 13.6 / 17.6 | – |
+| 2026-12-31 | [stq25:long@v011-daily](benchmarks/2026-12-29-candidates/matrix.json) | basalt-v0.11.0 | 667 / 487 | 489 / 402 | 6 of 6 | 6 of 6 | 33K: 4,209; 124K: 4,341 | 13.6 / 17.8 | – |
 
 ## inkling2-mini-nvfp4
 
@@ -529,6 +531,11 @@ No run of its own (a drafter, or not tested yet).
 | 2026-12-26 | [muse25:long@muse-off](benchmarks/2026-12-26-all-models/matrix.json) | basalt-cd8df28 | 333 / 285 | – | 12 of 12 | – | 26K: 3,733; 98K: 3,073 | 13.6 / 3.7 | – |
 | 2026-12-26 | [muse25:long@muse-8k](benchmarks/2026-12-26-all-models/matrix.json) | basalt-cd8df28 | – | 301 / 293 | – | 12 of 12 | – | 12.8 / 3.4 | – |
 | 2026-12-26 | [muse25:long@cpu-muse](benchmarks/2026-12-26-all-models/matrix.json) | basalt-cd8df28 | 309 / 247 (3 of 6 tasks) | – | – | – | – | 12.6 / 2.9 | – |
+| 2026-12-31 | [muse25:long@nest-muse-check](benchmarks/2026-12-29-candidates/matrix.json) | nest-62af63b | 371 / 310 | – | – | – | 26K: 4,248 | 11.6 / 3.4 | – |
+| 2026-12-31 | [muse25:long@v012-muse-check](benchmarks/2026-12-29-candidates/matrix.json) | basalt-v0.12.0 | 371 / 309 | – | – | – | 26K: 4,111 | 12.4 / 3.2 | – |
+| 2026-12-31 | [muse25:long@v011-muse-check](benchmarks/2026-12-29-candidates/matrix.json) | basalt-v0.11.0 | 317 / 257 | – | – | – | 26K: 2,586 | 12.3 / 3.2 | – |
+| 2026-12-31 | [muse25:long@v012-muse-off](benchmarks/2026-12-29-candidates/matrix.json) | basalt-v0.12.0 | 381 / 320 | – | 12 of 12 | – | 26K: 4,151; 98K: 3,295 | 12.9 / 3.7 | – |
+| 2026-12-31 | [muse25:long@v012-muse-8k](benchmarks/2026-12-29-candidates/matrix.json) | basalt-v0.12.0 | – | 310 / 301 | – | 12 of 12 | – | 12.5 / 3.4 | – |
 
 ## inkling2-mini-gguf-iq4xs
 

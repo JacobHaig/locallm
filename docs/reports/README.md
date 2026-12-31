@@ -28,3 +28,4 @@ this index by hand. The dated sections in [`../BENCHMARKS.md`](../BENCHMARKS.md)
 | 17 | 2026-12-26 04:32 | [17-2026-12-26-0432.md](17-2026-12-26-0432.md) | – | Report 17: MiniCPM5 and Muse with the same reasoning |
 | 18 | 2026-12-27 08:54 | [18-2026-12-27-0854.md](18-2026-12-27-0854.md) | – | Report 18: a faster Muse in less video memory, and what is still open |
 | 19 | 2026-12-29 03:50 | [19-2026-12-29-0350.md](19-2026-12-29-0350.md) | – | Report 19: a better Muse, newer engines, and what the Windows update did |
+| 20 | 2026-12-31 10:53 | [20-2026-12-31-1053.md](20-2026-12-31-1053.md) | – | Report 20: Basalt v0.12.0 is faster with both models |

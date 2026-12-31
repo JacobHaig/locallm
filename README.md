@@ -46,6 +46,8 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 
 The `muse-gguf` rows are from 2026-12-26, `inkling` without thinking from 2026-12-27, `muse-l0xre` from [2026-12-29](docs/BENCHMARKS.md). Each model here uses 4 to 5% of the CPU (about one of its 24 cores) while it writes, and 2 to 8% while it reads a long prompt.
 
+**Faster soon:** Basalt v0.12.0 is installed and measured (2026-12-31) but these commands still run v0.11.0. On it `muse` writes 381 / 320 write / total tok/s without thinking and `daily` 752 / 538, at the same memory ([BENCHMARKS](docs/BENCHMARKS.md), BIBLE B-464, B-465).
+
 Finished doesn't mean working: 8 of the 21 web pages MiniCPM5 finished have a JavaScript error and can't start; of the other models' pages 1 of 184 (2026-12-29, BIBLE B-461). Nobody played them.
 
 Muse and MiniCPM5 did not think equally long in this table. With the same limit, 2026-12-26 ([BENCHMARKS](docs/BENCHMARKS.md)), averages over the four whole programs:

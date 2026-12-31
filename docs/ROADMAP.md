@@ -85,8 +85,8 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (docs/benchmarks/2026-12-26-all-models/queue.py)
 ```
 
-**Next, when enough of the card is free** ([queue](benchmarks/2026-12-29-candidates/queue.py), B-459): short checks of Muse on Nest-LLM (13.0 GiB) and on Basalt v0.12.0 (13.9 GiB), 3 minutes each on a quiet PC. Only what passes gets a longer test
-(the user: "only models that we think will move the needle"). Neutrino-2 is done and dropped: fast and small, but its programs don't start (B-460). Swift-Qwen4, Cascade 3, Qwen4 on newer engines and llama.cpp b13805 are out.
+**Next: the user's yes to Basalt v0.12.0** ([BENCHMARKS](BENCHMARKS.md), B-463 to B-465). It writes 17 to 22% faster with Muse and 12% with Qwen4, at the same memory. Muse can move at once. Qwen4 moves after its 694 problems (~17 minutes, 18.1 GiB of RAM free: `v012-evals-off`), better also
+`v012-recall` and `v012-long360`. Then v0.11.0 goes. Nest-LLM is as fast with Muse in 0.8 GiB less, but has to be built: not adopted. Out since 2026-12-29: Neutrino-2 (B-460), Swift-Qwen4, Cascade 3, llama.cpp b13805 (B-459).
 
 **The 2026-12-26 queue: every model on the dashboard** (the user: "make sure the rest of those benchmarks are completed as well"). Same ten prompts, reasoning off and at most 8,192 thinking tokens (B-416).
 
@@ -97,7 +97,7 @@ gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (do
 | `card`, `fit`, `repeat`: Muse as GGUF (IQ2_S, IQ3_XXS), Inkling Ora 2.6bpw and Q2_K_XL | Muse beside the user's programs, and on cards without Basalt | **done** (B-417, B-418, B-424): presets `muse-gguf` and a smaller `inkling`. IQ3_XXS and Q2_K_XL are dropped (B-456) |
 | `mistral`: Mistral 5 Nano at 2 bits | the highest leaderboard score of all (33) that might load here | **dropped** (B-456): 51 to 59 write tok/s for `daily`'s memory, stopped by the memory guard (B-425) |
 | `qwen4`: Basalt cd8df28 against v0.11.0 on `daily` | the default, if it wins | **done**: +7.5% writing, the same programs (B-422) |
-| `default`: Basalt v0.12.0 (2026-12-28; its notes: Qwen4 writes ~7% faster) on `daily`: speed, the 694 answers, recall at ~135K, the 360K window, and Muse | what a new default has to pass. It holds all of cd8df28, whose own tests (B-422, B-429, B-430) end here | installed; jobs `v012-*` wait for 18.1 to 19.5 GiB of RAM and 13.7 of the card, Muse for 14.3 |
+| `default`: Basalt v0.12.0 (2026-12-28; its notes: Qwen4 writes ~7% faster) on `daily`: speed, the 694 answers, recall at ~135K, the 360K window, and Muse | what a new default has to pass. It holds all of cd8df28, whose own tests (B-422, B-429, B-430) end here | speed **done**: Muse +17 to +22%, Qwen4 +12% (B-464, B-465). Left: `v012-evals-off`, `v012-recall`, `v012-long360` (18.1 to 19.5 GiB of RAM, 13.7 of the card) |
 | `cores-daily`: Qwen4 with and without asking Windows for the fast cores | since Windows build 26300 (B-441); llama.cpp is unaffected (B-442) | waits for 18.2 GiB of RAM |
 | Inkling with `THINK=off` | it thinks on at effort 0 (B-420) | **done**: a thinking limit of 0 tokens (B-426). Its programs that way: 12 of 12, sooner than at its lowest level (B-432). `muse-gguf` the same: 12 of 12, 236 instead of 201 write tok/s (B-450); not a preset yet |
 | `l0xre`: Muse in L0xRE's own file for 12 GB cards | its makers measured 11.2 to 11.4 GiB with the drafter, and a smaller loss than IQ2_S; `muse-gguf` takes 12.2 | **done**: preset `muse-l0xre` (B-431, B-434), since 2026-12-29 on v0.3.1 with the second version of the file: 260 write tok/s in 11.3 GiB, keeps a thinking limit, 12 of 12 programs (B-446 to B-448) |

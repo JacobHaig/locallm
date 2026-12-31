@@ -73,6 +73,9 @@ output token. Read tok/s = prompt tokens ÷ seconds to the first output token, a
 | 2026-12-25 | llama.cpp b13709 · Ornith 1.5 9B Q6_K · `ornith` · 128K, 19.9 GiB free, 2 runs; **no SSD reads** | 113 | 113 | 115 | 115 | 115 | 5,947 (33K); 4,520 (124K) | 0.6 GB |
 | 2026-12-25 | llama.cpp b13709 · Nanbeige4.3 3B Q6_K · 64K, 19.8 GiB free, 2 runs; **no SSD reads** | 122 | 121 | 120 | 115 | 118 | 3,051 (33K); 2,037 (61K) | 0.6 GB |
 | 2026-12-29 | Fermion 0.3.46 · Neutrino-2, its drafter · 64K, 12.5 GiB free, 1 run, beside a compile; **no SSD reads**; its programs are broken (B-460) | 177 | 292 | 301 | 412 | 240 | 6,418 (26K) | 2.9 GB |
+| 2026-12-31 | **Basalt v0.12.0 · Muse Glimmer 1.5 STQ 2.5** · 135,168-token context, 23.0 GiB free, 2 runs; **no SSD reads** | 203 | 334 | 421 | 639 | 328 | 4,151 (26K); 3,295 (98K) | 1.1 GB |
+| 2026-12-31 | **Basalt v0.12.0 · STQ 2.5 v3 · `daily`'s setup** · 256K, 2K chunks, 23.0 GiB free, 1 run; **no SSD reads** | **322** | **688** | **745** | **1,100** | **808** | 4,353 (33K); 4,479 (124K) | 1.1 GB |
+| 2026-12-31 | Basalt v0.11.0 · the same, right after it, 23.0 GiB free, 1 run; **no SSD reads** | 303 | 623 | 673 | 965 | 717 | 4,209 (33K); 4,341 (124K) | 1.1 GB |
 | reference | Basalt · NVFP4, community run, Linux RTX 5080, 47 GB RAM | 387 | – | 907 | – | – | 20,664 (16K) | – |
 
 The Linux reference had 47 GB of RAM and no WDDM; how much of the gap each explains hasn't been tested here, and the
@@ -93,6 +96,53 @@ reasoning mode the modes don't differ beyond run-to-run noise.
 
 MATH-500 as regraded at 08:05. Speed with reasoning on: `mtp` writes the hard sets 3–13% slower than `long` / `fast`
 ([08:05](#2026-12-14-0805-math-500-and-aime-with-reasoning-on-every-mode-same-answers-mtp-writes-slower)).
+
+## 2026-12-31 (10:53): Basalt v0.12.0 writes 14 to 22% faster with Muse and 12% faster with Qwen4, at the same memory
+
+**In short.** Against v0.11.0, the version in use, Basalt v0.12.0 is faster in every average and takes no more memory. Muse gains most: +17 to +22% writing without thinking, +14% with, and it reads long prompts 1.5 to 1.6 times as fast. Qwen4 (`daily`) writes 12% faster
+and reads 3% faster. Every program came out whole and all 12 web pages can start. The fork Nest-LLM is as fast with Muse and takes 0.8 GiB less of the card, not enough for an engine everyone has to build. The version in use is not changed: the user decides.
+
+**How to read the numbers.** Write tok/s = (output tokens − 1) ÷ seconds from the first to the last, thinking included; total tok/s = output ÷ the whole request; read tok/s = prompt tokens ÷ seconds to the first output token. Higher is better. Card and RAM: the
+most the server itself held. "Can start" = the page's script has no syntax error ([pagecheck.py](../scripts/pagecheck.py)); nobody played them.
+
+**Inputs.** [queue.py](benchmarks/2026-12-29-candidates/queue.py), 10:17 to 10:53, nobody at the PC, other programs 6 to 8% of the CPU, 23.0 GiB of RAM and 14.5 of the card free at every start, the fast cores asked for. Ten tasks (prompts of 48 to ~30,000 tokens, answers of 768 to 23,986).
+Without thinking = temperature 0 (Muse: its lowest level). **Muse**: STQ 2.5, int8 KV, 135,168-token window, twice per task; the v0.11.0 figures are the stored runs of 2026-12-25 and 2026-12-26 with the same settings. **Qwen4**: STQ 2.5 v3, `daily`'s flags (table in RAM, vision off, 2K chunks),
+262,144-token window, once per task, one start per version, one after the other. Nothing was read from the SSD.
+
+**Reading.**
+
+| Model | Prompt | v0.11.0 read tok/s (seconds to the first token) | v0.12.0 | Change |
+|---|---:|---:|---:|---:|
+| Muse | 26,000 tokens | 2,577 (10.1 s) | **4,151** (6.3 s) | +61% |
+| Muse | 97,500 | 2,161 (45.1 s) | **3,295** (29.6 s) | +52% |
+| Qwen4 | 33,000 | 4,209 (7.8 s) | 4,353 (7.6 s) | +3% |
+| Qwen4 | 123,700 | 4,341 (28.5 s) | 4,479 (27.6 s) | +3% |
+
+**Writing, average of ten tasks, write / total tok/s.**
+
+| Model | Thinking | v0.11.0 | v0.12.0 | Change in writing | Whole programs on v0.12.0 | Pages that can start |
+|---|---|---:|---:|---:|---:|---:|
+| Muse | lowest | 344 / 307 | **418 / 376** | +22% | 12 of 12 | 4 of 4 |
+| Muse | at most 8,192 tokens | 266 / 260 | **304 / 298** | +14% | 12 of 12 | 4 of 4 |
+| Qwen4 | off | 695 / 568 | **781 / 631** | +12% | 6 of 6 | 2 of 2 |
+| Qwen4 | on, free | 536 / 478 | **627 / 540** | +17% (one sampled answer per task: rough) | 6 of 6 | 2 of 2 |
+
+Over the six usual tasks, the figure used in the other tables: Muse 381 / 320 (310 / 257) and 310 / 301 (268 / 259), Qwen4 752 / 538 (667 / 487) and 619 / 487 (489 / 402).
+
+**The short checks before it**, minutes apart, Muse with a 40,960-token window, six tasks once:
+
+| Engine | Write / total tok/s | Read tok/s (26K) | Card / RAM GiB |
+|---|---:|---:|---:|
+| Basalt v0.11.0 | 317 / 257 | 2,586 | 12.3 / 3.2 |
+| Basalt v0.12.0 | **371 / 309** (+17%) | 4,111 | 12.4 / 3.2 |
+| Nest-LLM 62af63b, with its smaller drafter (`nvfp25_mix`) | **371 / 310** | **4,248** | **11.6** / 3.4 |
+
+**Memory.** Muse with its full window 12.9 GiB of the card and 3.7 of RAM (13.1 and 4.4 on v0.11.0), with a thinking limit 12.5 and 3.4. Qwen4 13.6 and 17.6 (13.6 and 17.8).
+
+**What limits the comparison.** Muse's +22% compares with another day; +17% is the same-day figure. v0.11.0 itself wrote Qwen4 8% faster today (695) than on 2026-12-26 (639 and 644), with 23 instead of 20 GiB of RAM free, so Qwen4's numbers compare within a day only. That also answers what was open
+about Windows build 26300: Qwen4 is not slower on it.
+
+**Accuracy.** Not measured on v0.12.0. Qwen4's answers without thinking are not the same text as on v0.11.0 (main cd8df28's were, on these prompts), so the 694 problems have to run before it becomes `daily`'s version. Also not run: recall at ~135K tokens and the 360K window of `long`.
 
 ## 2026-12-29 (18:11): Neutrino-2 writes 277 tok/s in 8.7 GiB of the card, but its programs don't start
 
