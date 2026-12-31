@@ -5,7 +5,8 @@ run's folder, its RAM and video memory are free, and other programs leave the CP
 start without them (the user, 2026-12-23). The first unfinished job that fits runs next, so a small model can go ahead of one that waits for memory.
 A job that didn't finish, or was stopped by a guard, is made again
 after the others, TRIES times in all. Started again, the queue goes on where it was. With --until 06:15 it starts nothing after that time and ends, whatever is left;
-it also ends when no job left has had enough memory for GIVE_UP_MIN minutes, so that a lent PC isn't held for nothing.
+it also ends when no job left has had enough memory for GIVE_UP_MIN minutes, so that a lent PC isn't held for nothing. With --in-use it starts while somebody works at the
+PC: only for tests of answers, not of speed, and only when the user has said so.
 """
 
 import json
@@ -28,7 +29,7 @@ def job(group, name, ram_gib, vram_gib, script, *args, env=None):
 
 
 def main(here, jobs, argv, make_room=None):
-    """argv: groups or single jobs by name, run in the order given (all of them without, in the order of the list), --dry-run, and --until HH:MM.
+    """argv: groups or single jobs by name, run in the order given (all of them without, in the order of the list), --dry-run, --in-use, and --until HH:MM.
     make_room(): called once, when a job lacks memory and nobody has used the PC for ROOM_IDLE_MIN; closes what the user allowed and returns a line for the log."""
     end = None
     if "--until" in argv:
@@ -36,7 +37,7 @@ def main(here, jobs, argv, make_room=None):
         end = time.mktime((*time.localtime()[:3], *time.strptime(argv[i + 1], "%H:%M")[3:5], 0, 0, 0, -1))
         end += 86400 * (end <= time.time())  # the next time the clock shows it
         argv = argv[:i] + argv[i + 2:]
-    dry, groups = "--dry-run" in argv, [x for x in argv if x != "--dry-run"]
+    dry, in_use, groups = "--dry-run" in argv, "--in-use" in argv, [x for x in argv if x not in ("--dry-run", "--in-use")]
     state = os.path.join(here, "queue-state.json")
 
     def say(msg):
@@ -69,7 +70,7 @@ def main(here, jobs, argv, make_room=None):
         ram, vram = free()
         j = next((j for j in todo if j["ram_gib"] <= ram and j["vram_gib"] <= vram), None)
         why = ("HOLD: the PC is lent out" if os.path.exists(os.path.join(here, "HOLD")) else "a server of this repo is running" if common.server_pids()
-               else "the PC is in use" if common.WIN and common.input_idle_s() < IDLE_MIN * 60 else "" if j else "not enough memory for any job left")
+               else "the PC is in use" if common.WIN and not in_use and common.input_idle_s() < IDLE_MIN * 60 else "" if j else "not enough memory for any job left")
         if not why.startswith(("HOLD", "a server", "the PC")) and not room and (common.input_idle_s() or 0) >= ROOM_IDLE_MIN * 60 and any(x["ram_gib"] > ram or x["vram_gib"] > vram for x in todo):
             room = True
             say(make_room())

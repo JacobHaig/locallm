@@ -34,7 +34,7 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 
 | Start it with | Model | Card / RAM it takes | Write / total tok/s, reasoning off | Write / total tok/s, reasoning on | Read tok/s (prompt size) | Programs finished, off / on (of 12) | Leaderboard index (AA) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **`gmake muse`** | Muse Glimmer 1.5 STQ 2.5, 132K context | 13.2 / 4.4 GiB | 310 / 257 (lowest effort) | 215 / 199 | 2,161 (98K) | **12 / 10** | **31** |
+| **`gmake muse`** | Muse Glimmer 1.5 STQ 2.5, 132K context | 12.9 / 3.7 GiB | 381 / 320 (lowest effort) | 310 / 301 (at most 8,192 thinking tokens, `THINK=8192`) | 3,295 (98K) | **12 / 12** | **31** |
 | `gmake minicpm` | MiniCPM5 15B Q4_K_M, 128K | 12.7 / 1.3 | **420 / 388** | **294 / 288** | 3,695 (97K) | 9 / 11 | 11 (2 December) |
 | `gmake bonsai` | Ternary Bonsai 2.5 27B, 128K; thinks 8,192 tokens at most | 14.2 / 2.1 | 229 / 206 | 169 / 161 | 1,604 (124K) | **12 / 12** | – |
 | **`gmake muse-gguf`** | the same Muse in a smaller file (IQ2_S), 128K, on any NVIDIA card; 64K takes 12.2 | 12.7 / 4.1 | 197 / 174 (lowest effort) | 144 / 141 (at most 8,192 thinking tokens) | 2,120 (98K) | 11 / **12** | **31** |
@@ -46,7 +46,8 @@ are over the six usual tasks. `gmake models` shows which fit right now, and star
 
 The `muse-gguf` rows are from 2026-12-26, `inkling` without thinking from 2026-12-27, `muse-l0xre` from [2026-12-29](docs/BENCHMARKS.md). Each model here uses 4 to 5% of the CPU (about one of its 24 cores) while it writes, and 2 to 8% while it reads a long prompt.
 
-**Faster soon:** Basalt v0.12.0 is installed and measured (2026-12-31) but these commands still run v0.11.0. On it `muse` writes 381 / 320 write / total tok/s without thinking and `daily` 752 / 538, at the same memory ([BENCHMARKS](docs/BENCHMARKS.md), BIBLE B-464, B-465).
+`muse` runs on Basalt v0.12.0 since 2026-12-31, and its row is from that day. Without a thinking limit it was last measured on v0.11.0: 215 / 199, 10 of 12 programs. `daily` and `long` stay on v0.11.0 until v0.12.0 has passed their accuracy test; it writes `daily` 12% faster
+([BENCHMARKS](docs/BENCHMARKS.md), BIBLE B-464 to B-466).
 
 Finished doesn't mean working: 8 of the 21 web pages MiniCPM5 finished have a JavaScript error and can't start; of the other models' pages 1 of 184 (2026-12-29, BIBLE B-461). Nobody played them.
 

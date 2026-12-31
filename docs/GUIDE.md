@@ -161,7 +161,7 @@ python scripts/serve.py --runtime basalt-v0.11.0 --model <name in config/pins.js
 A pack has to be added to `config/pins.json` first: `make pin-model ARGS="--hf REPO --files FILE --name NAME"` takes the
 address, revision and SHA-256 from Hugging Face, and `make install-basalt MODEL=NAME` downloads it. Pinned beside
 Qwen4 on 2026-12-21: Inkling 2 Mini (`inkling2-mini-nvfp4`) and Muse Glimmer 1.5 30B (`muse15-stq-3.0`, `-2.5`; these
-need Basalt v0.11.0: `make install-basalt VERSION=v0.11.0 MODEL=muse15-stq-2.5`, then `--runtime basalt-v0.11.0`).
+need Basalt v0.11.0 or newer; `muse` runs on v0.12.0: `make install-basalt VERSION=v0.12.0 MODEL=muse15-stq-2.5`).
 Anything that exists only as a GGUF file needs llama.cpp (`--stack llamacpp`), and tuned settings of its own.
 
 ## Measure it

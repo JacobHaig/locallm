@@ -85,8 +85,9 @@ On the NVFP4 pack, from the first day to 2026-12-14: prose 65 → 214, code 111 
 gmake queue                  # all of it; gmake queue ONLY=cpu runs one part (docs/benchmarks/2026-12-26-all-models/queue.py)
 ```
 
-**Next: the user's yes to Basalt v0.12.0** ([BENCHMARKS](BENCHMARKS.md), B-463 to B-465). It writes 17 to 22% faster with Muse and 12% with Qwen4, at the same memory. Muse can move at once. Qwen4 moves after its 694 problems (~17 minutes, 18.1 GiB of RAM free: `v012-evals-off`), better also
-`v012-recall` and `v012-long360`. Then v0.11.0 goes. Nest-LLM is as fast with Muse in 0.8 GiB less, but has to be built: not adopted. Out since 2026-12-29: Neutrino-2 (B-460), Swift-Qwen4, Cascade 3, llama.cpp b13805 (B-459).
+**Now: Basalt v0.12.0 for Qwen4** (the user's decision, 2026-12-31; B-463 to B-467). `muse` runs on it. `daily` moves when the 694 problems come out no worse than on v0.11.0, `long` when recall at ~135K and the 360K window hold: group `switch` of the
+[queue](benchmarks/2026-12-29-candidates/queue.py), its bars beside the jobs, ~35 minutes, 18.2 to 19.5 GiB of RAM and 13.7 of the card free. It starts when the coordinating session says the PC is quiet. Then v0.11.0 goes, if nothing needs it. Nest-LLM is as fast with Muse in 0.8 GiB
+less, but has to be built: not adopted. Swift-Qwen4 and Cascade 3 are deleted, untested.
 
 **The 2026-12-26 queue: every model on the dashboard** (the user: "make sure the rest of those benchmarks are completed as well"). Same ten prompts, reasoning off and at most 8,192 thinking tokens (B-416).
 

@@ -83,8 +83,8 @@ PRESETS = {
                     ["--mode", "long"], SAFE + " --vision off --open", 18.0, 13.7),
     "long": Preset("Qwen4 with 360K context, for prompts of 256K to 350K tokens, text only",
                    ["--mode", "max"], "--ram-reserve-mib 1024 --vision off --max-context 368640 --prefill 4096 --open", 19.5, 13.7),
-    "muse": Preset("Muse Glimmer 1.5, up to 132K context: first of these on the leaderboards; 310 write tok/s, 215 with reasoning",
-                   ["--model", "muse15-stq-2.5", "--mode", "long"], "--kv int8 --vram-reserve-mib 700 --open", 7.5, 13.9),
+    "muse": Preset("Muse Glimmer 1.5, up to 132K context: first of these on the leaderboards; 381 write tok/s, 310 with at most 8,192 thinking tokens",
+                   ["--model", "muse15-stq-2.5", "--mode", "long", "--runtime", "basalt-v0.12.0"], "--kv int8 --vram-reserve-mib 700 --open", 7.5, 13.9),
     "muse-gguf": Preset("Muse in a smaller file, 64K or 128K context, on any NVIDIA card: from 9.8 GiB of it at 75 write tok/s; with 13 GiB free its drafter makes that ~200",
                         gguf("muse15-gguf-iq2s"), "", 7, 10.5),
     "muse-l0xre": Preset("Muse in L0xRE's own file, 64K context: 11.3 GiB of the card at 260 write tok/s, RTX 30 cards and newer",
@@ -265,8 +265,9 @@ def main():
             os.environ["LLAMA_ARG_THINK_BUDGET_MESSAGE"] = CLOSING
         print(f"  thinking: {a.think}" + (" tokens at most" if a.think.isdigit() else "") + ", for requests that don't say")
     if a.version:
+        own = options[options.index("--runtime") + 1] if "--runtime" in options else common.default_pin("basalt")
         options = with_version(a.preset, options, a.version)
-        print(f"  on {options[options.index('--runtime') + 1]} (the preset's own: {common.default_pin('basalt')})")
+        print(f"  on {options[options.index('--runtime') + 1]} (the preset's own: {own})")
     if a.listen not in ("127.0.0.1", "localhost", "::1") and not a.dry_run:
         options = [*options, "--api-key-file", api_key()]
     chunks = [""]
