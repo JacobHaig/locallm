@@ -250,6 +250,21 @@ Lossless flags unless noted; each is tried one at a time against a baseline with
 | PC Watch, five engines on Windows 11 (2026-12-14): InferSSD, RustingStrata v1.7.0, Strata 0.2.29, TensorSharp, Basalt v0.7.1 on an RTX 5060 Ti 16 GB over USB4 x4 with 128 GB of RAM | [PC Watch](https://pc.watch.impress.co.jp/docs/column/nishikawa/2164305.html) | Old versions over an x4 link. Checked 2026-12-21: only the engine list is used, plus two facts (TensorSharp failed to start; Strata's Qwen4 tiers keep the n-gram table on the SSD). | – |
 | Magnitude 0.3.20: Qwen4 "710 tokens per second on an RTX 5090", "the RTX 3060 manages 77" (headline); RTX 5060 Ti 16 GB 125 write tok/s, 3,976 read tok/s | [Wccftech, 2026-12-08](https://wccftech.com/alibabas-free-qwen4-ai-now-runs-at-a-blistering-710-tokens-per-second-on-an-rtx-5090-while-even-the-rtx-3060-manages-77/), [ai-tldr](https://ai-tldr.dev/releases/magnitudedev-magnitude-0-3-16-qwen4/) (Qwen4 since 0.3.16) | Posted by Tom Greenwald via Wccftech; checked 2026-12-21. RAM sizes and settings are not in the research. Magnitude moves experts to the SSD on its own when RAM runs short. | Basalt NVFP4 here: 447 write tok/s on code. |
 
+## Speech models (read only, nothing run here)
+
+Looked up on 2027-01-02 for another project that turns short spoken commands into text on a DGX Spark (BIBLE B-473). All figures are the makers' own.
+WER is the share of words wrong, lower is better.
+
+| Name | Link | Status | Checked | Evidence / verdict |
+|---|---|---|---|---|
+| Nemotron Speech Streaming EN 0.6B | [model](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b) | watch; recommended for the Spark | 2027-01-02 | English, text while speaking, NVIDIA Open Model License (commercial use allowed), 700 MB as Q8 GGUF. WER over eight sets 7.67% in 160 ms pieces, 6.93% in 1.12 s pieces. |
+| Nemotron 3.5 ASR Streaming 0.6B | [model](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | watch | 2027-01-02 | The same with 40 language variants, German WER 8.31% (FLEURS), OpenMDW-1.1, 742 MB as Q8 GGUF. NVIDIA prefers the English model for English only. |
+| NeMo-Speech.cpp v0.4.0 | [NVIDIA/NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) | watch | 2027-01-02 | The server for both, Apache 2.0, released 2026-12-24, builds for Windows, Linux and ARM64 with CUDA 13. Live text over a WebSocket, a word list per request. On a DGX Spark 4.7 ms per 160 ms piece (32 times real time), 120 times in 1.12 s pieces; on 8 threads of an i7-11700K 5.6 and 19 times. |
+| TinyASR | [model](https://huggingface.co/TelegramMessenger/TinyASR), [code](https://github.com/dkaraush/tinyasr) | watch | 2027-01-02 | Apache 2.0, model page of 2026-12-17. ~32 MB per language pack, ~120 MiB of RAM, runs in a browser, live text. WER (FLEURS) English 7.8%, German 7.7%. Two weeks old. |
+| Cohere Transcribe 2.0 and Nano | [2B](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [450M](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) | rejected for live text | 2027-01-02 | Apache 2.0, 14 languages, December 2026. Its card: "No native streaming". |
+| Voxtral Mini 4B Realtime | [model](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) | watch | 2027-01-02 | Apache 2.0, streams, 13 languages, 8.9 GB: twelve times the size of Nemotron. |
+| MagpieTTS Multilingual 357M | [model](https://huggingface.co/nvidia/magpie_tts_multilingual_357m) | watch | 2027-01-02 | Text to speech, 12 languages, NVIDIA Open Model License, the same server; first sound after 17 ms on a DGX Spark. |
+
 ## Tools used by this repo
 
 `uv` (Python envs), `hf` CLI (pinned downloads), `gh` (repo and PR), `nvidia-smi` (GPU telemetry), Windows

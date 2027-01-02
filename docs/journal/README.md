@@ -19,6 +19,7 @@ changed, what was tested, what it measured, what was decided, and what comes nex
 | [2026-12-28](2026-12-28.md) | Eight models deleted by the user's choice (154 GB), with where to download each again. The new Windows build runs background programs on the slow cores; servers and benchmarks now ask for the fast ones. |
 | [2026-12-29](2026-12-29.md) | The slow cores don't touch llama.cpp's speed; MiniCPM5 and Bonsai read with 5 to 6% of the CPU; Basalt v0.12.0, llama.cpp b13792 and L0xRE v0.3.1 installed. Four candidates prepared. [MODELS](../MODELS.md): one verdict per model, with a check that the record is complete; 150 GB of tested models and unused engines deleted, and the two commands that read the SSD. Neutrino-2: 277 write tok/s in 8.7 GiB of the card, but its programs don't start. |
 | [2026-12-31](2026-12-31.md) | Basalt v0.12.0 measured against v0.11.0: Muse writes 17 to 22% faster and reads long prompts 1.5 to 1.6 times as fast, Qwen4 writes 12% faster, the same memory. Nest-LLM is as fast in 0.8 GiB less, not adopted. Qwen4 gets the same 626 of 694 problems right: `muse` and `daily` run on v0.12.0, `long` stays on v0.11.0 (recall missed its mark). The dashboard shows every number, by category. |
+| [2027-01-02](2027-01-02.md) | Speech-to-text models looked up for another project: Nemotron Speech Streaming on NeMo-Speech.cpp, TinyASR for the browser. Nothing run. |
 
 ## How to write an entry
 
